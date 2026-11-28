@@ -15,6 +15,7 @@ const { runWithTenant } = require("../context/tenantContext");
 const { createSale, refundSale } = require("../controllers/retailSalesController");
 const { createPayout } = require("../controllers/retailReportController");
 const { createSaleSchema, stockChangeSchema, createVendorSchema } = require("../validation/schemas");
+const { dayKey } = require("../utils/revenueUtils");
 
 const id = () => new mongoose.Types.ObjectId();
 
@@ -363,7 +364,8 @@ describe("Retail POS", () => {
 
         it("only pays completed days", async () => {
             const res = mockRes();
-            const today = new Date().toISOString().slice(0, 10);
+            // Must match createPayout's Cairo dayKey — UTC ISO can be yesterday and skip the guard.
+            const today = dayKey(new Date());
             await run(() =>
                 createPayout(payoutReq({ vendorId: String(vendorId), periodFrom: "2026-10-01", periodTo: today }), res)
             );
