@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Input, Select, Textarea } from './ui';
 import { useTenant } from '../context/TenantContext';
-import { listLocations } from '../api/endpoints';
+import { listLocations, getClasses, getClassCategories } from '../api/endpoints';
 import { useI18n } from '../i18n/useI18n';
 import { tr } from '../i18n/translate';
 
@@ -41,13 +41,22 @@ export const EMPTY_PACKAGE_FORM = {
   invitationLimit: '0',
   renewalDiscountPercent: '0',
   description: '',
+  includesOpenGym: true,
+  opensAllClasses: false,
+  opensClassIds: [],
+  opensCategoryIds: [],
+  classCredits: '',
   locationScope: 'all',
   eligibleLocationIds: [],
 };
 
 export function packageToForm(pkg) {
   const ids = (pkg?.eligibleLocationIds || []).map((loc) => String(loc?._id || loc));
+  const opensAllClasses = Boolean(pkg?.opensAllClasses);
+  const classIds = opensAllClasses ? [] : (pkg?.opensClassIds || []).map((cls) => String(cls?._id || cls));
+  const categoryIds = opensAllClasses ? [] : (pkg?.opensCategoryIds || []).map((cat) => String(cat?._id || cat));
   const accessType = pkg.accessType === 'sessions' ? 'sessions' : 'unlimited';
+  const hasPool = classIds.length > 0 || categoryIds.length > 0;
   return {
     name: pkg.name || '',
     activityType: pkg.activityType || 'gym',
@@ -59,6 +68,11 @@ export function packageToForm(pkg) {
     invitationLimit: String(pkg.invitationLimit ?? 0),
     renewalDiscountPercent: String(pkg.renewalDiscountPercent ?? 0),
     description: pkg.description ?? '',
+    includesOpenGym: opensAllClasses ? true : pkg.includesOpenGym !== false,
+    opensAllClasses,
+    opensClassIds: classIds,
+    opensCategoryIds: categoryIds,
+    classCredits: opensAllClasses ? '' : (hasPool ? String(pkg.classCredits ?? '') : ''),
     locationScope: pkg.locationScope === 'branches' ? 'branches' : 'all',
     eligibleLocationIds: ids,
   };
@@ -115,12 +129,31 @@ export function validatePackageForm(form) {
     }
   }
 
+  if (!form.opensAllClasses) {
+    const opens = form.opensClassIds || [];
+    const categories = form.opensCategoryIds || [];
+    const hasPool = opens.length > 0 || categories.length > 0;
+    if (hasPool) {
+      const credits = Number(form.classCredits);
+      if (form.classCredits === '' || form.classCredits == null || isNaN(credits) || !Number.isInteger(credits) || credits < 1) {
+        e.classCredits = tr('Class credits must be at least 1');
+      }
+    }
+    if (form.includesOpenGym === false && !hasPool) {
+      e.includesOpenGym = tr('Package must include open gym and/or at least one class or category');
+    }
+  }
+
   return e;
 }
 
 export function packageFormToPayload(form) {
   const locationScope = form.locationScope === 'branches' ? 'branches' : 'all';
   const accessType = form.accessType === 'sessions' ? 'sessions' : 'unlimited';
+  const opensAllClasses = Boolean(form.opensAllClasses);
+  const opensClassIds = opensAllClasses ? [] : (form.opensClassIds || []);
+  const opensCategoryIds = opensAllClasses ? [] : (form.opensCategoryIds || []);
+  const hasPool = opensClassIds.length > 0 || opensCategoryIds.length > 0;
   return {
     name: form.name.trim(),
     activityType: form.activityType,
@@ -132,6 +165,11 @@ export function packageFormToPayload(form) {
     invitationLimit: Number(form.invitationLimit),
     renewalDiscountPercent: Number(form.renewalDiscountPercent),
     description: form.description.trim() || null,
+    includesOpenGym: opensAllClasses ? true : form.includesOpenGym !== false,
+    opensAllClasses,
+    opensClassIds,
+    opensCategoryIds,
+    classCredits: opensAllClasses ? 0 : (hasPool ? Number(form.classCredits) : 0),
     locationScope,
     eligibleLocationIds: locationScope === 'branches' ? (form.eligibleLocationIds || []) : [],
   };
@@ -155,12 +193,16 @@ export default function PackageForm({ form, onChange, errors }) {
   // Validation messages arrive as English source strings; server messages pass through untouched.
   const err = (key) => (errors?.[key] ? t(errors[key]) : errors?.[key]);
   const [locations, setLocations] = useState([]);
+  const [classes, setClasses] = useState([]);
+  const [categories, setCategories] = useState([]);
   let activities = ACTIVITY_TYPES;
   let currency = 'EGP';
+  let isGymClassesMode = false;
   try {
     const tenantCtx = useTenant();
     if (tenantCtx?.enabledActivities?.length) activities = tenantCtx.enabledActivities;
     if (tenantCtx?.currency) currency = tenantCtx.currency;
+    if (tenantCtx?.isGymClassesMode) isGymClassesMode = true;
   } catch {
     // fallback if outside TenantProvider
   }
@@ -177,6 +219,31 @@ export default function PackageForm({ form, onChange, errors }) {
     return () => { cancelled = true; };
   }, []);
 
+  useEffect(() => {
+    if (!isGymClassesMode) {
+      setClasses([]);
+      setCategories([]);
+      return undefined;
+    }
+    let cancelled = false;
+    Promise.all([
+      getClasses({ limit: 200 }),
+      getClassCategories({ limit: 200 }),
+    ])
+      .then(([clsRes, catRes]) => {
+        if (cancelled) return;
+        setClasses(clsRes.data?.classes || []);
+        setCategories(catRes.data?.categories || []);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setClasses([]);
+          setCategories([]);
+        }
+      });
+    return () => { cancelled = true; };
+  }, [isGymClassesMode]);
+
   const toggleLocation = (id, checked) => {
     const setIds = new Set(form.eligibleLocationIds || []);
     if (checked) setIds.add(id);
@@ -185,6 +252,36 @@ export default function PackageForm({ form, onChange, errors }) {
       ...form,
       locationScope: 'branches',
       eligibleLocationIds: [...setIds],
+    });
+  };
+
+  const syncCredits = (opensClassIds, opensCategoryIds) => (
+    (opensClassIds.length || opensCategoryIds.length) ? (form.classCredits || '') : ''
+  );
+
+  const toggleClass = (id, checked) => {
+    const setIds = new Set(form.opensClassIds || []);
+    if (checked) setIds.add(id);
+    else setIds.delete(id);
+    const opensClassIds = [...setIds];
+    const opensCategoryIds = form.opensCategoryIds || [];
+    onChange({
+      ...form,
+      opensClassIds,
+      classCredits: syncCredits(opensClassIds, opensCategoryIds),
+    });
+  };
+
+  const toggleCategory = (id, checked) => {
+    const setIds = new Set(form.opensCategoryIds || []);
+    if (checked) setIds.add(id);
+    else setIds.delete(id);
+    const opensCategoryIds = [...setIds];
+    const opensClassIds = form.opensClassIds || [];
+    onChange({
+      ...form,
+      opensCategoryIds,
+      classCredits: syncCredits(opensClassIds, opensCategoryIds),
     });
   };
 
@@ -204,7 +301,7 @@ export default function PackageForm({ form, onChange, errors }) {
       </div>
       <div className="grid-2">
         <Select
-          label={t('Access Type')}
+          label={isGymClassesMode ? t('Open gym access type') : t('Access Type')}
           value={form.accessType || 'unlimited'}
           onChange={(e) => {
             const accessType = e.target.value === 'sessions' ? 'sessions' : 'unlimited';
@@ -228,7 +325,9 @@ export default function PackageForm({ form, onChange, errors }) {
             error={err('sessionLimit')}
             onChange={(e) => set('sessionLimit', e.target.value)}
             placeholder="10"
-            hint={t('Max check-ins before the package is completed')}
+            hint={isGymClassesMode
+              ? t('Max open-gym check-ins before floor access is used up')
+              : t('Max check-ins before the package is completed')}
           />
         ) : (
           <div />
@@ -261,6 +360,158 @@ export default function PackageForm({ form, onChange, errors }) {
         onChange={e => set('description', e.target.value)}
         placeholder={t('Optional notes…')} rows={3}
       />
+
+      {isGymClassesMode && (
+        <div data-walkthrough="package-class-access" style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t2)', marginBottom: 8 }}>
+            {t('What this package includes')}
+          </div>
+          <label
+            style={{
+              display: 'flex', alignItems: 'flex-start', gap: 10,
+              padding: '10px 12px', borderRadius: 8, marginBottom: 8,
+              border: '1px solid var(--border)', cursor: 'pointer',
+              background: form.opensAllClasses
+                ? 'color-mix(in srgb, var(--navy) 8%, var(--card))'
+                : 'var(--card)',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={Boolean(form.opensAllClasses)}
+              onChange={(e) => onChange({
+                ...form,
+                opensAllClasses: e.target.checked,
+                includesOpenGym: e.target.checked ? true : form.includesOpenGym,
+                opensClassIds: e.target.checked ? [] : (form.opensClassIds || []),
+                opensCategoryIds: e.target.checked ? [] : (form.opensCategoryIds || []),
+                classCredits: e.target.checked ? '' : form.classCredits,
+              })}
+              style={{ marginTop: 2 }}
+            />
+            <span style={{ flex: 1 }}>
+              <span style={{ display: 'block', fontSize: 13, fontWeight: 700 }}>{t('All-access (Ultimate)')}</span>
+              <span style={{ display: 'block', fontSize: 12, color: 'var(--t3)', marginTop: 2, lineHeight: 1.4 }}>
+                {t('Open gym plus every class for the full package period. No credit limits.')}
+              </span>
+            </span>
+          </label>
+
+          {!form.opensAllClasses && (
+            <>
+              <label
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 10,
+                  padding: '8px 10px', borderRadius: 8, marginBottom: 8,
+                  border: '1px solid var(--border)', cursor: 'pointer',
+                  background: form.includesOpenGym !== false
+                    ? 'color-mix(in srgb, var(--navy) 6%, var(--card))'
+                    : 'var(--card)',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={form.includesOpenGym !== false}
+                  onChange={(e) => set('includesOpenGym', e.target.checked)}
+                />
+                <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{t('Open gym access')}</span>
+              </label>
+              {err('includesOpenGym') && (
+                <p style={{ fontSize: 12, color: 'var(--red)', margin: '0 0 8px' }}>{err('includesOpenGym')}</p>
+              )}
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--t3)', marginBottom: 8 }}>
+                {t('Opens categories')}
+              </div>
+              <p style={{ fontSize: 12, color: 'var(--t4)', margin: '0 0 8px' }}>
+                {t('Credits apply to every class in the selected categories.')}
+              </p>
+              {categories.length === 0 ? (
+                <p style={{ fontSize: 12, color: 'var(--t3)', margin: '0 0 8px' }}>
+                  {t('No categories yet. Add them under Management → Class categories.')}
+                </p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
+                  {categories.map((cat) => {
+                    const id = String(cat._id);
+                    const checked = (form.opensCategoryIds || []).includes(id);
+                    return (
+                      <label
+                        key={id}
+                        style={{
+                          display: 'flex', alignItems: 'center', gap: 10,
+                          padding: '8px 10px', borderRadius: 8,
+                          border: '1px solid var(--border)', cursor: 'pointer',
+                          background: checked ? 'color-mix(in srgb, var(--navy) 6%, var(--card))' : 'var(--card)',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => toggleCategory(id, e.target.checked)}
+                        />
+                        <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{cat.name}</span>
+                        <span style={{ fontSize: 11, color: 'var(--t4)' }}>
+                          {t('{count} classes', { count: cat.classCount ?? 0 })}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--t3)', marginBottom: 8 }}>
+                {t('Opens specific classes (optional)')}
+              </div>
+              {classes.length === 0 ? (
+                <p style={{ fontSize: 12, color: 'var(--t3)', margin: '0 0 8px' }}>
+                  {t('No classes yet. Add classes under Management → Classes.')}
+                </p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 8 }}>
+                  {classes.map((cls) => {
+                    const id = String(cls._id);
+                    const checked = (form.opensClassIds || []).includes(id);
+                    const categoryName = cls.categoryId?.name || null;
+                    return (
+                      <label
+                        key={id}
+                        style={{
+                          display: 'flex', alignItems: 'center', gap: 10,
+                          padding: '8px 10px', borderRadius: 8,
+                          border: '1px solid var(--border)', cursor: 'pointer',
+                          background: checked ? 'color-mix(in srgb, var(--navy) 6%, var(--card))' : 'var(--card)',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => toggleClass(id, e.target.checked)}
+                        />
+                        <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{cls.name}</span>
+                        {categoryName && (
+                          <span style={{ fontSize: 11, color: 'var(--t4)' }}>{categoryName}</span>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+              {((form.opensClassIds || []).length > 0 || (form.opensCategoryIds || []).length > 0) && (
+                <Input
+                  label={t('Class credits *')}
+                  type="number"
+                  min="1"
+                  value={form.classCredits}
+                  error={err('classCredits')}
+                  onChange={(e) => set('classCredits', e.target.value)}
+                  placeholder="8"
+                  hint={t('Number of class attendances included. Open gym does not use these credits.')}
+                />
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       <div style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t2)', marginBottom: 8 }}>

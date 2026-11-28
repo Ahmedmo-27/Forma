@@ -99,6 +99,35 @@ const packageSchema = new mongoose.Schema({
         default: 0
     },
 
+    // Gym + Classes inclusions (ignored for gym-only tenants).
+    // Legacy packages without these fields behave as open-gym only.
+    includesOpenGym: {
+        type: Boolean,
+        default: true,
+    },
+    // Ultimate-style all-access: open gym + every class for the subscription period
+    // (unlimited class credits; no need to pick categories/classes).
+    opensAllClasses: {
+        type: Boolean,
+        default: false,
+    },
+    opensClassIds: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Class",
+    }],
+    // Categories this package opens — every active class in these categories is covered.
+    opensCategoryIds: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "ClassCategory",
+    }],
+    // Class session pool when classes or categories are opened (open gym does not debit this).
+    // Ignored / treated as unlimited when opensAllClasses is true.
+    classCredits: {
+        type: Number,
+        default: 0,
+        min: 0,
+    },
+
     // Branch eligibility: all locations, or only the listed ones (one or many)
     locationScope: {
         type: String,

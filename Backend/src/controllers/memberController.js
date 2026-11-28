@@ -91,6 +91,7 @@ const {
     resolveNextPackageStart,
     closeRefundedSubscription,
     findActiveSubscription,
+    findActiveSubscriptions,
     currentPackageSubscription,
     latestOpenSubscription,
     isClosedSubscription,
@@ -110,12 +111,191 @@ const {
     COACH_ROLES,
     CHECK_IN_TYPES,
 } = require("../utils/checkInOptions");
+const {
+    includesOpenGym,
+    packageOpensClass,
+    hasClassCreditQuota,
+    burnClassCredit,
+    classCreditsLeft,
+    classCreditLimit,
+    UNLIMITED_CLASS_CREDITS,
+} = require("../utils/classPackageUtils");
+const { isGymClassesMode } = require("../utils/gymMode");
+const Tenant = require("../models/Tenant");
+const Class = require("../models/Class");
 const { setPackageTransferFee } = require("../utils/packageTransferFee");
 const { buildPackageSnapshot, resolveSubscriptionPackage } = require("../utils/packageSnapshot");
 const { generateBarcode } = require("../utils/barcodeHelper");
 const { publishLive } = require("../utils/liveEvents");
 const logger = require("../utils/logger");
 const mongoose = require("mongoose");
+
+async function tenantClassesEnabled(req) {
+    const tenant = await Tenant.findById(req.user.tenantId).select("settings.gymMode").lean();
+    return isGymClassesMode(tenant);
+}
+
+function findActiveClassSubscription(subscriptions, classId, categoryId = null, now = new Date()) {
+    const list = subscriptions || [];
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+        const sub = list[i];
+        if (!sub) continue;
+        if (isClosedSubscription(sub)) continue;
+        if (!sub.startDate || !sub.endDate) continue;
+        if (new Date(sub.startDate) > now || new Date(sub.endDate) <= now) continue;
+        if (!packageOpensClass(sub, classId, categoryId)) continue;
+        if (!hasClassCreditQuota(sub)) continue;
+        return sub;
+    }
+    return null;
+}
+
+function findActiveSubscriptionsOpenGym(subscriptions, now = new Date()) {
+    const list = findActiveSubscriptions(subscriptions, now);
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+        if (includesOpenGym(list[i])) return list[i];
+    }
+    return null;
+}
+
+async function recordClassAttendance(req, res, { query, deskLoc, now }) {
+    const memberDoc = await findMember(req.params.memberId);
+    if (!memberDoc) {
+        return res.status(404).json({ message: "Member not found" });
+    }
+    const member = memberDoc;
+
+    await maybeClearExpiredSuspension(member);
+    const denied = checkInDeniedMessage(member);
+    if (denied) {
+        return res.status(403).json({ message: denied });
+    }
+
+    for (const sub of member.subscriptions || []) {
+        lazyExpireSubscription(sub, now);
+    }
+
+    const classId = String(req.body?.classId || "").trim();
+    if (!classId || !mongoose.Types.ObjectId.isValid(classId)) {
+        const { activeClassPackageOptions } = require("../utils/checkInOptions");
+        const { expandClassPackageOptions } = require("../utils/classPackageUtils");
+        const classPackages = await expandClassPackageOptions(
+            activeClassPackageOptions(member, now),
+            Class
+        );
+        return res.status(400).json({
+            code: "CLASS_ID_REQUIRED",
+            message: "Select a class for this check-in",
+            classPackages,
+        });
+    }
+
+    const cls = await Class.findOne({ _id: classId, isActive: true })
+        .select("_id name categoryId")
+        .lean();
+    if (!cls) {
+        return res.status(404).json({ message: "Class not found" });
+    }
+
+    const currentSub = findActiveClassSubscription(
+        member.subscriptions,
+        classId,
+        cls.categoryId || null,
+        now
+    );
+    if (!currentSub) {
+        return res.status(400).json({
+            message: "Cannot check in — this member has no active package that opens this class",
+        });
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    if (member.status === "frozen") {
+        const activeFreeze = member.freeze
+            ?.slice().reverse()
+            .find((f) => new Date(f.endDate) > today);
+        if (activeFreeze) {
+            const freezeStart = new Date(activeFreeze.startDate);
+            freezeStart.setHours(0, 0, 0, 0);
+            const originalEnd = new Date(activeFreeze.endDate);
+            const actualFrozenDays = Math.ceil((today - freezeStart) / 86400000);
+            const daysSaved = Math.ceil((originalEnd - today) / 86400000);
+            activeFreeze.endDate = today;
+            activeFreeze.endedBy = req.user.id;
+            const previousDays = (member.freeze || [])
+                .filter((f) => f !== activeFreeze)
+                .reduce((sum, f) => sum + Math.ceil(
+                    (new Date(f.endDate) - new Date(f.startDate)) / 86400000
+                ), 0);
+            member.freezeDaysUsed = previousDays + actualFrozenDays;
+            if (currentSub && daysSaved > 0) {
+                const newEnd = new Date(currentSub.endDate);
+                newEnd.setDate(newEnd.getDate() + daysSaved);
+                currentSub.endDate = newEnd;
+            }
+            member.userlog.push({
+                type: "other",
+                text: `Freeze ended early on class check-in. Actual freeze: ${actualFrozenDays} day(s). Subscription extended by ${daysSaved} day(s).`,
+                createdBy: req.user.id,
+            });
+        }
+        if (currentSub && new Date(currentSub.endDate) < now) {
+            member.status = "expired";
+            await member.save();
+            return res.status(400).json({ message: "Cannot check in — this member has an expired package" });
+        }
+        member.status = "active";
+    } else if (member.status === "expired") {
+        member.status = "active";
+    }
+
+    const burn = burnClassCredit(currentSub);
+    if (!burn.ok) {
+        return res.status(400).json({ message: burn.message });
+    }
+
+    const entry = {
+        _id: new mongoose.Types.ObjectId(),
+        type: "check-in",
+        text: `Member checked in · class · ${cls.name}`,
+        createdBy: req.user.id,
+        createdAt: now,
+        locationId: deskLoc.locationId || null,
+        classId: cls._id,
+        className: cls.name,
+    };
+    member.userlog.push(entry);
+    if (typeof member.markModified === "function") member.markModified("subscriptions");
+    await member.save();
+
+    const savedEntry = member.userlog[member.userlog.length - 1];
+    const pkgName = currentSub?.packageSnapshot?.name || currentSub?.package?.name || null;
+    const left = classCreditsLeft(currentSub);
+    const limit = classCreditLimit(currentSub);
+    publishLive(req.user.tenantId, {
+        type: "check-in",
+        message: `${member.name} checked in · ${cls.name}${pkgName ? ` · ${pkgName}` : ""}`,
+        checkInId: savedEntry._id,
+        systemId: member.systemId,
+        memberName: member.name,
+        status: member.status,
+        packageName: pkgName,
+    });
+    return res.status(201).json({
+        message: "Class check-in recorded",
+        checkInType: "class",
+        classId: cls._id,
+        className: cls.name,
+        checkIn: savedEntry,
+        status: member.status,
+        ...(limit < UNLIMITED_CLASS_CREDITS ? {
+            classCreditsLeft: left,
+            classCredits: limit,
+            subscriptionStatus: currentSub.subscriptionStatus,
+        } : {}),
+    });
+}
 
 // ─── Helper: purchased terms of the package that covers right now ─────────────
 const getCurrentPackage = (member) => {
@@ -890,6 +1070,8 @@ function activeSubscriptionMongoCond(now, activityType = null) {
         { $lte: [{ $ifNull: ["$$sub.refundAmount", 0] }, 0] },
         // Fast path is unlimited-only; session packages fall through to burn on save
         { $ne: [{ $ifNull: ["$$sub.packageSnapshot.accessType", "unlimited"] }, "sessions"] },
+        // Class-only packages must not match open-gym check-in
+        { $ne: [{ $ifNull: ["$$sub.packageSnapshot.includesOpenGym", true] }, false] },
     ];
     if (activityType) {
         parts.push({
@@ -915,14 +1097,20 @@ function burnSubscriptionSession(sub) {
     return { ok: true, completed: false };
 }
 
-function checkInTypeRequiredPayload(member, options, coachName = null) {
+async function checkInTypeRequiredPayload(member, options, coachName = null) {
+    const { expandClassPackageOptions } = require("../utils/classPackageUtils");
     const packages = options.packages || [];
-    const choices = checkInChoiceKeys(options);
+    const classPackages = await expandClassPackageOptions(options.classPackages || [], Class);
+    const expandedOptions = { ...options, classPackages };
+    const choices = checkInChoiceKeys(expandedOptions);
     const gymPkg = packages.find((pkg) => pkg.activityType === "gym") || null;
     const hasMultiplePackages = packages.length > 1;
     const hasPt = Boolean(options.pt);
+    const hasClass = Boolean(options.class);
     let message = "This member has more than one active package. Ask what they are attending.";
-    if (hasMultiplePackages && hasPt) {
+    if (hasClass && (packages.length > 0 || hasPt)) {
+        message = "This member can check in for open gym and/or a class. Ask what they are attending.";
+    } else if (hasMultiplePackages && hasPt) {
         message = "This member has multiple active packages and PT sessions. Ask what they are attending.";
     } else if (!hasMultiplePackages && hasPt && packages.length === 1) {
         message = "This member has both a membership package and PT sessions. Ask what they are attending.";
@@ -932,11 +1120,13 @@ function checkInTypeRequiredPayload(member, options, coachName = null) {
         message,
         options: choices,
         packages,
+        classPackages,
         member: {
             name: member.name,
             systemId: member.systemId,
             memberId: member.memberId,
             packages,
+            classPackages,
             gymPackage: gymPkg?.packageName || packages[0]?.packageName || null,
             gymEndsAt: gymPkg?.endsAt || packages[0]?.endsAt || null,
             ptSessionsLeft: options.ptSessionsLeft,
@@ -985,6 +1175,7 @@ const checkInMember = async (req, res) => {
 
         const now = new Date();
         const ptEnabled = Array.isArray(req.planFeatures) ? req.planFeatures.includes("pt_tracking") : true;
+        const classesEnabled = await tenantClassesEnabled(req);
 
         if (requestedType === "pt") {
             if (!ptEnabled) {
@@ -993,8 +1184,18 @@ const checkInMember = async (req, res) => {
             return await recordFrontDeskPtSession(req, res, { query, deskLoc, now });
         }
 
+        if (requestedType === "class") {
+            if (!classesEnabled) {
+                return res.status(403).json({
+                    code: "GYM_CLASSES_DISABLED",
+                    message: "Classes are only available when this gym is set to Gym + Classes mode",
+                });
+            }
+            return await recordClassAttendance(req, res, { query, deskLoc, now });
+        }
+
         // No explicit type: skip the fast path when the member might have more than one choice
-        // (multiple package categories, and/or PT). Slow path loads the member and asks or auto-picks.
+        // (multiple package categories, class credits, and/or PT). Slow path loads the member and asks or auto-picks.
         const decideType = !requestedType;
         const membershipType = isMembershipCheckInType(requestedType) ? requestedType : null;
 
@@ -1084,16 +1285,22 @@ const checkInMember = async (req, res) => {
                 now,
                 dayStart: cairoDayBounds().start,
                 ptEnabled,
+                classesEnabled,
             });
             const choices = checkInChoiceKeys(options);
             if (choices.length > 1) {
                 const coach = options.pt && member.current_couch
                     ? await User.findById(member.current_couch).select("name").lean()
                     : null;
-                return res.status(409).json(checkInTypeRequiredPayload(member, options, coach?.name || null));
+                return res.status(409).json(
+                    await checkInTypeRequiredPayload(member, options, coach?.name || null)
+                );
             }
             if (choices.length === 1 && choices[0] === "pt") {
                 return await recordFrontDeskPtSession(req, res, { query, deskLoc, now });
+            }
+            if (choices.length === 1 && choices[0] === "class") {
+                return await recordClassAttendance(req, res, { query, deskLoc, now });
             }
         }
 
@@ -1109,12 +1316,21 @@ const checkInMember = async (req, res) => {
                     message: `Cannot check in — this member has no active ${membershipType} package`,
                 });
             }
+            if (!includesOpenGym(typedSub)) {
+                return res.status(400).json({
+                    message: "Cannot check in — this package does not include open gym access",
+                });
+            }
         }
 
         const hasSubscriptions = Array.isArray(member.subscriptions) && member.subscriptions.length > 0;
-        const currentSub = membershipType
+        let currentSub = membershipType
             ? findActiveSubscription(member.subscriptions, now, membershipType)
             : findActiveSubscription(member.subscriptions, now);
+        // Prefer an open-gym-capable subscription when type was not forced.
+        if (currentSub && !includesOpenGym(currentSub) && !membershipType) {
+            currentSub = findActiveSubscriptionsOpenGym(member.subscriptions, now);
+        }
         const currentPkg = currentSub?.packageSnapshot || currentSub?.package || null;
 
         if (!currentSub || !currentPkg) {
@@ -1131,6 +1347,12 @@ const checkInMember = async (req, res) => {
                 await member.save();
             }
             return res.status(400).json({ message: "Cannot check in — this member has an expired package" });
+        }
+
+        if (!includesOpenGym(currentSub)) {
+            return res.status(400).json({
+                message: "Cannot check in — this package does not include open gym access",
+            });
         }
 
         if (isSessionPackage(currentSub) && subscriptionSessionsLeft(currentSub) <= 0) {

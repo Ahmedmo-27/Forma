@@ -128,12 +128,21 @@ const tenantSettingsSchema = new mongoose.Schema(
             type: [String],
             default: ["gym", "crossfit", "box", "mma", "kickboxing", "calisthenics"],
         },
+        // Facility mode: floor-only gym, or gym that also sells class packages.
+        gymMode: {
+            type: String,
+            enum: ["gym", "gym_classes"],
+            default: "gym",
+        },
         whatsapp: { type: whatsappSettingsSchema, default: () => ({}) },
         // Reserved for per-feature tuning (options inside a module). It never turns a
         // module on or off: access to modules comes only from plan features plus
         // featureOverrides, which super admin controls (see config/featureRegistry).
         featureConfig: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
         packageTransferFee: { type: Number, default: 0, min: 0 },
+        // Default walk-in prices for Gym + Classes (overrides live on Class / Location).
+        defaultClassDropInPrice: { type: Number, default: 0, min: 0 },
+        defaultOpenGymDropInPrice: { type: Number, default: 0, min: 0 },
         // Membership terms members sign; frozen onto each ContractSignature.
         contractTerms: { type: String, default: "", maxlength: 20000 },
         notifications: {
@@ -160,13 +169,11 @@ const tenantSchema = new mongoose.Schema(
             unique: true,
             lowercase: true,
             trim: true,
-            index: true,
         },
         status: {
             type: String,
             enum: ["trial", "active", "past_due", "suspended", "cancelled"],
             default: "trial",
-            index: true,
         },
         // "showcase" marks a test workspace. Its colors still come from the saved palette.
         purpose: {
@@ -260,7 +267,7 @@ const tenantSchema = new mongoose.Schema(
                 changedBy: { type: mongoose.Schema.Types.ObjectId, ref: "PlatformUser" },
             },
         ],
-        isSoftDeleted: { type: Boolean, default: false, index: true },
+        isSoftDeleted: { type: Boolean, default: false },
         softDeletedAt: { type: Date, default: null },
         purgeScheduledAt: { type: Date, default: null },
         lastActivityAt: { type: Date, default: null },
@@ -275,6 +282,11 @@ const tenantSchema = new mongoose.Schema(
     },
     { timestamps: true }
 );
+
+tenantSchema.index({ isSoftDeleted: 1, status: 1, createdAt: -1 });
+tenantSchema.index({ status: 1, trialEndsAt: 1 });
+tenantSchema.index({ status: 1, currentPeriodEnd: 1 });
+tenantSchema.index({ "slugHistory.slug": 1 });
 
 function forceTenantCurrency(doc) {
     if (!doc.settings) doc.settings = {};

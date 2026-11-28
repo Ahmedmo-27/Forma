@@ -389,16 +389,31 @@ function statsFilterFromListFilter(filter = {}) {
 }
 
 /**
- * Count with the same query path as the member list.
+ * Count with the same query path as the member list — one aggregation to avoid N+1 counts.
  */
 async function getMemberStatusStats(Member, baseFilter = {}) {
-    const statuses = ["active", "frozen", "expired", "guest"];
-    const [total, blocked, active, frozen, expired, guest] = await Promise.all([
-        Member.countDocuments(baseFilter),
-        Member.countDocuments({ ...baseFilter, isBlocked: true }),
-        ...statuses.map((status) => Member.countDocuments({ ...baseFilter, status, isBlocked: { $ne: true } })),
+    const [row] = await Member.aggregate([
+        { $match: baseFilter },
+        {
+            $facet: {
+                total: [{ $count: "n" }],
+                blocked: [{ $match: { isBlocked: true } }, { $count: "n" }],
+                active: [{ $match: { status: "active", isBlocked: { $ne: true } } }, { $count: "n" }],
+                frozen: [{ $match: { status: "frozen", isBlocked: { $ne: true } } }, { $count: "n" }],
+                expired: [{ $match: { status: "expired", isBlocked: { $ne: true } } }, { $count: "n" }],
+                guest: [{ $match: { status: "guest", isBlocked: { $ne: true } } }, { $count: "n" }],
+            },
+        },
     ]);
-    return { total, active, frozen, expired, guest, blocked };
+    const n = (arr) => arr?.[0]?.n || 0;
+    return {
+        total: n(row?.total),
+        active: n(row?.active),
+        frozen: n(row?.frozen),
+        expired: n(row?.expired),
+        guest: n(row?.guest),
+        blocked: n(row?.blocked),
+    };
 }
 
 module.exports = {

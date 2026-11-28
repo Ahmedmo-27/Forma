@@ -86,6 +86,56 @@ describe("createPackageSchema", () => {
         });
         expect(ok.success).toBe(true);
     });
+
+    it("requires class credits when opening classes or categories", () => {
+        const missing = createPackageSchema.safeParse({
+            name: "Studio",
+            activityType: "gym",
+            duration: "1 month",
+            price: 900,
+            includesOpenGym: false,
+            opensCategoryIds: ["507f1f77bcf86cd799439011"],
+        });
+        expect(missing.success).toBe(false);
+
+        const ok = createPackageSchema.safeParse({
+            name: "Studio",
+            activityType: "gym",
+            duration: "1 month",
+            price: 900,
+            includesOpenGym: false,
+            opensCategoryIds: ["507f1f77bcf86cd799439011"],
+            classCredits: 8,
+        });
+        expect(ok.success).toBe(true);
+    });
+
+    it("accepts all-access Ultimate packages without class credits or category picks", () => {
+        const result = createPackageSchema.safeParse({
+            name: "Ultimate",
+            activityType: "gym",
+            duration: "1 month",
+            price: 5000,
+            opensAllClasses: true,
+            includesOpenGym: false,
+            opensClassIds: [],
+            opensCategoryIds: [],
+        });
+        expect(result.success).toBe(true);
+    });
+
+    it("rejects packages with neither open gym nor class access", () => {
+        const result = createPackageSchema.safeParse({
+            name: "Empty",
+            activityType: "gym",
+            duration: "1 month",
+            price: 100,
+            includesOpenGym: false,
+            opensClassIds: [],
+            opensCategoryIds: [],
+        });
+        expect(result.success).toBe(false);
+    });
 });
 
 describe("updateSubscriptionSchema", () => {

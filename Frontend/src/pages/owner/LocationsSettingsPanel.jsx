@@ -14,12 +14,12 @@ import { useI18n } from '../../i18n/useI18n';
 
 export default function LocationsSettingsPanel() {
   const { t } = useI18n();
-  const { hasFeature, limits, usage } = useTenant();
+  const { hasFeature, limits, usage, isGymClassesMode, currency } = useTenant();
   const { refreshLocations } = useLocationScope();
   const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({ name: '', branch_location: '' });
+  const [form, setForm] = useState({ name: '', branch_location: '', openGymDropInPrice: '' });
   const [editingId, setEditingId] = useState(null);
 
   const multi = hasFeature('multi_branches');
@@ -41,7 +41,7 @@ export default function LocationsSettingsPanel() {
   useEffect(() => { load(); }, [load]);
 
   const resetForm = () => {
-    setForm({ name: '', branch_location: '' });
+    setForm({ name: '', branch_location: '', openGymDropInPrice: '' });
     setEditingId(null);
   };
 
@@ -50,6 +50,7 @@ export default function LocationsSettingsPanel() {
     setForm({
       name: loc.name || '',
       branch_location: loc.branch_location || '',
+      openGymDropInPrice: loc.openGymDropInPrice == null ? '' : String(loc.openGymDropInPrice),
     });
   };
 
@@ -61,18 +62,21 @@ export default function LocationsSettingsPanel() {
     }
     setSaving(true);
     try {
+      const payload = {
+        name,
+        branch_location: form.branch_location.trim(),
+      };
+      if (isGymClassesMode) {
+        payload.openGymDropInPrice = form.openGymDropInPrice === ''
+          ? null
+          : Number(form.openGymDropInPrice);
+      }
       if (editingId) {
-        await updateLocation(editingId, {
-          name,
-          branch_location: form.branch_location.trim(),
-        });
+        await updateLocation(editingId, payload);
         toast.success(t('Location updated'));
       } else {
         // Let the API enforce plan/feature/limits — avoid stale client feature flags
-        await createLocation({
-          name,
-          branch_location: form.branch_location.trim(),
-        });
+        await createLocation(payload);
         toast.success(t('Location created'));
       }
       resetForm();
@@ -155,6 +159,14 @@ export default function LocationsSettingsPanel() {
                         </a>
                       </>
                     ) : null}
+                    {isGymClassesMode ? (
+                      <>
+                        {' · '}
+                        {loc.openGymDropInPrice == null
+                          ? t('Open gym: default')
+                          : t('Open gym: {price} {currency}', { price: loc.openGymDropInPrice, currency })}
+                      </>
+                    ) : null}
                   </div>
                 </div>
                 <button
@@ -207,6 +219,17 @@ export default function LocationsSettingsPanel() {
             placeholder="https://maps.google.com/..."
             dir="ltr"
           />
+          {isGymClassesMode && (
+            <Input
+              label={t('Open gym / day-use drop-in ({currency})', { currency })}
+              type="number"
+              min="0"
+              value={form.openGymDropInPrice}
+              onChange={(e) => setForm((f) => ({ ...f, openGymDropInPrice: e.target.value }))}
+              placeholder={t('Leave blank for gym default')}
+              hint={t('Override the default open-gym drop-in price for this branch only')}
+            />
+          )}
           <div style={{ display: 'flex', gap: 10 }}>
             <Btn variant="primary" onClick={handleSave} disabled={saving}>
               {saving ? <><Spinner size="sm" /> {t('Saving…')}</> : (

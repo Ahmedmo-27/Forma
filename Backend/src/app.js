@@ -11,12 +11,16 @@ const {
     UPLOAD_READ_WINDOW_MS,
 } = require("./middleware/rateLimitBudgets");
 const { withRateLimitStore } = require("./middleware/rateLimitStore");
+const { rateLimitKey } = require("./middleware/rateLimitKey");
 
 const Member = require("./models/Member");
 const userRoutes = require("./routes/userRoutes");
 const membersRoutes = require("./routes/membersRoutes");
 const salesRequestRoutes = require("./routes/salesRequestRoutes");
 const packageRoutes = require("./routes/packageRoutes");
+const classRoutes = require("./routes/classRoutes");
+const scheduleRoutes = require("./routes/scheduleRoutes");
+const dropInRoutes = require("./routes/dropInRoutes");
 const packageExceptionRoutes = require("./routes/packageExceptionRoutes");
 const whatsappTemplateRoutes = require("./routes/whatsappTemplateRoutes");
 const whatsappSessionRoutes = require("./routes/whatsappSessionRoutes");
@@ -26,6 +30,8 @@ const notificationRoutes = require("./routes/notificationRoutes");
 const announcementRoutes = require("./routes/announcementRoutes");
 const requestId = require("./middleware/requestId");
 const requestLogger = require("./middleware/requestLogger");
+const securityMonitor = require("./middleware/securityMonitor");
+const { ipBlacklistMiddleware } = require("./middleware/ipBlacklist");
 const errorHandler = require("./middleware/errorHandler");
 const sanitizeRequest = require("./middleware/sanitize");
 const { protect } = require("./middleware/authMiddleware");
@@ -120,13 +126,16 @@ app.use(cors({
 
 app.use(cookieParser());
 app.use(express.json({ limit: "100kb" }));
-app.use(sanitizeRequest);
 app.use(requestId);
 app.use(requestLogger);
+app.use(ipBlacklistMiddleware);
+app.use(securityMonitor);
+app.use(sanitizeRequest);
 
 const globalLimiter = rateLimit(withRateLimitStore({
     windowMs: GLOBAL_WINDOW_MS,
     max: GLOBAL_API_MAX,
+    keyGenerator: rateLimitKey,
     standardHeaders: true,
     legacyHeaders: false,
     handler: (req, res, _next, options) => {
@@ -160,6 +169,10 @@ app.use("/api/users", userRoutes);
 app.use("/api/members", membersRoutes);
 app.use("/api/sales-requests", salesRequestRoutes);
 app.use("/api/packages", packageRoutes);
+app.use("/api/classes", classRoutes);
+app.use("/api/class-categories", require("./routes/classCategoryRoutes"));
+app.use("/api/schedule", scheduleRoutes);
+app.use("/api/drop-ins", dropInRoutes);
 app.use("/api/package-exceptions", packageExceptionRoutes);
 app.use("/api/whatsapp-templates", whatsappTemplateRoutes);
 app.use("/api/whatsapp", whatsappSessionRoutes);

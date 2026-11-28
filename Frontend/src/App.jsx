@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import DirectionalToaster from './components/DirectionalToaster';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { TenantProvider, useTenant } from './context/TenantContext';
@@ -47,6 +47,11 @@ import SalesPersonProfile from './pages/sales/SalesPersonProfile';
 import ReceptionistProfile from './pages/sales/ReceptionistProfile';
 import ManageStaff        from './pages/sales/ManageStaff';
 import ManagePackages     from './pages/sales/ManagePackages';
+import ManageClasses      from './pages/sales/ManageClasses';
+import ManageClassCategories from './pages/sales/ManageClassCategories';
+import ClassSchedule      from './pages/sales/ClassSchedule';
+import DropInPricing      from './pages/sales/DropInPricing';
+import DropIns            from './pages/sales/DropIns';
 import ManageWhatsAppTemplates from './pages/sales/ManageWhatsAppTemplates';
 import ConnectWhatsApp from './pages/account/ConnectWhatsApp';
 import ConnectChannels from './pages/account/ConnectChannels';
@@ -119,6 +124,11 @@ const PAGES = {
   CallCenter,
   ManageStaff,
   ManagePackages,
+  ManageClasses,
+  ManageClassCategories,
+  ClassSchedule,
+  DropInPricing,
+  DropIns,
   ManageWhatsAppTemplates,
   TargetDashboard,
   SalesSubscriptions,
@@ -558,21 +568,31 @@ export default function App() {
           />
         </Routes>
 
-        <DirectionalToaster
-          toastOptions={{
-            duration: 3500,
-            style: {
-              background: '#191919',
-              color:      '#f0f0f0',
-              border:     '1px solid #2a2a2a',
-              fontSize:   '13px',
-              borderRadius: '8px',
-            },
-            success: { iconTheme: { primary: '#22c55e', secondary: '#191919' } },
-            error:   { iconTheme: { primary: '#ef4444', secondary: '#191919' } },
-          }}
-        />
+        <AppToaster />
       </BrowserRouter>
     </ErrorBoundary>
+  );
+}
+
+/** Tenant toaster only — platform console mounts its own PlatformToaster. */
+function AppToaster() {
+  const { pathname } = useLocation();
+  if (pathname.startsWith('/platform')) return null;
+
+  return (
+    <DirectionalToaster
+      toastOptions={{
+        duration: 3500,
+        style: {
+          background: '#191919',
+          color:      '#f0f0f0',
+          border:     '1px solid #2a2a2a',
+          fontSize:   '13px',
+          borderRadius: '8px',
+        },
+        success: { iconTheme: { primary: '#22c55e', secondary: '#191919' } },
+        error:   { iconTheme: { primary: '#ef4444', secondary: '#191919' } },
+      }}
+    />
   );
 }

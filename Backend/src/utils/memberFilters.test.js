@@ -93,23 +93,25 @@ describe("member list filters", () => {
         expect(filter["subscriptions.endDate"]).toBeUndefined();
     });
 
-    it("counts each status with countDocuments so string ids still match", async () => {
-        const calls = [];
+    it("counts each status with one aggregate so string ids still match", async () => {
         const Member = {
-            countDocuments: vi.fn(async (filter) => {
-                calls.push(filter);
-                if (filter.status === "active") return 4;
-                if (filter.status === "frozen") return 1;
-                if (filter.status === "expired") return 2;
-                if (filter.status === "guest") return 3;
-                if (filter.isBlocked) return 1;
-                return 10;
-            }),
+            aggregate: vi.fn(async () => [{
+                total: [{ n: 10 }],
+                blocked: [{ n: 1 }],
+                active: [{ n: 4 }],
+                frozen: [{ n: 1 }],
+                expired: [{ n: 2 }],
+                guest: [{ n: 3 }],
+            }]),
         };
-        const stats = await getMemberStatusStats(Member, { assignedSales: "507f1f77bcf86cd799439011" });
+        const baseFilter = { assignedSales: "507f1f77bcf86cd799439011" };
+        const stats = await getMemberStatusStats(Member, baseFilter);
         expect(stats).toEqual({ total: 10, active: 4, frozen: 1, expired: 2, guest: 3, blocked: 1 });
-        expect(calls.every((filter) => filter.assignedSales === "507f1f77bcf86cd799439011")).toBe(true);
-        expect(Member.countDocuments).toHaveBeenCalled();
+        expect(Member.aggregate).toHaveBeenCalledTimes(1);
+        const pipeline = Member.aggregate.mock.calls[0][0];
+        expect(pipeline[0]).toEqual({ $match: baseFilter });
+        expect(pipeline[1].$facet.active[0].$match).toEqual({ status: "active", isBlocked: { $ne: true } });
+        expect(pipeline[1].$facet.blocked[0].$match).toEqual({ isBlocked: true });
     });
 
     it("supports date period from/to and transfer type filtering in member list", () => {
@@ -299,21 +301,23 @@ describe("member list filters", () => {
         expect(range.$lte).toEqual(end);
     });
 
-    it("passes isBlocked: { $ne: true } in status stats queries", async () => {
-        const statusCalls = [];
+    it("passes isBlocked: { $ne: true } in status facet matches", async () => {
         const Member = {
-            countDocuments: vi.fn(async (filter) => {
-                statusCalls.push(filter);
-                return 1;
-            }),
+            aggregate: vi.fn(async () => [{
+                total: [],
+                blocked: [],
+                active: [],
+                frozen: [],
+                expired: [],
+                guest: [],
+            }]),
         };
-        await getMemberStatusStats(Member, {});
-        const nonBlockedStatusCalls = statusCalls.filter(c => c.status);
-        expect(nonBlockedStatusCalls.length).toBe(4);
-        nonBlockedStatusCalls.forEach(call => {
-            expect(call.isBlocked).toEqual({ $ne: true });
-        });
-        const blockedCall = statusCalls.find(c => c.isBlocked === true);
-        expect(blockedCall).toBeDefined();
+        const stats = await getMemberStatusStats(Member, {});
+        expect(stats).toEqual({ total: 0, active: 0, frozen: 0, expired: 0, guest: 0, blocked: 0 });
+        const facet = Member.aggregate.mock.calls[0][0][1].$facet;
+        for (const status of ["active", "frozen", "expired", "guest"]) {
+            expect(facet[status][0].$match).toEqual({ status, isBlocked: { $ne: true } });
+        }
+        expect(facet.blocked[0].$match).toEqual({ isBlocked: true });
     });
 });

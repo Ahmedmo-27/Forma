@@ -163,4 +163,115 @@ describe("checkInOptions", () => {
         expect(ptSessionsLeft({ PT_sessions: 3, used_PT_sessions: 5 })).toBe(0);
         expect(ptSessionsLeft({})).toBe(0);
     });
+
+    it("hides class choices when classesEnabled is false (gym-only tenant)", () => {
+        const withClasses = member({
+            subscriptions: [sub(new Date(2026, 9, 1), new Date(2026, 11, 1), {
+                packageSnapshot: {
+                    activityType: "gym",
+                    name: "Studio 8",
+                    duration: "1 month",
+                    price: 900,
+                    includesOpenGym: false,
+                    opensCategoryIds: ["studio"],
+                    classCredits: 8,
+                },
+                classCreditsUsed: 0,
+            })],
+        });
+        const disabled = checkInOptions(withClasses, {
+            now: NOW,
+            dayStart: DAY_START,
+            classesEnabled: false,
+        });
+        expect(disabled.class).toBe(false);
+        expect(disabled.classPackages).toEqual([]);
+        expect(checkInChoiceKeys(disabled)).toEqual([]);
+    });
+
+    it("offers class check-in for category packages when Gym + Classes is on", () => {
+        const withClasses = member({
+            subscriptions: [sub(new Date(2026, 9, 1), new Date(2026, 11, 1), {
+                packageSnapshot: {
+                    activityType: "gym",
+                    name: "Studio 8",
+                    duration: "1 month",
+                    price: 900,
+                    includesOpenGym: false,
+                    opensCategoryIds: ["studio"],
+                    classCredits: 8,
+                },
+                classCreditsUsed: 2,
+            })],
+        });
+        const options = checkInOptions(withClasses, {
+            now: NOW,
+            dayStart: DAY_START,
+            classesEnabled: true,
+        });
+        expect(options.class).toBe(true);
+        expect(options.gym).toBe(false);
+        expect(options.classPackages[0]).toMatchObject({
+            packageName: "Studio 8",
+            opensCategoryIds: ["studio"],
+            classCredits: 8,
+            classCreditsLeft: 6,
+        });
+        expect(checkInChoiceKeys(options)).toEqual(["class"]);
+    });
+
+    it("offers class check-in for all-access Ultimate packages without burning a finite pool", () => {
+        const ultimate = member({
+            subscriptions: [sub(new Date(2026, 9, 1), new Date(2026, 11, 1), {
+                packageSnapshot: {
+                    activityType: "gym",
+                    name: "Ultimate",
+                    duration: "1 month",
+                    price: 5000,
+                    includesOpenGym: true,
+                    opensAllClasses: true,
+                    classCredits: 10000,
+                },
+                classCreditsUsed: 40,
+            })],
+        });
+        const options = checkInOptions(ultimate, {
+            now: NOW,
+            dayStart: DAY_START,
+            classesEnabled: true,
+        });
+        expect(options).toMatchObject({ gym: true, class: true });
+        expect(options.classPackages[0]).toMatchObject({
+            opensAllClasses: true,
+            unlimitedClasses: true,
+            classCredits: null,
+            classCreditsLeft: null,
+        });
+        expect(checkInChoiceKeys(options)).toEqual(["gym", "class"]);
+    });
+
+    it("does not offer class when credits are exhausted on a finite pool", () => {
+        const exhausted = member({
+            subscriptions: [sub(new Date(2026, 9, 1), new Date(2026, 11, 1), {
+                packageSnapshot: {
+                    activityType: "gym",
+                    name: "Studio 8",
+                    duration: "1 month",
+                    price: 900,
+                    includesOpenGym: true,
+                    opensClassIds: ["c1"],
+                    classCredits: 2,
+                },
+                classCreditsUsed: 2,
+            })],
+        });
+        const options = checkInOptions(exhausted, {
+            now: NOW,
+            dayStart: DAY_START,
+            classesEnabled: true,
+        });
+        expect(options.gym).toBe(true);
+        expect(options.class).toBe(false);
+        expect(options.classPackages).toEqual([]);
+    });
 });

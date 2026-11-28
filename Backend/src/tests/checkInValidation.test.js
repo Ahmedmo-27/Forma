@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import mongoose from "mongoose";
 import Member from "../models/Member";
+import Tenant from "../models/Tenant";
 import { checkInMember } from "../controllers/memberController";
 
 describe("Check-in validation & package enforcement", () => {
@@ -10,6 +11,7 @@ describe("Check-in validation & package enforcement", () => {
     const makeReqRes = (memberId = "S100") => {
         const req = {
             params: { memberId },
+            body: {},
             user: { id: mockUserId, tenantId: mockTenantId, role: "Receptionist" },
         };
         const res = {
@@ -21,6 +23,9 @@ describe("Check-in validation & package enforcement", () => {
 
     beforeEach(() => {
         vi.restoreAllMocks();
+        vi.spyOn(Tenant, "findById").mockReturnValue({
+            select: () => ({ lean: vi.fn().mockResolvedValue({ settings: { gymMode: "gym" } }) }),
+        });
     });
 
     it("rejects non-existent member with 404", async () => {

@@ -1,4 +1,4 @@
-import { DoorOpen, Dumbbell, Flame, PersonStanding, Swords, Target, Zap } from 'lucide-react';
+import { CalendarDays, DoorOpen, Dumbbell, Flame, PersonStanding, Swords, Target, Zap } from 'lucide-react';
 import { Modal, Spinner, CAIRO_ZONE } from './ui';
 import { useI18n } from '../i18n/useI18n';
 import { useFormat } from '../i18n/useFormat';
@@ -11,6 +11,7 @@ const ACTIVITY_ICONS = {
   kickboxing: Zap,
   calisthenics: PersonStanding,
   pt: Dumbbell,
+  class: CalendarDays,
 };
 
 function Choice({ icon: Icon, title, lines, onClick, disabled }) {
@@ -63,6 +64,7 @@ function Choice({ icon: Icon, title, lines, onClick, disabled }) {
 function activityTitle(t, activityType) {
   if (activityType === 'gym') return t('Regular gym');
   if (activityType === 'pt') return t('PT session');
+  if (activityType === 'class') return t('Class');
   return t(activityType);
 }
 
@@ -71,6 +73,12 @@ function promptMessage(t, prompt) {
   const hasPt = Array.isArray(prompt?.options)
     ? prompt.options.includes('pt')
     : Number(prompt?.member?.ptSessionsLeft) > 0;
+  const hasClass = Array.isArray(prompt?.options)
+    ? prompt.options.includes('class')
+    : Boolean((prompt?.classPackages || prompt?.member?.classPackages || []).length);
+  if (hasClass && (packages.length > 0 || hasPt)) {
+    return t('This member can check in for open gym and/or a class. Ask them what they are attending today, then pick one.');
+  }
   if (packages.length > 1 && hasPt) {
     return t('This member has multiple active packages and PT sessions. Ask them what they are attending today, then pick one.');
   }
@@ -92,10 +100,12 @@ export default function CheckInTypeModal({ prompt, busy = false, onChoose, onClo
   const { fmtDate } = useFormat();
   const member = prompt?.member || {};
   const packages = prompt?.packages || member.packages || [];
+  const classPackages = prompt?.classPackages || member.classPackages || [];
   const options = Array.isArray(prompt?.options) && prompt.options.length
     ? prompt.options
     : [
       ...packages.map((pkg) => pkg.activityType),
+      ...(classPackages.length ? ['class'] : []),
       ...(member.ptSessionsLeft > 0 ? ['pt'] : []),
     ];
   const packageByType = Object.fromEntries(
@@ -115,6 +125,22 @@ export default function CheckInTypeModal({ prompt, busy = false, onChoose, onClo
             : t('{count} sessions left', { count: sessionsLeft }),
           member.coachName ? t('Coach: {name}', { name: member.coachName }) : null,
           t('Uses 1 PT session'),
+        ],
+      };
+    }
+    if (key === 'class') {
+      const first = classPackages[0];
+      const creditsLeft = first?.classCreditsLeft;
+      return {
+        key: 'class',
+        icon: ACTIVITY_ICONS.class,
+        title: activityTitle(t, 'class'),
+        lines: [
+          first?.packageName || null,
+          first?.unlimitedClasses
+            ? t('Unlimited class sessions')
+            : (creditsLeft != null ? t('{count} class sessions left', { count: creditsLeft }) : null),
+          t('Uses 1 class credit'),
         ],
       };
     }

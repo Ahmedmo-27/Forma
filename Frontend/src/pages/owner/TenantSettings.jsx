@@ -146,6 +146,9 @@ export default function TenantSettings() {
   const [packageTransferFee, setPackageTransferFee] = useState('0');
   const [activities, setActivities] = useState(KNOWN_ACTIVITIES);
   const [customActivity, setCustomActivity] = useState('');
+  const [gymMode, setGymMode] = useState('gym');
+  const [defaultClassDropInPrice, setDefaultClassDropInPrice] = useState('0');
+  const [defaultOpenGymDropInPrice, setDefaultOpenGymDropInPrice] = useState('0');
 
   // WhatsApp connection states
   const [waSession, setWaSession] = useState(null);
@@ -179,6 +182,9 @@ export default function TenantSettings() {
       if (tenant.settings.enabledActivities?.length > 0) {
         setActivities(tenant.settings.enabledActivities);
       }
+      setGymMode(tenant.settings.gymMode === 'gym_classes' ? 'gym_classes' : 'gym');
+      setDefaultClassDropInPrice(String(tenant.settings.defaultClassDropInPrice ?? 0));
+      setDefaultOpenGymDropInPrice(String(tenant.settings.defaultOpenGymDropInPrice ?? 0));
     }
   }, [tenant]);
 
@@ -380,6 +386,9 @@ export default function TenantSettings() {
         },
         packageTransferFee: transferFee,
         enabledActivities: activities,
+        gymMode,
+        defaultClassDropInPrice: Number(defaultClassDropInPrice) || 0,
+        defaultOpenGymDropInPrice: Number(defaultOpenGymDropInPrice) || 0,
         settings: {
           branding: {
             displayName: displayName.trim() || undefined,
@@ -393,6 +402,9 @@ export default function TenantSettings() {
           },
           packageTransferFee: transferFee,
           enabledActivities: activities,
+          gymMode,
+          defaultClassDropInPrice: Number(defaultClassDropInPrice) || 0,
+          defaultOpenGymDropInPrice: Number(defaultOpenGymDropInPrice) || 0,
         },
       };
 
@@ -981,6 +993,43 @@ export default function TenantSettings() {
                   hint={t('Default fee charged to the original member when their current package is transferred. Staff can change it on each transfer.')}
                 />
               </div>
+            </Card>
+
+            <Card>
+              <CardHeader
+                title={t('Gym type')}
+                sub={t('Gym is open-floor memberships only. Gym + Classes unlocks a class catalog, package inclusions, and class attendance at check-in.')}
+              />
+              <div style={{ marginTop: 16, maxWidth: 420 }}>
+                <Select
+                  label={t('Facility mode')}
+                  value={gymMode}
+                  onChange={(e) => setGymMode(e.target.value === 'gym_classes' ? 'gym_classes' : 'gym')}
+                >
+                  <option value="gym">{t('Gym')}</option>
+                  <option value="gym_classes">{t('Gym + Classes')}</option>
+                </Select>
+              </div>
+              {gymMode === 'gym_classes' && (
+                <div style={{ marginTop: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, maxWidth: 560 }}>
+                  <Input
+                    label={t('Default open gym / day-use ({currency})', { currency })}
+                    type="number"
+                    min="0"
+                    value={defaultOpenGymDropInPrice}
+                    onChange={(e) => setDefaultOpenGymDropInPrice(e.target.value)}
+                    hint={t('Used when a branch has no override')}
+                  />
+                  <Input
+                    label={t('Default class drop-in ({currency})', { currency })}
+                    type="number"
+                    min="0"
+                    value={defaultClassDropInPrice}
+                    onChange={(e) => setDefaultClassDropInPrice(e.target.value)}
+                    hint={t('Used when a class has no override')}
+                  />
+                </div>
+              )}
             </Card>
 
             <Card>

@@ -1,11 +1,13 @@
 const rateLimit = require("express-rate-limit");
 const { ANALYTICS_MAX, ANALYTICS_WINDOW_MS } = require("./rateLimitBudgets");
 const { withRateLimitStore } = require("./rateLimitStore");
+const { rateLimitKey } = require("./rateLimitKey");
 
 /** Stricter budget for /api/bi and /api/analytics (expensive aggregations). */
 const analyticsLimiter = rateLimit(withRateLimitStore({
     windowMs: ANALYTICS_WINDOW_MS,
     max: ANALYTICS_MAX,
+    keyGenerator: rateLimitKey,
     standardHeaders: true,
     legacyHeaders: false,
     handler: (req, res, _next, options) => {

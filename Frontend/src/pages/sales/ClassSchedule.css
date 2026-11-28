@@ -1,0 +1,284 @@
+.cs-layout {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 16px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .cs-layout {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+}
+
+.cs-main {
+  flex: 2 1 0;
+  min-width: 0;
+}
+
+.cs-sidebar {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (min-width: 900px) {
+  .cs-sidebar {
+    width: 280px;
+    max-width: 320px;
+    position: sticky;
+    top: 12px;
+  }
+}
+
+.cs-calendar-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  overflow: hidden;
+  padding: 8px 10px 10px;
+}
+
+.cs-calendar-card .rdp-root {
+  --rdp-accent-color: var(--navy);
+  --rdp-accent-background-color: color-mix(in srgb, var(--navy) 12%, transparent);
+  --rdp-day-height: 36px;
+  --rdp-day-width: 36px;
+  --rdp-day_button-height: 34px;
+  --rdp-day_button-width: 34px;
+  --rdp-day_button-border-radius: 999px;
+  --rdp-nav-height: 2.25rem;
+  margin: 0 auto;
+  padding: 4px 2px;
+  font-size: 13px;
+  color: var(--t1);
+}
+
+.cs-calendar-card .rdp-month_caption {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.cs-calendar-card .rdp-weekday {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+.cs-calendar-card .rdp-today:not(.rdp-outside) {
+  font-weight: 700;
+}
+
+.cs-day-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.cs-day-nav button {
+  flex: 1;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--t2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cs-day-nav button:hover {
+  border-color: var(--border-md);
+  color: var(--t1);
+}
+
+.cs-day-nav button[data-active] {
+  border-color: var(--navy);
+  color: var(--navy);
+  background: color-mix(in srgb, var(--navy) 8%, var(--card));
+}
+
+.cs-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.cs-header-row h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--t1);
+}
+
+.cs-header-row p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--t3);
+}
+
+.cs-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.cs-table-wrap {
+  display: none;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--card);
+}
+
+@media (min-width: 768px) {
+  .cs-table-wrap {
+    display: block;
+  }
+
+  .cs-mobile-list {
+    display: none !important;
+  }
+}
+
+.cs-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.cs-table th {
+  text-align: start;
+  padding: 10px 14px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--t3);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.cs-table td {
+  padding: 12px 14px;
+  font-size: 13px;
+  color: var(--t2);
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.cs-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.cs-table tr:hover td {
+  background: color-mix(in srgb, var(--navy) 4%, var(--card));
+}
+
+.cs-class-name {
+  font-weight: 700;
+  color: var(--t1);
+}
+
+.cs-muted {
+  color: var(--t3);
+  font-size: 12px;
+}
+
+.cs-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--navy) 10%, transparent);
+  color: var(--navy);
+}
+
+.cs-badge.warn {
+  background: color-mix(in srgb, #b45309 12%, transparent);
+  color: #b45309;
+}
+
+.cs-badge.danger {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+}
+
+.cs-mobile-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cs-mobile-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cs-mobile-card-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.cs-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  text-align: center;
+  padding: 24px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 60%, var(--card));
+}
+
+.cs-empty strong {
+  font-size: 14px;
+  color: var(--t2);
+}
+
+.cs-empty span {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--t3);
+}
+
+.cs-recurring-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: start;
+  font: inherit;
+  color: inherit;
+}
+
+.cs-recurring-toggle:hover .cs-recurring-title {
+  color: var(--navy);
+}

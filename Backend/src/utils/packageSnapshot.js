@@ -16,6 +16,11 @@ const SNAPSHOT_FIELDS = [
     "description",
     "hasException",
     "free_pt_sessions",
+    "includesOpenGym",
+    "opensAllClasses",
+    "opensClassIds",
+    "opensCategoryIds",
+    "classCredits",
     "locationScope",
     "eligibleLocationIds",
 ];
@@ -36,6 +41,23 @@ function buildPackageSnapshot(source) {
     const sessionLimit = accessType === "sessions"
         ? Math.max(0, Number(plain.sessionLimit) || 0)
         : 0;
+    const opensAllClasses = Boolean(plain.opensAllClasses);
+    const opensClassIds = opensAllClasses
+        ? []
+        : (Array.isArray(plain.opensClassIds)
+            ? plain.opensClassIds.map((id) => id?._id || id).filter(Boolean)
+            : []);
+    const opensCategoryIds = opensAllClasses
+        ? []
+        : (Array.isArray(plain.opensCategoryIds)
+            ? plain.opensCategoryIds.map((id) => id?._id || id).filter(Boolean)
+            : []);
+    const includesOpenGym = opensAllClasses ? true : plain.includesOpenGym !== false;
+    const classCredits = opensAllClasses
+        ? 10000
+        : ((opensClassIds.length || opensCategoryIds.length)
+            ? Math.max(0, Number(plain.classCredits) || 0)
+            : 0);
 
     return {
         name: plain.name,
@@ -50,6 +72,11 @@ function buildPackageSnapshot(source) {
         description: plain.description ?? null,
         hasException: Boolean(plain.hasException),
         free_pt_sessions: Number(plain.free_pt_sessions) || 0,
+        includesOpenGym,
+        opensAllClasses,
+        opensClassIds,
+        opensCategoryIds,
+        classCredits,
         locationScope,
         eligibleLocationIds: locationScope === "branches" ? eligibleLocationIds : [],
     };

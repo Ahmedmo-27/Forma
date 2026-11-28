@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
@@ -7,6 +7,7 @@ import { useTenant } from '../../context/TenantContext';
 import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
+import DatePicker from '../../components/DatePicker';
 import OnboardingChecklist from './OnboardingChecklist';
 import {
   PageHeader, Card, CardHeader, StatCard,
@@ -58,7 +59,9 @@ export default function OwnerDashboard() {
   const gymName = branding?.displayName || tenant?.name || t('your gym');
   const navigate = useNavigate();
 
+  const [selectedDate, setSelectedDate] = useState(TODAY);
   const [loading, setLoading]       = useState(true);
+  const [dayLoading, setDayLoading] = useState(false);
   const [members, setMembers]       = useState([]);
   const [salesTeam, setSalesTeam]   = useState([]);
   const [coachTeam, setCoachTeam]   = useState([]);
@@ -70,7 +73,26 @@ export default function OwnerDashboard() {
   const [recentContracts, setRecentContracts] = useState([]);
   const [showActivity, setShowActivity] = useState(false);
 
+  const isToday = selectedDate === TODAY;
+  const selectedDateRef = useRef(selectedDate);
+  selectedDateRef.current = selectedDate;
+
+  const loadDayMetrics = useCallback(async (date) => {
+    setDayLoading(true);
+    try {
+      const [ciRes, revRes] = await Promise.allSettled([
+        getTodayCheckIns({ from: date, to: date }),
+        getSalesManagerRevenue({ date }),
+      ]);
+      if (ciRes.status === 'fulfilled') setCheckIns(ciRes.value.data.checkIns ?? []);
+      if (revRes.status === 'fulfilled') setRevenue(revRes.value.data);
+    } finally {
+      setDayLoading(false);
+    }
+  }, []);
+
   const load = useCallback(async (attempt = 0) => {
+    const date = selectedDateRef.current;
     setLoading(true);
     try {
       const results = await Promise.allSettled([
@@ -79,8 +101,8 @@ export default function OwnerDashboard() {
         getCoachTeam(),
         getReceptionistTeam(),
         getRequests(),
-        getTodayCheckIns(),
-        getSalesManagerRevenue(),
+        getTodayCheckIns({ from: date, to: date }),
+        getSalesManagerRevenue({ date }),
         getPackageExceptions({ status: 'pending', page: 1, limit: 1 }),
         getContracts({ page: 1, limit: 5 }),
       ]);
@@ -111,6 +133,13 @@ export default function OwnerDashboard() {
 
   useLocationEffect(() => { load(); }, [load]);
 
+  const onSelectDate = (next) => {
+    const date = next || TODAY;
+    if (date === selectedDate) return;
+    setSelectedDate(date);
+    loadDayMetrics(date);
+  };
+
   // derived stats
   const _activeMembers  = members.filter(m => m.status === 'active').length;
   const _frozenMembers  = members.filter(m => m.status === 'frozen').length;
@@ -118,28 +147,40 @@ export default function OwnerDashboard() {
   const _guestMembers   = members.filter(m => m.status === 'guest').length;
   const pendingReqs    = requests.filter(r => r.status === 'pending').length;
   const salesReps      = salesTeam.filter(u => u.role === 'Sales');
-  const monthKey       = TODAY.slice(0, 7);
+  const monthKey       = selectedDate.slice(0, 7);
   const monthRevenue   = revenue?.monthlyBreakdown?.find(m => m.month === monthKey)?.revenue ?? 0;
+  const dayRevenue     = revenue?.selectedDateRevenue ?? (isToday ? revenue?.todayRevenue ?? 0 : 0);
+  const shortDateLabel = fmtLocaleDate(`${selectedDate}T12:00:00`, { day: 'numeric', month: 'short', year: 'numeric' });
+  const revenueLabel   = isToday ? t("Today's Revenue") : t('Revenue on {date}', { date: shortDateLabel });
+  const checkInsLabel  = isToday ? t("Today's Check-Ins") : t('Check-Ins');
+  const checkInsTitle  = isToday
+    ? t("Today's Check-Ins ({count})", { count: checkIns.length })
+    : t('{label} ({count})', { label: t('Check-Ins'), count: checkIns.length });
+  const checkInsEmpty  = isToday ? t('No check-ins yet today') : t('No check-ins in this period');
 
-  // expiring this week
-  const now = new Date();
-  const weekFromNow = new Date(now.getTime() + 7 * 86400000);
+  // expiring this week (relative to the selected day)
+  const viewDay = new Date(`${selectedDate}T12:00:00`);
+  const weekFromView = new Date(viewDay.getTime() + 7 * 86400000);
   const expiringSoon = members.filter(m => {
     const sub = m.subscriptions?.at(-1);
     if (!sub?.endDate || m.status !== 'active') return false;
     const end = new Date(sub.endDate);
-    return end >= now && end <= weekFromNow;
+    return end >= viewDay && end <= weekFromView;
   });
 
   const firstName = user?.name?.split(' ')[0] ?? t('there');
-  const dateLabel = fmtLocaleDate(new Date(), {
-    weekday: 'long', day: '2-digit', month: 'long', year: 'numeric',
-  });
 
   return (
     <Layout>
       <PageHeader walkthrough="owner-dash-header" title={t('Dashboard')}>
-        <span style={{ fontSize: 12, color: 'var(--t4)' }}>{dateLabel}</span>
+        <div className="owner-dash-date" style={{ minWidth: 168 }}>
+          <DatePicker
+            value={selectedDate}
+            max={TODAY}
+            onChange={(e) => onSelectDate(e.target.value)}
+            fieldStyle={{ marginBottom: 0 }}
+          />
+        </div>
       </PageHeader>
 
       <div className="page-wrap" data-walkthrough="owner-dash-board" style={{ paddingTop: 20, paddingBottom: 32 }}>
@@ -161,11 +202,17 @@ export default function OwnerDashboard() {
             {/* KPI row */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap: 12, marginBottom: 20 }}>
               <StatCard label={t('Total Members')}    value={members.length}   color="brand"    onClick={hasAccess(user, 'members') ? () => navigate('/members') : undefined} />
-              <StatCard label={t("Today's Revenue")}  value={t('{amount} EGP', { amount: fmt(revenue?.todayRevenue ?? 0) })} color="success" onClick={hasAccess(user, 'targets') ? () => navigate('/sales/targets') : undefined} />
-              <StatCard label={t('This Month')}       value={t('{amount} EGP', { amount: fmt(monthRevenue) })}             color="brand"   onClick={hasAccess(user, 'targets') ? () => navigate('/sales/targets') : undefined} />
+              <div style={{ opacity: dayLoading ? 0.55 : 1, transition: 'opacity 0.15s' }}>
+                <StatCard label={revenueLabel}  value={t('{amount} EGP', { amount: fmt(dayRevenue) })} color="success" onClick={hasAccess(user, 'targets') ? () => navigate('/sales/targets') : undefined} />
+              </div>
+              <div style={{ opacity: dayLoading ? 0.55 : 1, transition: 'opacity 0.15s' }}>
+                <StatCard label={t('This Month')}       value={t('{amount} EGP', { amount: fmt(monthRevenue) })}             color="brand"   onClick={hasAccess(user, 'targets') ? () => navigate('/sales/targets') : undefined} />
+              </div>
               <StatCard label={t('Pending Packages')} value={pendingCount}     color={pendingCount > 0 ? 'warning' : 'default'} onClick={hasAccess(user, 'package_approvals') ? () => navigate('/accounting/package-requests') : undefined} />
               <StatCard label={t('Pending Requests')} value={pendingReqs}      color={pendingReqs > 0 ? 'warning' : 'default'}  onClick={hasAccess(user, 'approve_requests') ? () => navigate('/sales/requests') : undefined} />
-              <StatCard label={t("Today's Check-Ins")} value={checkIns.length} color="blue"    onClick={() => setShowActivity(true)} />
+              <div style={{ opacity: dayLoading ? 0.55 : 1, transition: 'opacity 0.15s' }}>
+                <StatCard label={checkInsLabel} value={checkIns.length} color="blue"    onClick={() => setShowActivity(true)} />
+              </div>
             </div>
 
             {/* Main grid */}
@@ -322,12 +369,12 @@ export default function OwnerDashboard() {
             boxShadow: '0 12px 40px rgba(15,23,42,0.18)',
           }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid var(--border)', position: 'sticky', top: 0, background: 'var(--card)', zIndex: 1 }}>
-              <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--t1)' }}>{t("Today's Check-Ins ({count})", { count: checkIns.length })}</h2>
+              <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--t1)' }}>{checkInsTitle}</h2>
               <button type="button" onClick={() => setShowActivity(false)} aria-label={t('Close')} style={{ background: 'none', border: '1px solid var(--border)', borderRadius: 5, width: 26, height: 26, cursor: 'pointer', color: 'var(--t3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><X size={14} aria-hidden /></button>
             </div>
             {checkIns.length === 0 ? (
               <div style={{ padding: '40px 20px', textAlign: 'center' }}>
-                <p style={{ fontSize: 14, color: 'var(--t3)' }}>{t('No check-ins yet today')}</p>
+                <p style={{ fontSize: 14, color: 'var(--t3)' }}>{checkInsEmpty}</p>
               </div>
             ) : (
               <div>

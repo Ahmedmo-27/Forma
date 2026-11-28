@@ -102,6 +102,9 @@ function sanitizeTenantResponse(tenant, plan, usage = {}) {
             enabledActivities: tenant.settings?.enabledActivities || [
                 "gym", "crossfit", "box", "mma", "kickboxing", "calisthenics",
             ],
+            gymMode: tenant.settings?.gymMode === "gym_classes" ? "gym_classes" : "gym",
+            defaultClassDropInPrice: Number(tenant.settings?.defaultClassDropInPrice) || 0,
+            defaultOpenGymDropInPrice: Number(tenant.settings?.defaultOpenGymDropInPrice) || 0,
             whatsapp: {
                 phoneNumberId: tenant.settings?.whatsapp?.phoneNumberId || null,
                 businessAccountId: tenant.settings?.whatsapp?.businessAccountId || null,
@@ -255,7 +258,19 @@ const updateMyTenantSettings = async (req, res) => {
         }
 
         const raw = req.body.settings ? { ...req.body.settings, ...req.body } : req.body;
-        const { branding, locale, enabledActivities, whatsapp, featureConfig, notifications, onboarding, billingProfile } = raw;
+        const {
+            branding,
+            locale,
+            enabledActivities,
+            gymMode,
+            defaultClassDropInPrice,
+            defaultOpenGymDropInPrice,
+            whatsapp,
+            featureConfig,
+            notifications,
+            onboarding,
+            billingProfile,
+        } = raw;
 
         if (billingProfile && req.user.role !== "Owner") {
             return res.status(403).json({ message: "Only the gym owner can change the billing profile" });
@@ -299,6 +314,29 @@ const updateMyTenantSettings = async (req, res) => {
         if (Array.isArray(enabledActivities)) {
             tenant.settings.enabledActivities = enabledActivities;
             tenant.markModified("settings.enabledActivities");
+        }
+
+        if (gymMode !== undefined && gymMode !== null && gymMode !== "") {
+            const { normalizeGymMode } = require("../utils/gymMode");
+            tenant.settings.gymMode = normalizeGymMode(gymMode);
+            tenant.markModified("settings.gymMode");
+        }
+
+        if (defaultClassDropInPrice !== undefined && defaultClassDropInPrice !== null && defaultClassDropInPrice !== "") {
+            const n = Number(defaultClassDropInPrice);
+            if (!Number.isFinite(n) || n < 0) {
+                return res.status(400).json({ message: "Enter a valid default class drop-in price" });
+            }
+            tenant.settings.defaultClassDropInPrice = n;
+            tenant.markModified("settings.defaultClassDropInPrice");
+        }
+        if (defaultOpenGymDropInPrice !== undefined && defaultOpenGymDropInPrice !== null && defaultOpenGymDropInPrice !== "") {
+            const n = Number(defaultOpenGymDropInPrice);
+            if (!Number.isFinite(n) || n < 0) {
+                return res.status(400).json({ message: "Enter a valid default open-gym drop-in price" });
+            }
+            tenant.settings.defaultOpenGymDropInPrice = n;
+            tenant.markModified("settings.defaultOpenGymDropInPrice");
         }
 
         if (whatsapp) {

@@ -10,6 +10,8 @@ import {
   RefreshCw,
   ScrollText,
   Shield,
+  Tags,
+  Ticket,
   UserRound,
   Users,
   Wrench,
@@ -23,10 +25,11 @@ import { useTenant } from '../context/TenantContext';
 import { routeFeatureAllowed } from '../lib/canSeeRoute';
 import { useI18n } from '../i18n/useI18n';
 
-function MgmtCard({ icon: Icon, title, sub, to, iconBg = '#F0F9FF' }) {
+function MgmtCard({ icon: Icon, title, sub, to, iconBg = '#F0F9FF', walkthrough }) {
   const navigate = useNavigate();
   return (
     <div
+      data-walkthrough={walkthrough || undefined}
       onClick={() => navigate(to)}
       style={{
         display: 'flex', alignItems: 'center', gap: 14,
@@ -72,7 +75,7 @@ export default function Management() {
   usePageTitle(t('Management'));
   const { user } = useAuth();
 
-  const { hasFeature } = useTenant();
+  const { hasFeature, isGymClassesMode } = useTenant();
 
   // Each card needs the person's access key AND the gym's plan feature for its page.
   const allow = (key, to) => hasAccess(user, key) && routeFeatureAllowed(hasFeature, to);
@@ -80,6 +83,11 @@ export default function Management() {
   const show = {
     requests: allow(['approve_requests', 'request_assignment', 'request_takeover'], '/sales/requests'),
     packages: allow('packages', '/sales/packages'),
+    classes: isGymClassesMode && allow('packages', '/sales/classes'),
+    classCategories: isGymClassesMode && allow('packages', '/sales/class-categories'),
+    schedule: isGymClassesMode && allow('packages', '/sales/schedule'),
+    dropInPricing: isGymClassesMode && allow('packages', '/sales/drop-in-pricing'),
+    dropIns: isGymClassesMode && allow(['check_in', 'packages'], '/sales/drop-ins'),
     whatsapp: allow('whatsapp_templates', whatsappTo),
     salesTeam: allow('sales_team', '/sales/team'),
     staff: allow('staff', '/sales/staff'),
@@ -101,25 +109,40 @@ export default function Management() {
       <div className="page-wrap" data-walkthrough="management-board" style={{ paddingTop: 24, paddingBottom: 40 }}>
 
         {/* ── Operations ──────────────────────────────────────── */}
-        {(show.requests || show.packages || show.whatsapp || show.coachAttendance || show.assignCoaches || show.maintenance) && (
+        {(show.requests || show.packages || show.classes || show.classCategories || show.schedule || show.dropInPricing || show.dropIns || show.whatsapp || show.coachAttendance || show.assignCoaches || show.maintenance) && (
           <Section title={t('Operations')} sub={t('Requests, packages, attendance and assignments')}>
             {show.requests && (
-              <MgmtCard icon={ClipboardList} title={t('Requests')}    sub={t('Package assignment requests')}      to="/sales/requests"           iconBg="#F0F9FF" />
+              <MgmtCard walkthrough="mgmt-requests" icon={ClipboardList} title={t('Requests')}    sub={t('Package assignment requests')}      to="/sales/requests"           iconBg="#F0F9FF" />
             )}
             {show.packages && (
-              <MgmtCard icon={Package} title={t('Packages')}    sub={t('Manage membership packages')}       to="/sales/packages"           iconBg="#F0F9FF" />
+              <MgmtCard walkthrough="mgmt-packages" icon={Package} title={t('Packages')}    sub={t('Manage membership packages')}       to="/sales/packages"           iconBg="#F0F9FF" />
+            )}
+            {show.classes && (
+              <MgmtCard walkthrough="mgmt-classes" icon={CalendarDays} title={t('Classes')} sub={t('Class catalog for package inclusions')} to="/sales/classes" iconBg="#F0F9FF" />
+            )}
+            {show.classCategories && (
+              <MgmtCard walkthrough="mgmt-class-categories" icon={Tags} title={t('Class categories')} sub={t('Group classes for category packages')} to="/sales/class-categories" iconBg="#F0F9FF" />
+            )}
+            {show.schedule && (
+              <MgmtCard walkthrough="mgmt-schedule" icon={CalendarDays} title={t('Schedule')} sub={t('Daily class timetable and recurring sessions')} to="/sales/schedule" iconBg="#F0F9FF" />
+            )}
+            {show.dropInPricing && (
+              <MgmtCard walkthrough="mgmt-drop-in-pricing" icon={Ticket} title={t('Drop-in pricing')} sub={t('Defaults plus per-class and per-branch prices')} to="/sales/drop-in-pricing" iconBg="#F0F9FF" />
+            )}
+            {show.dropIns && (
+              <MgmtCard walkthrough="mgmt-drop-ins" icon={Ticket} title={t('Drop-ins')} sub={t('Record open gym and class drop-ins')} to="/sales/drop-ins" iconBg="#F0F9FF" />
             )}
             {show.maintenance && (
-              <MgmtCard icon={Wrench} title={t('Maintenance')} sub={t('Branch maintenance checklist')} to="/maintenance" iconBg="#F0F9FF" />
+              <MgmtCard walkthrough="mgmt-maintenance" icon={Wrench} title={t('Maintenance')} sub={t('Branch maintenance checklist')} to="/maintenance" iconBg="#F0F9FF" />
             )}
             {show.coachAttendance && (
-              <MgmtCard icon={CalendarDays} title={t('Attendance')} sub={t('Peak check-in times by weekday and hour')} to="/coach/attendance" iconBg="#F0F9FF" />
+              <MgmtCard walkthrough="mgmt-attendance" icon={CalendarDays} title={t('Attendance')} sub={t('Peak check-in times by weekday and hour')} to="/coach/attendance" iconBg="#F0F9FF" />
             )}
             {show.assignCoaches && (
-              <MgmtCard icon={Dumbbell} title={t('Assign Coaches')} sub={t('Quick or bulk assign members to coaches')} to="/tasks" iconBg="#F0F9FF" />
+              <MgmtCard walkthrough="mgmt-assign-coaches" icon={Dumbbell} title={t('Assign Coaches')} sub={t('Quick or bulk assign members to coaches')} to="/tasks" iconBg="#F0F9FF" />
             )}
             {show.whatsapp && (
-              <MgmtCard icon={MessageCircle} title={t('WA Messages')} sub={t('WhatsApp message templates')}
+              <MgmtCard walkthrough="mgmt-wa-messages" icon={MessageCircle} title={t('WA Messages')} sub={t('WhatsApp message templates')}
                 to={whatsappTo}
                 iconBg="#F0FDF4" />
             )}
@@ -129,22 +152,22 @@ export default function Management() {
         {(show.salesTeam || show.staff || show.contracts || show.coachTeam || show.coachStaff || show.coachTransfers) && (
           <Section title={t('Team & Staff')} sub={t('Team members and staff accounts')}>
             {show.salesTeam && (
-              <MgmtCard icon={Users} title={t('Sales Team')}  sub={t('Sales team overview & stats')}      to="/sales/team"   iconBg="#FFF7ED" />
+              <MgmtCard walkthrough="mgmt-sales-team" icon={Users} title={t('Sales Team')}  sub={t('Sales team overview & stats')}      to="/sales/team"   iconBg="#FFF7ED" />
             )}
             {show.staff && (
-              <MgmtCard icon={UserRound} title={t('Create Staff Account')} sub={t('Create a new staff account')} to="/sales/staff" iconBg="#FFF7ED" />
+              <MgmtCard walkthrough="mgmt-create-staff" icon={UserRound} title={t('Create Staff Account')} sub={t('Create a new staff account')} to="/sales/staff" iconBg="#FFF7ED" />
             )}
             {show.contracts && (
-              <MgmtCard icon={ScrollText} title={t('Contracts')}   sub={t('All member contracts')}             to="/accounting/contract-history" iconBg="#FFF7ED" />
+              <MgmtCard walkthrough="mgmt-contracts" icon={ScrollText} title={t('Contracts')}   sub={t('All member contracts')}             to="/accounting/contract-history" iconBg="#FFF7ED" />
             )}
             {show.coachTeam && (
-              <MgmtCard icon={Users} title={t('Coach Team')}  sub={t('Coach team overview & stats')}      to="/coach/team"   iconBg="#FFF7ED" />
+              <MgmtCard walkthrough="mgmt-coach-team" icon={Users} title={t('Coach Team')}  sub={t('Coach team overview & stats')}      to="/coach/team"   iconBg="#FFF7ED" />
             )}
             {show.coachStaff && (
-              <MgmtCard icon={UserRound} title={t('Create Coach Account')} sub={t('Create a new coach account')} to="/coach/staff" iconBg="#FFF7ED" />
+              <MgmtCard walkthrough="mgmt-create-coach" icon={UserRound} title={t('Create Coach Account')} sub={t('Create a new coach account')} to="/coach/staff" iconBg="#FFF7ED" />
             )}
             {show.coachTransfers && (
-              <MgmtCard icon={RefreshCw} title={t('Transfers')}   sub={t('Coach member transfers log')}       to="/coach/my-transfers" iconBg="#FFF7ED" />
+              <MgmtCard walkthrough="mgmt-transfers" icon={RefreshCw} title={t('Transfers')}   sub={t('Coach member transfers log')}       to="/coach/my-transfers" iconBg="#FFF7ED" />
             )}
           </Section>
         )}
@@ -152,23 +175,23 @@ export default function Management() {
         {(show.teams || show.accessControl) && (
           <Section title={t('Admin')} sub={user?.role === 'Owner' ? t('Owner tools and staff access') : t('Staff access for your team')}>
             {show.teams && (
-              <MgmtCard icon={Building2} title={t('Teams Overview')} sub={t('All teams at a glance')}           to="/owner/teams"  iconBg="#F5F3FF" />
+              <MgmtCard walkthrough="mgmt-teams" icon={Building2} title={t('Teams Overview')} sub={t('All teams at a glance')}           to="/owner/teams"  iconBg="#F5F3FF" />
             )}
             {show.accessControl && (
-              <MgmtCard icon={Shield} title={t('Access Control')} sub={t('Manage role defaults, staff roles, and individual permissions')} to="/management/access" iconBg="#F5F3FF" />
+              <MgmtCard walkthrough="mgmt-access" icon={Shield} title={t('Access Control')} sub={t('Manage role defaults, staff roles, and individual permissions')} to="/management/access" iconBg="#F5F3FF" />
             )}
           </Section>
         )}
 
         {show.packageRequests && (
           <Section title={t('Accounting')} sub={t('Financial management tools')}>
-            <MgmtCard icon={Mail} title={t('Package Requests')} sub={t('Pending package approvals')}    to="/accounting/package-requests" iconBg="#F0FDF4" />
+            <MgmtCard walkthrough="mgmt-package-requests" icon={Mail} title={t('Package Requests')} sub={t('Pending package approvals')}    to="/accounting/package-requests" iconBg="#F0FDF4" />
           </Section>
         )}
 
         {show.quickTransfer && (
           <Section title={t('Members')} sub={t('Member management tools')}>
-            <MgmtCard icon={RefreshCw} title={t('Quick Transfer')} sub={t('Transfer a member to a sales rep or coach')} to="/management/quick-transfer" iconBg="#F0F9FF" />
+            <MgmtCard walkthrough="mgmt-quick-transfer" icon={RefreshCw} title={t('Quick Transfer')} sub={t('Transfer a member to a sales rep or coach')} to="/management/quick-transfer" iconBg="#F0F9FF" />
           </Section>
         )}
 

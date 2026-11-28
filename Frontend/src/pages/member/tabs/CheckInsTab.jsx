@@ -101,9 +101,7 @@ function LogTable({ entries, emptyMessage, title }) {
   const { fmtDateTime } = useMemberDates();
   return (
     <Card noPad>
-      <div style={{ padding: '14px 18px 0' }}>
-        <CardHeader title={`${title} (${entries.length})`} />
-      </div>
+      <CardHeader title={`${title} (${entries.length})`} />
 
       {!entries.length ? (
         <EmptyState message={emptyMessage} />

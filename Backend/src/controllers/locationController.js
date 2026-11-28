@@ -100,11 +100,22 @@ const createLocation = async (req, res) => {
         const seq = await nextSequence("locationId", 1);
         const locationId = formatCode(seq);
 
-        const location = await Location.create({
+        const createPayload = {
             name,
             locationId,
             branch_location,
-        });
+        };
+        if (req.body?.openGymDropInPrice !== undefined
+            && req.body.openGymDropInPrice !== null
+            && req.body.openGymDropInPrice !== "") {
+            const n = Number(req.body.openGymDropInPrice);
+            if (!Number.isFinite(n) || n < 0) {
+                return res.status(400).json({ message: "Enter a valid open-gym drop-in price" });
+            }
+            createPayload.openGymDropInPrice = n;
+        }
+
+        const location = await Location.create(createPayload);
 
         await syncBranchCount(req.user.tenantId);
 
@@ -145,6 +156,17 @@ const updateLocation = async (req, res) => {
         }
         if (req.body?.branch_location != null) {
             location.branch_location = String(req.body.branch_location).trim();
+        }
+        if (req.body?.openGymDropInPrice !== undefined) {
+            if (req.body.openGymDropInPrice === null || req.body.openGymDropInPrice === "") {
+                location.openGymDropInPrice = null;
+            } else {
+                const n = Number(req.body.openGymDropInPrice);
+                if (!Number.isFinite(n) || n < 0) {
+                    return res.status(400).json({ message: "Enter a valid open-gym drop-in price" });
+                }
+                location.openGymDropInPrice = n;
+            }
         }
 
         await location.save();

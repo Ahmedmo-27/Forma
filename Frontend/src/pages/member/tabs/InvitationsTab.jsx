@@ -120,9 +120,7 @@ export default function InvitationsTab({ member, user, onRefresh }) {
       </Card>
 
       <Card noPad>
-        <div style={{ padding: '14px 18px 0' }}>
-          <CardHeader title={t('Invitation History ({count})', { count: member.invitations?.length ?? 0 })} />
-        </div>
+        <CardHeader title={t('Invitation History ({count})', { count: member.invitations?.length ?? 0 })} />
         {!invitations.length ? <EmptyState message={t('No invitations yet')} /> :
           <div>
             {invitations.map(inv => (

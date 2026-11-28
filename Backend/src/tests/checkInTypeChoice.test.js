@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import mongoose from "mongoose";
 import Member from "../models/Member";
+import Tenant from "../models/Tenant";
 import User from "../models/User";
 import { checkInMember } from "../controllers/memberController";
 
@@ -45,6 +46,10 @@ describe("Front desk check-in: gym or PT", () => {
 
     beforeEach(() => {
         vi.restoreAllMocks();
+        // checkInMember always loads gymMode; without a mock the query hangs off-DB.
+        vi.spyOn(Tenant, "findById").mockReturnValue({
+            select: () => ({ lean: vi.fn().mockResolvedValue({ settings: { gymMode: "gym" } }) }),
+        });
     });
 
     it("never lets a coach check in the regular gym", async () => {

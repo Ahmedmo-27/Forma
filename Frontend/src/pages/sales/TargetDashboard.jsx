@@ -535,13 +535,11 @@ function SalesSubscriptionsContent() {
 
       {/* ── Packages sold in the selected range ─────────────────── */}
       <Card noPad>
-        <div style={{ padding: '16px 14px 0' }}>
-          <CardHeader title={isThisMonth ? t('Packages sold this month') : t('Packages sold')}>
-            <span style={{ fontSize: 11, color: 'var(--t4)', fontWeight: 500 }}>
-              {packageId ? t('Click the package again to show all') : t('Click a package to filter the list')}
-            </span>
-          </CardHeader>
-        </div>
+        <CardHeader title={isThisMonth ? t('Packages sold this month') : t('Packages sold')}>
+          <span style={{ fontSize: 11, color: 'var(--t4)', fontWeight: 500 }}>
+            {packageId ? t('Click the package again to show all') : t('Click a package to filter the list')}
+          </span>
+        </CardHeader>
         {loading ? (
           <Table loading skeletonRows={5} headers={[t('Package'), t('Sold'), t('Revenue (EGP)'), t('Share')]} />
         ) : packageStats.length === 0 ? (

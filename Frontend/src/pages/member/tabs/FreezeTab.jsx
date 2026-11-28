@@ -84,9 +84,7 @@ export default function FreezeTab({ member, user, onRefresh }) {
       </Card>
 
       <Card noPad>
-        <div style={{ padding: '14px 18px 0' }}>
-          <CardHeader title={t('Freeze History ({count})', { count: member.freeze?.length ?? 0 })} />
-        </div>
+        <CardHeader title={t('Freeze History ({count})', { count: member.freeze?.length ?? 0 })} />
         {!freezes.length ? <EmptyState message={t('No freezes on record')} /> :
           <div>
             {freezes.map(f => (

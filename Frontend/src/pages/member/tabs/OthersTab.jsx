@@ -32,9 +32,7 @@ export default function OthersTab({ profileViews = [], member, user }) {
 
       {/* Profile views — filtered by role type */}
       <Card noPad>
-        <div style={{ padding: '14px 18px 0' }}>
-          <CardHeader title={t('Profile Views ({count})', { count: filteredViews.length })} />
-        </div>
+        <CardHeader title={t('Profile Views ({count})', { count: filteredViews.length })} />
 
         {!filteredViews.length ? (
           <EmptyState message={t('No profile views recorded yet')} />

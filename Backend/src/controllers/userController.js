@@ -737,6 +737,12 @@ const getMyProfile = async (req, res) => {
         });
         if (req.user?.tenantSlug) formatted.tenantSlug = req.user.tenantSlug;
         if (req.user?.tenantId) formatted.tenantId = req.user.tenantId;
+        if (req.user?.isImpersonation) {
+            formatted.isImpersonation = true;
+            formatted.readOnly = Boolean(req.user.readOnly);
+            formatted.impersonatedBy = req.user.impersonatedBy || null;
+            formatted.platformAdminName = req.user.platformAdminName || null;
+        }
 
         res.json(formatted);
     } catch (error) {

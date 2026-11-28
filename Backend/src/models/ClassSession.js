@@ -1,0 +1,92 @@
+const mongoose = require("mongoose");
+const tenantPlugin = require("../plugins/tenantPlugin");
+
+/**
+ * One concrete class occurrence on the timetable.
+ * Usually generated from a ClassSeries; may be a one-off (seriesId null).
+ */
+const classSessionSchema = new mongoose.Schema(
+    {
+        seriesId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "ClassSeries",
+            default: null,
+        },
+        classId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Class",
+            required: true,
+        },
+        locationId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Location",
+            required: true,
+        },
+        coachIds: [{
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+        }],
+        // Free-text coach when the instructor is not a registered Coach user
+        guestCoachName: {
+            type: String,
+            default: "",
+            trim: true,
+            maxlength: 120,
+        },
+        startAt: {
+            type: Date,
+            required: true,
+        },
+        endAt: {
+            type: Date,
+            required: true,
+        },
+        capacity: {
+            type: Number,
+            required: true,
+            min: 1,
+            max: 500,
+            default: 20,
+        },
+        status: {
+            type: String,
+            enum: ["scheduled", "cancelled"],
+            default: "scheduled",
+        },
+        // When true, series rematerialization must not overwrite this row
+        seriesLocked: {
+            type: Boolean,
+            default: false,
+        },
+        attendees: [{
+            memberId: { type: mongoose.Schema.Types.ObjectId, ref: "Member" },
+            memberName: { type: String, default: "" },
+            method: {
+                type: String,
+                enum: ["package", "drop_in", "comp"],
+                default: "package",
+            },
+            dropInId: { type: mongoose.Schema.Types.ObjectId, ref: "DropIn", default: null },
+            checkedInAt: { type: Date, default: null },
+            createdAt: { type: Date, default: Date.now },
+        }],
+        createdBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null,
+        },
+    },
+    { timestamps: true }
+);
+
+classSessionSchema.plugin(tenantPlugin);
+classSessionSchema.index({ tenantId: 1, startAt: 1, locationId: 1 });
+classSessionSchema.index({ tenantId: 1, status: 1, startAt: 1, locationId: 1 });
+classSessionSchema.index({ tenantId: 1, seriesId: 1, startAt: 1 });
+classSessionSchema.index({ tenantId: 1, "attendees.memberId": 1, startAt: -1 });
+classSessionSchema.index(
+    { tenantId: 1, classId: 1, locationId: 1, startAt: 1 },
+    { unique: true }
+);
+
+module.exports = mongoose.models.ClassSession || mongoose.model("ClassSession", classSessionSchema);

@@ -23,10 +23,11 @@ import { useI18n } from '../i18n/useI18n';
 const ANALYTICS_ROLES = ['Owner', 'General Manager', 'Sales Manager', 'Accountant'];
 
 // ── Card ──────────────────────────────────────────────────────────────────────
-function ReportCard({ icon: Icon, title, sub, to, iconBg = '#FEF2F2' }) {
+function ReportCard({ icon: Icon, title, sub, to, iconBg = '#FEF2F2', walkthrough }) {
   const navigate = useNavigate();
   return (
     <div
+      data-walkthrough={walkthrough || undefined}
       onClick={() => navigate(to)}
       style={{
         display: 'flex', alignItems: 'center', gap: 14,
@@ -88,28 +89,28 @@ export default function Reports() {
         {canSeeAnalytics && (hasFeature('business_intelligence') || hasFeature('exec_analytics') || hasFeature('funnels')) && (
           <ReportSection title={t('Advanced analytics')} sub={t('Whole-gym figures from members, subscriptions, and check-ins')}>
             {hasFeature('business_intelligence') && (
-              <ReportCard icon={TrendingUp} title={t('Executive Summary')} sub={t('Active members, churn, forecast, and conversion')} to="/reports/executive" iconBg="color-mix(in srgb, var(--navy) 8%, transparent)" />
+              <ReportCard walkthrough="report-executive" icon={TrendingUp} title={t('Executive Summary')} sub={t('Active members, churn, forecast, and conversion')} to="/reports/executive" iconBg="color-mix(in srgb, var(--navy) 8%, transparent)" />
             )}
             {hasFeature('exec_analytics') && (
               <>
-                <ReportCard icon={TrendingDown} title={t('Churn')} sub={t('Lapses, reactivations, and expiring coverage')} to="/reports/churn" iconBg="#FEF2F2" />
-                <ReportCard icon={Wallet} title={t('Revenue Forecast')} sub={t('Collected revenue and a three-month average')} to="/reports/forecast" iconBg="#F0FFF4" />
-                <ReportCard icon={Calendar} title={t('Retention Cohorts')} sub={t('Share of each joining month still covered')} to="/reports/cohorts" iconBg="#F0FFF4" />
-                <ReportCard icon={Flame} title={t('Attendance')} sub={t('Check-ins by weekday and hour')} to="/reports/attendance" iconBg="#FEF2F2" />
+                <ReportCard walkthrough="report-churn" icon={TrendingDown} title={t('Churn')} sub={t('Lapses, reactivations, and expiring coverage')} to="/reports/churn" iconBg="#FEF2F2" />
+                <ReportCard walkthrough="report-forecast" icon={Wallet} title={t('Revenue Forecast')} sub={t('Collected revenue and a three-month average')} to="/reports/forecast" iconBg="#F0FFF4" />
+                <ReportCard walkthrough="report-cohorts" icon={Calendar} title={t('Retention Cohorts')} sub={t('Share of each joining month still covered')} to="/reports/cohorts" iconBg="#F0FFF4" />
+                <ReportCard walkthrough="report-attendance" icon={Flame} title={t('Attendance')} sub={t('Check-ins by weekday and hour')} to="/reports/attendance" iconBg="#FEF2F2" />
               </>
             )}
             {hasFeature('funnels') && (
-              <ReportCard icon={Magnet} title={t('Conversion Funnel')} sub={t('Lead to member, drop-off, and revenue by source')} to="/reports/funnel" iconBg="color-mix(in srgb, var(--navy) 8%, transparent)" />
+              <ReportCard walkthrough="report-funnel" icon={Magnet} title={t('Conversion Funnel')} sub={t('Lead to member, drop-off, and revenue by source')} to="/reports/funnel" iconBg="color-mix(in srgb, var(--navy) 8%, transparent)" />
             )}
           </ReportSection>
         )}
         {showMembers && (
           <ReportSection title={t('Members')} sub={t('Member status and activity')}>
             {can('/reports/guests') && (
-              <ReportCard icon={Users} title={t('Guest Members')} sub={t('Guest member list')} to="/reports/guests" iconBg="#FEF2F2" />
+              <ReportCard walkthrough="report-guests" icon={Users} title={t('Guest Members')} sub={t('Guest member list')} to="/reports/guests" iconBg="#FEF2F2" />
             )}
             {can('/reports/expired') && (
-              <ReportCard icon={Calendar} title={t('Members')} sub={t('Member records')} to="/reports/expired" iconBg="#FEF2F2" />
+              <ReportCard walkthrough="report-members" icon={Calendar} title={t('Members')} sub={t('Member records')} to="/reports/expired" iconBg="#FEF2F2" />
             )}
           </ReportSection>
         )}
@@ -117,7 +118,7 @@ export default function Reports() {
         {/* ── Revenue & Performance ───────────────────────────── */}
         {hasAccess(user, 'targets') && can('/sales/targets') && (
           <ReportSection title={t('Revenue & Performance')} sub={t('Targets and financial reports')}>
-            <ReportCard icon={Target} title={t('Targets')}       sub={t('Revenue targets & performance')} to="/sales/targets"   iconBg="#F0FFF4" />
+            <ReportCard walkthrough="report-targets" icon={Target} title={t('Targets')}       sub={t('Revenue targets & performance')} to="/sales/targets"   iconBg="#F0FFF4" />
           </ReportSection>
         )}
 
@@ -125,10 +126,10 @@ export default function Reports() {
         {showData && (
           <ReportSection title={t('Data')} sub={t('Import and manage bulk data')}>
             {can('/sales/import') && (
-              <ReportCard icon={Download} title={t('Import Members')}   sub={t('Upload CSV of names & numbers')}  to="/sales/import"     iconBg="color-mix(in srgb, var(--navy) 8%, transparent)" />
+              <ReportCard walkthrough="report-import-members" icon={Download} title={t('Import Members')}   sub={t('Upload CSV of names & numbers')}  to="/sales/import"     iconBg="color-mix(in srgb, var(--navy) 8%, transparent)" />
             )}
             {can('/reports/imported') && (
-              <ReportCard icon={ClipboardList} title={t('Imported Members')} sub={t('View all members added via CSV import')} to="/reports/imported" iconBg="color-mix(in srgb, var(--navy) 8%, transparent)" />
+              <ReportCard walkthrough="report-imported" icon={ClipboardList} title={t('Imported Members')} sub={t('View all members added via CSV import')} to="/reports/imported" iconBg="color-mix(in srgb, var(--navy) 8%, transparent)" />
             )}
           </ReportSection>
         )}

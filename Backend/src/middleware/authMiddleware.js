@@ -282,6 +282,15 @@ const protect = async (req, res, next) => {
             message: err.message,
             hasJwtSecret: Boolean(process.env.JWT_SECRET),
         });
+        if (err?.name === "TokenExpiredError") {
+            const decodedUnverified = jwt.decode(token);
+            if (decodedUnverified?.isImpersonation) {
+                return res.status(401).json({
+                    code: "IMPERSONATION_EXPIRED",
+                    message: "The support impersonation session has expired.",
+                });
+            }
+        }
         res.status(401).json({ message: "Token failed" });
     }
 };

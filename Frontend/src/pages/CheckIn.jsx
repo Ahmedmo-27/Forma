@@ -11,6 +11,7 @@ import { checkInByBarcode, checkInMember, getMemberProfile, getTodayCheckIns } f
 import { subscribeLiveEvents } from '../api/live';
 import QrCheckInCamera from '../components/QrCheckInCamera';
 import CheckInTypeModal from '../components/CheckInTypeModal';
+import ClassPickerModal from '../components/ClassPickerModal';
 import MemberDetailColumnsModal from '../components/MemberDetailColumnsModal';
 import MemberVisitsTable from '../components/MemberVisitsTable';
 import { isCheckInTypeRequired } from '../lib/checkInType';
@@ -21,6 +22,7 @@ import useHardwareScanner from '../hooks/useHardwareScanner';
 import useLocationEffect from '../hooks/useLocationEffect';
 import { useLocationScope, ALL_LOCATIONS } from '../context/LocationContext';
 import { useAuth } from '../context/AuthContext';
+import { useTenant } from '../context/TenantContext';
 import { hasAccess } from '../lib/access';
 import {
   MEMBER_DETAIL_COLUMNS_ACCESS,
@@ -99,6 +101,7 @@ const PAGE_SIZE_OPTIONS = [10, 20, 50];
 export default function CheckIn() {
   const { t } = useI18n();
   const { user } = useAuth();
+  const { isGymClassesMode } = useTenant();
   const { fmtDate: formatDateIn, fmtTime: formatTimeIn } = useFormat();
   const fmtDate = (d) => (d ? formatDateIn(d, { timeZone: 'Africa/Cairo', day: '2-digit', month: 'short', year: 'numeric' }) : '—');
   const fmtTime = (d) => (d ? formatTimeIn(d, { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit', hour12: true }, 'en-US') : '—');
@@ -134,6 +137,7 @@ export default function CheckIn() {
   const [lastScannedResult, setLastScannedResult] = useState(null);
   // Set when a member has more than one active choice (packages / PT) and the desk must ask which.
   const [typePrompt, setTypePrompt] = useState(null);
+  const [classPrompt, setClassPrompt] = useState(null);
   const [deskLocationId, setDeskLocationId] = useState(() => {
     try {
       return localStorage.getItem(CHECKIN_DESK_KEY) || '';
@@ -359,11 +363,16 @@ export default function CheckIn() {
         memberId: event.systemId || null,
       });
     }, (status) => {
+      const prev = liveRef.current;
       liveRef.current = status;
       setLive(status);
+      if (status === 'live' && prev === 'reconnecting') {
+        refreshBoard({ notify: false });
+      }
     });
     const poll = setInterval(() => {
-      refreshBoard({ notify: liveRef.current !== 'live' });
+      if (liveRef.current === 'live' || document.hidden) return;
+      refreshBoard({ notify: true });
     }, 4000);
     return () => { stop(); clearInterval(poll); };
   }, [announce, refreshBoard]);
@@ -373,7 +382,7 @@ export default function CheckIn() {
     if (alerts.length) { setAlertPopup(alerts.map(a => a.text)); setTimeout(() => setAlertPopup(null), 5000); }
   };
 
-  const submitScan = useCallback(async (identifier, type) => {
+  const submitScan = useCallback(async (identifier, type, extra = {}) => {
     setSearching(true);
     setMember(null);
     setResult(null);
@@ -385,7 +394,10 @@ export default function CheckIn() {
         setSearching(false);
         return;
       }
-      const r = await checkInByBarcode(identifier, type ? { ...checkInPayload(), type } : checkInPayload());
+      const body = type
+        ? { ...checkInPayload(), type, ...extra }
+        : { ...checkInPayload(), ...extra };
+      const r = await checkInByBarcode(identifier, body);
       const okMsg = r.data.message || t('Check-in recorded');
       setResult({ ok: true, msg: okMsg });
       toast.success(okMsg);
@@ -414,6 +426,12 @@ export default function CheckIn() {
       if (isCheckInTypeRequired(err)) {
         // Nothing was recorded yet. Ask the member what they are attending, then send the answer.
         setTypePrompt({ source: 'scan', identifier, data: err.response.data });
+        return;
+      }
+      if (err.response?.data?.code === 'CLASS_ID_REQUIRED') {
+        const classPackages = err.response.data?.classPackages || [];
+        const allowedClassIds = [...new Set(classPackages.flatMap((pkg) => pkg.opensClassIds || []).map(String))];
+        setClassPrompt({ source: 'scan', identifier, allowedClassIds, data: err.response.data });
         return;
       }
       const msg = err.normalized?.message || err.response?.data?.message || t('Check-in failed.');
@@ -511,13 +529,31 @@ export default function CheckIn() {
     || (expiryDays !== null && expiryDays < 0)
     || (pkg?.accessType === 'sessions' && sessionsLeft === 0);
   const hasPackage  = Boolean(pkg);
-  const gymEligible = Boolean(member && !member.isBlocked && !isGuest && hasPackage && coveringSubs.length > 0 && (!hasExpired || member.status === 'frozen'));
+  const openGymSubs = coveringSubs.filter((sub) => {
+    const terms = sub?.packageSnapshot ?? sub?.package;
+    return terms?.includesOpenGym !== false;
+  });
+  const classEligible = Boolean(
+    member && !member.isBlocked && !isGuest
+    && coveringSubs.some((sub) => {
+      const terms = sub?.packageSnapshot ?? sub?.package;
+      if (terms?.opensAllClasses) return true;
+      const opens = terms?.opensClassIds || [];
+      const categories = terms?.opensCategoryIds || [];
+      if (!opens.length && !categories.length) return false;
+      const limit = Math.max(0, Number(terms.classCredits) || 0);
+      if (!limit) return true;
+      const used = Math.max(0, Number(sub.classCreditsUsed) || 0);
+      return used < limit;
+    }),
+  );
+  const gymEligible = Boolean(member && !member.isBlocked && !isGuest && hasPackage && openGymSubs.length > 0 && (!hasExpired || member.status === 'frozen'));
   const ptLeft      = Math.max(0, (member?.PT_sessions || 0) - (member?.used_PT_sessions || 0));
   const ptExpiry    = member?.PT_sessions_expDate ? new Date(member.PT_sessions_expDate) : null;
   const ptExpired   = Boolean(ptExpiry && ptExpiry < new Date(new Date().setHours(0, 0, 0, 0)));
   const ptEligible  = Boolean(member && !member.isBlocked && member.couch_subscription_status === 'active' && ptLeft > 0 && !ptExpired);
-  // A member can be checked in for the gym, for a PT session, or both (the desk is then asked which).
-  const canCheckIn  = gymEligible || ptEligible;
+  // Open gym, class credits, PT — or a mix (desk is asked which).
+  const canCheckIn  = gymEligible || ptEligible || classEligible;
   const todayLabel  = formatDateIn(new Date(), { timeZone: 'Africa/Cairo', weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
   const rangeLabel  = viewingToday
     ? todayLabel
@@ -527,8 +563,8 @@ export default function CheckIn() {
   const todayCount  = history.length;
   const activeToday = history.filter(e => String(e.member?.status).toLowerCase() === 'active' && !e.member?.isBlocked).length;
 
-  // `type` is an activity (gym, crossfit, …) or 'pt' once chosen. Otherwise the server decides or asks.
-  const handleCheckIn = async (type) => {
+  // `type` is an activity (gym, crossfit, …), 'pt', or 'class' once chosen. Otherwise the server decides or asks.
+  const handleCheckIn = async (type, extra = {}) => {
     if (!member || !canCheckIn) return;
     if (needsDeskPicker && !checkInPayload().locationId) {
       toast.error(t('Select which branch this check-in is for'));
@@ -537,7 +573,10 @@ export default function CheckIn() {
     const chosen = typeof type === 'string' ? type : undefined;
     setChecking(true); setResult(null);
     try {
-      const r = await checkInMember(member.systemId, chosen ? { ...checkInPayload(), type: chosen } : checkInPayload());
+      const body = chosen
+        ? { ...checkInPayload(), type: chosen, ...extra }
+        : { ...checkInPayload(), ...extra };
+      const r = await checkInMember(member.systemId, body);
       setResult({ ok: true, msg: r.data.message });
       const u = await getMemberProfile(member.systemId);
       setMember(u.data.member);
@@ -545,6 +584,10 @@ export default function CheckIn() {
     } catch (err) {
       if (isCheckInTypeRequired(err)) {
         setTypePrompt({ source: 'manual', data: err.response.data });
+        return;
+      }
+      if (err.response?.data?.code === 'CLASS_ID_REQUIRED') {
+        setClassPrompt({ source: 'manual', data: err.response.data });
         return;
       }
       const msg = err.normalized?.message || err.response?.data?.message || t('Check-in failed.');
@@ -556,8 +599,22 @@ export default function CheckIn() {
     const prompt = typePrompt;
     setTypePrompt(null);
     if (!prompt) return;
+    if (type === 'class') {
+      const classPackages = prompt.data?.classPackages || prompt.data?.member?.classPackages || [];
+      const allowedClassIds = [...new Set(classPackages.flatMap((pkg) => pkg.opensClassIds || []).map(String))];
+      setClassPrompt({ ...prompt, allowedClassIds });
+      return;
+    }
     if (prompt.source === 'scan') submitScan(prompt.identifier, type);
     else handleCheckIn(type);
+  };
+
+  const chooseClass = (classId) => {
+    const prompt = classPrompt;
+    setClassPrompt(null);
+    if (!prompt) return;
+    if (prompt.source === 'scan') submitScan(prompt.identifier, 'class', { classId });
+    else handleCheckIn('class', { classId });
   };
 
   return (
@@ -568,51 +625,89 @@ export default function CheckIn() {
         <div style={{ flex: 1, background: 'var(--bg)', padding: 'clamp(14px, 3vw, 24px) clamp(12px, 3vw, 32px) 40px' }}>
           <div style={{ maxWidth: 1600, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
 
-            {/* Check In on the left, Scanner / Search centered, stats on the right */}
+            {/* Title + controls | Scanner | Stats */}
             <div className="checkin-top">
-              <div className="checkin-side" style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 6 }}>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 12 }}>
+              <div className="checkin-side" style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 4 }}>
+                <div style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'stretch',
+                  gap: 12,
+                  width: '100%',
+                  maxWidth: 280,
+                }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <div style={{
                       width: 36, height: 36, borderRadius: 10, flexShrink: 0,
                       background: 'color-mix(in srgb, var(--navy) 10%, transparent)',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18,
-                    }}><CheckCircle2 size={20} color="var(--navy)" aria-hidden /></div>
-                    <div>
-                      <h1 style={{ fontSize: 18, fontWeight: 800, color: 'var(--t1)', margin: 0, letterSpacing: '-0.3px' }}>{t('Check In')}</h1>
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    }}>
+                      <CheckCircle2 size={20} color="var(--navy)" aria-hidden />
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <h1 style={{ fontSize: 18, fontWeight: 800, color: 'var(--t1)', margin: 0, letterSpacing: '-0.3px' }}>
+                        {t('Check In')}
+                      </h1>
                       <p style={{ fontSize: 12, color: 'var(--t4)', margin: '2px 0 0' }}>{todayLabel}</p>
                     </div>
                   </div>
-                  {needsDeskPicker && (
-                    <div style={{
+
+                  {(isGymClassesMode || needsDeskPicker) && (
+                    <div
+                      data-walkthrough="checkin-class-options"
+                      style={{
                       display: 'flex',
                       flexDirection: 'column',
-                      alignItems: 'flex-end',
-                      gap: 6,
+                      gap: 10,
+                      padding: '12px 12px',
+                      borderRadius: 12,
+                      border: '1px solid var(--border)',
+                      background: 'var(--card)',
+                      boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
                     }}>
-                      <label style={{
-                        display: 'flex', alignItems: 'center', gap: 6,
-                        fontSize: 11, fontWeight: 700, color: 'var(--t3)',
-                        textTransform: 'uppercase', letterSpacing: '0.4px',
-                      }}>
-                        <MapPin size={12} aria-hidden />
-                        {t('Checking in at')}
-                      </label>
-                      <MenuSelect
-                        aria-label={t('Check-in branch')}
-                        value={deskLocationId}
-                        onChange={(e) => setDeskBranch(e.target.value)}
-                        style={{ minWidth: 180 }}
-                        size="sm"
-                      >
-                        {locations.map((loc) => (
-                          <option key={loc._id} value={loc._id}>{loc.name}</option>
-                        ))}
-                      </MenuSelect>
-                      {deskLocationName && (
-                        <span style={{ fontSize: 11, color: 'var(--t4)' }}>
-                          {t('Scans stamp')} <strong style={{ color: 'var(--t2)' }}><bdi>{deskLocationName}</bdi></strong>
-                        </span>
+                      {needsDeskPicker && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          <label style={{
+                            display: 'flex', alignItems: 'center', gap: 6,
+                            fontSize: 11, fontWeight: 700, color: 'var(--t3)',
+                            textTransform: 'uppercase', letterSpacing: '0.4px',
+                          }}>
+                            <MapPin size={12} aria-hidden />
+                            {t('Checking in at')}
+                          </label>
+                          <MenuSelect
+                            aria-label={t('Check-in branch')}
+                            value={deskLocationId}
+                            onChange={(e) => setDeskBranch(e.target.value)}
+                            style={{ width: '100%' }}
+                            size="sm"
+                          >
+                            {locations.map((loc) => (
+                              <option key={loc._id} value={loc._id}>{loc.name}</option>
+                            ))}
+                          </MenuSelect>
+                          {deskLocationName && (
+                            <span style={{ fontSize: 11, color: 'var(--t4)', lineHeight: 1.35 }}>
+                              {t('Scans stamp')}{' '}
+                              <strong style={{ color: 'var(--t2)' }}><bdi>{deskLocationName}</bdi></strong>
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {isGymClassesMode && needsDeskPicker && (
+                        <div style={{ height: 1, background: 'var(--border)' }} />
+                      )}
+
+                      {isGymClassesMode && (
+                        <Btn
+                          variant="outline"
+                          size="sm"
+                          fullWidth
+                          onClick={() => navigate('/sales/drop-ins')}
+                        >
+                          <Ticket size={14} aria-hidden /> {t('Drop-ins')}
+                        </Btn>
                       )}
                     </div>
                   )}
@@ -770,13 +865,13 @@ export default function CheckIn() {
                 )}
               </div>
 
-              <div className="checkin-side" style={{ display: 'flex', justifyContent: 'flex-start' }}>
+              <div className="checkin-side" style={{ display: 'flex', justifyContent: 'flex-start', paddingTop: 4 }}>
                 <div style={{
                   background: 'var(--card)', borderRadius: 12, overflow: 'hidden',
                   border: '1px solid var(--border)',
                   boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
                   display: 'flex', gap: 0, padding: '10px 6px',
-                  width: '100%', maxWidth: 240,
+                  width: '100%', maxWidth: 280,
                 }}>
                   <StatPill label={viewingToday ? t('Today') : t('Period')} value={histLoad ? '…' : todayCount} />
                   <div style={{ width: 1, background: 'var(--border)', margin: '2px 0' }} />
@@ -1093,6 +1188,14 @@ export default function CheckIn() {
         prompt={typePrompt?.data}
         onChoose={chooseCheckInType}
         onClose={() => setTypePrompt(null)}
+      />
+
+      <ClassPickerModal
+        open={Boolean(classPrompt)}
+        allowedClassIds={classPrompt?.allowedClassIds}
+        busy={checking || searching}
+        onChoose={chooseClass}
+        onClose={() => setClassPrompt(null)}
       />
 
       {canCustomizeColumns && (

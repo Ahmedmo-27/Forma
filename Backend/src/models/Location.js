@@ -21,6 +21,12 @@ const locationSchema = new mongoose.Schema(
             default: "",
             trim: true,
         },
+        // Open gym / day-use drop-in. null = use tenant defaultOpenGymDropInPrice
+        openGymDropInPrice: {
+            type: Number,
+            default: null,
+            min: 0,
+        },
     },
     { timestamps: true }
 );

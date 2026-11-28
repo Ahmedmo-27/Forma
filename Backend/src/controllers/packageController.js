@@ -1,7 +1,12 @@
 const Package = require("../models/Package");
 const Location = require("../models/Location");
+const Class = require("../models/Class");
+const ClassCategory = require("../models/ClassCategory");
+const Tenant = require("../models/Tenant");
 const { parsePagination, buildPagination } = require("../utils/pagination");
 const { publishLive } = require("../utils/liveEvents");
+const { isGymClassesMode } = require("../utils/gymMode");
+const { normalizeClassInclusions } = require("../utils/classPackageUtils");
 const {
     normalizeLocationEligibility,
     packageListLocationFilter,
@@ -14,6 +19,46 @@ async function assertLocationsExist(ids) {
         return "One or more eligible locations were not found";
     }
     return null;
+}
+
+async function assertClassesExist(ids) {
+    if (!ids.length) return null;
+    const found = await Class.find({ _id: { $in: ids }, isActive: true }).select("_id").lean();
+    if (found.length !== ids.length) {
+        return "One or more selected classes were not found";
+    }
+    return null;
+}
+
+async function assertCategoriesExist(ids) {
+    if (!ids.length) return null;
+    const found = await ClassCategory.find({ _id: { $in: ids }, isActive: true }).select("_id").lean();
+    if (found.length !== ids.length) {
+        return "One or more selected class categories were not found";
+    }
+    return null;
+}
+
+async function resolvePackageInclusions(req, body) {
+    const tenant = await Tenant.findById(req.user.tenantId).select("settings.gymMode").lean();
+    if (!isGymClassesMode(tenant)) {
+        return {
+            includesOpenGym: true,
+            opensAllClasses: false,
+            opensClassIds: [],
+            opensCategoryIds: [],
+            classCredits: 0,
+        };
+    }
+    const inclusions = normalizeClassInclusions(body);
+    if (inclusions.error) return { error: inclusions.error };
+    if (!inclusions.opensAllClasses) {
+        const missingClasses = await assertClassesExist(inclusions.opensClassIds);
+        if (missingClasses) return { error: missingClasses };
+        const missingCategories = await assertCategoriesExist(inclusions.opensCategoryIds);
+        if (missingCategories) return { error: missingCategories };
+    }
+    return inclusions;
 }
 
 // Create catalog package (Sales Manager / Owner)
@@ -53,6 +98,9 @@ const createPackage = async (req, res) => {
         const missing = await assertLocationsExist(eligibility.eligibleLocationIds);
         if (missing) return res.status(400).json({ message: missing });
 
+        const inclusions = await resolvePackageInclusions(req, req.body);
+        if (inclusions.error) return res.status(400).json({ message: inclusions.error });
+
         const pkg = await Package.create({
             name: name.trim(),
             activityType: activityType || "gym",
@@ -64,6 +112,11 @@ const createPackage = async (req, res) => {
             invitationLimit: Number(invitationLimit) || 0,
             renewalDiscountPercent: Number(renewalDiscountPercent) || 0,
             description: description?.trim() || null,
+            includesOpenGym: inclusions.includesOpenGym,
+            opensAllClasses: inclusions.opensAllClasses,
+            opensClassIds: inclusions.opensClassIds,
+            opensCategoryIds: inclusions.opensCategoryIds,
+            classCredits: inclusions.classCredits,
             locationScope: eligibility.locationScope,
             eligibleLocationIds: eligibility.eligibleLocationIds,
             isActive: true,
@@ -91,6 +144,8 @@ const getAllPackages = async (req, res) => {
             Package.countDocuments(filter),
             Package.find(filter)
                 .populate("eligibleLocationIds", "name locationId")
+                .populate("opensClassIds", "name categoryId")
+                .populate("opensCategoryIds", "name")
                 .sort({ createdAt: -1 })
                 .skip(skip)
                 .limit(limit),
@@ -155,6 +210,23 @@ const updatePackage = async (req, res) => {
             update.eligibleLocationIds = eligibility.eligibleLocationIds;
         }
 
+        const inclusionTouched = (
+            req.body.includesOpenGym !== undefined
+            || req.body.opensAllClasses !== undefined
+            || req.body.opensClassIds !== undefined
+            || req.body.opensCategoryIds !== undefined
+            || req.body.classCredits !== undefined
+        );
+        if (inclusionTouched) {
+            const inclusions = await resolvePackageInclusions(req, req.body);
+            if (inclusions.error) return res.status(400).json({ message: inclusions.error });
+            update.includesOpenGym = inclusions.includesOpenGym;
+            update.opensAllClasses = inclusions.opensAllClasses;
+            update.opensClassIds = inclusions.opensClassIds;
+            update.opensCategoryIds = inclusions.opensCategoryIds;
+            update.classCredits = inclusions.classCredits;
+        }
+
         if (!Object.keys(update).length) {
             return res.status(400).json({ message: "No changes to save" });
         }
@@ -163,7 +235,10 @@ const updatePackage = async (req, res) => {
             req.params.id,
             { $set: update },
             { returnDocument: "after", runValidators: true }
-        ).populate("eligibleLocationIds", "name locationId");
+        )
+            .populate("eligibleLocationIds", "name locationId")
+            .populate("opensClassIds", "name categoryId")
+            .populate("opensCategoryIds", "name");
         if (!pkg) return res.status(404).json({ message: "Package not found" });
         publishLive(req.user.tenantId, {
             type: "package",

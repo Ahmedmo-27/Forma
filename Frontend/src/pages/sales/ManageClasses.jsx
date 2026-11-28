@@ -1,0 +1,426 @@
+import { useState, useCallback } from 'react';
+import toast from 'react-hot-toast';
+import usePageTitle from '../../hooks/usePageTitle';
+import useLocationEffect from '../../hooks/useLocationEffect';
+import Layout from '../../components/Layout';
+import {
+  PageHeader, Card, CardHeader, Btn,
+  Spinner, Modal, ConfirmDialog, Table, EmptyState, Input, Textarea, Select, Pagination,
+} from '../../components/ui';
+import {
+  getClasses, createClass, updateClass, deleteClass, listLocations, getClassCategories,
+} from '../../api/endpoints';
+import { useTenant } from '../../context/TenantContext';
+import { Navigate } from 'react-router-dom';
+import { CalendarDays } from 'lucide-react';
+import { useI18n } from '../../i18n/useI18n';
+import { useEffect } from 'react';
+
+const PAGE_SIZE = 20;
+const EMPTY_FORM = {
+  name: '',
+  description: '',
+  categoryId: '',
+  locationScope: 'all',
+  eligibleLocationIds: [],
+  defaultDurationMinutes: '60',
+  defaultCapacity: '20',
+  allowDropIn: true,
+  dropInPrice: '',
+};
+
+function validateClassForm(form, t) {
+  const e = {};
+  if (!form.name?.trim()) e.name = t('Name is required');
+  else if (form.name.trim().length > 120) e.name = t('Name must not exceed 120 characters');
+  if (form.description && form.description.trim().length > 1000) {
+    e.description = t('Description must not exceed 1000 characters');
+  }
+  if (form.locationScope === 'branches' && !(form.eligibleLocationIds || []).length) {
+    e.eligibleLocationIds = t('Select at least one branch');
+  }
+  return e;
+}
+
+function classToForm(cls) {
+  return {
+    name: cls.name || '',
+    description: cls.description || '',
+    categoryId: String(cls.categoryId?._id || cls.categoryId || ''),
+    locationScope: cls.locationScope === 'branches' ? 'branches' : 'all',
+    eligibleLocationIds: (cls.eligibleLocationIds || []).map((loc) => String(loc?._id || loc)),
+    defaultDurationMinutes: String(cls.defaultDurationMinutes ?? 60),
+    defaultCapacity: String(cls.defaultCapacity ?? 20),
+    allowDropIn: cls.allowDropIn !== false,
+    dropInPrice: cls.dropInPrice == null ? '' : String(cls.dropInPrice),
+  };
+}
+
+function classFormToPayload(form) {
+  const locationScope = form.locationScope === 'branches' ? 'branches' : 'all';
+  return {
+    name: form.name.trim(),
+    description: form.description.trim() || null,
+    categoryId: form.categoryId || null,
+    locationScope,
+    eligibleLocationIds: locationScope === 'branches' ? (form.eligibleLocationIds || []) : [],
+    defaultDurationMinutes: Number(form.defaultDurationMinutes) || 60,
+    defaultCapacity: Number(form.defaultCapacity) || 20,
+    allowDropIn: form.allowDropIn !== false,
+    dropInPrice: form.dropInPrice === '' || form.dropInPrice == null ? null : Number(form.dropInPrice),
+  };
+}
+
+function ClassForm({ form, onChange, errors, locations, categories, currency }) {
+  const { t } = useI18n();
+  const set = (k, v) => onChange({ ...form, [k]: v });
+  const err = (key) => errors?.[key];
+
+  const toggleLocation = (id, checked) => {
+    const setIds = new Set(form.eligibleLocationIds || []);
+    if (checked) setIds.add(id);
+    else setIds.delete(id);
+    onChange({
+      ...form,
+      locationScope: 'branches',
+      eligibleLocationIds: [...setIds],
+    });
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <Input
+        label={t('Class name *')}
+        value={form.name}
+        error={err('name')}
+        onChange={(e) => set('name', e.target.value)}
+        placeholder={t('e.g. Functional Training')}
+      />
+      <Textarea
+        label={t('Description')}
+        value={form.description}
+        error={err('description')}
+        onChange={(e) => set('description', e.target.value)}
+        rows={3}
+        placeholder={t('Optional notes…')}
+      />
+      <Select
+        label={t('Category')}
+        value={form.categoryId || ''}
+        onChange={(e) => set('categoryId', e.target.value)}
+        hint={t('Packages that open this category cover this class')}
+      >
+        <option value="">{t('Uncategorized')}</option>
+        {(categories || []).map((cat) => (
+          <option key={cat._id} value={cat._id}>{cat.name}</option>
+        ))}
+      </Select>
+      <div className="grid-2">
+        <Input
+          label={t('Default duration (min)')}
+          type="number"
+          min="15"
+          value={form.defaultDurationMinutes}
+          onChange={(e) => set('defaultDurationMinutes', e.target.value)}
+        />
+        <Input
+          label={t('Default capacity')}
+          type="number"
+          min="1"
+          value={form.defaultCapacity}
+          onChange={(e) => set('defaultCapacity', e.target.value)}
+        />
+      </div>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: 600 }}>
+        <input
+          type="checkbox"
+          checked={form.allowDropIn !== false}
+          onChange={(e) => set('allowDropIn', e.target.checked)}
+        />
+        {t('Allow drop-in for this class')}
+      </label>
+      <Input
+        label={t('Drop-in price override ({currency})', { currency })}
+        type="number"
+        min="0"
+        value={form.dropInPrice}
+        disabled={form.allowDropIn === false}
+        placeholder={t('Leave blank for gym default')}
+        onChange={(e) => set('dropInPrice', e.target.value)}
+      />
+      <Select
+        label={t('Available at')}
+        value={form.locationScope || 'all'}
+        error={err('eligibleLocationIds')}
+        onChange={(e) => {
+          const locationScope = e.target.value === 'branches' ? 'branches' : 'all';
+          onChange({
+            ...form,
+            locationScope,
+            eligibleLocationIds: locationScope === 'all' ? [] : (form.eligibleLocationIds || []),
+          });
+        }}
+      >
+        <option value="all">{t('All branches')}</option>
+        <option value="branches">{t('Selected branches only')}</option>
+      </Select>
+      {form.locationScope === 'branches' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {locations.map((loc) => {
+            const id = String(loc._id);
+            const checked = (form.eligibleLocationIds || []).includes(id);
+            return (
+              <label
+                key={id}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 10,
+                  padding: '8px 10px', borderRadius: 8,
+                  border: '1px solid var(--border)', cursor: 'pointer',
+                  background: checked ? 'color-mix(in srgb, var(--navy) 6%, var(--card))' : 'var(--card)',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={(e) => toggleLocation(id, e.target.checked)}
+                />
+                <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{loc.name}</span>
+              </label>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function ManageClasses() {
+  const { t } = useI18n();
+  const { isGymClassesMode, currency } = useTenant();
+  usePageTitle(t('Classes'));
+
+  const [classes, setClasses] = useState([]);
+  const [locations, setLocations] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0, limit: PAGE_SIZE });
+
+  const [showCreate, setShowCreate] = useState(false);
+  const [createForm, setCreateForm] = useState(EMPTY_FORM);
+  const [createErrors, setCreateErrors] = useState({});
+  const [creating, setCreating] = useState(false);
+
+  const [editTarget, setEditTarget] = useState(null);
+  const [editForm, setEditForm] = useState(EMPTY_FORM);
+  const [editErrors, setEditErrors] = useState({});
+  const [editing, setEditing] = useState(false);
+
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const load = useCallback(async (override = {}) => {
+    const pageNum = override.page ?? page;
+    setLoading(true);
+    try {
+      const res = await getClasses({ page: pageNum, limit: PAGE_SIZE });
+      setClasses(res.data.classes ?? []);
+      setPagination(res.data.pagination ?? { page: 1, totalPages: 1, total: 0, limit: PAGE_SIZE });
+    } catch {
+      toast.error(t('Failed to load classes'));
+    } finally {
+      setLoading(false);
+    }
+  }, [page, t]);
+
+  useLocationEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    listLocations()
+      .then((res) => setLocations(res.data?.locations || []))
+      .catch(() => setLocations([]));
+    getClassCategories({ limit: 200 })
+      .then((res) => setCategories(res.data?.categories || []))
+      .catch(() => setCategories([]));
+  }, []);
+
+  if (!isGymClassesMode) {
+    return <Navigate to="/management" replace />;
+  }
+
+  const handleCreate = async () => {
+    const errs = validateClassForm(createForm, t);
+    if (Object.keys(errs).length) { setCreateErrors(errs); return; }
+    setCreating(true);
+    try {
+      await createClass(classFormToPayload(createForm));
+      toast.success(t('Class created'));
+      setShowCreate(false);
+      setCreateForm(EMPTY_FORM);
+      setCreateErrors({});
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || t('Failed to create class'));
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const openEdit = (cls) => {
+    setEditTarget(cls);
+    setEditForm(classToForm(cls));
+    setEditErrors({});
+  };
+
+  const handleEdit = async () => {
+    const errs = validateClassForm(editForm, t);
+    if (Object.keys(errs).length) { setEditErrors(errs); return; }
+    setEditing(true);
+    try {
+      await updateClass(editTarget._id, classFormToPayload(editForm));
+      toast.success(t('Class updated'));
+      setEditTarget(null);
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || t('Failed to update class'));
+    } finally {
+      setEditing(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    setDeleting(true);
+    try {
+      await deleteClass(deleteTarget._id);
+      toast.success(t('Class deactivated'));
+      setDeleteTarget(null);
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || t('Failed to delete class'));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <Layout>
+      <PageHeader walkthrough="classes-header" title={t('Classes')}>
+        <span data-walkthrough="classes-new">
+          <Btn
+            variant="blue"
+            size="sm"
+            onClick={() => { setCreateForm(EMPTY_FORM); setCreateErrors({}); setShowCreate(true); }}
+          >
+            {t('New Class')}
+          </Btn>
+        </span>
+      </PageHeader>
+
+      <div className="page-wrap" data-walkthrough="classes-board" style={{ paddingTop: 16, paddingBottom: 32 }}>
+        <Card noPad>
+          <CardHeader title={t('Class catalog ({count})', { count: pagination.total })} />
+          <Table
+            headers={[t('Name'), t('Category'), t('Description'), t('Drop-in'), t('Branches'), '']}
+            loading={loading}
+            skeletonRows={4}
+          >
+            {!loading && classes.length === 0 && (
+              <tr>
+                <td colSpan={6}>
+                  <EmptyState
+                    icon={CalendarDays}
+                    message={t('No classes yet')}
+                    sub={t('Create classes, then include them on packages')}
+                  />
+                </td>
+              </tr>
+            )}
+            {classes.map((cls) => (
+              <tr key={cls._id} style={{ borderBottom: '1px solid var(--border)' }}>
+                <td style={{ padding: '12px 18px', fontWeight: 600, fontSize: 13 }}>{cls.name}</td>
+                <td style={{ padding: '12px 18px', color: 'var(--t2)', fontSize: 12 }}>
+                  {cls.categoryId?.name || <span style={{ color: 'var(--t4)' }}>{t('Uncategorized')}</span>}
+                </td>
+                <td style={{ padding: '12px 18px', color: 'var(--t3)', fontSize: 12, maxWidth: 280 }}>
+                  {cls.description
+                    ? (cls.description.length > 80 ? `${cls.description.slice(0, 80)}…` : cls.description)
+                    : <span style={{ color: 'var(--t4)' }}>—</span>}
+                </td>
+                <td style={{ padding: '12px 18px', color: 'var(--t2)', fontSize: 12 }}>
+                  {cls.allowDropIn === false
+                    ? t('Off')
+                    : (cls.dropInPrice == null
+                      ? t('Default')
+                      : `${cls.dropInPrice} ${currency}`)}
+                </td>
+                <td style={{ padding: '12px 18px', color: 'var(--t2)', fontSize: 12 }}>
+                  {cls.locationScope === 'branches'
+                    ? (cls.eligibleLocationIds || []).map((loc) => loc?.name || loc).filter(Boolean).join(', ') || t('Selected branches')
+                    : t('All branches')}
+                </td>
+                <td style={{ padding: '12px 18px' }}>
+                  <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                    <Btn variant="outline" size="xs" onClick={() => openEdit(cls)}>{t('Edit')}</Btn>
+                    <Btn variant="danger" size="xs" onClick={() => setDeleteTarget(cls)}>{t('Delete')}</Btn>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </Table>
+          <Pagination
+            page={pagination.page}
+            totalPages={pagination.totalPages}
+            total={pagination.total}
+            pageSize={pagination.limit ?? PAGE_SIZE}
+            onPageChange={setPage}
+          />
+        </Card>
+      </div>
+
+      <Modal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        title={t('New Class')}
+        size="md"
+        footer={(
+          <>
+            <Btn variant="ghost" size="sm" onClick={() => setShowCreate(false)} disabled={creating}>{t('Cancel')}</Btn>
+            <Btn variant="blue" size="sm" onClick={handleCreate} disabled={creating}>
+              {creating ? <Spinner size="sm" /> : t('Create Class')}
+            </Btn>
+          </>
+        )}
+      >
+        <ClassForm form={createForm} onChange={setCreateForm} errors={createErrors} locations={locations} categories={categories} currency={currency} />
+      </Modal>
+
+      <Modal
+        open={Boolean(editTarget)}
+        onClose={() => setEditTarget(null)}
+        title={t('Edit — {name}', { name: editTarget?.name ?? '' })}
+        size="md"
+        footer={(
+          <>
+            <Btn variant="ghost" size="sm" onClick={() => setEditTarget(null)} disabled={editing}>{t('Cancel')}</Btn>
+            <Btn variant="blue" size="sm" onClick={handleEdit} disabled={editing}>
+              {editing ? <Spinner size="sm" /> : t('Save Changes')}
+            </Btn>
+          </>
+        )}
+      >
+        <ClassForm form={editForm} onChange={setEditForm} errors={editErrors} locations={locations} categories={categories} currency={currency} />
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+        loading={deleting}
+        title={t('Deactivate class?')}
+        message={t('“{name}” will be hidden from new packages. Existing package inclusions are unchanged.', {
+          name: deleteTarget?.name || '',
+        })}
+      />
+    </Layout>
+  );
+}

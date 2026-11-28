@@ -108,6 +108,10 @@ describe("Plan features and area gates", () => {
             "accounting",
             "coaching",
             "packages",
+            "packages",
+            "packages",
+            "packages",
+            "packages",
             "sales",
             "whatsapp",
         ]);

@@ -22,8 +22,11 @@ const ROUTE_TO_CONTROLLER = {
     packageExceptionRoutes: "packageExceptionController",
     maintenanceRoutes: "maintenanceController",
     retailRoutes: "retailController",
-    // Packages use eligibility fields; location middleware is for future list filtering
+    // Packages / class catalog use eligibility fields; location middleware is for list filtering
     packageRoutes: "packageController",
+    classRoutes: "classController",
+    scheduleRoutes: "scheduleController",
+    dropInRoutes: "dropInController",
 };
 
 const MUST_USE_LOCATION = new Set([

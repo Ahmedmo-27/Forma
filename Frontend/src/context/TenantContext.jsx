@@ -203,6 +203,9 @@ export function TenantProvider({ children }) {
     ? tenant.settings.enabledActivities
     : DEFAULT_ACTIVITIES;
 
+  const gymMode = tenant?.settings?.gymMode === 'gym_classes' ? 'gym_classes' : 'gym';
+  const isGymClassesMode = gymMode === 'gym_classes';
+
   const currency = tenant?.settings?.locale?.currency || 'EGP';
   const countryCode = tenant?.settings?.locale?.countryCode || '20';
   const timezone = tenant?.settings?.locale?.timezone || 'Africa/Cairo';
@@ -220,6 +223,8 @@ export function TenantProvider({ children }) {
     applyBranding,
     hasFeature,
     enabledActivities,
+    gymMode,
+    isGymClassesMode,
     currency,
     countryCode,
     timezone,

@@ -59,9 +59,7 @@ export default function CallCenterTab({ member, user, onRefresh }) {
       )}
 
       <Card noPad>
-        <div style={{ padding: '14px 18px 0' }}>
-          <CardHeader title={`${title} (${noteCount})`} />
-        </div>
+        <CardHeader title={`${title} (${noteCount})`} />
         {!notes.length ? <EmptyState message={t('No notes yet')} /> :
           <div>
             {notes.map(n => (

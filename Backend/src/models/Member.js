@@ -50,6 +50,17 @@ const logSchema = new mongoose.Schema({
         ref: "Location",
         default: null,
     },
+    // Class catalog attendance (Gym + Classes mode)
+    classId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Class",
+        default: null,
+    },
+    className: {
+        type: String,
+        default: null,
+        trim: true,
+    },
 }, { timestamps: true });
 
 const freezeSchema = new mongoose.Schema({
@@ -126,6 +137,11 @@ const packageSnapshotSchema = new mongoose.Schema({
     description: { type: String, default: null },
     hasException: { type: Boolean, default: false },
     free_pt_sessions: { type: Number, default: 0 },
+    includesOpenGym: { type: Boolean, default: true },
+    opensAllClasses: { type: Boolean, default: false },
+    opensClassIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Class" }],
+    opensCategoryIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "ClassCategory" }],
+    classCredits: { type: Number, default: 0, min: 0 },
     locationScope: { type: String, enum: ["all", "branches"], default: "all" },
     eligibleLocationIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Location" }],
 }, { _id: false });
@@ -216,6 +232,8 @@ const subscriptionSchema = new mongoose.Schema({
     subscriptionStatus: { type: String, enum: ["active", "cancelled", "expired", "completed"], default: "active" },
     // Check-ins consumed on session packages (ignored for unlimited)
     sessionsUsed: { type: Number, default: 0, min: 0 },
+    // Class attendances consumed from packageSnapshot.classCredits
+    classCreditsUsed: { type: Number, default: 0, min: 0 },
     // Package moved to someone else. The original sale stays; the fee is extra.
     transferredTo: { type: mongoose.Schema.Types.ObjectId, ref: "Member", default: null },
     transferredToName: { type: String, default: null, trim: true },
@@ -238,20 +256,16 @@ const memberSchema = new mongoose.Schema({
     // Given to everyone added to the system (guests + members). Used for search.
     systemId: {
         type: Number,
-        sparse: true
     },
 
     // Given only when a person subscribes. Used for check-in and search.
     memberId: {
         type: Number,
-        sparse: true,
     },
 
     // Barcode string for card/keytag scanning. Generated from memberId.
     barcode: {
         type: String,
-        sparse: true,
-        index: true,
     },
 
     // true = has an active or past subscription, false = guest only
@@ -483,5 +497,26 @@ memberSchema.index(
 memberSchema.index({ tenantId: 1, locationId: 1 });
 memberSchema.index({ tenantId: 1, locationId: 1, status: 1 });
 memberSchema.index({ tenantId: 1, locationIds: 1 });
+memberSchema.index({ tenantId: 1, createdAt: -1, _id: -1 });
+memberSchema.index({ tenantId: 1, "subscriptions.endDate": 1 });
+memberSchema.index({ tenantId: 1, "userlog.type": 1, "userlog.createdAt": -1 });
+memberSchema.index(
+    { status: 1 },
+    { partialFilterExpression: { status: "frozen" }, name: "frozen_members_partial" }
+);
+memberSchema.index(
+    { "freeze.startDate": 1 },
+    {
+        partialFilterExpression: { status: "active", "freeze.startDate": { $type: "date" } },
+        name: "active_members_freeze_start_partial",
+    }
+);
+memberSchema.index(
+    { suspendedUntil: 1 },
+    {
+        partialFilterExpression: { isBlocked: true, restrictionType: "suspend" },
+        name: "suspended_members_until_partial",
+    }
+);
 
 module.exports = mongoose.models.Member || mongoose.model("Member", memberSchema);

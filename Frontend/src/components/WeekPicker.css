@@ -1,0 +1,94 @@
+.wp-root {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  z-index: 1;
+}
+
+.wp-root[data-open="true"] {
+  z-index: 70;
+}
+
+.wp-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.wp-nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--t2);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.wp-nav:hover:not(:disabled) {
+  border-color: var(--border-md);
+  background: var(--card-hover);
+}
+
+.wp-nav:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.wp-trigger {
+  height: 32px;
+  min-width: 148px;
+}
+
+.wp-today {
+  height: 32px;
+  padding: 0 10px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--navy);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.wp-today:hover:not(:disabled) {
+  background: var(--card-hover);
+}
+
+.wp-popover {
+  inset-inline-end: 0;
+}
+
+.wp-popover .rdp-root {
+  --rdp-accent-color: var(--navy);
+  --rdp-accent-background-color: rgba(20, 40, 67, 0.1);
+  --rdp-day-height: 28px;
+  --rdp-day-width: 28px;
+  --rdp-day_button-height: 26px;
+  --rdp-day_button-width: 26px;
+  --rdp-day_button-border-radius: 999px;
+  --rdp-nav-height: 2rem;
+  --rdp-nav_button-height: 1.75rem;
+  --rdp-nav_button-width: 1.75rem;
+  padding: 6px 10px 10px;
+  font-size: 12px;
+  color: var(--t1);
+}
+
+.wp-week-day:not(.rdp-outside) {
+  background: color-mix(in srgb, var(--navy) 10%, transparent);
+}
+
+.wp-week-day.rdp-selected:not(.rdp-outside) .rdp-day_button,
+.wp-popover .rdp-selected:not(.rdp-outside) .rdp-day_button {
+  background: var(--navy);
+  color: #fff;
+}

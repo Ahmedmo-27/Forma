@@ -267,7 +267,12 @@ async function getMemberImport(jobId) {
     return presentJob(job);
 }
 
+let ranInterruptedImportCleanup = false;
+
 async function failInterruptedImports() {
+    if (ranInterruptedImportCleanup) return;
+    ranInterruptedImportCleanup = true;
+
     const result = await runAsPlatform(async () => {
         return MemberImportJob.updateMany(
             { status: "processing" },

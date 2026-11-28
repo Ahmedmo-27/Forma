@@ -174,6 +174,36 @@ export const createPackage = (data)     => api.post('/packages', data);
 export const updatePackage = (id, data) => api.patch(`/packages/${id}`, data);
 export const deletePackage = (id)       => api.delete(`/packages/${id}`);
 
+// ── Classes (Gym + Classes mode) ──────────────────────────────────────────────
+export const getClasses   = (params) => api.get('/classes', { params });
+export const createClass  = (data)     => api.post('/classes', data);
+export const updateClass  = (id, data) => api.patch(`/classes/${id}`, data);
+export const deleteClass  = (id)       => api.delete(`/classes/${id}`);
+
+export const getClassCategories = (params) => api.get('/class-categories', { params });
+export const createClassCategory = (data) => api.post('/class-categories', data);
+export const updateClassCategory = (id, data) => api.patch(`/class-categories/${id}`, data);
+export const deleteClassCategory = (id) => api.delete(`/class-categories/${id}`);
+
+// ── Schedule / recurring sessions ─────────────────────────────────────────────
+export const getSchedule = (params) => api.get('/schedule', { params });
+export const getClassSeries = (params) => api.get('/schedule/series', { params });
+export const createClassSeries = (data) => api.post('/schedule/series', data);
+export const updateClassSeries = (id, data) => api.patch(`/schedule/series/${id}`, data);
+export const deleteClassSeries = (id) => api.delete(`/schedule/series/${id}`);
+export const createClassSession = (data) => api.post('/schedule/sessions', data);
+export const updateClassSession = (id, data) => api.patch(`/schedule/sessions/${id}`, data);
+export const cancelClassSession = (id) => api.delete(`/schedule/sessions/${id}`);
+
+// ── Drop-ins ──────────────────────────────────────────────────────────────────
+export const getDropInPricing = () => api.get('/drop-ins/pricing');
+export const updateDropInDefaults = (data) => api.patch('/drop-ins/defaults', data);
+export const updateBranchOpenGymPrice = (locationId, data) =>
+  api.patch(`/drop-ins/branches/${locationId}/open-gym-price`, data);
+export const recordOpenGymDropIn = (data) => api.post('/drop-ins/open-gym', data);
+export const recordClassDropIn = (data) => api.post('/drop-ins/class', data);
+export const listDropIns = (params) => api.get('/drop-ins', { params });
+
 // ── WhatsApp Templates ────────────────────────────────────────────────────────
 export const getWhatsAppTemplates    = (params) => api.get('/whatsapp-templates', { params });
 export const createWhatsAppTemplate  = (data) => api.post('/whatsapp-templates', data);
@@ -191,10 +221,10 @@ export const sendInboxReply = (id, text) => api.post(`/inbox/conversations/${id}
 export const updateInboxConversation = (id, data) => api.patch(`/inbox/conversations/${id}`, data);
 export const getInboxChannels = () => api.get('/inbox/channels');
 export const disconnectInboxChannel = (id) => api.delete(`/inbox/channels/${id}`);
-export const sendWhatsAppMessage = (data) => api.post('/whatsapp/messages', data, { timeout: 70000 });
+export const sendWhatsAppMessage = (data) => api.post('/whatsapp/messages', data, { timeout: 110000 });
 export const sendWhatsAppImage = (formData) => api.post('/whatsapp/messages/image', formData, {
   headers: { 'Content-Type': 'multipart/form-data' },
-  timeout: 90000,
+  timeout: 115000,
 });
 
 export const assignPackage       = (id, data) =>

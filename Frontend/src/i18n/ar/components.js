@@ -101,6 +101,7 @@ const AR = {
   'This Month': 'هذا الشهر',
   'Last Month': 'الشهر الماضي',
   'Pick a period': 'اختر فترة',
+  'Pick a date': 'اختر تاريخًا',
   'Select date range': 'اختر نطاق التاريخ',
   'Select a date range': 'اختر نطاق التاريخ',
   'Presets': 'خيارات سريعة',

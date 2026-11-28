@@ -229,6 +229,7 @@ function serializeLocation(doc) {
         name: doc.name,
         locationId: doc.locationId,
         branch_location: doc.branch_location || "",
+        openGymDropInPrice: doc.openGymDropInPrice == null ? null : Number(doc.openGymDropInPrice),
         createdAt: doc.createdAt,
         updatedAt: doc.updatedAt,
     };

@@ -1,0 +1,231 @@
+const Class = require("../models/Class");
+const ClassCategory = require("../models/ClassCategory");
+const Location = require("../models/Location");
+const Tenant = require("../models/Tenant");
+const { parsePagination, buildPagination } = require("../utils/pagination");
+const { publishLive } = require("../utils/liveEvents");
+const { isGymClassesMode } = require("../utils/gymMode");
+const {
+    normalizeLocationEligibility,
+    packageListLocationFilter,
+} = require("../utils/packageLocationEligibility");
+
+async function assertLocationsExist(ids) {
+    if (!ids.length) return null;
+    const found = await Location.find({ _id: { $in: ids } }).select("_id").lean();
+    if (found.length !== ids.length) {
+        return "One or more eligible locations were not found";
+    }
+    return null;
+}
+
+async function resolveCategoryId(raw) {
+    if (raw === null || raw === "") return { categoryId: null };
+    if (raw === undefined) return {};
+    const id = String(raw).trim();
+    if (!id) return { categoryId: null };
+    const found = await ClassCategory.findOne({ _id: id, isActive: true }).select("_id").lean();
+    if (!found) return { error: "Class category not found" };
+    return { categoryId: found._id };
+}
+
+async function assertGymClassesTenant(req) {
+    const tenant = await Tenant.findById(req.user.tenantId).select("settings.gymMode").lean();
+    if (!isGymClassesMode(tenant)) {
+        return {
+            status: 403,
+            code: "GYM_CLASSES_DISABLED",
+            message: "Classes are only available when this gym is set to Gym + Classes mode",
+        };
+    }
+    return null;
+}
+
+const createClass = async (req, res) => {
+    try {
+        const blocked = await assertGymClassesTenant(req);
+        if (blocked) return res.status(blocked.status).json(blocked);
+
+        const {
+            name,
+            description,
+            locationScope,
+            eligibleLocationIds,
+            defaultDurationMinutes,
+            defaultCapacity,
+            allowDropIn,
+            dropInPrice,
+            categoryId,
+        } = req.body;
+        if (!name?.trim()) {
+            return res.status(400).json({ message: "Name is required" });
+        }
+
+        const eligibility = normalizeLocationEligibility({ locationScope, eligibleLocationIds });
+        if (eligibility.error) {
+            return res.status(400).json({ message: eligibility.error });
+        }
+        const missing = await assertLocationsExist(eligibility.eligibleLocationIds);
+        if (missing) return res.status(400).json({ message: missing });
+
+        const category = await resolveCategoryId(categoryId);
+        if (category.error) return res.status(400).json({ message: category.error });
+
+        const cls = await Class.create({
+            name: name.trim(),
+            description: description?.trim() || null,
+            categoryId: category.categoryId !== undefined ? category.categoryId : null,
+            defaultDurationMinutes: Math.max(15, Number(defaultDurationMinutes) || 60),
+            defaultCapacity: Math.max(1, Number(defaultCapacity) || 20),
+            allowDropIn: allowDropIn !== false && allowDropIn !== "false",
+            dropInPrice: dropInPrice === null || dropInPrice === "" || dropInPrice === undefined
+                ? null
+                : Math.max(0, Number(dropInPrice) || 0),
+            locationScope: eligibility.locationScope,
+            eligibleLocationIds: eligibility.eligibleLocationIds,
+            isActive: true,
+            createdBy: req.user.id,
+        });
+        res.status(201).json({ message: "Class created", class: cls });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+const getAllClasses = async (req, res) => {
+    try {
+        const blocked = await assertGymClassesTenant(req);
+        if (blocked) return res.status(blocked.status).json(blocked);
+
+        const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 100 });
+        const locationFrag = packageListLocationFilter(req);
+        const includeInactive = req.query.includeInactive === "true" || req.query.includeInactive === "1";
+        const filter = {
+            ...(includeInactive ? {} : { isActive: true }),
+            ...locationFrag,
+        };
+
+        const [total, classes] = await Promise.all([
+            Class.countDocuments(filter),
+            Class.find(filter)
+                .populate("eligibleLocationIds", "name locationId")
+                .populate("categoryId", "name")
+                .sort({ name: 1 })
+                .skip(skip)
+                .limit(limit),
+        ]);
+
+        res.status(200).json({
+            count: total,
+            classes,
+            pagination: buildPagination(page, limit, total),
+        });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+const CLASS_UPDATE_FIELDS = [
+    "name",
+    "description",
+    "isActive",
+    "defaultDurationMinutes",
+    "defaultCapacity",
+    "allowDropIn",
+];
+
+const updateClass = async (req, res) => {
+    try {
+        const blocked = await assertGymClassesTenant(req);
+        if (blocked) return res.status(blocked.status).json(blocked);
+
+        const update = {};
+        for (const key of CLASS_UPDATE_FIELDS) {
+            if (req.body[key] !== undefined) update[key] = req.body[key];
+        }
+        if (update.name !== undefined) {
+            update.name = String(update.name).trim();
+            if (!update.name) {
+                return res.status(400).json({ message: "Name is required" });
+            }
+        }
+        if (update.description !== undefined) {
+            update.description = update.description?.trim?.() || null;
+        }
+        if (update.defaultDurationMinutes !== undefined) {
+            update.defaultDurationMinutes = Math.max(15, Number(update.defaultDurationMinutes) || 60);
+        }
+        if (update.defaultCapacity !== undefined) {
+            update.defaultCapacity = Math.max(1, Number(update.defaultCapacity) || 1);
+        }
+        if (update.allowDropIn !== undefined) {
+            update.allowDropIn = update.allowDropIn !== false && update.allowDropIn !== "false";
+        }
+        if (req.body.dropInPrice !== undefined) {
+            update.dropInPrice = req.body.dropInPrice === null || req.body.dropInPrice === ""
+                ? null
+                : Math.max(0, Number(req.body.dropInPrice) || 0);
+        }
+        if (req.body.categoryId !== undefined) {
+            const category = await resolveCategoryId(req.body.categoryId);
+            if (category.error) return res.status(400).json({ message: category.error });
+            update.categoryId = category.categoryId;
+        }
+
+        if (req.body.locationScope !== undefined || req.body.eligibleLocationIds !== undefined) {
+            const eligibility = normalizeLocationEligibility({
+                locationScope: req.body.locationScope,
+                eligibleLocationIds: req.body.eligibleLocationIds,
+            });
+            if (eligibility.error) {
+                return res.status(400).json({ message: eligibility.error });
+            }
+            const missing = await assertLocationsExist(eligibility.eligibleLocationIds);
+            if (missing) return res.status(400).json({ message: missing });
+            update.locationScope = eligibility.locationScope;
+            update.eligibleLocationIds = eligibility.eligibleLocationIds;
+        }
+
+        if (!Object.keys(update).length) {
+            return res.status(400).json({ message: "No changes to save" });
+        }
+
+        const cls = await Class.findByIdAndUpdate(
+            req.params.id,
+            { $set: update },
+            { returnDocument: "after", runValidators: true }
+        )
+            .populate("eligibleLocationIds", "name locationId")
+            .populate("categoryId", "name");
+        if (!cls) return res.status(404).json({ message: "Class not found" });
+
+        publishLive(req.user.tenantId, {
+            type: "class",
+            message: `Class ${cls.name} was updated`,
+            classId: cls._id,
+            className: cls.name,
+        });
+        res.status(200).json({ message: "Class updated", class: cls });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+const deleteClass = async (req, res) => {
+    try {
+        const blocked = await assertGymClassesTenant(req);
+        if (blocked) return res.status(blocked.status).json(blocked);
+
+        const cls = await Class.findByIdAndUpdate(
+            req.params.id,
+            { isActive: false },
+            { new: true }
+        );
+        if (!cls) return res.status(404).json({ message: "Class not found" });
+        res.status(200).json({ message: "Class deactivated" });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+module.exports = { createClass, getAllClasses, updateClass, deleteClass };

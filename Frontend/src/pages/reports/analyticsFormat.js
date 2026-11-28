@@ -50,7 +50,7 @@ export function reportError(err, t) {
 
 export const thStyle = {
   textAlign: 'start',
-  padding: '8px 10px',
+  padding: '12px 18px',
   borderBottom: '1px solid var(--border)',
   color: 'var(--t3)',
   fontWeight: 700,
@@ -61,7 +61,7 @@ export const thStyle = {
 };
 
 export const tdStyle = {
-  padding: '8px 10px',
+  padding: '12px 18px',
   borderBottom: '1px solid var(--border)',
   color: 'var(--t1)',
   fontSize: 13,

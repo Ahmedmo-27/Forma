@@ -264,9 +264,7 @@ function PTSessionsContent({ member, user, onRefresh }) {
 
       {/* Session History Table */}
       <Card noPad>
-        <div style={{ padding: '14px 18px 0' }}>
-          <CardHeader title={t('Session History ({count})', { count: ptSubs.length })} />
-        </div>
+        <CardHeader title={t('Session History ({count})', { count: ptSubs.length })} />
         {!ptSubs.length ? <EmptyState message={t('No session records yet')} /> :
           <Table headers={['#', t('Sessions'), t('Duration'), t('Start'), t('Expiry'), t('Price Paid'), t('Coach'), t('Date Added'), t('Refund')]}>
             {[...ptSubs].reverse().map((sub, i) => {
@@ -825,9 +823,7 @@ function PackagesContent({ member, user, onRefresh }) {
       )}
 
       <Card noPad>
-        <div style={{ padding: '14px 18px 0' }}>
-          <CardHeader title={t('Subscription History ({count})', { count: subs.length })} />
-        </div>
+        <CardHeader title={t('Subscription History ({count})', { count: subs.length })} />
         {!subs.length ? <EmptyState message={t('No subscriptions on record')} /> :
           <Table headers={[t('Sub #'), t('Package'), t('Activity'), t('Duration'), t('Created At'), t('Start'), t('End'), t('Price'), t('Discount'), t('Exception'), t('Renewal'), t('Outcome')]}>
             {[...subs].reverse().map((s, i) => {
