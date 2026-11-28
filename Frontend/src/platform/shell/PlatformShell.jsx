@@ -5,7 +5,6 @@ import { TopBar } from "./TopBar";
 import { ImpersonationBanner } from "./ImpersonationBanner";
 import { MaintenanceBanner } from "./MaintenanceBanner";
 import { CommandPalette } from "./CommandPalette";
-import { PlatformToaster } from "../ui/Toast";
 import { apiGetSystemHealth } from "../lib/api/endpoints";
 import { PageMetaProvider } from "./PageMetaContext";
 import { usePageMeta } from "../lib/pageMeta";
@@ -143,9 +142,6 @@ function PlatformShellFrame() {
         isOpen={isCommandPaletteOpen}
         onClose={setIsCommandPaletteOpen}
       />
-
-      {/* Global Toast Provider */}
-      <PlatformToaster />
     </div>
   );
 }

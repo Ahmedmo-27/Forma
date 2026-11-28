@@ -7,15 +7,20 @@ import {
   adoptPlatformAuthTokens,
   adoptTenantAuthTokens,
   clearPlatformBearers,
-  clearTenantBearer,
 } from "../../../lib/sessionBearer";
+import {
+  IMPERSONATION_META_KEY,
+  broadcastImpersonationExit,
+  clearTenantWorkspaceCache,
+  subscribeImpersonationHostSync,
+} from "../../../lib/impersonationSync";
 import { suppressAuthErrorModals } from "../../../lib/authErrorGate";
 import { subscribeSessionResume } from "../../../lib/sessionResume";
 
 const PlatformAuthContext = createContext(null);
 
 const STORAGE_USER = "leap_platform_user";
-const STORAGE_IMPERSONATION = "leap_impersonation_meta";
+const STORAGE_IMPERSONATION = IMPERSONATION_META_KEY;
 
 export function PlatformAuthProvider({ children }) {
   const [user, setUser] = useState(() => {
@@ -105,6 +110,15 @@ export function PlatformAuthProvider({ children }) {
     clearWwwPreviewCookie();
   }, []);
 
+  useEffect(() => {
+    return subscribeImpersonationHostSync({
+      onExit: () => {
+        setImpersonation(null);
+        clearTenantWorkspaceCache();
+      },
+    });
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await platformClient.post("/auth/logout", {}, { skipGlobalError: true });
@@ -115,6 +129,7 @@ export function PlatformAuthProvider({ children }) {
     localStorage.removeItem("leap_platform_token");
     localStorage.removeItem("leap_platform_refresh_token");
     clearPlatformBearers();
+    broadcastImpersonationExit();
     clearWwwPreviewCookie();
 
     setUser(null);
@@ -124,21 +139,30 @@ export function PlatformAuthProvider({ children }) {
   }, []);
 
   const startImpersonation = useCallback((impersonationData, authPayload) => {
+    clearTenantWorkspaceCache();
     if (authPayload) {
       adoptTenantAuthTokens(authPayload);
     }
-    setImpersonation(impersonationData);
-    localStorage.setItem(STORAGE_IMPERSONATION, JSON.stringify(impersonationData));
+    const expiresAt =
+      impersonationData?.expiresAt ||
+      authPayload?.session?.expiresAt ||
+      new Date(Date.now() + 30 * 60 * 1000).toISOString();
+    const enriched = {
+      ...impersonationData,
+      user: impersonationData?.user || authPayload?.session?.user || null,
+      expiresAt,
+    };
+    setImpersonation(enriched);
+    localStorage.setItem(STORAGE_IMPERSONATION, JSON.stringify(enriched));
   }, []);
 
   const exitImpersonation = useCallback(async () => {
     setImpersonation(null);
-    localStorage.removeItem(STORAGE_IMPERSONATION);
+    broadcastImpersonationExit();
     try {
       const { default: api } = await import("../../../api/axios");
       await api.post("/users/logout", {}, { skipGlobalError: true });
     } catch (_) {}
-    clearTenantBearer();
   }, []);
 
   const value = {

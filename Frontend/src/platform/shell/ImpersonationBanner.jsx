@@ -4,21 +4,39 @@ import { Button } from "../ui/Button";
 import { usePlatformAuth } from "../lib/auth/AuthContext";
 import { cn } from "../lib/utils/cn";
 
+function computeSecondsRemaining(expiresAt) {
+  if (!expiresAt) return 30 * 60;
+  const ms = Date.parse(expiresAt) - Date.now();
+  return Math.max(0, Math.floor(ms / 1000));
+}
+
 export function ImpersonationBanner() {
   const { impersonation, exitImpersonation } = usePlatformAuth();
-  const [secondsRemaining, setSecondsRemaining] = useState(30 * 60);
+  const [secondsRemaining, setSecondsRemaining] = useState(() =>
+    computeSecondsRemaining(impersonation?.expiresAt)
+  );
 
   useEffect(() => {
     if (!impersonation) return;
 
+    const initial = computeSecondsRemaining(impersonation.expiresAt);
+    setSecondsRemaining(initial);
+    if (initial <= 0) {
+      exitImpersonation();
+      return;
+    }
+
     const interval = setInterval(() => {
       setSecondsRemaining((prev) => {
-        if (prev <= 1) {
+        const next = impersonation.expiresAt
+          ? computeSecondsRemaining(impersonation.expiresAt)
+          : Math.max(0, prev - 1);
+        if (next <= 0) {
           clearInterval(interval);
           exitImpersonation();
           return 0;
         }
-        return prev - 1;
+        return next;
       });
     }, 1000);
 
@@ -34,6 +52,7 @@ export function ImpersonationBanner() {
   const isReadOnly = impersonation.mode !== "read_write";
   const tenantName = impersonation.tenant?.name || impersonation.tenantName || "Gym Tenant";
   const tenantSlug = impersonation.tenant?.slug || impersonation.tenantSlug || "";
+  const actingRole = impersonation.user?.role;
 
   return (
     <div
@@ -52,6 +71,11 @@ export function ImpersonationBanner() {
         <span className="platform-mono font-medium">
           {tenantName} {tenantSlug && `(/${tenantSlug})`}
         </span>
+        {actingRole && (
+          <span className="text-[11px] opacity-85">
+            as {actingRole}
+          </span>
+        )}
         <span
           className={cn(
             "px-1.5 py-0.2 rounded-full text-[10px] platform-mono font-bold uppercase",
@@ -70,15 +94,14 @@ export function ImpersonationBanner() {
           <span>Expires in {timeFormatted}</span>
         </div>
 
-        <a
-          href="/members"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:underline"
+        <button
+          type="button"
+          onClick={() => window.open("/members", "_blank")}
+          className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:underline cursor-pointer"
         >
           <span>Open Gym Portal</span>
           <ExternalLink className="w-3 h-3" />
-        </a>
+        </button>
 
         <Button
           size="xs"

@@ -158,7 +158,9 @@ export default function TenantsListPage() {
       startImpersonation(
         {
           tenant: res.data.session?.tenant || { id: tenant.id, name: tenant.name, slug: tenant.slug },
+          user: res.data.session?.user,
           mode: res.data.session?.mode || "read_only",
+          expiresAt: res.data.session?.expiresAt,
         },
         res.data
       );
@@ -222,6 +224,11 @@ export default function TenantsListPage() {
           <StatusPill status={t.status} />
           {t.purpose === "showcase" && (
             <Badge variant="accent" size="sm">Showcase</Badge>
+          )}
+          {t.gymMode === "gym_classes" ? (
+            <Badge variant="neutral" size="sm">Gym + Classes</Badge>
+          ) : (
+            <Badge variant="neutral" size="sm">Gym</Badge>
           )}
         </div>
       ),

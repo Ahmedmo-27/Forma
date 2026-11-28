@@ -68,9 +68,25 @@ function createSessionManager(deps = {}) {
     const listConnected = deps.listConnected || defaultListConnected;
     const sleep = deps.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     const now = deps.now || Date.now;
-    // Floor between messages from the same linked number. Bulk send waits at
-    // least this long on the client; the server enforces it if a caller does not.
+    const random = deps.random || Math.random;
+    // Floor + jittered ceiling between outbound messages from the same linked
+    // number to avoid robotic fixed-interval signatures.
     const minGapMs = deps.minGapMs ?? (process.env.WHATSAPP_MIN_GAP_MS ? Number(process.env.WHATSAPP_MIN_GAP_MS) : 20000);
+    const rawMaxGapMs = deps.maxGapMs ?? (
+        deps.minGapMs !== undefined
+            ? deps.minGapMs
+            : (process.env.WHATSAPP_MAX_GAP_MS ? Number(process.env.WHATSAPP_MAX_GAP_MS) : 40000)
+    );
+    const maxGapMs = Math.max(minGapMs, Number.isFinite(rawMaxGapMs) ? rawMaxGapMs : minGapMs);
+    const batchPauseEvery = deps.batchPauseEvery ?? (
+        process.env.WHATSAPP_BATCH_PAUSE_EVERY ? Number(process.env.WHATSAPP_BATCH_PAUSE_EVERY) : 15
+    );
+    const batchPauseMs = deps.batchPauseMs ?? (
+        deps.minGapMs === 0
+            ? 0
+            : (process.env.WHATSAPP_BATCH_PAUSE_MS ? Number(process.env.WHATSAPP_BATCH_PAUSE_MS) : 20000)
+    );
+    const typingDelayMs = deps.typingDelayMs ?? (minGapMs === 0 ? 0 : 1200);
     const connectTimeoutMs = deps.connectTimeoutMs ?? 35000;
     const sendTimeoutMs = deps.sendTimeoutMs ?? 60000;
     // Inbox replies answer a person who just wrote to us, so they use a short
@@ -431,23 +447,69 @@ function createSessionManager(deps = {}) {
         return entry;
     }
 
-    async function pace(entry, gapMs = minGapMs) {
-        const wait = (entry.lastSendAt || 0) + gapMs - now();
+    async function pace(entry, gapMs = minGapMs, { jitter = false, trackBatch = false } = {}) {
+        const current = now();
+        let targetGap = gapMs;
+        if (jitter && maxGapMs > gapMs) {
+            targetGap = gapMs + Math.floor(random() * (maxGapMs - gapMs + 1));
+        }
+        if (trackBatch && batchPauseEvery > 0 && batchPauseMs > 0) {
+            if (!entry.lastSendAt || (current - entry.lastSendAt > 15 * 60 * 1000)) {
+                entry.outboundBurstCount = 0;
+            }
+            entry.outboundBurstCount = (entry.outboundBurstCount || 0) + 1;
+            if (entry.outboundBurstCount % batchPauseEvery === 0) {
+                targetGap += batchPauseMs;
+            }
+        }
+        const wait = (entry.lastSendAt || 0) + targetGap - current;
         if (wait > 0) await sleep(wait);
         entry.lastSendAt = now();
     }
 
-    async function enqueueSend(entry, sendFn, gapMs = minGapMs) {
+    async function enqueueSend(entry, sendFn, gapMs = minGapMs, paceOptions = {}) {
         const prevQueue = entry.sendQueue || Promise.resolve();
         let release;
         entry.sendQueue = new Promise((resolve) => { release = resolve; });
 
         await prevQueue.catch(() => {});
         try {
-            await pace(entry, gapMs);
+            await pace(entry, gapMs, paceOptions);
             return await sendFn();
         } finally {
             release();
+        }
+    }
+
+    async function withTypingPresence(entry, jid, fn) {
+        const canSendPresence = typingDelayMs > 0 && typeof entry.sock?.sendPresenceUpdate === "function";
+        if (!canSendPresence) return fn();
+
+        try {
+            await entry.sock.sendPresenceUpdate("composing", jid).catch(() => {});
+            const delay = typingDelayMs + Math.floor(random() * 1300);
+            if (delay > 0) await sleep(delay);
+            return await fn();
+        } finally {
+            await entry.sock.sendPresenceUpdate("paused", jid).catch(() => {});
+        }
+    }
+
+    async function sendWithTimeout(entry, jid, payload, timeoutMessage) {
+        let sendTimer;
+        try {
+            const result = await Promise.race([
+                withTypingPresence(entry, jid, () => entry.sock.sendMessage(jid, payload)),
+                new Promise((_, reject) => {
+                    sendTimer = setTimeout(
+                        () => reject(new WhatsAppSessionError("WHATSAPP_TIMEOUT", timeoutMessage)),
+                        sendTimeoutMs
+                    );
+                }),
+            ]);
+            return { status: "sent", messageId: result?.key?.id || null };
+        } finally {
+            if (sendTimer) clearTimeout(sendTimer);
         }
     }
 
@@ -486,22 +548,8 @@ function createSessionManager(deps = {}) {
         const entry = await ensureConnected({ tenantId, userId });
         return enqueueSend(entry, async () => {
             const jid = await resolveRecipient(entry, phone);
-            let sendTimer;
-            try {
-                const result = await Promise.race([
-                    entry.sock.sendMessage(jid, { text }),
-                    new Promise((_, reject) => {
-                        sendTimer = setTimeout(
-                            () => reject(new WhatsAppSessionError("WHATSAPP_TIMEOUT", "WhatsApp message send timed out.")),
-                            sendTimeoutMs
-                        );
-                    }),
-                ]);
-                return { status: "sent", messageId: result?.key?.id || null };
-            } finally {
-                if (sendTimer) clearTimeout(sendTimer);
-            }
-        });
+            return sendWithTimeout(entry, jid, { text }, "WhatsApp message send timed out.");
+        }, minGapMs, { jitter: true, trackBatch: true });
     }
 
     /**
@@ -517,21 +565,7 @@ function createSessionManager(deps = {}) {
         }
         const jid = raw.includes("@") ? raw : `${raw}@s.whatsapp.net`;
         return enqueueSend(entry, async () => {
-            let sendTimer;
-            try {
-                const result = await Promise.race([
-                    entry.sock.sendMessage(jid, { text }),
-                    new Promise((_, reject) => {
-                        sendTimer = setTimeout(
-                            () => reject(new WhatsAppSessionError("WHATSAPP_TIMEOUT", "WhatsApp message send timed out.")),
-                            sendTimeoutMs
-                        );
-                    }),
-                ]);
-                return { status: "sent", messageId: result?.key?.id || null };
-            } finally {
-                if (sendTimer) clearTimeout(sendTimer);
-            }
+            return sendWithTimeout(entry, jid, { text }, "WhatsApp message send timed out.");
         }, replyGapMs);
     }
 
@@ -539,26 +573,17 @@ function createSessionManager(deps = {}) {
         const entry = await ensureConnected({ tenantId, userId });
         return enqueueSend(entry, async () => {
             const jid = await resolveRecipient(entry, phone);
-            let sendTimer;
-            try {
-                const result = await Promise.race([
-                    entry.sock.sendMessage(jid, {
-                        image,
-                        ...(mimetype ? { mimetype } : {}),
-                        ...(caption ? { caption } : {}),
-                    }),
-                    new Promise((_, reject) => {
-                        sendTimer = setTimeout(
-                            () => reject(new WhatsAppSessionError("WHATSAPP_TIMEOUT", "WhatsApp image upload timed out. Media upload took too long.")),
-                            sendTimeoutMs
-                        );
-                    }),
-                ]);
-                return { status: "sent", messageId: result?.key?.id || null };
-            } finally {
-                if (sendTimer) clearTimeout(sendTimer);
-            }
-        });
+            return sendWithTimeout(
+                entry,
+                jid,
+                {
+                    image,
+                    ...(mimetype ? { mimetype } : {}),
+                    ...(caption ? { caption } : {}),
+                },
+                "WhatsApp image upload timed out. Media upload took too long."
+            );
+        }, minGapMs, { jitter: true, trackBatch: true });
     }
 
     async function restoreConnected() {

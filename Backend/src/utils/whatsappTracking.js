@@ -1,5 +1,5 @@
 const AuditLog = require("../models/AuditLog");
-const { isPlatformContext } = require("../context/tenantContext");
+const WhatsAppSession = require("../models/WhatsAppSession");
 const { AppError } = require("./errors");
 
 const WHATSAPP_AUDIT_ACTIONS = Object.freeze([
@@ -9,21 +9,31 @@ const WHATSAPP_AUDIT_ACTIONS = Object.freeze([
 ]);
 
 const allowanceCache = new Map();
+const dailyAllowanceCache = new Map();
 const ALLOWANCE_CACHE_TTL_MS = 30000;
+
+function positiveIntEnv(name, fallback) {
+    const raw = Number(process.env[name]);
+    return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : fallback;
+}
 
 function clearAllowanceCache() {
     allowanceCache.clear();
+    dailyAllowanceCache.clear();
 }
 
-function incrementCachedAllowance(tenantId) {
-    if (!tenantId) return;
-    const entry = allowanceCache.get(String(tenantId));
-    if (entry) {
-        entry.used += 1;
+function incrementCachedAllowance(tenantId, userId = null) {
+    if (tenantId) {
+        const entry = allowanceCache.get(String(tenantId));
+        if (entry) entry.used += 1;
+    }
+    if (tenantId && userId) {
+        const dailyEntry = dailyAllowanceCache.get(`${String(tenantId)}:${String(userId)}`);
+        if (dailyEntry) dailyEntry.used += 1;
     }
 }
 
-function startOfMonth(timeZone) {
+function startOfLocalPeriod(timeZone, period = "month", now = new Date()) {
     const zone = timeZone || "Africa/Cairo";
     let parts;
     try {
@@ -36,24 +46,106 @@ function startOfMonth(timeZone) {
             minute: "2-digit",
             second: "2-digit",
             hourCycle: "h23",
-        }).formatToParts(new Date());
+        }).formatToParts(now);
     } catch {
-        if (zone !== "Africa/Cairo") return startOfMonth("Africa/Cairo");
-        const now = new Date();
-        return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+        if (zone !== "Africa/Cairo") return startOfLocalPeriod("Africa/Cairo", period, now);
+        return period === "day"
+            ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+            : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     }
     const pick = (type) => Number(parts.find((part) => part.type === type)?.value);
     const year = pick("year");
     const month = pick("month");
-    const day = pick("day");
+    const day = period === "day" ? pick("day") : 1;
     const hour = pick("hour");
     const minute = pick("minute");
     const second = pick("second");
-    const now = Date.now();
-    const nowSecMs = now - (now % 1000);
-    const zonedAsUtc = Date.UTC(year, month - 1, day, hour, minute, second);
+    const nowMs = now.getTime();
+    const nowSecMs = nowMs - (nowMs % 1000);
+    const zonedAsUtc = Date.UTC(year, month - 1, pick("day"), hour, minute, second);
     const offset = zonedAsUtc - nowSecMs;
-    return new Date(Date.UTC(year, month - 1, 1, 0, 0, 0) - offset);
+    return new Date(Date.UTC(year, month - 1, day, 0, 0, 0) - offset);
+}
+
+function startOfMonth(timeZone) {
+    return startOfLocalPeriod(timeZone, "month");
+}
+
+function startOfDay(timeZone) {
+    return startOfLocalPeriod(timeZone, "day");
+}
+
+function getDailySessionCap(session, now = new Date()) {
+    const day1Cap = positiveIntEnv("WHATSAPP_WARMUP_DAY1_CAP", 30);
+    const week1Cap = positiveIntEnv("WHATSAPP_WARMUP_WEEK1_CAP", 80);
+    const matureCap = positiveIntEnv("WHATSAPP_DAILY_SESSION_CAP", 200);
+
+    const anchorRaw = session?.createdAt || session?.lastConnectedAt;
+    if (!anchorRaw) {
+        return { limit: day1Cap, warmupStage: "warmup_day1", ageDays: 0 };
+    }
+    const anchorMs = new Date(anchorRaw).getTime();
+    if (!Number.isFinite(anchorMs)) {
+        return { limit: day1Cap, warmupStage: "warmup_day1", ageDays: 0 };
+    }
+    const ageDays = Math.max(0, Math.floor((now.getTime() - anchorMs) / 86400000));
+    if (ageDays < 3) {
+        return { limit: day1Cap, warmupStage: "warmup_day1", ageDays };
+    }
+    if (ageDays < 7) {
+        return { limit: week1Cap, warmupStage: "warmup_week1", ageDays };
+    }
+    return { limit: matureCap, warmupStage: "steady", ageDays };
+}
+
+async function getDailySessionStatus({ tenantId, userId, timeZone }) {
+    if (!tenantId || !userId) return null;
+    const key = `${String(tenantId)}:${String(userId)}`;
+    const nowMs = Date.now();
+    const since = startOfDay(timeZone);
+    const cached = dailyAllowanceCache.get(key);
+    if (cached && (nowMs - cached.timestamp < ALLOWANCE_CACHE_TTL_MS) && cached.since === since.getTime()) {
+        return {
+            dailyUsed: cached.used,
+            dailyLimit: cached.limit,
+            warmupStage: cached.warmupStage,
+        };
+    }
+
+    const [session, used] = await Promise.all([
+        WhatsAppSession.findOne({ userId }).select("createdAt lastConnectedAt").lean(),
+        AuditLog.countDocuments({
+            tenantId,
+            actor: userId,
+            action: { $in: WHATSAPP_AUDIT_ACTIONS },
+            createdAt: { $gte: since },
+        }),
+    ]);
+    const { limit, warmupStage } = getDailySessionCap(session, new Date(nowMs));
+    dailyAllowanceCache.set(key, {
+        used,
+        limit,
+        warmupStage,
+        timestamp: nowMs,
+        since: since.getTime(),
+    });
+    return { dailyUsed: used, dailyLimit: limit, warmupStage };
+}
+
+async function assertDailySessionAllowance(req) {
+    const tenantId = String(req.tenant?._id || req.user?.tenantId || "");
+    const userId = String(req.user?.id || "");
+    if (!tenantId || !userId) return;
+    const timezone = req.tenant?.settings?.locale?.timezone || "Africa/Cairo";
+    const status = await getDailySessionStatus({ tenantId, userId, timeZone: timezone });
+    if (!status) return;
+    if (status.dailyUsed >= status.dailyLimit) {
+        throw new AppError(
+            "WHATSAPP_DAILY_CAP_REACHED",
+            `Daily WhatsApp outbound safety limit reached (${status.dailyLimit}/day for this ${status.warmupStage === "steady" ? "number" : "new session warm-up"}). Try again tomorrow or send manually via WhatsApp link.`,
+            429
+        );
+    }
 }
 
 function getMonthlyWhatsAppLimit(tenant, plan) {
@@ -111,6 +203,10 @@ module.exports = {
     clearAllowanceCache,
     incrementCachedAllowance,
     startOfMonth,
+    startOfDay,
+    getDailySessionCap,
+    getDailySessionStatus,
+    assertDailySessionAllowance,
     getMonthlyWhatsAppLimit,
     countMonthlyWhatsAppMessages,
     assertMonthlyAllowance,

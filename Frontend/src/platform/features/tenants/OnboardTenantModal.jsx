@@ -30,6 +30,7 @@ export function OnboardTenantModal({ isOpen, onClose, onSuccess }) {
     amountPaid: 0,
     currency: "EGP",
     showcase: false,
+    gymMode: "gym",
   });
 
   useEffect(() => {
@@ -49,6 +50,7 @@ export function OnboardTenantModal({ isOpen, onClose, onSuccess }) {
         amountPaid: 0,
         currency: "EGP",
         showcase: false,
+        gymMode: "gym",
       });
 
       apiGetPlans()
@@ -151,6 +153,9 @@ export function OnboardTenantModal({ isOpen, onClose, onSuccess }) {
         amountPaid: paid,
         intervalCount,
         purpose: form.showcase ? "showcase" : "customer",
+        settings: {
+          gymMode: form.gymMode === "gym_classes" ? "gym_classes" : "gym",
+        },
       });
 
       platformToast.success(`Gym '${res.data.tenant.name}' successfully onboarded!`);
@@ -314,6 +319,20 @@ export function OnboardTenantModal({ isOpen, onClose, onSuccess }) {
             ownerUsername: e.target.value.replace(/\s/g, "").toLowerCase(),
           })}
           helperText="Optional. Leave blank to auto-generate from the owner name."
+        />
+
+        <Select
+          label="Gym type"
+          value={form.gymMode}
+          onChange={(e) => setForm({
+            ...form,
+            gymMode: e.target.value === "gym_classes" ? "gym_classes" : "gym",
+          })}
+          options={[
+            { value: "gym", label: "Gym (open floor only)" },
+            { value: "gym_classes", label: "Gym + Classes" },
+          ]}
+          helperText="Gym + Classes unlocks the class catalog and package inclusions."
         />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -58,6 +58,16 @@ const tipBox = {
   lineHeight: 1.45,
 };
 
+const warnBox = {
+  background: '#fffbeb',
+  border: '1px solid #fde68a',
+  borderRadius: 8,
+  padding: '10px 12px',
+  fontSize: 12,
+  color: '#92400e',
+  lineHeight: 1.45,
+};
+
 const stepLabel = {
   fontSize: 11,
   fontWeight: 700,
@@ -428,6 +438,7 @@ export default function BulkWhatsAppSendModal({ open, onClose, members = [] }) {
     let failed = 0;
     let skipped = 0;
     let disconnected = false;
+    let dailyCapMessage = null;
     setProgress({ sent: 0, failed: 0, skipped: 0, total });
 
     for (const member of members) {
@@ -458,9 +469,16 @@ export default function BulkWhatsAppSendModal({ open, onClose, members = [] }) {
         });
         sent += 1;
       } catch (err) {
-        if (err?.normalized?.code === 'WHATSAPP_NOT_CONNECTED') {
+        const errCode = err?.normalized?.code || err?.response?.data?.code;
+        if (errCode === 'WHATSAPP_NOT_CONNECTED') {
           disconnected = true;
           setNeedsConnect(true);
+          failed += 1;
+          setProgress({ sent, failed, skipped, total });
+          break;
+        }
+        if (errCode === 'WHATSAPP_DAILY_CAP_REACHED') {
+          dailyCapMessage = err?.normalized?.message || err?.response?.data?.message || t('Daily WhatsApp outbound safety limit reached.');
           failed += 1;
           setProgress({ sent, failed, skipped, total });
           break;
@@ -471,7 +489,9 @@ export default function BulkWhatsAppSendModal({ open, onClose, members = [] }) {
     }
 
     setSending(false);
-    if (sent > 0 && failed === 0 && skipped === 0) {
+    if (dailyCapMessage) {
+      toast.error(sent > 0 ? `${dailyCapMessage} (${t('Sent {sent}.', { sent })})` : dailyCapMessage);
+    } else if (sent > 0 && failed === 0 && skipped === 0) {
       toast.success(t('Sent WhatsApp to {count} member(s)', { count: sent }));
       onClose();
     } else if (sent > 0) {
@@ -491,6 +511,11 @@ export default function BulkWhatsAppSendModal({ open, onClose, members = [] }) {
   const canSend = mode === 'custom'
     ? Boolean(customMessage.trim())
     : Boolean(campaignDraft.trim() || selectedTemplate);
+  const largeBatchWarning = sendableCount > 40;
+  const unpersonalizedWarning = mode === 'custom'
+    && sendableCount > 5
+    && Boolean(customMessage.trim())
+    && !/\{name\}/i.test(customMessage);
 
   return (
     <Modal
@@ -528,8 +553,20 @@ export default function BulkWhatsAppSendModal({ open, onClose, members = [] }) {
               ? ` ${t('{count} with a usable WhatsApp number.', { count: sendableCount })}`
               : ''}
             {' '}
-            {t('Large batches are paced by WhatsApp (~20s between messages).')}
+            {t('Large batches are paced (~20–40s randomized between messages) to protect your WhatsApp number.')}
           </div>
+
+          {largeBatchWarning && (
+            <div style={warnBox}>
+              {t('Large batch ({count} recipients): consider splitting into smaller batches and avoid blasting cold contacts to prevent WhatsApp spam reports.', { count: sendableCount })}
+            </div>
+          )}
+
+          {unpersonalizedWarning && (
+            <div style={warnBox}>
+              {t('Tip: Add {name} to personalize your custom message. Sending the exact same text to many recipients increases WhatsApp ban risk.')}
+            </div>
+          )}
 
           {needsConnect && (
             <div style={tipBox}>

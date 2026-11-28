@@ -71,6 +71,7 @@ export function initMonitoring() {
         ignoreErrors: [
           "ResizeObserver loop limit exceeded",
           "ResizeObserver loop completed with undelivered notifications",
+          "THREE.WebGLRenderer: Error creating WebGL context.",
         ],
         beforeSend(event) {
           if (event.request?.headers) {

@@ -4,6 +4,11 @@ import api from '../api/axios';
 import WorkspaceBoot from '../components/WorkspaceBoot';
 import { setMonitoringUser } from '../lib/monitoring';
 import { adoptTenantAuthTokens, clearTenantBearer } from '../lib/sessionBearer';
+import {
+  broadcastImpersonationExit,
+  subscribeImpersonationGuestExit,
+  syncCrossSiteImpersonationBearer,
+} from '../lib/impersonationSync';
 import { suppressAuthErrorModals } from '../lib/authErrorGate';
 import { subscribeSessionResume } from '../lib/sessionResume';
 
@@ -45,15 +50,17 @@ export function AuthProvider({ children }) {
     let active = true;
     const epoch = sessionEpoch.current;
     const cached = _parseUser();
-    api.get('/users/me', { skipGlobalError: true })
-      .then(res => {
+    (async () => {
+      await syncCrossSiteImpersonationBearer();
+      if (!active || epoch !== sessionEpoch.current) return;
+      try {
+        const res = await api.get('/users/me', { skipGlobalError: true });
         if (!active || epoch !== sessionEpoch.current) return;
         const u = res.data;
         localStorage.setItem('ff_user', JSON.stringify(u));
         if (u.tenantSlug) localStorage.setItem('ff_tenant_slug', u.tenantSlug);
         setUser(u);
-      })
-      .catch((err) => {
+      } catch (err) {
         if (!active || epoch !== sessionEpoch.current) return;
         if (err.response?.status === 401) {
           localStorage.removeItem('ff_user');
@@ -63,15 +70,29 @@ export function AuthProvider({ children }) {
         } else if (cached) {
           setUser(cached);
         }
-      })
-      .finally(() => {
+      } finally {
         if (active && epoch === sessionEpoch.current) setChecked(true);
-      });
+      }
+    })();
 
     return () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!user?.isImpersonation) return undefined;
+    return subscribeImpersonationGuestExit(() => {
+      sessionEpoch.current += 1;
+      localStorage.removeItem('ff_token');
+      localStorage.removeItem('ff_user');
+      localStorage.removeItem('ff_tenant_slug');
+      localStorage.removeItem('ff_location_id');
+      clearTenantBearer();
+      setTenantSelection(null);
+      setUser(null);
+    });
+  }, [user?.isImpersonation]);
 
   const signIn = useCallback(async (username, password, extras = {}) => {
     const apiUrl = import.meta.env.BACKEND_ORIGIN || import.meta.env.VITE_API_URL;
@@ -123,6 +144,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    const wasImpersonation = Boolean(user?.isImpersonation);
     try {
       await api.post('/users/logout', {}, { skipGlobalError: true });
     } catch (_) {}
@@ -131,9 +153,12 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('ff_user');
     localStorage.removeItem('ff_tenant_slug');
     clearTenantBearer();
+    if (wasImpersonation) {
+      broadcastImpersonationExit();
+    }
     setTenantSelection(null);
     setUser(null);
-  }, []);
+  }, [user?.isImpersonation]);
 
   const refreshUser = useCallback(() => {
     api.get('/users/me', { skipGlobalError: true })

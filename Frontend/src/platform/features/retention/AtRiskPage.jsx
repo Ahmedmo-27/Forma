@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { AlertTriangle, RefreshCw, ShieldCheck, Mail, Phone } from "lucide-react";
 import { apiGetAtRiskQueue } from "../../lib/api/endpoints";
-import { Button, Badge, Skeleton, EmptyState, StatusPill } from "../../ui";
+import { Button, Badge, Skeleton, EmptyState, StatusPill, Select } from "../../ui";
 import { formatDate } from "../../lib/utils/formatters";
 
 const LEVELS = [
@@ -123,18 +123,14 @@ export default function AtRiskPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <select
-            value={level}
-            onChange={(e) => setLevel(e.target.value)}
-            className="h-8 px-2 text-xs rounded-[var(--platform-radius-sm)] border border-[var(--platform-border)] bg-[var(--platform-surface)] text-[var(--platform-text-primary)]"
-            aria-label="Risk level filter"
-          >
-            {LEVELS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+          <div className="w-44">
+            <Select
+              value={level}
+              onChange={(e) => setLevel(e.target.value)}
+              aria-label="Risk level filter"
+              options={LEVELS}
+            />
+          </div>
           <Button size="sm" variant="outline" onClick={() => refetch()} loading={isFetching}>
             <RefreshCw className="w-4 h-4 mr-1.5" />
             Refresh

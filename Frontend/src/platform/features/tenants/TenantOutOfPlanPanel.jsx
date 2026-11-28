@@ -7,7 +7,7 @@ import {
   apiGrantTenantFeatureTrial,
   apiUpdateTenantLifecycle,
 } from "../../lib/api/endpoints";
-import { Button, Input, Badge, Switch, Skeleton, Dialog, platformToast } from "../../ui";
+import { Button, Input, Badge, Switch, Skeleton, Dialog, Select, platformToast } from "../../ui";
 import { usePermission } from "../../lib/auth/PermissionContext";
 import { formatDate } from "../../lib/utils/formatters";
 import { FEATURE_CATEGORIES } from "../plans/CreateFeatureModal";
@@ -269,17 +269,15 @@ export default function TenantOutOfPlanPanel({ tenant, onSaved }) {
               />
             </div>
             <div className="w-28">
-              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--platform-text-muted)] mb-1">
-                Unit
-              </label>
-              <select
-                className="w-full h-9 rounded-md border border-[var(--platform-border)] bg-[var(--platform-surface)] px-2 text-sm"
+              <Select
+                label="Unit"
                 value={durationUnit}
                 onChange={(e) => setDurationUnit(e.target.value)}
-              >
-                <option value="days">Days</option>
-                <option value="weeks">Weeks</option>
-              </select>
+                options={[
+                  { value: "days", label: "Days" },
+                  { value: "weeks", label: "Weeks" },
+                ]}
+              />
             </div>
           </div>
           <div>

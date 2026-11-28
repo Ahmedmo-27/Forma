@@ -48,14 +48,45 @@ async function createImpersonationSession(req, res) {
             const tenant = await Tenant.findById(tenantId);
             if (!tenant) return res.status(404).json({ message: "Tenant not found" });
 
-            let targetUser = await User.findOne({ tenantId: tenant._id, role: "Owner" });
+            if (tenant.status === "suspended" || tenant.status === "cancelled") {
+                return res.status(403).json({
+                    code: "TENANT_SUSPENDED",
+                    message: `Cannot impersonate '${tenant.name}' because its subscription is ${tenant.status}.`,
+                });
+            }
+
+            if (tenant.status === "trial" && tenant.trialEndsAt && new Date(tenant.trialEndsAt) < new Date()) {
+                return res.status(403).json({
+                    code: "TRIAL_EXPIRED",
+                    message: `Cannot impersonate '${tenant.name}' because its trial period has expired.`,
+                });
+            }
+
+            const { withMembershipContext } = require("../utils/staffMembership");
+            const notRestricted = { isBlocked: { $ne: true } };
+
+            let targetUser = await User.findOne({
+                ...notRestricted,
+                $or: [
+                    { tenantId: tenant._id, role: "Owner" },
+                    { memberships: { $elemMatch: { tenantId: tenant._id, role: "Owner", status: "active" } } },
+                ],
+            });
             if (!targetUser) {
-                targetUser = await User.findOne({ tenantId: tenant._id });
+                targetUser = await User.findOne({
+                    ...notRestricted,
+                    $or: [
+                        { tenantId: tenant._id },
+                        { memberships: { $elemMatch: { tenantId: tenant._id, status: "active" } } },
+                    ],
+                });
             }
 
             if (!targetUser) {
-                return res.status(404).json({ message: "No user found in tenant gym to impersonate" });
+                return res.status(404).json({ message: "No active unblocked user found in tenant gym to impersonate" });
             }
+
+            const contextualUser = withMembershipContext(targetUser, tenant._id) || targetUser;
 
             // Write immutable audit log before token issue
             await AuditLog.create({
@@ -68,18 +99,21 @@ async function createImpersonationSession(req, res) {
                 meta: {
                     platformAdminId: req.platformUser.id,
                     platformAdminEmail: req.platformUser.email,
-                    impersonatedUserId: targetUser._id.toString(),
-                    impersonatedUserRole: targetUser.role,
+                    impersonatedUserId: contextualUser._id.toString(),
+                    impersonatedUserRole: contextualUser.role,
                     mode,
                     reason: reason || "Support investigation",
                 },
             });
 
+            const expiresInMinutes = 30;
+            const expiresAt = new Date(Date.now() + expiresInMinutes * 60 * 1000).toISOString();
+
             // 30-minute strictly time-limited tenant token
             const token = jwt.sign(
                 {
-                    id: targetUser._id.toString(),
-                    role: targetUser.role,
+                    id: contextualUser._id.toString(),
+                    role: contextualUser.role,
                     tenantId: tenant._id.toString(),
                     tenantSlug: tenant.slug,
                     version: targetUser.tokenVersion || 0,
@@ -89,7 +123,7 @@ async function createImpersonationSession(req, res) {
                     readOnly: !isWriteMode,
                 },
                 process.env.JWT_SECRET,
-                { expiresIn: "30m" }
+                { expiresIn: `${expiresInMinutes}m` }
             );
 
             const { isCrossSiteAuthRequest } = require("../utils/crossSiteAuth");
@@ -102,9 +136,10 @@ async function createImpersonationSession(req, res) {
                 redirectPath: "/members",
                 session: {
                     mode,
-                    expiresInMinutes: 30,
+                    expiresInMinutes,
+                    expiresAt,
                     tenant: { id: tenant._id, name: tenant.name, slug: tenant.slug },
-                    user: { id: targetUser._id, name: targetUser.name, role: targetUser.role },
+                    user: { id: contextualUser._id, name: contextualUser.name, role: contextualUser.role },
                     admin: { id: req.platformUser.id, name: req.platformUser.name },
                 },
             };

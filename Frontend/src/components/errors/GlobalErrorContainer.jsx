@@ -11,6 +11,7 @@ import { PaymentFailedModal } from "./PaymentFailedModal";
 import { OfflineBanner } from "./OfflineBanner";
 import { GlobalStatusBanner } from "./GlobalStatusBanner";
 import { useI18n } from "../../i18n/useI18n";
+import { broadcastImpersonationExit } from "../../lib/impersonationSync";
 
 export function GlobalErrorContainer() {
   const { t } = useI18n();
@@ -38,6 +39,10 @@ export function GlobalErrorContainer() {
       // FEATURE_NOT_IN_PLAN / ROLE_NOT_IN_PLAN are silent — FeatureGate owns that UX.
       if (code === "PLAN_LIMIT_REACHED") {
         setActiveModal({ type: "upgrade", error, options });
+      } else if (code === "IMPERSONATION_READ_ONLY") {
+        setActiveModal({ type: "impersonation_read_only", error, options });
+      } else if (code === "IMPERSONATION_EXPIRED") {
+        setActiveModal({ type: "impersonation_expired", error, options });
       } else if (
         code === "AUTH_TOKEN_EXPIRED" ||
         code === "AUTH_SESSION_REVOKED" ||
@@ -130,6 +135,37 @@ export function GlobalErrorContainer() {
           isOpen={true}
           onClose={closeModal}
           error={activeModal.error}
+        />
+      )}
+
+      {activeModal?.type === "impersonation_read_only" && (
+        <ErrorModal
+          isOpen={true}
+          onClose={closeModal}
+          error={activeModal.error}
+          severity="info"
+          primaryAction={{
+            label: t("Understood"),
+            onClick: closeModal,
+          }}
+        />
+      )}
+
+      {activeModal?.type === "impersonation_expired" && (
+        <ErrorModal
+          isOpen={true}
+          onClose={closeModal}
+          error={activeModal.error}
+          severity="warning"
+          preventClose={true}
+          primaryAction={{
+            label: t("Back to Platform"),
+            onClick: () => {
+              broadcastImpersonationExit();
+              closeModal();
+              window.location.href = "/platform/support";
+            },
+          }}
         />
       )}
 

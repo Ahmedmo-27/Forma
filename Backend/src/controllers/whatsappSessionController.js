@@ -9,6 +9,8 @@ const { findMemberByIdentifier } = require("../utils/memberLookup");
 const { invalidateTenantCache } = require("../utils/cacheInvalidator");
 const {
     assertMonthlyAllowance,
+    assertDailySessionAllowance,
+    getDailySessionStatus,
     incrementCachedAllowance,
 } = require("../utils/whatsappTracking");
 const {
@@ -46,7 +48,17 @@ function forward(error, next) {
 const getSession = async (req, res, next) => {
     try {
         const status = await getSessionStatus(actor(req));
-        res.status(200).json(status);
+        let daily = null;
+        try {
+            daily = await getDailySessionStatus({
+                tenantId: req.user?.tenantId,
+                userId: req.user?.id,
+                timeZone: req.tenant?.settings?.locale?.timezone || "Africa/Cairo",
+            });
+        } catch {
+            // Never block session polling if daily status lookup fails
+        }
+        res.status(200).json(daily ? { ...status, ...daily } : status);
     } catch (error) {
         forward(error, next);
     }
@@ -74,9 +86,10 @@ const sendMessage = async (req, res, next) => {
     try {
         assertTemplateSendAllowed(req.user);
         await assertMonthlyAllowance(req);
+        await assertDailySessionAllowance(req);
         const { phone, text, memberId, memberName, templateId } = req.body;
         await sendText({ ...actor(req), phone, text });
-        incrementCachedAllowance(req.user?.tenantId);
+        incrementCachedAllowance(req.user?.tenantId, req.user?.id);
         invalidateTenantCache(req.user?.tenantId, "tenant");
 
         const template = templateId
@@ -113,6 +126,7 @@ const sendImageMessage = async (req, res, next) => {
             throw new AppError("UPLOAD_INVALID_TYPE", "WhatsApp image must be a png, jpeg, or webp.");
         }
         await assertMonthlyAllowance(req);
+        await assertDailySessionAllowance(req);
         const { phone, caption, memberId, memberName, kind, code } = req.body;
 
         let memberObj = null;
@@ -149,7 +163,7 @@ const sendImageMessage = async (req, res, next) => {
             mimetype: mime,
             caption,
         });
-        incrementCachedAllowance(req.user?.tenantId);
+        incrementCachedAllowance(req.user?.tenantId, req.user?.id);
         invalidateTenantCache(req.user?.tenantId, "tenant");
 
         let lastQrSentAt = null;

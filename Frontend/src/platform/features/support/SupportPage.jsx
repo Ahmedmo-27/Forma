@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   apiGetTenants,
   apiGetAuditLogs,
@@ -7,7 +7,8 @@ import {
   apiExportTenantData,
 } from "../../lib/api/endpoints";
 import { usePlatformAuth } from "../../lib/auth/AuthContext";
-import { usePlatformRole } from "../../lib/auth/PermissionContext";
+import { usePermission, usePlatformRole } from "../../lib/auth/PermissionContext";
+import { downloadJsonFile } from "../../lib/utils/download";
 import {
   Button,
   Badge,
@@ -29,9 +30,16 @@ import {
 import { formatDate, formatRelativeTime } from "../../lib/utils/formatters";
 
 export default function SupportPage() {
-  const { user: _user, impersonationSession, startImpersonation, exitImpersonation } = usePlatformAuth();
+  const queryClient = useQueryClient();
+  const {
+    user: _user,
+    impersonation: impersonationSession,
+    startImpersonation,
+    exitImpersonation,
+  } = usePlatformAuth();
   const { role } = usePlatformRole();
   const isSuperAdmin = role === "super_admin";
+  const canExportData = usePermission("support.export_data");
 
   // Form State for Impersonation
   const [selectedTenantId, setSelectedTenantId] = useState("");
@@ -45,9 +53,13 @@ export default function SupportPage() {
   const [exporting, setExporting] = useState(false);
 
   // Queries
-  const { data: tenantsData, isLoading: tenantsLoading } = useQuery({
+  const { data: tenantsPayload, isLoading: tenantsLoading } = useQuery({
     queryKey: ["platform", "tenants-select"],
-    queryFn: () => apiGetTenants({ limit: 100 }).then((r) => r.data?.tenants || []),
+    queryFn: () =>
+      apiGetTenants({ limit: 200 }).then((r) => ({
+        tenants: r.data?.tenants || [],
+        total: r.data?.pagination?.total || 0,
+      })),
   });
 
   const { data: auditData, isLoading: auditLoading } = useQuery({
@@ -56,7 +68,8 @@ export default function SupportPage() {
       apiGetAuditLogs({ action: "platform_impersonation", limit: 10 }).then((r) => r.data?.logs || []),
   });
 
-  const tenants = tenantsData || [];
+  const tenants = tenantsPayload?.tenants || [];
+  const totalTenants = tenantsPayload?.total || tenants.length;
   const auditLogs = auditData || [];
 
   const handleStartImpersonation = async (e) => {
@@ -82,10 +95,13 @@ export default function SupportPage() {
       startImpersonation(
         {
           tenant: res.data.session?.tenant,
+          user: res.data.session?.user,
           mode: res.data.session?.mode || mode,
+          expiresAt: res.data.session?.expiresAt,
         },
         res.data
       );
+      queryClient.invalidateQueries({ queryKey: ["platform", "impersonation-audit"] });
       platformToast.success("Secure impersonation session activated (30m countdown)");
       setReason("");
       window.open(res.data.redirectPath || "/members", "_blank");
@@ -98,23 +114,19 @@ export default function SupportPage() {
 
   const handleExportData = async (e) => {
     e.preventDefault();
-    if (!exportTenantId) return;
+    if (!exportTenantId || !canExportData) return;
     setExporting(true);
     try {
       const res = await apiExportTenantData(exportTenantId);
-      const dataStr =
-        "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(res.data, null, 2));
-      const downloadAnchor = document.createElement("a");
-      downloadAnchor.setAttribute("href", dataStr);
-      downloadAnchor.setAttribute("download", `tenant-export-${exportTenantId}-${Date.now()}.json`);
-      document.body.appendChild(downloadAnchor);
-      downloadAnchor.click();
-      downloadAnchor.remove();
+      const target = tenants.find((t) => String(t.id || t._id) === String(exportTenantId));
+      const slug = target?.slug || exportTenantId;
+      downloadJsonFile(res.data, `tenant-export-${slug}-${Date.now()}.json`);
       platformToast.success("Sanitized tenant JSON archive exported");
     } catch (err) {
       platformToast.error(
         err.normalized?.message ||
           err.response?.data?.message ||
+          err?.message ||
           "Export failed"
       );
     } finally {
@@ -156,7 +168,9 @@ export default function SupportPage() {
                 </Badge>
               </div>
               <p className="text-xs text-[var(--platform-text-muted)] mt-0.5">
-                Acting as gym owner for <strong>{impersonationSession.tenant?.name}</strong> ({impersonationSession.tenant?.slug}).
+                Acting as <strong>{impersonationSession.user?.role || "Owner"}</strong>
+                {impersonationSession.user?.name ? ` (${impersonationSession.user.name})` : ""} for{" "}
+                <strong>{impersonationSession.tenant?.name}</strong> ({impersonationSession.tenant?.slug}).
                 Session automatically revokes after 30 minutes.
               </p>
             </div>
@@ -201,12 +215,20 @@ export default function SupportPage() {
                 required
               >
                 <option value="">Select gym subscriber...</option>
-                {tenants.map((t) => (
-                  <option key={t._id} value={t._id}>
-                    {t.name} ({t.slug})
-                  </option>
-                ))}
+                {tenants.map((t) => {
+                  const tid = t.id || t._id;
+                  return (
+                    <option key={tid} value={tid}>
+                      {t.name} ({t.slug})
+                    </option>
+                  );
+                })}
               </Select>
+              {totalTenants > tenants.length && (
+                <p className="text-[10px] text-[var(--platform-text-muted)] mt-1">
+                  Showing first {tenants.length} of {totalTenants} gyms. Use Gyms &amp; Tenants to launch any gym directly.
+                </p>
+              )}
             </div>
 
             <div>
@@ -257,62 +279,67 @@ export default function SupportPage() {
         </div>
 
         {/* Sanitized Data Dump Tool */}
-        <div className="rounded-xl border border-[var(--platform-border-subtle)] bg-[var(--platform-surface-raised)] p-5 space-y-4 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <FileJson className="w-4 h-4 text-[var(--platform-info)]" />
-              <h2 className="text-sm font-semibold text-[var(--platform-text-primary)]">
-                Sanitized Tenant Data Export
-              </h2>
-            </div>
-            <p className="text-xs text-[var(--platform-text-muted)] mt-1">
-              Exports a complete JSON archive of members, packages, staff, and notes with passwords and WhatsApp API keys sanitized.
-            </p>
-
-            <form onSubmit={handleExportData} className="space-y-4 mt-4">
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--platform-text-muted)] mb-1.5">
-                  Target Gym Subscriber
-                </label>
-                <Select
-                  value={exportTenantId}
-                  onChange={(e) => setExportTenantId(e.target.value)}
-                  disabled={tenantsLoading}
-                  required
-                >
-                  <option value="">Select gym subscriber...</option>
-                  {tenants.map((t) => (
-                    <option key={t._id} value={t._id}>
-                      {t.name} ({t.slug})
-                    </option>
-                  ))}
-                </Select>
+        {canExportData && (
+          <div className="rounded-xl border border-[var(--platform-border-subtle)] bg-[var(--platform-surface-raised)] p-5 space-y-4 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center gap-2">
+                <FileJson className="w-4 h-4 text-[var(--platform-info)]" />
+                <h2 className="text-sm font-semibold text-[var(--platform-text-primary)]">
+                  Sanitized Tenant Data Export
+                </h2>
               </div>
+              <p className="text-xs text-[var(--platform-text-muted)] mt-1">
+                Exports a complete JSON archive of members, packages, staff, and notes with passwords and WhatsApp API keys sanitized.
+              </p>
 
-              <div className="p-3 rounded-lg border border-[var(--platform-border-subtle)] bg-[var(--platform-canvas)] space-y-1 text-xs text-[var(--platform-text-secondary)]">
-                <div className="font-semibold text-[var(--platform-text-primary)]">
-                  Data Governance & Redaction:
+              <form onSubmit={handleExportData} className="space-y-4 mt-4">
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--platform-text-muted)] mb-1.5">
+                    Target Gym Subscriber
+                  </label>
+                  <Select
+                    value={exportTenantId}
+                    onChange={(e) => setExportTenantId(e.target.value)}
+                    disabled={tenantsLoading}
+                    required
+                  >
+                    <option value="">Select gym subscriber...</option>
+                    {tenants.map((t) => {
+                      const tid = t.id || t._id;
+                      return (
+                        <option key={tid} value={tid}>
+                          {t.name} ({t.slug})
+                        </option>
+                      );
+                    })}
+                  </Select>
                 </div>
-                <ul className="list-disc list-inside space-y-0.5 text-[11px] text-[var(--platform-text-muted)]">
-                  <li>Member passwords and salted hashes omitted</li>
-                  <li>WhatsApp Cloud API credentials omitted</li>
-                  <li>Includes up to 500 recent tenant audit log entries</li>
-                </ul>
-              </div>
 
-              <Button
-                type="submit"
-                variant="outline"
-                className="w-full"
-                loading={exporting}
-                disabled={!exportTenantId}
-              >
-                <Download className="w-4 h-4 mr-1.5" />
-                Download Sanitized JSON Archive
-              </Button>
-            </form>
+                <div className="p-3 rounded-lg border border-[var(--platform-border-subtle)] bg-[var(--platform-canvas)] space-y-1 text-xs text-[var(--platform-text-secondary)]">
+                  <div className="font-semibold text-[var(--platform-text-primary)]">
+                    Data Governance & Redaction:
+                  </div>
+                  <ul className="list-disc list-inside space-y-0.5 text-[11px] text-[var(--platform-text-muted)]">
+                    <li>Member passwords and salted hashes omitted</li>
+                    <li>WhatsApp Cloud API credentials omitted</li>
+                    <li>Includes up to 500 recent tenant audit log entries</li>
+                  </ul>
+                </div>
+
+                <Button
+                  type="submit"
+                  variant="outline"
+                  className="w-full"
+                  loading={exporting}
+                  disabled={!exportTenantId}
+                >
+                  <Download className="w-4 h-4 mr-1.5" />
+                  Download Sanitized JSON Archive
+                </Button>
+              </form>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Impersonation Audit Trail */}
@@ -356,7 +383,19 @@ export default function SupportPage() {
                       {log.meta?.platformAdminEmail || log.actor || "Operator"}
                     </td>
                     <td className="py-2.5 px-3">
-                      <CopyChip text={log.targetId || "tenant"} />
+                      <div className="flex flex-col gap-1">
+                        {log.tenantId?.name && (
+                          <span className="font-medium text-[var(--platform-text-primary)]">
+                            {log.tenantId.name}{" "}
+                            {log.tenantId.slug && (
+                              <span className="text-[11px] text-[var(--platform-text-muted)] font-mono">
+                                ({log.tenantId.slug})
+                              </span>
+                            )}
+                          </span>
+                        )}
+                        <CopyChip text={log.targetId || "tenant"} />
+                      </div>
                     </td>
                     <td className="py-2.5 px-3 text-center">
                       <Badge

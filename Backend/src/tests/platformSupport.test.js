@@ -21,6 +21,7 @@ import {
     exportTenantData,
 } from "../controllers/platformSupportController";
 import { protect } from "../middleware/authMiddleware";
+import { getMyProfile } from "../controllers/userController";
 
 describe("Phase 6: Support, Impersonation & Operations Tools", () => {
     const superAdmin = {
@@ -190,6 +191,152 @@ describe("Phase 6: Support, Impersonation & Operations Tools", () => {
                     code: "IMPERSONATION_READ_ONLY",
                 })
             );
+        });
+
+        it("returns IMPERSONATION_EXPIRED when an impersonation JWT is expired", async () => {
+            const expiredToken = jwt.sign(
+                {
+                    id: "user-1",
+                    tenantId: "t-1",
+                    isImpersonation: true,
+                    readOnly: true,
+                    impersonatedBy: "admin-1",
+                },
+                process.env.JWT_SECRET,
+                { expiresIn: -10 }
+            );
+
+            const req = {
+                headers: { authorization: `Bearer ${expiredToken}` },
+                method: "GET",
+                originalUrl: "/api/members",
+            };
+            const res = {
+                status: vi.fn().mockReturnThis(),
+                json: vi.fn(),
+            };
+            const next = vi.fn();
+
+            await protect(req, res, next);
+
+            expect(next).not.toHaveBeenCalled();
+            expect(res.status).toHaveBeenCalledWith(401);
+            expect(res.json).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    code: "IMPERSONATION_EXPIRED",
+                })
+            );
+        });
+
+        it("rejects impersonation of suspended tenants upfront and returns expiresAt for active tenants", async () => {
+            const tenantId = new mongoose.Types.ObjectId();
+            vi.spyOn(Tenant, "findById").mockResolvedValueOnce({
+                _id: tenantId,
+                name: "Suspended Gym",
+                slug: "suspended-gym",
+                status: "suspended",
+            });
+
+            const reqSuspended = {
+                body: { tenantId: tenantId.toString(), mode: "read_only" },
+                platformUser: supportUser,
+            };
+            const resSuspended = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+
+            await createImpersonationSession(reqSuspended, resSuspended);
+            expect(resSuspended.status).toHaveBeenCalledWith(403);
+            expect(resSuspended.json).toHaveBeenCalledWith(
+                expect.objectContaining({ code: "TENANT_SUSPENDED" })
+            );
+
+            const dualOwnerId = new mongoose.Types.ObjectId();
+            vi.spyOn(Tenant, "findById").mockResolvedValueOnce({
+                _id: tenantId,
+                name: "Active Gym",
+                slug: "active-gym",
+                status: "active",
+            });
+            vi.spyOn(User, "findOne").mockResolvedValueOnce({
+                _id: dualOwnerId,
+                name: "Dual Owner",
+                role: "Coach",
+                tenantId: new mongoose.Types.ObjectId(),
+                memberships: [{ tenantId, role: "Owner", status: "active" }],
+            });
+
+            const reqActive = {
+                body: { tenantId: tenantId.toString(), mode: "read_only" },
+                platformUser: supportUser,
+            };
+            const resActive = {
+                json: vi.fn(),
+                status: vi.fn().mockReturnThis(),
+                cookie: vi.fn().mockReturnThis(),
+            };
+
+            await createImpersonationSession(reqActive, resActive);
+            const payload = resActive.json.mock.calls[0][0];
+            expect(payload.session.expiresAt).toBeTruthy();
+            expect(payload.session.user.role).toBe("Owner");
+        });
+
+        it("includes impersonation flags in getMyProfile only when impersonating", async () => {
+            const userId = new mongoose.Types.ObjectId();
+            const tenantId = new mongoose.Types.ObjectId();
+            const mockDbUser = {
+                _id: userId,
+                name: "Owner",
+                email: "owner@gym.com",
+                role: "Owner",
+                tenantId,
+            };
+            vi.spyOn(User, "findById").mockResolvedValue(mockDbUser);
+            vi.spyOn(Tenant, "findById").mockReturnValue({
+                populate: vi.fn().mockResolvedValue({
+                    _id: tenantId,
+                    slug: "gym-1",
+                    planId: { features: [] },
+                }),
+            });
+
+            const resImp = { json: vi.fn(), status: vi.fn().mockReturnThis() };
+            await getMyProfile(
+                {
+                    user: {
+                        id: userId.toString(),
+                        tenantId: tenantId.toString(),
+                        tenantSlug: "gym-1",
+                        isImpersonation: true,
+                        readOnly: true,
+                        impersonatedBy: supportUser.id,
+                        platformAdminName: supportUser.name,
+                    },
+                },
+                resImp
+            );
+            expect(resImp.json).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    isImpersonation: true,
+                    readOnly: true,
+                    impersonatedBy: supportUser.id,
+                    platformAdminName: supportUser.name,
+                })
+            );
+
+            const resNormal = { json: vi.fn(), status: vi.fn().mockReturnThis() };
+            await getMyProfile(
+                {
+                    user: {
+                        id: userId.toString(),
+                        tenantId: tenantId.toString(),
+                        tenantSlug: "gym-1",
+                        isImpersonation: false,
+                    },
+                },
+                resNormal
+            );
+            const normalBody = resNormal.json.mock.calls[0][0];
+            expect(normalBody.isImpersonation).toBeUndefined();
         });
     });
 

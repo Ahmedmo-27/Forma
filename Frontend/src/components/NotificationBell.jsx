@@ -46,8 +46,17 @@ export default function NotificationBell({ variant = 'bar' }) {
 
   useEffect(() => {
     fetchCount();
-    const interval = setInterval(fetchCount, 60000);
-    return () => clearInterval(interval);
+    const interval = setInterval(() => {
+      if (!document.hidden) fetchCount();
+    }, 60000);
+    const onVisible = () => {
+      if (!document.hidden) fetchCount();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [fetchCount]);
 
   useEffect(() => {

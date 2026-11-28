@@ -4,9 +4,12 @@ import AuditLog from "../models/AuditLog";
 import { createRequire } from "module";
 const require = createRequire(import.meta.url);
 const { runWithTenant, runAsPlatform } = require("../context/tenantContext");
+import WhatsAppSession from "../models/WhatsAppSession";
 import {
     WHATSAPP_AUDIT_ACTIONS,
     startOfMonth,
+    getDailySessionCap,
+    assertDailySessionAllowance,
     getMonthlyWhatsAppLimit,
     countMonthlyWhatsAppMessages,
     assertMonthlyAllowance,
@@ -220,6 +223,42 @@ describe("WhatsApp Tracking & Monthly Logging Suite", () => {
                     status: 429,
                 });
                 expect(spy).toHaveBeenCalledTimes(1);
+            });
+        });
+    });
+
+    describe("per-session daily warm-up & cap", () => {
+        it("ramps daily cap from 30 (days 0-2) to 80 (days 3-6) to 200 (day 7+)", () => {
+            const now = new Date("2026-11-27T12:00:00.000Z");
+            expect(getDailySessionCap(null, now)).toMatchObject({ limit: 30, warmupStage: "warmup_day1" });
+            expect(getDailySessionCap({ createdAt: new Date("2026-11-26T00:00:00.000Z") }, now)).toMatchObject({ limit: 30, warmupStage: "warmup_day1" });
+            expect(getDailySessionCap({ createdAt: new Date("2026-11-23T00:00:00.000Z") }, now)).toMatchObject({ limit: 80, warmupStage: "warmup_week1" });
+            expect(getDailySessionCap({ createdAt: new Date("2026-11-15T00:00:00.000Z") }, now)).toMatchObject({ limit: 200, warmupStage: "steady" });
+        });
+
+        it("blocks proactive outbound sends once session daily cap is reached and increments cache", async () => {
+            const tenantId = new mongoose.Types.ObjectId();
+            const userId = new mongoose.Types.ObjectId();
+            vi.spyOn(WhatsAppSession, "findOne").mockReturnValue({
+                select: () => ({
+                    lean: async () => ({ createdAt: new Date() }),
+                }),
+            });
+            const countSpy = vi.spyOn(AuditLog, "countDocuments").mockResolvedValue(29);
+
+            const req = {
+                tenant: { _id: tenantId },
+                user: { tenantId: String(tenantId), id: String(userId) },
+            };
+
+            await runWithTenant({ tenantId: String(tenantId) }, async () => {
+                await expect(assertDailySessionAllowance(req)).resolves.not.toThrow();
+                incrementCachedAllowance(String(tenantId), String(userId));
+                await expect(assertDailySessionAllowance(req)).rejects.toMatchObject({
+                    code: "WHATSAPP_DAILY_CAP_REACHED",
+                    status: 429,
+                });
+                expect(countSpy).toHaveBeenCalledTimes(1);
             });
         });
     });

@@ -188,4 +188,66 @@ describe("WhatsApp session manager", () => {
             text: "Hello",
         })).rejects.toMatchObject({ code: "WHATSAPP_NOT_CONNECTED" });
     });
+
+    it("applies jittered pacing, batch cooldown, and typing presence when enabled", async () => {
+        const handlers = {};
+        const events = [];
+        const sock = {
+            user: { id: "201001234567:17@s.whatsapp.net" },
+            ev: { on: (event, fn) => { handlers[event] = fn; } },
+            sendPresenceUpdate: vi.fn(async (state, jid) => {
+                events.push(`presence:${state}:${jid}`);
+            }),
+            sendMessage: vi.fn(async (_jid, payload) => {
+                events.push(`send:${payload.text}`);
+                return { key: { id: "M1" } };
+            }),
+            onWhatsApp: vi.fn(async (jid) => [{ jid, exists: true }]),
+        };
+        const sleeps = [];
+        let clock = 100000;
+        const manager = createSessionManager({
+            loadBaileys: async () => ({
+                makeWASocket: () => sock,
+                DisconnectReason: { loggedOut: 401, badSession: 500, forbidden: 403, connectionReplaced: 440, restartRequired: 515 },
+                fetchLatestBaileysVersion: async () => ({ version: [2, 3000, 1] }),
+                makeCacheableSignalKeyStore: (keys) => keys,
+                Browsers: { macOS: (name) => ["Mac OS", name, "14.4.1"] },
+                logger: { level: "silent", child() { return this; }, trace() {}, debug() {}, info() {}, warn() {}, error() {} },
+            }),
+            useAuthState: async () => ({
+                state: { creds: {}, keys: { get: async () => ({}), set: async () => {} } },
+                saveCreds: async () => {},
+            }),
+            persistStatus: async () => {},
+            clearAuth: async () => {},
+            hasCreds: async () => false,
+            now: () => clock,
+            sleep: async (ms) => {
+                sleeps.push(ms);
+                clock += ms;
+            },
+            random: () => 0.5,
+            minGapMs: 20000,
+            maxGapMs: 40000,
+            batchPauseEvery: 2,
+            batchPauseMs: 15000,
+            typingDelayMs: 1000,
+        });
+
+        await manager.start({ tenantId: "t1", userId: "u1" });
+        await handlers["connection.update"]({ connection: "open" });
+
+        // Message 1: only typing delay (~1000 + floor(0.5 * 1300) = 1650ms)
+        await manager.sendText({ tenantId: "t1", userId: "u1", phone: "01001234567", text: "First" });
+        // Message 2 (batchPauseEvery=2): jitter mid-point (30000ms) + batchPauseMs (15000ms) = 45000ms + typing delay
+        await manager.sendText({ tenantId: "t1", userId: "u1", phone: "01001234567", text: "Second" });
+
+        expect(sleeps).toEqual([1650, 43350, 1650]);
+        expect(events.slice(0, 3)).toEqual([
+            "presence:composing:201001234567@s.whatsapp.net",
+            "send:First",
+            "presence:paused:201001234567@s.whatsapp.net",
+        ]);
+    });
 });

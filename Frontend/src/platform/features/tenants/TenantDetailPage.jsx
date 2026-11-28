@@ -17,6 +17,7 @@ import {
   Clock,
   AlertTriangle,
   UserRoundPen,
+  MoreHorizontal,
 } from "lucide-react";
 import {
   apiGetTenantDetail,
@@ -26,14 +27,17 @@ import {
   apiUpdateTenantTags,
   apiUpdateTenantName,
   apiUpdateTenantPurpose,
+  apiUpdateTenantGymMode,
   apiListTenantStaff,
   apiPurgeTenant,
   apiCreateImpersonationSession,
   apiExportTenantData,
 } from "../../lib/api/endpoints";
+import { downloadJsonFile } from "../../lib/utils/download";
 import { Button } from "../../ui/Button";
 import { Badge, StatusPill } from "../../ui/Badge";
 import { CopyChip } from "../../ui/CopyChip";
+import { DropdownMenu } from "../../ui/DropdownMenu";
 import { UsageMeter } from "../../ui/UsageMeter";
 import { Tabs, TabsList, TabTrigger, TabContent } from "../../ui/Tabs";
 import { Input } from "../../ui/Input";
@@ -130,6 +134,9 @@ export default function TenantDetailPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [overridesModalOpen, setOverridesModalOpen] = useState(false);
   const [purposeModalOpen, setPurposeModalOpen] = useState(false);
+  const [gymModeModalOpen, setGymModeModalOpen] = useState(false);
+  const [gymModeValue, setGymModeValue] = useState("gym");
+  const [gymModeSaving, setGymModeSaving] = useState(false);
   const [renameModalOpen, setRenameModalOpen] = useState(false);
   const [renameValue, setRenameValue] = useState("");
   const [renameSaving, setRenameSaving] = useState(false);
@@ -277,6 +284,11 @@ export default function TenantDetailPage() {
   };
 
   const isShowcase = tenant?.purpose === "showcase";
+  const gymMode = tenant?.gymMode === "gym_classes"
+    || tenant?.settings?.gymMode === "gym_classes"
+    ? "gym_classes"
+    : "gym";
+  const isGymClasses = gymMode === "gym_classes";
 
   const openRenameModal = () => {
     setRenameValue(tenant?.name || "");
@@ -327,6 +339,35 @@ export default function TenantDetailPage() {
       platformToast.error(err.message || "Failed to update showcase theme");
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const openGymModeModal = () => {
+    setGymModeValue(gymMode);
+    setGymModeModalOpen(true);
+  };
+
+  const handleSaveGymMode = async (e) => {
+    e?.preventDefault?.();
+    const next = gymModeValue === "gym_classes" ? "gym_classes" : "gym";
+    if (next === gymMode) {
+      setGymModeModalOpen(false);
+      return;
+    }
+    setGymModeSaving(true);
+    try {
+      await apiUpdateTenantGymMode(id, next);
+      platformToast.success(
+        next === "gym_classes"
+          ? "Set to Gym + Classes. Class catalog and package inclusions are available."
+          : "Set to Gym. Class catalog UI is hidden; existing class data is kept."
+      );
+      setGymModeModalOpen(false);
+      refetch();
+    } catch (err) {
+      platformToast.error(err.message || "Failed to update gym type");
+    } finally {
+      setGymModeSaving(false);
     }
   };
 
@@ -403,7 +444,9 @@ export default function TenantDetailPage() {
       startImpersonation(
         {
           tenant: res.data.session?.tenant || { id: tenant._id, name: tenant.name, slug: tenant.slug },
+          user: res.data.session?.user,
           mode: res.data.session?.mode || "read_only",
+          expiresAt: res.data.session?.expiresAt,
         },
         res.data
       );
@@ -419,14 +462,7 @@ export default function TenantDetailPage() {
   const handleExportData = async () => {
     try {
       const res = await apiExportTenantData(id);
-      const dataStr =
-        "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(res.data, null, 2));
-      const downloadAnchor = document.createElement("a");
-      downloadAnchor.setAttribute("href", dataStr);
-      downloadAnchor.setAttribute("download", `tenant-export-${tenant.slug}-${Date.now()}.json`);
-      document.body.appendChild(downloadAnchor);
-      downloadAnchor.click();
-      downloadAnchor.remove();
+      downloadJsonFile(res.data, `tenant-export-${tenant.slug}-${Date.now()}.json`);
       platformToast.success("Tenant archive exported and downloaded");
     } catch (err) {
       platformToast.error(err.message || "Export failed");
@@ -494,176 +530,199 @@ export default function TenantDetailPage() {
   return (
     <div className="space-y-6 text-left animate-in fade-in duration-200">
       {/* ── 1. Top Breadcrumb & Page Actions ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-[var(--platform-border-subtle)]">
-        <div>
-          <div className="flex items-center gap-2 text-xs text-[var(--platform-text-muted)] mb-1">
-            <Link
-              to="/platform/tenants"
-              className="inline-flex items-center gap-1 hover:text-[var(--platform-text-primary)] transition-colors"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Gyms</span>
-            </Link>
-            <span>/</span>
-            <span className="platform-mono font-medium">{tenant.slug}</span>
-          </div>
-
-          <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-xl font-bold tracking-tight text-[var(--platform-text-primary)]">
-              {tenant.name}
-            </h1>
-            {canWrite && (
-              <Button
-                size="sm"
-                variant="ghost"
-                leftIcon={Pencil}
-                onClick={openRenameModal}
-                aria-label="Edit gym name"
-                className="text-[var(--platform-text-muted)]"
-              >
-                Edit name
-              </Button>
-            )}
-            <CopyChip value={tenant.slug} prefix="/" />
-            {canLifecycle && (
-              <Button
-                size="sm"
-                variant="ghost"
-                leftIcon={Pencil}
-                onClick={() =>
-                  openLifecycleModal({
-                    action: "change_slug",
-                    title: `Change slug: ${tenant.name}`,
-                    impactSummary:
-                      "The old slug is kept in history. Login and deep links that use the previous slug may stop working until updated.",
-                    newSlug: tenant.slug,
-                  })
-                }
-                aria-label="Edit gym slug"
-                className="text-[var(--platform-text-muted)]"
-              >
-                Edit slug
-              </Button>
-            )}
-            <StatusPill status={tenant.status} />
-            {tenant.purpose === "showcase" && (
-              <Badge variant="accent" size="sm">Showcase</Badge>
-            )}
-            <Badge variant={isLifetime ? "success" : "neutral"} size="sm">
-              {durationLabel}
-            </Badge>
-          </div>
+      <div className="space-y-3 pb-4 border-b border-[var(--platform-border-subtle)]">
+        <div className="flex items-center gap-2 text-xs text-[var(--platform-text-muted)]">
+          <Link
+            to="/platform/tenants"
+            className="inline-flex items-center gap-1 hover:text-[var(--platform-text-primary)] transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Gyms</span>
+          </Link>
+          <span>/</span>
+          <span className="platform-mono font-medium">{tenant.slug}</span>
         </div>
 
-        {/* Header Action Buttons */}
-        <div className="flex items-center gap-2 flex-wrap shrink-0">
-          {canWrite && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setPurposeModalOpen(true)}
-            >
-              {isShowcase ? "Use as customer gym" : "Mark as showcase"}
-            </Button>
-          )}
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0 space-y-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <h1 className="text-xl font-bold tracking-tight text-[var(--platform-text-primary)] truncate">
+                {tenant.name}
+              </h1>
+              {canWrite && (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={openRenameModal}
+                  aria-label="Edit gym name"
+                  className="text-[var(--platform-text-muted)] shrink-0"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </Button>
+              )}
+            </div>
 
-          {canSupport && (
-            <Button
-              size="sm"
-              variant="outline"
-              leftIcon={ExternalLink}
-              onClick={handleLaunchImpersonate}
-            >
-              View As Gym
-            </Button>
-          )}
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="inline-flex items-center gap-0.5">
+                <CopyChip value={tenant.slug} prefix="/" />
+                {canLifecycle && (
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    onClick={() =>
+                      openLifecycleModal({
+                        action: "change_slug",
+                        title: `Change slug: ${tenant.name}`,
+                        impactSummary:
+                          "The old slug is kept in history. Login and deep links that use the previous slug may stop working until updated.",
+                        newSlug: tenant.slug,
+                      })
+                    }
+                    aria-label="Edit gym slug"
+                    className="text-[var(--platform-text-muted)]"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </Button>
+                )}
+              </div>
 
-          {canLifecycle && (
-            <>
+              <StatusPill status={tenant.status} />
+              {tenant.purpose === "showcase" && (
+                <Badge variant="accent" size="sm">
+                  Showcase
+                </Badge>
+              )}
+              <div className="inline-flex items-center gap-0.5">
+                <Badge variant={isGymClasses ? "accent" : "neutral"} size="sm">
+                  {isGymClasses ? "Gym + Classes" : "Gym"}
+                </Badge>
+                {canWrite && (
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    onClick={openGymModeModal}
+                    aria-label="Edit gym type"
+                    className="text-[var(--platform-text-muted)]"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </Button>
+                )}
+              </div>
+              <Badge variant={isLifetime ? "success" : "neutral"} size="sm">
+                {durationLabel}
+              </Badge>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap shrink-0">
+            {canSupport && (
               <Button
                 size="sm"
                 variant="outline"
-                leftIcon={Clock}
-                onClick={() =>
-                  openLifecycleModal({
-                    action: "extend_trial",
-                    title: `Extend trial: ${tenant.name}`,
-                    impactSummary:
-                      "Adds the chosen number of days to the current trial end (or from today if the trial already ended) and sets status to trial.",
-                    days: 7,
-                  })
-                }
+                leftIcon={ExternalLink}
+                onClick={handleLaunchImpersonate}
               >
-                Extend trial
+                View As Gym
               </Button>
-              {!isLifetime && (tenant.status === "active" || tenant.status === "trial") && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  leftIcon={AlertTriangle}
-                  onClick={() =>
-                    openLifecycleModal({
-                      action: "mark_past_due",
-                      title: `Mark past due: ${tenant.name}`,
-                      impactSummary:
-                        "The gym keeps working during the grace period. The owner gets overdue reminders, and the gym is suspended automatically if it is still unpaid when the grace period ends. Reactivate after payment to clear it.",
-                    })
-                  }
-                  className="text-[var(--platform-warning)] border-[var(--platform-warning)]/30 hover:bg-[var(--platform-warning-subtle)]"
-                >
-                  Mark past due
-                </Button>
-              )}
-              {tenant.status === "active" ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  leftIcon={Ban}
-                  onClick={() =>
-                    openLifecycleModal({
-                      action: "suspend",
-                      title: `Suspend Gym: ${tenant.name}`,
-                      impactSummary:
-                        "Blocks staff and member logins across this workspace immediately.",
-                    })
-                  }
-                  className="text-[var(--platform-danger)] border-[var(--platform-danger)]/30 hover:bg-[var(--platform-danger-subtle)]"
-                >
-                  Suspend
-                </Button>
-              ) : (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  leftIcon={CheckCircle}
-                  onClick={() =>
-                    openLifecycleModal({
-                      action: "reactivate",
-                      title: `Reactivate Gym: ${tenant.name}`,
-                      impactSummary: "Restores normal access for staff and members immediately.",
-                    })
-                  }
-                >
-                  Reactivate
-                </Button>
-              )}
-            </>
-          )}
+            )}
 
-          <Button size="sm" variant="outline" leftIcon={Download} onClick={handleExportData}>
-            Export JSON
-          </Button>
-
-          {canPurge && (
-            <Button
-              size="sm"
-              variant="danger-outline"
-              leftIcon={Trash2}
-              onClick={() => setPurgeModal(true)}
-            >
-              Purge
-            </Button>
-          )}
+            <DropdownMenu
+              trigger={
+                <Button
+                  size="sm"
+                  variant="outline"
+                  leftIcon={MoreHorizontal}
+                  aria-label="More gym actions"
+                >
+                  More
+                </Button>
+              }
+              items={[
+                ...(canWrite
+                  ? [
+                      {
+                        label: isShowcase ? "Use as customer gym" : "Mark as showcase",
+                        icon: Pin,
+                        onClick: () => setPurposeModalOpen(true),
+                      },
+                    ]
+                  : []),
+                ...(canLifecycle
+                  ? [
+                      ...(canWrite ? [{ divider: true }] : []),
+                      {
+                        label: "Extend trial",
+                        icon: Clock,
+                        onClick: () =>
+                          openLifecycleModal({
+                            action: "extend_trial",
+                            title: `Extend trial: ${tenant.name}`,
+                            impactSummary:
+                              "Adds the chosen number of days to the current trial end (or from today if the trial already ended) and sets status to trial.",
+                            days: 7,
+                          }),
+                      },
+                      ...(!isLifetime &&
+                      (tenant.status === "active" || tenant.status === "trial")
+                        ? [
+                            {
+                              label: "Mark past due",
+                              icon: AlertTriangle,
+                              onClick: () =>
+                                openLifecycleModal({
+                                  action: "mark_past_due",
+                                  title: `Mark past due: ${tenant.name}`,
+                                  impactSummary:
+                                    "The gym keeps working during the grace period. The owner gets overdue reminders, and the gym is suspended automatically if it is still unpaid when the grace period ends. Reactivate after payment to clear it.",
+                                }),
+                            },
+                          ]
+                        : []),
+                      tenant.status === "active"
+                        ? {
+                            label: "Suspend",
+                            icon: Ban,
+                            danger: true,
+                            onClick: () =>
+                              openLifecycleModal({
+                                action: "suspend",
+                                title: `Suspend Gym: ${tenant.name}`,
+                                impactSummary:
+                                  "Blocks staff and member logins across this workspace immediately.",
+                              }),
+                          }
+                        : {
+                            label: "Reactivate",
+                            icon: CheckCircle,
+                            onClick: () =>
+                              openLifecycleModal({
+                                action: "reactivate",
+                                title: `Reactivate Gym: ${tenant.name}`,
+                                impactSummary:
+                                  "Restores normal access for staff and members immediately.",
+                              }),
+                          },
+                    ]
+                  : []),
+                ...(canWrite || canLifecycle ? [{ divider: true }] : []),
+                {
+                  label: "Export JSON",
+                  icon: Download,
+                  onClick: handleExportData,
+                },
+                ...(canPurge
+                  ? [
+                      {
+                        label: "Purge",
+                        icon: Trash2,
+                        danger: true,
+                        onClick: () => setPurgeModal(true),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </div>
         </div>
       </div>
 
@@ -1291,6 +1350,46 @@ export default function TenantDetailPage() {
         requireReason={false}
         loading={actionLoading}
       />
+
+      <Dialog
+        isOpen={gymModeModalOpen}
+        onClose={() => !gymModeSaving && setGymModeModalOpen(false)}
+        title="Edit gym type"
+        description="Choose whether this workspace is open-floor only, or also runs classes."
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" disabled={gymModeSaving} onClick={() => setGymModeModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              loading={gymModeSaving}
+              disabled={gymModeSaving}
+              onClick={handleSaveGymMode}
+            >
+              Save type
+            </Button>
+          </>
+        }
+      >
+        <form onSubmit={handleSaveGymMode} className="space-y-3">
+          <Select
+            label="Gym type"
+            value={gymModeValue}
+            onChange={(e) => setGymModeValue(e.target.value === "gym_classes" ? "gym_classes" : "gym")}
+            options={[
+              { value: "gym", label: "Gym (open floor only)" },
+              { value: "gym_classes", label: "Gym + Classes" },
+            ]}
+            helperText={
+              gymModeValue === "gym_classes"
+                ? "Unlocks class catalog, package inclusions, and class check-in."
+                : "Hides Classes UI. Existing class data is kept if you switch back later."
+            }
+          />
+        </form>
+      </Dialog>
 
       {/* Lifecycle Mutation Dialog */}
       <ConfirmDialog
