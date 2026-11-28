@@ -35,6 +35,7 @@ const {
     deleteTenantNote,
     updateTenantTags,
     bulkTenantActions,
+    updateTenantGymMode,
 } = require("../controllers/platformTenantController");
 const {
     listTenantStaff,
@@ -116,6 +117,15 @@ const {
     deleteAnnouncement,
     getPlatformAuditLogs,
 } = require("../controllers/platformSupportController");
+
+const {
+    getThreatJourneys,
+    getThreatJourneyTimeline,
+    getThreatStats,
+    blockThreatIp,
+    unblockThreatIp,
+    updateThreatStatus,
+} = require("../controllers/platformSecurityController");
 
 const {
     getSystemHealth,
@@ -213,6 +223,7 @@ router.delete("/tenants/:id/locations/:locationId", requirePlatformPermission(PE
 router.patch("/tenants/:id/lifecycle", requirePlatformPermission(PERMISSIONS.TENANTS_LIFECYCLE), autoInvalidate(["tenants", "analytics"], "platform"), updateTenantLifecycle);
 router.patch("/tenants/:id/name", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), autoInvalidate(["tenants"], "platform"), validate(updateTenantNameSchema), updateTenantName);
 router.patch("/tenants/:id/purpose", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), autoInvalidate(["tenants"], "platform"), updateTenantPurpose);
+router.patch("/tenants/:id/gym-mode", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), autoInvalidate(["tenants"], "platform"), updateTenantGymMode);
 router.post("/tenants/:id/notes", requirePlatformPermission(PERMISSIONS.TENANTS_NOTES), addTenantNote);
 router.delete("/tenants/:id/notes/:noteId", requirePlatformPermission(PERMISSIONS.TENANTS_NOTES), deleteTenantNote);
 router.patch("/tenants/:id/tags", requirePlatformPermission(PERMISSIONS.TENANTS_NOTES), updateTenantTags);
@@ -312,6 +323,14 @@ router.post("/campaigns", requirePlatformPermission(PERMISSIONS.CAMPAIGNS_MANAGE
 
 // Platform Audit Log Viewer
 router.get("/audit", requirePlatformPermission(PERMISSIONS.AUDIT_VIEW), getPlatformAuditLogs);
+
+// Platform Security Threat Journeys & Forensics
+router.get("/security/journeys", requirePlatformPermission(PERMISSIONS.AUDIT_VIEW), getThreatJourneys);
+router.get("/security/journeys/:id/timeline", requirePlatformPermission(PERMISSIONS.AUDIT_VIEW), getThreatJourneyTimeline);
+router.get("/security/stats", requirePlatformPermission(PERMISSIONS.AUDIT_VIEW), getThreatStats);
+router.post("/security/block-ip", requirePlatformPermission(PERMISSIONS.AUDIT_VIEW), blockThreatIp);
+router.post("/security/unblock-ip", requirePlatformPermission(PERMISSIONS.AUDIT_VIEW), unblockThreatIp);
+router.patch("/security/journeys/:id/status", requirePlatformPermission(PERMISSIONS.AUDIT_VIEW), updateThreatStatus);
 
 // System Health & Maintenance
 router.get("/system/health", requirePlatformPermission(PERMISSIONS.SYSTEM_HEALTH), cacheResponse({ ttlSeconds: 30, scope: "platform", tags: ["platform:system"] }), getSystemHealth);

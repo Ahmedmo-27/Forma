@@ -5,6 +5,7 @@ import { PlatformThemeProvider } from "../lib/theme/ThemeContext";
 import { PlatformAuthProvider, usePlatformAuth } from "../lib/auth/AuthContext";
 import { PermissionProvider } from "../lib/auth/PermissionContext";
 import { PlatformShell } from "../shell/PlatformShell";
+import { PlatformToaster } from "../ui/Toast";
 import LoginPage from "../features/auth/LoginPage";
 import DashboardPage from "../features/dashboard/DashboardPage";
 import TenantsListPage from "../features/tenants/TenantsListPage";
@@ -19,6 +20,7 @@ import SupportPage from "../features/support/SupportPage";
 import AnnouncementsPage from "../features/announcements/AnnouncementsPage";
 import CampaignsPage from "../features/campaigns/CampaignsPage";
 import AuditPage from "../features/audit/AuditPage";
+import ThreatJourneysPage from "../features/security/ThreatJourneysPage";
 import UsersPage from "../features/users/UsersPage";
 import HealthSettingsPage from "../features/system/HealthSettingsPage";
 import LogsPage from "../features/system/LogsPage";
@@ -50,6 +52,8 @@ export default function PlatformConsoleApp() {
       <PlatformThemeProvider>
         <PlatformAuthProvider>
           <PermissionProvider>
+            {/* Available on login + console so welcome/error toasts always have a host */}
+            <PlatformToaster />
             <Routes>
               {/* Public Authentication Route */}
               <Route path="login" element={<LoginPage />} />
@@ -75,6 +79,7 @@ export default function PlatformConsoleApp() {
                 <Route path="announcements" element={<AnnouncementsPage />} />
                 <Route path="campaigns" element={<CampaignsPage />} />
                 <Route path="audit" element={<AuditPage />} />
+                <Route path="threat-journeys" element={<ThreatJourneysPage />} />
                 <Route path="users" element={<UsersPage />} />
                 <Route path="health" element={<HealthSettingsPage />} />
                 <Route path="logs" element={<LogsPage />} />

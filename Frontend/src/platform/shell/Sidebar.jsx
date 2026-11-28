@@ -11,6 +11,7 @@ import {
   Megaphone,
   Mail,
   ShieldCheck,
+  ShieldAlert,
   Users,
   HeartPulse,
   ScrollText,
@@ -89,6 +90,7 @@ function SidebarFrame({ collapsed, showMobileClose, onToggleCollapse, onCloseMob
         { label: "Announcements", path: "/platform/announcements", icon: Megaphone, permitted: canAnnounce },
         { label: "Campaigns", path: "/platform/campaigns", icon: Mail, permitted: canCampaign },
         { label: "Security Audit Log", path: "/platform/audit", icon: ShieldCheck, permitted: canAudit },
+        { label: "Threat Journeys", path: "/platform/threat-journeys", icon: ShieldAlert, permitted: canAudit },
       ],
     },
     {

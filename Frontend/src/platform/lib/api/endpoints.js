@@ -78,6 +78,9 @@ export const apiUpdateTenantName = (id, name, signal) =>
 export const apiUpdateTenantPurpose = (id, purpose, signal) =>
   platformClient.patch(`/tenants/${id}/purpose`, { purpose }, { signal });
 
+export const apiUpdateTenantGymMode = (id, gymMode, signal) =>
+  platformClient.patch(`/tenants/${id}/gym-mode`, { gymMode }, { signal });
+
 export const apiUpdateTenantLifecycle = (id, data, signal) =>
   platformClient.patch(`/tenants/${id}/lifecycle`, data, { signal });
 
@@ -290,6 +293,27 @@ export const apiSendCampaign = (data, signal) =>
 // ==========================================
 export const apiGetAuditLogs = (params, signal) =>
   platformClient.get("/audit", { params, signal });
+
+// ==========================================
+// 11. Security Forensics & Threat Journeys
+// ==========================================
+export const apiGetThreatJourneys = (params, signal) =>
+  platformClient.get("/security/journeys", { params, signal });
+
+export const apiGetThreatJourneyTimeline = (id, signal) =>
+  platformClient.get(`/security/journeys/${id}/timeline`, { signal });
+
+export const apiGetThreatStats = (signal) =>
+  platformClient.get("/security/stats", { signal });
+
+export const apiBlockThreatIp = (data) =>
+  platformClient.post("/security/block-ip", data);
+
+export const apiUnblockThreatIp = (data) =>
+  platformClient.post("/security/unblock-ip", data);
+
+export const apiUpdateThreatStatus = (id, data) =>
+  platformClient.patch(`/security/journeys/${id}/status`, data);
 
 export const apiGetSystemHealth = (signal) =>
   platformClient.get("/system/health", { signal });
