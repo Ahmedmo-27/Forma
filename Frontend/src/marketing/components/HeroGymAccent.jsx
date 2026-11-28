@@ -1,10 +1,25 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Component, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { ContactShadows } from "@react-three/drei";
 import * as THREE from "three";
 
 function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function canUseWebGL() {
+  try {
+    const canvas = document.createElement("canvas");
+    const gl =
+      canvas.getContext("webgl") ||
+      canvas.getContext("experimental-webgl");
+    if (!gl) return false;
+    const lose = gl.getExtension?.("WEBGL_lose_context");
+    lose?.loseContext();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function WeightPlate({ pointer }) {
@@ -68,18 +83,36 @@ function StaticPlateFallback() {
   );
 }
 
+class WebGLErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (this.state.failed) return <StaticPlateFallback />;
+    return this.props.children;
+  }
+}
+
 /**
  * Lightweight hero 3D accent: floating weight-plate disc.
- * Pauses when off-screen; static fallback under reduced motion.
+ * Pauses when off-screen; static fallback under reduced motion or missing WebGL.
  */
 export default function HeroGymAccent() {
   const wrapRef = useRef(null);
   const pointer = useRef({ x: 0, y: 0 });
   const [visible, setVisible] = useState(true);
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [webglOk, setWebglOk] = useState(true);
 
   useEffect(() => {
     setReduceMotion(prefersReducedMotion());
+    setWebglOk(canUseWebGL());
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     const onChange = () => setReduceMotion(mq.matches);
     mq.addEventListener("change", onChange);
@@ -100,9 +133,11 @@ export default function HeroGymAccent() {
     };
   }, []);
 
+  const useStatic = reduceMotion || !webglOk;
+
   useEffect(() => {
     const el = wrapRef.current;
-    if (!el || reduceMotion) return;
+    if (!el || useStatic) return;
 
     const fine = window.matchMedia("(pointer: fine)").matches;
     if (!fine) return;
@@ -122,24 +157,26 @@ export default function HeroGymAccent() {
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerleave", onLeave);
     };
-  }, [reduceMotion]);
+  }, [useStatic]);
 
   return (
     <div className="marketing-hero-3d" ref={wrapRef} aria-hidden="true">
-      {reduceMotion ? (
+      {useStatic ? (
         <StaticPlateFallback />
       ) : (
-        <Suspense fallback={<StaticPlateFallback />}>
-          <Canvas
-            dpr={[1, 1.5]}
-            camera={{ position: [0, 0.15, 4.85], fov: 34 }}
-            gl={{ antialias: true, alpha: true, powerPreference: "low-power" }}
-            frameloop={visible ? "always" : "never"}
-            style={{ width: "100%", height: "100%", background: "transparent" }}
-          >
-            <Scene pointer={pointer} />
-          </Canvas>
-        </Suspense>
+        <WebGLErrorBoundary>
+          <Suspense fallback={<StaticPlateFallback />}>
+            <Canvas
+              dpr={[1, 1.5]}
+              camera={{ position: [0, 0.15, 4.85], fov: 34 }}
+              gl={{ antialias: true, alpha: true, powerPreference: "low-power" }}
+              frameloop={visible ? "always" : "never"}
+              style={{ width: "100%", height: "100%", background: "transparent" }}
+            >
+              <Scene pointer={pointer} />
+            </Canvas>
+          </Suspense>
+        </WebGLErrorBoundary>
       )}
     </div>
   );

@@ -140,8 +140,8 @@
     opacity: var(--tw-enter-opacity, 1);
     transform:
       translate3d(
-        var(--tw-enter-translate-x, 0),
-        var(--tw-enter-translate-y, 0),
+        var(--tw-enter-translate-x, 0px),
+        var(--tw-enter-translate-y, 0px),
         0
       )
       scale3d(
@@ -149,7 +149,11 @@
         var(--tw-enter-scale, 1),
         var(--tw-enter-scale, 1)
       )
-      rotate(var(--tw-enter-rotate, 0));
+      rotate(var(--tw-enter-rotate, 0deg));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1) rotate(0deg);
   }
 }
 
@@ -184,6 +188,16 @@
 }
 .fade-in { --tw-enter-opacity: 0; }
 .zoom-in-95 { --tw-enter-scale: 0.95; }
+
+/* Opacity-only enter for portaled overlays. Avoids transform animations that
+   visually fly from the previous layout box (often the viewport origin). */
+@keyframes floating-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.floating-fade {
+  animation: floating-fade 100ms ease-out;
+}
 .slide-in-from-top-2 { --tw-enter-translate-y: -0.5rem; }
 .slide-in-from-bottom { --tw-enter-translate-y: 100%; }
 .slide-in-from-bottom-2 { --tw-enter-translate-y: 0.5rem; }
@@ -202,7 +216,8 @@
   .modal-backdrop-in,
   .modal-panel-in,
   .drawer-in-right,
-  .animate-in {
+  .animate-in,
+  .floating-fade {
     animation: none !important;
   }
 }
@@ -274,6 +289,37 @@
   padding: 4px 0 4px;
 }
 
+/* Owner dashboard: compact day picker in the page header */
+.owner-dash-date .dp-trigger {
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--t3);
+  border-radius: 7px;
+  background: var(--card);
+}
+
+.owner-dash-date .dp-trigger svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* noPad cards: CardHeader/table need their own inset */
+.card--no-pad > .card-header-row {
+  margin-bottom: 0;
+  padding: 16px 18px 14px;
+}
+/* Beat inline cell paddings (e.g. 10px 14px) so catalog/report tables align */
+.card--no-pad table th,
+.card--no-pad table td {
+  padding-left: 18px !important;
+  padding-right: 18px !important;
+}
+.card--no-pad > .pagination-bar {
+  padding-left: 18px;
+  padding-right: 18px;
+}
+
 /* ── Date picker (tenant chrome) ───────────────────────────── */
 input[type="date"],
 input[type="time"],
@@ -306,7 +352,7 @@ input[type="datetime-local"]:hover::-webkit-calendar-picker-indicator {
 .grid-sidebar { display: grid; grid-template-columns: 220px 1fr; gap: 16px; align-items: start; }
 .grid-split-2 { display: grid; gap: 16px; grid-template-columns: 1fr; }
 .grid-checkin { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-.checkin-top  { display: grid; grid-template-columns: 1fr minmax(320px, 580px) 1fr; align-items: start; gap: 20px; }
+.checkin-top  { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(320px, 580px) minmax(200px, 1fr); align-items: start; gap: 20px; }
 .profile-header-card { display: flex; align-items: center; gap: 20px; }
 
 .tabs-scroll, .tab-bar-scroll {

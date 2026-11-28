@@ -1,6 +1,8 @@
-import { useState, useRef, useEffect, forwardRef } from "react";
-import { Check, ChevronsUpDown } from "lucide-react";
+import { useState, useRef, useEffect, useCallback, forwardRef } from "react";
+import { createPortal } from "react-dom";
+import { Check, ChevronsUpDown, Search } from "lucide-react";
 import { cn } from "../lib/utils/cn";
+import { useFloatingPosition } from "../lib/utils/useFloatingPosition";
 
 export const Combobox = forwardRef(function Combobox(
   {
@@ -23,6 +25,8 @@ export const Combobox = forwardRef(function Combobox(
   const [highlightedIndex, setHighlightedIndex] = useState(0);
 
   const containerRef = useRef(null);
+  const triggerRef = useRef(null);
+  const panelRef = useRef(null);
   const inputRef = useRef(null);
 
   const selectedOption = options.find((opt) => opt.value === value);
@@ -35,22 +39,53 @@ export const Combobox = forwardRef(function Combobox(
     return lbl.includes(term) || desc.includes(term);
   });
 
+  const close = useCallback(() => {
+    setIsOpen(false);
+    setSearch("");
+  }, []);
+
+  const { coords, prepareOpen } = useFloatingPosition({
+    open: isOpen && !disabled,
+    triggerRef,
+    floatingRef: panelRef,
+    align: "start",
+    gap: 4,
+    estimatedWidth: 240,
+    estimatedHeight: 280,
+    matchTriggerWidth: true,
+    onTriggerOutOfView: close,
+  });
+
+  const openMenu = useCallback(() => {
+    if (disabled) return;
+    prepareOpen();
+    setIsOpen(true);
+  }, [disabled, prepareOpen]);
+
   useEffect(() => {
+    if (!isOpen) return undefined;
+
     function handleClickOutside(e) {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
-        setIsOpen(false);
-        setSearch("");
-      }
+      const inTrigger = triggerRef.current?.contains(e.target);
+      const inPanel = panelRef.current?.contains(e.target);
+      if (!inTrigger && !inPanel) close();
     }
+
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+  }, [isOpen, close]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const t = window.setTimeout(() => inputRef.current?.focus(), 50);
+    return () => window.clearTimeout(t);
+  }, [isOpen]);
 
   const handleKeyDown = (e) => {
     if (!isOpen) {
       if (e.key === "Enter" || e.key === "ArrowDown" || e.key === " ") {
         e.preventDefault();
-        setIsOpen(true);
+        openMenu();
       }
       return;
     }
@@ -70,15 +105,22 @@ export const Combobox = forwardRef(function Combobox(
       const chosen = filteredOptions[highlightedIndex];
       if (chosen) {
         onChange?.(chosen.value);
-        setIsOpen(false);
-        setSearch("");
+        close();
       }
     } else if (e.key === "Escape") {
       e.preventDefault();
-      setIsOpen(false);
-      setSearch("");
+      close();
     }
   };
+
+  const setTriggerRefs = useCallback(
+    (node) => {
+      triggerRef.current = node;
+      if (typeof ref === "function") ref(node);
+      else if (ref) ref.current = node;
+    },
+    [ref]
+  );
 
   return (
     <div ref={containerRef} className={cn("w-full space-y-1.5 text-left relative", className)}>
@@ -88,19 +130,17 @@ export const Combobox = forwardRef(function Combobox(
         </label>
       )}
 
-      {/* Trigger Button */}
       <div
         tabIndex={disabled ? -1 : 0}
-        ref={ref}
+        ref={setTriggerRefs}
         role="combobox"
         aria-expanded={isOpen}
         aria-haspopup="listbox"
-        disabled={disabled}
+        aria-disabled={disabled || undefined}
         onClick={() => {
-          if (!disabled) {
-            setIsOpen((prev) => !prev);
-            setTimeout(() => inputRef.current?.focus(), 50);
-          }
+          if (disabled) return;
+          if (isOpen) close();
+          else openMenu();
         }}
         onKeyDown={handleKeyDown}
         className={cn(
@@ -117,76 +157,91 @@ export const Combobox = forwardRef(function Combobox(
         <ChevronsUpDown className="w-3.5 h-3.5 text-[var(--platform-text-muted)] shrink-0 ml-2" />
       </div>
 
-      {/* Dropdown Popover */}
-      {isOpen && (
-        <div
-          className="absolute z-50 left-0 right-0 mt-1 rounded-[var(--platform-radius-lg)] bg-[var(--platform-surface-raised)] border border-[var(--platform-border)] p-1.5 overflow-hidden animate-in fade-in zoom-in-95 duration-150"
-          style={{ boxShadow: "var(--platform-shadow-popover)" }}
-        >
-          {/* Search box */}
-          <div className="px-1 pb-1.5 border-b border-[var(--platform-border-subtle)]">
-            <input
-              ref={inputRef}
-              type="text"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setHighlightedIndex(0);
-              }}
-              onKeyDown={handleKeyDown}
-              placeholder={searchPlaceholder}
-              className="w-full h-7 px-2 text-xs rounded-[var(--platform-radius-sm)] bg-[var(--platform-surface-subtle)] text-[var(--platform-text-primary)] outline-none border border-transparent focus:border-[var(--platform-accent)]"
-            />
-          </div>
+      {isOpen &&
+        !disabled &&
+        coords &&
+        createPortal(
+          <div
+            ref={panelRef}
+            className={cn(
+              "rounded-[var(--platform-radius-lg)] bg-[var(--platform-surface-raised)] border border-[var(--platform-border)] p-1.5 overflow-hidden",
+              "floating-fade"
+            )}
+            style={{
+              position: "fixed",
+              top: coords.top,
+              left: coords.left,
+              width: coords.width,
+              maxHeight: coords.maxHeight,
+              zIndex: 9999,
+              boxShadow: "var(--platform-shadow-popover)",
+            }}
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            <div className="relative px-1 pb-1.5 border-b border-[var(--platform-border-subtle)]">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--platform-text-muted)] pointer-events-none" aria-hidden="true" />
+              <input
+                ref={inputRef}
+                type="text"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setHighlightedIndex(0);
+                }}
+                onKeyDown={handleKeyDown}
+                placeholder={searchPlaceholder}
+                aria-label={searchPlaceholder}
+                className="w-full h-7 pl-7 pr-2 text-xs rounded-[var(--platform-radius-sm)] bg-[var(--platform-surface-subtle)] text-[var(--platform-text-primary)] outline-none border border-transparent focus:border-[var(--platform-accent)]"
+              />
+            </div>
 
-          {/* Options list */}
-          <div role="listbox" className="max-h-52 overflow-y-auto pt-1 space-y-0.5">
-            {filteredOptions.length === 0 ? (
-              <div className="py-4 text-center text-xs text-[var(--platform-text-muted)]">
-                No matching options.
-              </div>
-            ) : (
-              filteredOptions.map((opt, index) => {
-                const isSelected = opt.value === value;
-                const isHighlighted = index === highlightedIndex;
+            <div role="listbox" className="max-h-52 overflow-y-auto pt-1 space-y-0.5">
+              {filteredOptions.length === 0 ? (
+                <div className="py-4 text-center text-xs text-[var(--platform-text-muted)]">
+                  No matching options.
+                </div>
+              ) : (
+                filteredOptions.map((opt, index) => {
+                  const isSelected = opt.value === value;
+                  const isHighlighted = index === highlightedIndex;
 
-                return (
-                  <div
-                    key={opt.value}
-                    role="option"
-                    aria-selected={isSelected}
-                    onClick={() => {
-                      onChange?.(opt.value);
-                      setIsOpen(false);
-                      setSearch("");
-                    }}
-                    onMouseEnter={() => setHighlightedIndex(index)}
-                    className={cn(
-                      "flex items-center justify-between px-2.5 py-1.5 text-xs rounded-[var(--platform-radius-sm)] cursor-pointer select-none transition-colors",
-                      isHighlighted
-                        ? "bg-[var(--platform-surface-subtle)] text-[var(--platform-text-primary)]"
-                        : "text-[var(--platform-text-secondary)]",
-                      isSelected && "font-semibold text-[var(--platform-accent)]"
-                    )}
-                  >
-                    <div className="truncate">
-                      <div>{opt.label}</div>
-                      {opt.description && (
-                        <div className="text-[10px] text-[var(--platform-text-muted)] truncate">
-                          {opt.description}
-                        </div>
+                  return (
+                    <div
+                      key={opt.value}
+                      role="option"
+                      aria-selected={isSelected}
+                      onClick={() => {
+                        onChange?.(opt.value);
+                        close();
+                      }}
+                      onMouseEnter={() => setHighlightedIndex(index)}
+                      className={cn(
+                        "flex items-center justify-between px-2.5 py-1.5 text-xs rounded-[var(--platform-radius-sm)] cursor-pointer select-none transition-colors",
+                        isHighlighted
+                          ? "bg-[var(--platform-surface-subtle)] text-[var(--platform-text-primary)]"
+                          : "text-[var(--platform-text-secondary)]",
+                        isSelected && "font-semibold text-[var(--platform-accent)]"
+                      )}
+                    >
+                      <div className="truncate">
+                        <div>{opt.label}</div>
+                        {opt.description && (
+                          <div className="text-[10px] text-[var(--platform-text-muted)] truncate">
+                            {opt.description}
+                          </div>
+                        )}
+                      </div>
+                      {isSelected && (
+                        <Check className="w-3.5 h-3.5 text-[var(--platform-accent)] shrink-0 ml-2" />
                       )}
                     </div>
-                    {isSelected && (
-                      <Check className="w-3.5 h-3.5 text-[var(--platform-accent)] shrink-0 ml-2" />
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
+                  );
+                })
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
 
       {error ? (
         <p className="text-[11px] text-[var(--platform-danger)] font-medium">{error}</p>

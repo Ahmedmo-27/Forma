@@ -5,7 +5,7 @@
   z-index: 1;
 }
 
-.drp-root:has(.drp-popover) {
+.drp-root[data-open="true"] {
   z-index: 70;
 }
 
@@ -73,10 +73,10 @@
 
 .drp-popover {
   position: absolute;
-  z-index: 60;
+  z-index: 80;
   top: calc(100% + 8px);
-  inset-inline-start: 0;
-  max-width: calc(100vw - 24px);
+  inset-inline-end: 0;
+  width: max-content;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -86,21 +86,23 @@
 
 .drp-body {
   display: flex;
+  width: max-content;
+  max-width: 100%;
 }
 
 .drp-presets {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  width: 148px;
-  padding: 8px;
+  gap: 1px;
+  width: 136px;
+  padding: 6px;
   background: var(--bg);
   border-inline-end: 1px solid var(--border);
 }
 
 .drp-presets-title {
-  padding: 4px 8px;
-  font-size: 11px;
+  padding: 2px 8px 4px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -111,14 +113,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 10px;
+  padding: 5px 8px;
   font-family: inherit;
   font-size: 12px;
   font-weight: 500;
+  line-height: 1.2;
   color: var(--t2);
   background: transparent;
   border: 0;
-  border-radius: 6px;
+  border-radius: 5px;
   cursor: pointer;
   text-align: start;
 }
@@ -136,20 +139,70 @@
 .drp-calendar {
   display: flex;
   flex-direction: column;
-  min-width: 0;
+  flex: 0 0 auto;
+  min-width: max-content;
 }
 
 .drp-calendar .rdp-root {
   --rdp-accent-color: var(--navy);
   --rdp-accent-background-color: rgba(20, 40, 67, 0.1);
-  --rdp-day-height: 38px;
-  --rdp-day-width: 38px;
-  --rdp-day_button-height: 36px;
-  --rdp-day_button-width: 36px;
-  --rdp-months-gap: 1.5rem;
-  padding: 8px 12px;
-  font-size: 13px;
+  --rdp-day-height: 28px;
+  --rdp-day-width: 28px;
+  --rdp-day_button-height: 26px;
+  --rdp-day_button-width: 26px;
+  --rdp-day_button-border-radius: 999px;
+  --rdp-nav-height: 2rem;
+  --rdp-nav_button-height: 1.75rem;
+  --rdp-nav_button-width: 1.75rem;
+  --rdp-months-gap: 0.75rem;
+  --rdp-weekday-padding: 0.15rem 0;
+  --rdp-dropdown-gap: 0.25rem;
+  padding: 6px 10px 4px;
+  font-size: 12px;
   color: var(--t1);
+}
+
+.drp-calendar .rdp-months {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  width: max-content;
+  max-width: none;
+}
+
+.drp-calendar .rdp-month_caption {
+  font-size: 13px;
+  font-weight: 700;
+  padding: 0 0 2px;
+}
+
+.drp-calendar .rdp-month {
+  margin: 0;
+  flex: 0 0 auto;
+  width: calc(var(--rdp-day-width) * 7);
+}
+
+.drp-calendar .rdp-month_grid {
+  width: 100%;
+}
+
+.drp-calendar .rdp-weekdays {
+  margin-bottom: 2px;
+}
+
+.drp-calendar .rdp-weekday {
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+.drp-calendar .rdp-week {
+  margin: 1px 0;
+}
+
+.drp-calendar .rdp-day_button {
+  font-size: 12px;
 }
 
 .drp-calendar .rdp-today:not(.rdp-outside) {
@@ -160,8 +213,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
+  gap: 10px;
+  padding: 8px 12px;
   background: var(--bg);
   border-top: 1px solid var(--border);
 }
@@ -215,11 +268,6 @@
 
 @media (max-width: 720px) {
   .drp-popover {
-    position: fixed;
-    top: auto;
-    inset-inline-start: 12px;
-    inset-inline-end: 12px;
-    bottom: 12px;
     max-height: calc(100vh - 24px);
     overflow-y: auto;
   }
@@ -242,5 +290,9 @@
 
   .drp-calendar .rdp-root {
     align-self: center;
+  }
+
+  .drp-calendar .rdp-months {
+    flex-wrap: wrap;
   }
 }

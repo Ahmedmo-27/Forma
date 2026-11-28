@@ -128,7 +128,7 @@ export default function DateRangePicker({
   const defaultMonth = months === 2 ? startOfMonth(subMonths(anchor, 1)) : startOfMonth(anchor);
 
   return (
-    <div className="drp-root" ref={rootRef}>
+    <div className="drp-root" ref={rootRef} data-open={open ? 'true' : undefined}>
       <button
         type="button"
         className="drp-trigger"

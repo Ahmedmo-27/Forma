@@ -3,7 +3,7 @@
 
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, Children, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Inbox, X } from 'lucide-react';
+import { Inbox, Search, X } from 'lucide-react';
 import { fetchProtectedUploadBlobUrl } from '../api/axios';
 import { useI18n } from '../i18n/useI18n';
 import { readStoredLanguage, translate, tr } from '../i18n/translate';
@@ -36,7 +36,7 @@ export function SkeletonRow({ cols = 6 }) {
   return (
     <tr>
       {Array.from({ length: cols }).map((_, i) => (
-        <td key={i} style={{ padding: '11px 14px' }}>
+        <td key={i} style={{ padding: '12px 18px' }}>
           <Skeleton h="12px" w={i === 0 ? '60px' : '100%'} />
         </td>
       ))}
@@ -454,13 +454,18 @@ function SelectListbox({
   onPick,
   emptyLabel,
   fontSize = 13,
+  searchable = false,
+  searchQuery = '',
+  onSearchChange,
+  searchPlaceholder,
+  searchInputRef,
+  onSearchKeyDown,
 }) {
   const { t } = useI18n();
   let lastGroup = null;
+  const searchHeight = searchable ? 44 : 0;
   return (
     <div
-      ref={listRef}
-      role="listbox"
       className="overlay-in"
       style={{
         position: 'fixed',
@@ -474,63 +479,136 @@ function SelectListbox({
         borderRadius: 10,
         boxShadow: '0 2px 8px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04)',
         maxHeight: dropdownRect.maxHeight,
-        overflowY: 'auto',
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+      }}
+      onMouseDown={(e) => {
+        // Keep trigger focus behavior predictable; allow typing in search.
+        if (searchable && e.target.closest('input')) return;
+        e.preventDefault();
       }}
     >
-      {!options.length ? (
-        <div style={{ padding: '10px 12px', fontSize: 12, color: 'var(--t4)' }}>{emptyLabel === undefined ? t('No options available') : emptyLabel}</div>
-      ) : options.map((opt, i) => {
-        const showGroup = opt.group && opt.group !== lastGroup;
-        if (opt.group) lastGroup = opt.group;
-        const active = i === cursor;
-        const isSelected = opt.value === value;
-        return (
-          <React.Fragment key={`${opt.value}-${i}`}>
-            {showGroup && (
-              <div
+      {searchable && (
+        <div
+          style={{
+            padding: '8px 8px 6px',
+            borderBottom: '1px solid var(--border)',
+            flexShrink: 0,
+          }}
+        >
+          <div style={{ position: 'relative' }}>
+            <Search
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                insetInlineStart: 9,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                width: 13,
+                height: 13,
+                color: 'var(--t4)',
+                pointerEvents: 'none',
+              }}
+            />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => onSearchChange?.(e.target.value)}
+              onKeyDown={onSearchKeyDown}
+              placeholder={searchPlaceholder === undefined ? t('Search…') : searchPlaceholder}
+              aria-label={searchPlaceholder === undefined ? t('Search…') : searchPlaceholder}
+              style={{
+                width: '100%',
+                paddingBlock: 7,
+                paddingInlineStart: 30,
+                paddingInlineEnd: 10,
+                fontSize: 12,
+                border: '1px solid var(--border)',
+                borderRadius: 7,
+                outline: 'none',
+                color: 'var(--t1)',
+                background: 'var(--bg, var(--card))',
+                fontFamily: 'inherit',
+              }}
+              onFocus={(e) => {
+                e.target.style.borderColor = 'var(--navy)';
+                e.target.style.boxShadow = '0 0 0 3px color-mix(in srgb, var(--navy) 10%, transparent)';
+              }}
+              onBlur={(e) => {
+                e.target.style.borderColor = 'var(--border)';
+                e.target.style.boxShadow = 'none';
+              }}
+            />
+          </div>
+        </div>
+      )}
+      <div
+        ref={listRef}
+        role="listbox"
+        style={{
+          overflowY: 'auto',
+          maxHeight: Math.max(48, (dropdownRect.maxHeight || 280) - searchHeight),
+        }}
+      >
+        {!options.length ? (
+          <div style={{ padding: '10px 12px', fontSize: 12, color: 'var(--t4)' }}>
+            {emptyLabel === undefined ? t('No options available') : emptyLabel}
+          </div>
+        ) : options.map((opt, i) => {
+          const showGroup = opt.group && opt.group !== lastGroup;
+          if (opt.group) lastGroup = opt.group;
+          const active = i === cursor;
+          const isSelected = opt.value === value;
+          return (
+            <React.Fragment key={`${opt.value}-${i}`}>
+              {showGroup && (
+                <div
+                  style={{
+                    padding: '8px 12px 4px',
+                    fontSize: 10,
+                    fontWeight: 700,
+                    letterSpacing: '0.04em',
+                    textTransform: 'uppercase',
+                    color: 'var(--t4)',
+                    background: 'var(--card)',
+                  }}
+                >
+                  {t(opt.group)}
+                </div>
+              )}
+              <button
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                disabled={opt.disabled}
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseEnter={() => setCursor(i)}
+                onClick={() => onPick(opt)}
                 style={{
-                  padding: '8px 12px 4px',
-                  fontSize: 10,
-                  fontWeight: 700,
-                  letterSpacing: '0.04em',
-                  textTransform: 'uppercase',
-                  color: 'var(--t4)',
-                  background: 'var(--card)',
+                  width: '100%', textAlign: 'start', border: 'none',
+                  padding: '8px 12px', fontSize, fontFamily: 'inherit',
+                  cursor: opt.disabled ? 'not-allowed' : 'pointer',
+                  background: active
+                    ? 'color-mix(in srgb, var(--navy) 8%, transparent)'
+                    : isSelected
+                      ? 'color-mix(in srgb, var(--navy) 6%, transparent)'
+                      : 'var(--card)',
+                  color: opt.disabled ? 'var(--t4)' : isSelected ? 'var(--navy)' : 'var(--t1)',
+                  fontWeight: isSelected ? 600 : 400,
+                  borderBottom: i < options.length - 1 ? '1px solid var(--border)' : 'none',
+                  borderInlineStart: isSelected ? '2px solid var(--navy)' : 'none',
+                  opacity: opt.disabled ? 0.5 : 1,
+                  transition: 'background 0.1s',
                 }}
               >
-                {t(opt.group)}
-              </div>
-            )}
-            <button
-              type="button"
-              role="option"
-              aria-selected={isSelected}
-              disabled={opt.disabled}
-              onMouseDown={(e) => e.preventDefault()}
-              onMouseEnter={() => setCursor(i)}
-              onClick={() => onPick(opt)}
-              style={{
-                width: '100%', textAlign: 'start', border: 'none',
-                padding: '8px 12px', fontSize, fontFamily: 'inherit',
-                cursor: opt.disabled ? 'not-allowed' : 'pointer',
-                background: active
-                  ? 'color-mix(in srgb, var(--navy) 8%, transparent)'
-                  : isSelected
-                    ? 'color-mix(in srgb, var(--navy) 6%, transparent)'
-                    : 'var(--card)',
-                color: opt.disabled ? 'var(--t4)' : isSelected ? 'var(--navy)' : 'var(--t1)',
-                fontWeight: isSelected ? 600 : 400,
-                borderBottom: i < options.length - 1 ? '1px solid var(--border)' : 'none',
-                borderInlineStart: isSelected ? '2px solid var(--navy)' : 'none',
-                opacity: opt.disabled ? 0.5 : 1,
-                transition: 'background 0.1s',
-              }}
-            >
-              {opt.label}
-            </button>
-          </React.Fragment>
-        );
-      })}
+                {opt.label}
+              </button>
+            </React.Fragment>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -600,7 +678,11 @@ function SearchableSelect({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (q && !hasSelection) {
+    const selectedLabel = selected?.label?.toLowerCase?.() || '';
+    // When the field shows the current selection label, keep the full list.
+    // As soon as the user types something else, filter by label/value.
+    const isBrowsingSelection = Boolean(hasSelection && q && q === selectedLabel);
+    if (q && !isBrowsingSelection) {
       return selectableOptions.filter(
         (o) =>
           o.label.toLowerCase().includes(q) ||
@@ -609,7 +691,7 @@ function SearchableSelect({
     }
     if (initialLimit) return selectableOptions.slice(0, initialLimit);
     return selectableOptions;
-  }, [selectableOptions, query, initialLimit, hasSelection]);
+  }, [selectableOptions, query, initialLimit, hasSelection, selected]);
 
   const updateDropdownRect = useCallback(() => {
     setDropdownRect(computeDropdownRect(inputRef.current));
@@ -690,6 +772,8 @@ function SearchableSelect({
     onFocus?.(e);
     e.target.style.borderColor = 'var(--navy)';
     e.target.style.boxShadow = '0 0 0 3px color-mix(in srgb, var(--navy) 10%, transparent)';
+    // Select current label so typing immediately starts a new search.
+    requestAnimationFrame(() => e.target.select?.());
   };
 
   const handleBlur = (e) => {
@@ -738,6 +822,20 @@ function SearchableSelect({
 
   return (
     <div ref={wrapRef} style={{ position: 'relative', ...style }}>
+      <Search
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          insetInlineStart: 10,
+          top: '50%',
+          transform: 'translateY(-50%)',
+          width: 14,
+          height: 14,
+          color: 'var(--t4)',
+          pointerEvents: 'none',
+          zIndex: 1,
+        }}
+      />
       <input
         ref={inputRef}
         id={id}
@@ -760,6 +858,7 @@ function SearchableSelect({
         onClick={() => { if (!locked) openList(); }}
         style={{
           ...inputBase(error),
+          paddingInlineStart: 32,
           paddingInlineEnd: 30,
           color: showMuted ? 'var(--t4)' : 'var(--t1)',
           cursor: locked ? 'not-allowed' : 'text',
@@ -774,6 +873,8 @@ function SearchableSelect({
 }
 
 /** Compact themed select (button trigger + portaled list). Drop-in for native <select>. */
+const MENU_SELECT_SEARCH_MIN = 5;
+
 export function MenuSelect({
   value,
   onChange,
@@ -790,13 +891,18 @@ export function MenuSelect({
   id,
   'aria-label': ariaLabel,
   className,
+  searchable: searchableProp,
+  searchPlaceholder,
 }) {
   const { t } = useI18n();
   const wrapRef = useRef(null);
   const triggerRef = useRef(null);
   const listRef = useRef(null);
+  const searchInputRef = useRef(null);
+  const panelRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(-1);
+  const [query, setQuery] = useState('');
   const [dropdownRect, setDropdownRect] = useState(null);
 
   const options = useMemo(
@@ -812,6 +918,18 @@ export function MenuSelect({
   );
   const displayLabel = selected?.label ?? (stringValue !== '' ? stringValue : (placeholder === undefined ? t('Select…') : placeholder));
   const isPlaceholder = !selected && stringValue === '';
+  const searchable = searchableProp ?? options.length >= MENU_SELECT_SEARCH_MIN;
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter(
+      (o) =>
+        o.label.toLowerCase().includes(q) ||
+        o.value.toLowerCase().includes(q) ||
+        (o.group && String(o.group).toLowerCase().includes(q)),
+    );
+  }, [options, query]);
 
   const updateDropdownRect = useCallback(() => {
     setDropdownRect(computeDropdownRect(triggerRef.current));
@@ -832,7 +950,7 @@ export function MenuSelect({
       window.removeEventListener('resize', updateDropdownRect);
       window.removeEventListener('scroll', updateDropdownRect, true);
     };
-  }, [open, updateDropdownRect, options.length]);
+  }, [open, updateDropdownRect, filtered.length, searchable]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -849,12 +967,19 @@ export function MenuSelect({
   }, [open, dropdownRect]);
 
   useEffect(() => {
+    if (!open || !searchable) return;
+    const tmr = window.setTimeout(() => searchInputRef.current?.focus(), 0);
+    return () => window.clearTimeout(tmr);
+  }, [open, searchable]);
+
+  useEffect(() => {
     const close = (e) => {
       const inWrap = wrapRef.current?.contains(e.target);
-      const inList = listRef.current?.contains(e.target);
-      if (!inWrap && !inList) {
+      const inPanel = panelRef.current?.contains(e.target) || listRef.current?.contains(e.target);
+      if (!inWrap && !inPanel) {
         setOpen(false);
         setCursor(-1);
+        setQuery('');
       }
     };
     document.addEventListener('mousedown', close);
@@ -866,12 +991,21 @@ export function MenuSelect({
     onChange?.({ target: { value: opt.value, name } });
     setOpen(false);
     setCursor(-1);
+    setQuery('');
   };
 
   const toggle = () => {
     if (locked) return;
-    setOpen((o) => !o);
-    setCursor(-1);
+    setOpen((o) => {
+      if (o) {
+        setQuery('');
+        setCursor(-1);
+        return false;
+      }
+      const selectedIdx = options.findIndex((o) => o.value === stringValue);
+      setCursor(selectedIdx >= 0 ? selectedIdx : 0);
+      return true;
+    });
   };
 
   const handleKeyDown = (e) => {
@@ -879,17 +1013,25 @@ export function MenuSelect({
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (!open) setOpen(true);
-      setCursor((c) => Math.min(c + 1, options.length - 1));
+      setCursor((c) => {
+        const next = c < 0 ? 0 : c + 1;
+        return Math.min(next, Math.max(filtered.length - 1, 0));
+      });
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setCursor((c) => Math.max(c - 1, 0));
-    } else if (e.key === 'Enter' || e.key === ' ') {
+      setCursor((c) => Math.max(c < 0 ? 0 : c - 1, 0));
+    } else if (e.key === 'Enter' || (e.key === ' ' && !searchable)) {
       e.preventDefault();
-      if (open && cursor >= 0 && options[cursor]) pick(options[cursor]);
-      else if (!open) setOpen(true);
+      if (open) {
+        const idx = cursor >= 0 ? cursor : 0;
+        if (filtered[idx]) pick(filtered[idx]);
+      } else {
+        setOpen(true);
+      }
     } else if (e.key === 'Escape') {
       setOpen(false);
       setCursor(-1);
+      setQuery('');
     }
   };
 
@@ -905,11 +1047,15 @@ export function MenuSelect({
     ...triggerExtras
   } = style || {};
 
+  const triggerEndPad = searchable
+    ? (isNav ? 42 : isSm ? 40 : 46)
+    : (isNav ? 28 : isSm ? 28 : 32);
+
   const triggerStyle = isNav
     ? {
         width: '100%',
         height: 36,
-        paddingBlock: 0, paddingInlineStart: 10, paddingInlineEnd: 28,
+        paddingBlock: 0, paddingInlineStart: 10, paddingInlineEnd: triggerEndPad,
         borderRadius: 8,
         border: '1px solid rgba(255,255,255,0.18)',
         background: 'rgba(0,0,0,0.28)',
@@ -927,7 +1073,7 @@ export function MenuSelect({
         width: '100%',
         paddingBlock: isSm ? 2 : 9,
         paddingInlineStart: isSm ? 8 : 12,
-        paddingInlineEnd: isSm ? 28 : 32,
+        paddingInlineEnd: triggerEndPad,
         fontSize,
         border: '1px solid var(--border)',
         borderRadius: isSm ? 6 : 8,
@@ -942,16 +1088,28 @@ export function MenuSelect({
       };
 
   const dropdown = open && !locked && dropdownRect ? (
-    <SelectListbox
-      listRef={listRef}
-      dropdownRect={dropdownRect}
-      options={options}
-      value={stringValue}
-      cursor={cursor}
-      setCursor={setCursor}
-      onPick={pick}
-      fontSize={fontSize}
-    />
+    <div ref={panelRef}>
+      <SelectListbox
+        listRef={listRef}
+        dropdownRect={dropdownRect}
+        options={filtered}
+        value={stringValue}
+        cursor={cursor}
+        setCursor={setCursor}
+        onPick={pick}
+        fontSize={fontSize}
+        searchable={searchable}
+        searchQuery={query}
+        onSearchChange={(next) => {
+          setQuery(next);
+          setCursor(0);
+        }}
+        onSearchKeyDown={handleKeyDown}
+        searchPlaceholder={searchPlaceholder}
+        searchInputRef={searchInputRef}
+        emptyLabel={query.trim() ? t('No matches') : t('No options available')}
+      />
+    </div>
   ) : null;
 
   return (
@@ -986,6 +1144,22 @@ export function MenuSelect({
           {displayLabel}
         </span>
       </button>
+      {searchable && (
+        <Search
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            insetInlineEnd: 24,
+            top: '50%',
+            transform: 'translateY(-50%)',
+            width: 12,
+            height: 12,
+            color: isNav ? 'rgba(255,255,255,0.55)' : 'var(--t4)',
+            pointerEvents: 'none',
+            flexShrink: 0,
+          }}
+        />
+      )}
       <SelectChevron color={isNav ? 'rgba(255,255,255,0.85)' : 'var(--t4)'} />
       {dropdown && createPortal(dropdown, document.body)}
     </div>
@@ -1141,10 +1315,11 @@ export function Alert({ type = 'error', children }) {
 }
 
 // ── Card ──────────────────────────────────────────────────────────────────────
-export function Card({ children, style = {}, noPad = false, onClick }) {
+export function Card({ children, style = {}, noPad = false, onClick, className = '' }) {
   return (
     <div
       onClick={onClick}
+      className={['card', noPad ? 'card--no-pad' : '', className].filter(Boolean).join(' ')}
       style={{
         background: 'var(--card)',
         border: '1px solid var(--border)',
@@ -1170,11 +1345,16 @@ export function Card({ children, style = {}, noPad = false, onClick }) {
     >{children}</div>
   );
 }
-export function CardHeader({ title, children }) {
+export function CardHeader({ title, sub, children }) {
   return (
-    <div className="card-header-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-      <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--t1)', letterSpacing: '-0.1px' }}>{title}</h3>
-      {children && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{children}</div>}
+    <div className="card-header-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
+      <div style={{ minWidth: 0 }}>
+        <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--t1)', letterSpacing: '-0.1px', margin: 0 }}>{title}</h3>
+        {sub && (
+          <p style={{ fontSize: 12, color: 'var(--t4)', margin: '4px 0 0', lineHeight: 1.4 }}>{sub}</p>
+        )}
+      </div>
+      {children && <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>{children}</div>}
     </div>
   );
 }
@@ -1253,7 +1433,7 @@ export function Table({ headers, children, loading, skeletonRows = 5 }) {
           <tr style={{ background: 'var(--bg)', borderBottom: '1px solid var(--border)' }}>
             {headers.map(h => (
               <th key={h} style={{
-                padding: '10px 14px', textAlign: 'start', background: 'transparent',
+                padding: '12px 18px', textAlign: 'start', background: 'transparent',
                 fontSize: 11, fontWeight: 700, textTransform: 'uppercase',
                 letterSpacing: '0.8px', color: 'var(--t4)', whiteSpace: 'nowrap',
                 borderBottom: '1px solid var(--border)',

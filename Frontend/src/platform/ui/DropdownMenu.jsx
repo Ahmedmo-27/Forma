@@ -1,6 +1,7 @@
-import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../lib/utils/cn";
+import { useFloatingPosition } from "../lib/utils/useFloatingPosition";
 
 export function DropdownMenu({
   trigger,
@@ -12,59 +13,18 @@ export function DropdownMenu({
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const triggerRef = useRef(null);
   const menuRef = useRef(null);
-  const [coords, setCoords] = useState({ top: 0, left: 0 });
 
-  const updatePosition = useCallback(() => {
-    if (!triggerRef.current) return;
-    const triggerRect = triggerRef.current.getBoundingClientRect();
+  const close = useCallback(() => setIsOpen(false), []);
 
-    if (
-      triggerRect.width === 0 &&
-      triggerRect.height === 0 &&
-      triggerRect.top === 0 &&
-      triggerRect.left === 0
-    ) {
-      return;
-    }
-
-    const menuEl = menuRef.current;
-    const menuWidth = menuEl ? menuEl.offsetWidth : 216; // default w-54
-    const menuHeight = menuEl ? menuEl.offsetHeight : 220;
-
-    // Check vertical space
-    const spaceBelow = window.innerHeight - triggerRect.bottom;
-    const spaceAbove = triggerRect.top;
-    let top = triggerRect.bottom + 6;
-
-    // If not enough room below (less than menuHeight + 8) and more room above, flip up
-    if (spaceBelow < menuHeight + 8 && spaceAbove > spaceBelow) {
-      top = Math.max(8, triggerRect.top - menuHeight - 6);
-    }
-
-    // Horizontal alignment
-    let left;
-    if (align === "end") {
-      left = triggerRect.right - menuWidth;
-    } else {
-      left = triggerRect.left;
-    }
-
-    // Clamp to viewport
-    if (left + menuWidth > window.innerWidth - 8) {
-      left = window.innerWidth - menuWidth - 8;
-    }
-    if (left < 8) {
-      left = 8;
-    }
-
-    setCoords({ top, left });
-  }, [align]);
-
-  useLayoutEffect(() => {
-    if (isOpen) {
-      updatePosition();
-    }
-  }, [isOpen, updatePosition]);
+  const { coords, prepareOpen } = useFloatingPosition({
+    open: isOpen,
+    triggerRef,
+    floatingRef: menuRef,
+    align,
+    estimatedWidth: 216,
+    estimatedHeight: 220,
+    onTriggerOutOfView: close,
+  });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -78,17 +38,6 @@ export function DropdownMenu({
       ) {
         setIsOpen(false);
       }
-    }
-
-    function handleScrollOrResize() {
-      if (triggerRef.current) {
-        const rect = triggerRef.current.getBoundingClientRect();
-        if (rect.bottom < 0 || rect.top > window.innerHeight) {
-          setIsOpen(false);
-          return;
-        }
-      }
-      updatePosition();
     }
 
     function handleKeyDown(e) {
@@ -115,16 +64,12 @@ export function DropdownMenu({
 
     document.addEventListener("mousedown", handleClickOutside);
     document.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("scroll", handleScrollOrResize, true);
-    window.addEventListener("resize", handleScrollOrResize);
 
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("scroll", handleScrollOrResize, true);
-      window.removeEventListener("resize", handleScrollOrResize);
     };
-  }, [isOpen, items, highlightedIndex, updatePosition]);
+  }, [isOpen, items, highlightedIndex]);
 
   let actionCounter = -1;
 
@@ -134,8 +79,12 @@ export function DropdownMenu({
         ref={triggerRef}
         onClick={(e) => {
           e.stopPropagation();
-          setIsOpen((prev) => !prev);
-          setHighlightedIndex(0);
+          setIsOpen((prev) => {
+            if (prev) return false;
+            prepareOpen();
+            setHighlightedIndex(0);
+            return true;
+          });
         }}
         className="inline-flex cursor-pointer"
       >
@@ -143,21 +92,24 @@ export function DropdownMenu({
       </div>
 
       {isOpen &&
+        coords &&
         createPortal(
           <div
             ref={menuRef}
             role="menu"
             style={{
               position: "fixed",
-              top: `${coords.top}px`,
-              left: `${coords.left}px`,
+              top: coords.top,
+              left: coords.left,
+              maxHeight: coords.maxHeight,
+              overflowY: "auto",
               zIndex: 9999,
               boxShadow: "var(--platform-shadow-popover)",
             }}
             className={cn(
               "w-54 rounded-[var(--platform-radius-lg)] p-1",
               "bg-[var(--platform-surface-raised)] border border-[var(--platform-border)] text-xs",
-              "animate-in fade-in zoom-in-95 duration-100",
+              "floating-fade",
               className
             )}
             onClick={(e) => e.stopPropagation()}

@@ -26,6 +26,7 @@ import WhatsNewButton from './WhatsNewButton';
 import PlanUsageBanner from './PlanUsageBanner';
 import { updateMyProfile } from '../api/endpoints';
 import { bottomNavFor, visibleNavItems } from '../lib/tenantNav';
+import { navWalkthroughId } from '../tutorials/tutorial-find';
 import { routeFeatureAllowed } from '../lib/canSeeRoute';
 import HelpButton from './tutorials/HelpButton';
 import { MenuSelect } from './ui';
@@ -212,6 +213,7 @@ function TabItem({ item, active }) {
         return (
           <span
             data-nav-active={isActive ? 'true' : undefined}
+            data-walkthrough={navWalkthroughId(item.label)}
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 6,
               padding: '10px 22px', borderRadius: 8,
@@ -430,7 +432,9 @@ function DrawerItem({ item, active, onNavigate }) {
       {({ isActive: navActive }) => {
         const isActive = active ?? navActive;
         return (
-          <div style={{
+          <div
+            data-walkthrough={navWalkthroughId(item.label)}
+            style={{
             padding: '11px 14px', borderRadius: 8, margin: '3px 0',
             background: isActive ? 'rgba(91,56,186,0.5)' : 'transparent',
             border: `1px solid ${isActive ? 'rgba(255,255,255,0.15)' : 'transparent'}`,
@@ -536,9 +540,10 @@ export default function Layout({ children }) {
             </span>
           </div>
           <button
-            onClick={() => {
-              signOut();
+            onClick={async () => {
+              await signOut();
               window.close();
+              window.location.href = '/platform/support';
             }}
             style={{
               background: '#111827',
@@ -856,7 +861,9 @@ export default function Layout({ children }) {
               to={item.to}
               style={{ textDecoration: 'none', flex: 1, minWidth: 0 }}
             >
-              <div style={{
+              <div
+                data-walkthrough={navWalkthroughId(item.label)}
+                style={{
                 display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
                 height: 56, gap: 3,
                 color: isActive ? '#a78bfa' : 'rgba(255,255,255,0.60)',
