@@ -1,149 +1,242 @@
 /**
- * Safe Index Migration Script
+ * Schema-Driven Safe Index Migration & Drift Verification Script
  *
  * PRODUCTION ZERO-DOWNTIME ORDER OF OPERATIONS:
- * 1. Verify all documents have `tenantId` populated (run Phase 7 data migration first).
- * 2. CREATE new compound indexes `{ tenantId: 1, ... }` FIRST while legacy indexes remain in place.
- * 3. Verify that all new compound indexes have built successfully.
- * 4. DROP legacy global unique indexes (`systemId_1`, `memberId_1`, `barcode_1`).
- * Staff email, username, and phoneKey are globally unique (not per gym).
- * Member phoneKey is unique per tenant (same guest phone allowed across gyms).
+ * 1. Load every Mongoose model in `Backend/src/models` so schema definitions are the single source of truth.
+ * 2. CREATE new/missing compound & partial indexes FIRST while legacy indexes remain in place.
+ * 3. Detect option conflicts (e.g. TTL or partialFilterExpression changes) — rebuild only with `--rebuild-conflicts`.
+ * 4. DROP retired legacy / redundant indexes AFTER replacement indexes exist.
  *
  * Usage:
- *   node src/scripts/migrateIndexes.js [--dry-run]
+ *   node src/scripts/migrateIndexes.js [--dry-run] [--verify] [--drop-stale] [--rebuild-conflicts]
  */
 
+const fs = require("fs");
+const path = require("path");
 const mongoose = require("mongoose");
 const dotenv = require("dotenv");
-const path = require("path");
 
 dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
-const INDEX_OPERATIONS = [
-    {
-        collection: "users",
-        newIndexes: [
-            { keys: { email: 1 }, options: { unique: true, name: "email_1" } },
-            {
-                keys: { username: 1 },
-                options: {
-                    unique: true,
-                    partialFilterExpression: { username: { $type: "string" } },
-                    name: "username_1",
-                },
-            },
-            {
-                keys: { phoneKey: 1 },
-                options: {
-                    unique: true,
-                    partialFilterExpression: { phoneKey: { $gt: "" } },
-                    name: "phoneKey_1",
-                },
-            },
-        ],
-        legacyIndexesToDrop: ["tenantId_1_email_1", "tenantId_1_username_1"],
-    },
-    {
-        collection: "members",
-        newIndexes: [
-            {
-                keys: { tenantId: 1, systemId: 1 },
-                options: {
-                    unique: true,
-                    partialFilterExpression: { systemId: { $type: "number" } },
-                    name: "tenantId_1_systemId_1",
-                },
-            },
-            {
-                keys: { tenantId: 1, memberId: 1 },
-                options: {
-                    unique: true,
-                    partialFilterExpression: { memberId: { $type: "number" } },
-                    name: "tenantId_1_memberId_1",
-                },
-            },
-            {
-                keys: { tenantId: 1, barcode: 1 },
-                options: {
-                    unique: true,
-                    partialFilterExpression: { barcode: { $type: "string" } },
-                    name: "tenantId_1_barcode_1",
-                },
-            },
-            { keys: { tenantId: 1, status: 1, systemId: 1 }, options: { name: "tenantId_1_status_1_systemId_1" } },
-            { keys: { tenantId: 1, assignedSales: 1, status: 1 }, options: { name: "tenantId_1_assignedSales_1_status_1" } },
-            { keys: { tenantId: 1, assignedSales: 1, systemId: 1 }, options: { name: "tenantId_1_assignedSales_1_systemId_1" } },
-            { keys: { tenantId: 1, "subscriptions.startDate": 1 }, options: { name: "tenantId_1_subscriptions_startDate_1" } },
-            { keys: { tenantId: 1, current_couch: 1 }, options: { name: "tenantId_1_current_couch_1" } },
-            { keys: { tenantId: 1, isBlocked: 1 }, options: { name: "tenantId_1_isBlocked_1" } },
-            { keys: { tenantId: 1, name: 1 }, options: { name: "tenantId_1_name_1" } },
-            { keys: { tenantId: 1, phones: 1 }, options: { name: "tenantId_1_phones_1" } },
-            {
-                keys: { tenantId: 1, phoneKey: 1 },
-                options: {
-                    unique: true,
-                    partialFilterExpression: { phoneKey: { $gt: "" } },
-                    name: "tenantId_1_phoneKey_1",
-                },
-            },
-        ],
-        legacyIndexesToDrop: ["systemId_1", "memberId_1", "barcode_1", "phoneKey_1"],
-    },
-    {
-        collection: "counters",
-        newIndexes: [
-            { keys: { tenantId: 1, name: 1 }, options: { unique: true, name: "tenantId_1_name_1" } },
-        ],
-        legacyIndexesToDrop: [],
-    },
-    {
-        collection: "packages",
-        newIndexes: [
-            { keys: { tenantId: 1, name: 1, hasException: 1 }, options: { name: "tenantId_1_name_1_hasException_1" } },
-            { keys: { tenantId: 1, isActive: 1 }, options: { name: "tenantId_1_isActive_1" } },
-        ],
-        legacyIndexesToDrop: [],
-    },
-    {
-        collection: "packageexceptionrequests",
-        newIndexes: [
-            { keys: { tenantId: 1, member: 1, status: 1 }, options: { name: "tenantId_1_member_1_status_1" } },
-        ],
-        legacyIndexesToDrop: ["member_1_status_1"],
-    },
-    {
-        collection: "auditlogs",
-        newIndexes: [
-            { keys: { tenantId: 1, action: 1, createdAt: -1 }, options: { name: "tenantId_1_action_1_createdAt_-1" } },
-            { keys: { tenantId: 1, targetId: 1, createdAt: -1 }, options: { name: "tenantId_1_targetId_1_createdAt_-1" } },
-        ],
-        legacyIndexesToDrop: ["action_1_createdAt_-1", "targetId_1_createdAt_-1"],
-    },
-    {
-        collection: "notifications",
-        newIndexes: [
-            { keys: { tenantId: 1, recipient: 1, read: 1, createdAt: -1 }, options: { name: "tenantId_1_recipient_1_read_1_createdAt_-1" } },
-        ],
-        legacyIndexesToDrop: ["recipient_1_read_1_createdAt_-1"],
-    },
-    {
-        collection: "whatsapptemplates",
-        newIndexes: [
-            { keys: { tenantId: 1, name: 1, type: 1 }, options: { name: "tenantId_1_name_1_type_1" } },
-            { keys: { tenantId: 1, type: 1, isDefault: 1 }, options: { name: "tenantId_1_type_1_isDefault_1" } },
-        ],
-        legacyIndexesToDrop: [],
-    },
-];
+const MODELS_DIR = path.resolve(__dirname, "../models");
+const SKIPPED_MODEL_FILES = new Set(["forceEgp.js", "ttlRetention.js"]);
 
-async function migrateIndexes(options = { isDryRun: false }) {
-    const isDryRun = options.isDryRun || process.argv.includes("--dry-run");
-    console.log(`\n=== Running Index Migration ${isDryRun ? "[DRY RUN]" : "[LIVE]"} ===\n`);
+/**
+ * Legacy and explicitly retired redundant indexes safe to drop once replacement
+ * schema indexes are verified present.
+ */
+const LEGACY_INDEXES_TO_DROP = {
+    users: ["tenantId_1_email_1", "tenantId_1_username_1"],
+    members: ["systemId_1", "memberId_1", "barcode_1", "phoneKey_1"],
+    packageexceptionrequests: ["member_1_status_1"],
+    auditlogs: ["action_1_createdAt_-1", "targetId_1_createdAt_-1", "scope_1", "tenantId_1"],
+    notifications: ["recipient_1_read_1_createdAt_-1"],
+    tenantmetricsnapshots: ["tenantId_1_grain_1_localDate_1"],
+    invoices: ["status_1"],
+    manualpayments: ["status_1"],
+    billingevents: ["tenantId_1", "type_1"],
+    tenants: ["status_1", "isSoftDeleted_1"],
+    platformmetricsnapshots: ["snapshotDate_1", "period_1"],
+    passwordsetuptokens: ["userId_1"],
+    crosstenantstaffrequests: ["status_1"],
+    featuretrialrequests: ["status_1"],
+    planprices: ["planId_1"],
+    announcements: ["isActive_1"],
+    securityevents: [
+        "threatJourneyId_1",
+        "sessionId_1",
+        "ip_1",
+        "userId_1",
+        "userEmail_1",
+        "tenantId_1",
+        "category_1",
+        "severity_1",
+        "action_1",
+        "endpoint_1",
+        "statusCode_1",
+        "isMalicious_1",
+        "status_1",
+    ],
+};
+
+function keysSignature(keys) {
+    return JSON.stringify(Object.entries(keys || {}));
+}
+
+function indexMatchSignature(keys, options = {}) {
+    const partial = options?.partialFilterExpression
+        ? JSON.stringify(stableNormalize(options.partialFilterExpression))
+        : "";
+    return `${keysSignature(keys)}|${partial}`;
+}
+
+function stableNormalize(value) {
+    if (Array.isArray(value)) {
+        return value.map(stableNormalize);
+    }
+    if (value && typeof value === "object") {
+        const out = {};
+        for (const key of Object.keys(value).sort()) {
+            out[key] = stableNormalize(value[key]);
+        }
+        return out;
+    }
+    return value;
+}
+
+function normalizeIndexSpec(keys, rawOptions = {}) {
+    const cleanOptions = {};
+    if (rawOptions.name) cleanOptions.name = rawOptions.name;
+    if (rawOptions.unique) cleanOptions.unique = true;
+    if (rawOptions.sparse) cleanOptions.sparse = true;
+    if (rawOptions.expireAfterSeconds !== undefined) {
+        cleanOptions.expireAfterSeconds = rawOptions.expireAfterSeconds;
+    }
+    if (rawOptions.partialFilterExpression) {
+        cleanOptions.partialFilterExpression = rawOptions.partialFilterExpression;
+    }
+    return { keys, options: cleanOptions };
+}
+
+function criticalOptionsEqual(schemaOpts = {}, existingIdx = {}) {
+    if (Boolean(schemaOpts.unique) !== Boolean(existingIdx.unique)) return false;
+    if (Boolean(schemaOpts.sparse) !== Boolean(existingIdx.sparse)) return false;
+
+    const schemaTtl = schemaOpts.expireAfterSeconds;
+    const existingTtl = existingIdx.expireAfterSeconds;
+    if ((schemaTtl !== undefined) !== (existingTtl !== undefined)) return false;
+    if (schemaTtl !== undefined && Number(schemaTtl) !== Number(existingTtl)) return false;
+
+    const schemaPartial = schemaOpts.partialFilterExpression
+        ? JSON.stringify(stableNormalize(schemaOpts.partialFilterExpression))
+        : null;
+    const existingPartial = existingIdx.partialFilterExpression
+        ? JSON.stringify(stableNormalize(existingIdx.partialFilterExpression))
+        : null;
+    if (schemaPartial !== existingPartial) return false;
+
+    return true;
+}
+
+/**
+ * Pure planner comparing Mongoose schema indexes against live MongoDB indexes.
+ */
+function diffCollectionIndexes(schemaIndexes, existingIndexes, legacyDropNames = []) {
+    const schemaSpecs = schemaIndexes.map(([keys, opts]) => normalizeIndexSpec(keys, opts));
+    const schemaMatchSigs = new Set(schemaSpecs.map((spec) => indexMatchSignature(spec.keys, spec.options)));
+    const existingByMatchSig = new Map(
+        existingIndexes.map((idx) => [indexMatchSignature(idx.key, idx), idx])
+    );
+    const existingByKeysSig = new Map();
+    for (const idx of existingIndexes) {
+        const kSig = keysSignature(idx.key);
+        if (!existingByKeysSig.has(kSig)) existingByKeysSig.set(kSig, []);
+        existingByKeysSig.get(kSig).push(idx);
+    }
+    const legacySet = new Set(legacyDropNames);
+
+    const existing = [];
+    const toCreate = [];
+    const conflicts = [];
+
+    for (const spec of schemaSpecs) {
+        const mSig = indexMatchSignature(spec.keys, spec.options);
+        const exact = existingByMatchSig.get(mSig);
+        if (exact) {
+            if (!criticalOptionsEqual(spec.options, exact)) {
+                conflicts.push({ desired: spec, current: exact });
+            } else {
+                existing.push({ spec, currentName: exact.name });
+            }
+            continue;
+        }
+
+        // Only treat as conflict if there is an unmatched existing index with the same keys
+        // AND it doesn't belong to another schema spec (e.g., partial vs non-partial coexistence).
+        const candidates = existingByKeysSig.get(keysSignature(spec.keys)) || [];
+        const unmatchedSameKeys = candidates.find(
+            (idx) => !schemaMatchSigs.has(indexMatchSignature(idx.key, idx))
+        );
+        if (unmatchedSameKeys) {
+            conflicts.push({ desired: spec, current: unmatchedSameKeys });
+        } else {
+            toCreate.push(spec);
+        }
+    }
+
+    const toDropLegacy = [];
+    const stale = [];
+    for (const idx of existingIndexes) {
+        if (idx.name === "_id_") continue;
+        const mSig = indexMatchSignature(idx.key, idx);
+        if (schemaMatchSigs.has(mSig)) continue;
+        if (legacySet.has(idx.name)) {
+            toDropLegacy.push(idx);
+        } else {
+            stale.push(idx);
+        }
+    }
+
+    return { existing, toCreate, conflicts, toDropLegacy, stale };
+}
+
+function loadAllModels(modelsDir = MODELS_DIR) {
+    const entries = fs.readdirSync(modelsDir).sort();
+    const byCollection = new Map();
+
+    for (const file of entries) {
+        if (!file.endsWith(".js") || file.endsWith(".test.js") || SKIPPED_MODEL_FILES.has(file)) {
+            continue;
+        }
+        const exported = require(path.join(modelsDir, file));
+        if (!exported || !exported.schema || !exported.collection?.collectionName) {
+            continue;
+        }
+        const collectionName = exported.collection.collectionName;
+        const usesTenantPlugin = exported.schema.statics?.bulkWrite?.name === "tenantScopedBulkWrite";
+        if (!byCollection.has(collectionName)) {
+            byCollection.set(collectionName, {
+                collection: collectionName,
+                modelNames: [exported.modelName],
+                usesTenantPlugin,
+                schemaIndexes: [...exported.schema.indexes()],
+            });
+        } else {
+            const entry = byCollection.get(collectionName);
+            entry.modelNames.push(exported.modelName);
+            entry.usesTenantPlugin = entry.usesTenantPlugin || usesTenantPlugin;
+            const seen = new Set(entry.schemaIndexes.map(([k, o]) => indexMatchSignature(k, o)));
+            for (const idx of exported.schema.indexes()) {
+                if (!seen.has(indexMatchSignature(idx[0], idx[1]))) {
+                    entry.schemaIndexes.push(idx);
+                    seen.add(indexMatchSignature(idx[0], idx[1]));
+                }
+            }
+        }
+    }
+
+    return [...byCollection.values()];
+}
+
+async function migrateIndexes(options = {}) {
+    const argv = process.argv;
+    const isDryRun = Boolean(options.isDryRun || argv.includes("--dry-run") || argv.includes("--verify"));
+    const verifyOnly = Boolean(options.verifyOnly || argv.includes("--verify"));
+    const dropStale = Boolean(options.dropStale || argv.includes("--drop-stale"));
+    const rebuildConflicts = Boolean(options.rebuildConflicts || argv.includes("--rebuild-conflicts"));
+
+    console.log(
+        `\n=== Running Schema-Driven Index Migration ${verifyOnly ? "[VERIFY]" : isDryRun ? "[DRY RUN]" : "[LIVE]"} ===\n`
+    );
 
     const db = mongoose.connection.db;
+    const collections = loadAllModels();
+    let missingCount = 0;
+    let conflictCount = 0;
+    let legacyPendingCount = 0;
 
-    for (const item of INDEX_OPERATIONS) {
-        console.log(`\nProcessing collection: ${item.collection}`);
+    for (const item of collections) {
+        console.log(`\nProcessing collection: ${item.collection} (${item.modelNames.join(", ")})`);
         const coll = db.collection(item.collection);
 
         if (item.collection === "counters" && !isDryRun) {
@@ -156,45 +249,74 @@ async function migrateIndexes(options = { isDryRun: false }) {
         }
 
         const existingIndexes = await coll.indexes().catch(() => []);
-        const existingNames = new Set(existingIndexes.map((idx) => idx.name));
+        const legacyNames = LEGACY_INDEXES_TO_DROP[item.collection] || [];
+        const plan = diffCollectionIndexes(item.schemaIndexes, existingIndexes, legacyNames);
 
-        // Step 1: Create new compound indexes
-        for (const idx of item.newIndexes) {
-            const hasSameKeys = existingIndexes.some((e) => JSON.stringify(e.key) === JSON.stringify(idx.keys));
-            if (hasSameKeys || existingNames.has(idx.options?.name)) {
-                console.log(`  [EXISTS] Index with keys ${JSON.stringify(idx.keys)} already in place.`);
-            } else {
-                console.log(`  [CREATE] Creating index with keys:`, idx.keys);
-                if (!isDryRun) {
-                    try {
-                        await coll.createIndex(idx.keys, idx.options || {});
-                        console.log(`  [CREATED] Index successfully created.`);
-                    } catch (err) {
-                        if (err.code === 85) {
-                            console.log(`  [EXISTS] Index options conflict (already created): ${err.message}`);
-                        } else {
-                            throw err;
-                        }
+        for (const ok of plan.existing) {
+            console.log(`  [EXISTS] ${ok.currentName} (${JSON.stringify(ok.spec.keys)})`);
+        }
+
+        // Step 1: Create new/missing indexes first
+        for (const spec of plan.toCreate) {
+            missingCount += 1;
+            console.log(`  [CREATE] ${JSON.stringify(spec.keys)} options=${JSON.stringify(spec.options)}`);
+            if (!isDryRun) {
+                try {
+                    await coll.createIndex(spec.keys, spec.options);
+                    console.log(`  [CREATED] ${spec.options.name || JSON.stringify(spec.keys)}`);
+                } catch (err) {
+                    if (err.code === 85 || err.code === 86) {
+                        console.warn(`  [CONFLICT] Could not create ${JSON.stringify(spec.keys)}: ${err.message}`);
+                        conflictCount += 1;
+                    } else {
+                        throw err;
                     }
                 }
             }
         }
 
-        // Step 2: Drop legacy indexes
-        for (const legacyName of item.legacyIndexesToDrop) {
-            if (existingNames.has(legacyName)) {
-                console.log(`  [DROP] Dropping legacy index ${legacyName}...`);
-                if (!isDryRun) {
-                    await coll.dropIndex(legacyName);
-                    console.log(`  [DROPPED] Legacy index ${legacyName} dropped.`);
-                }
-            } else {
-                console.log(`  [SKIP] Legacy index ${legacyName} does not exist.`);
+        // Step 2: Handle option conflicts (TTL / partial / unique changes)
+        for (const conflict of plan.conflicts) {
+            conflictCount += 1;
+            console.warn(
+                `  [CONFLICT] ${conflict.current.name} (${JSON.stringify(conflict.desired.keys)}) options differ from schema.`
+            );
+            if (!isDryRun && rebuildConflicts) {
+                console.log(`  [REBUILD] Dropping and recreating ${conflict.current.name}...`);
+                await coll.dropIndex(conflict.current.name);
+                await coll.createIndex(conflict.desired.keys, conflict.desired.options);
+                console.log(`  [REBUILT] ${conflict.current.name}`);
+            }
+        }
+
+        // Step 3: Drop retired legacy indexes after replacement indexes exist
+        for (const legacyIdx of plan.toDropLegacy) {
+            legacyPendingCount += 1;
+            console.log(`  [DROP LEGACY] ${legacyIdx.name} (${JSON.stringify(legacyIdx.key)})`);
+            if (!isDryRun) {
+                await coll.dropIndex(legacyIdx.name);
+                console.log(`  [DROPPED] ${legacyIdx.name}`);
+            }
+        }
+
+        // Step 4: Report (or optionally drop) any other unlisted stale indexes
+        for (const staleIdx of plan.stale) {
+            console.log(`  [STALE] ${staleIdx.name} (${JSON.stringify(staleIdx.key)}) is not in Mongoose schema.`);
+            if (!isDryRun && dropStale) {
+                await coll.dropIndex(staleIdx.name);
+                console.log(`  [DROPPED STALE] ${staleIdx.name}`);
             }
         }
     }
 
+    if (verifyOnly && (missingCount > 0 || conflictCount > 0 || legacyPendingCount > 0)) {
+        throw new Error(
+            `Index verification failed: ${missingCount} missing, ${conflictCount} conflicts, ${legacyPendingCount} legacy drops pending.`
+        );
+    }
+
     console.log("\nIndex migration completed successfully.\n");
+    return { missingCount, conflictCount, legacyPendingCount };
 }
 
 if (require.main === module) {
@@ -210,4 +332,12 @@ if (require.main === module) {
     });
 }
 
-module.exports = { migrateIndexes, INDEX_OPERATIONS };
+module.exports = {
+    migrateIndexes,
+    LEGACY_INDEXES_TO_DROP,
+    diffCollectionIndexes,
+    loadAllModels,
+    normalizeIndexSpec,
+    keysSignature,
+    indexMatchSignature,
+};

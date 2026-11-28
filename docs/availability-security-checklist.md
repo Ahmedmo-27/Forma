@@ -361,7 +361,7 @@
 | --- | --- |
 | Threat | Unindexed scans freeze API |
 | Status | ✅ |
-| Evidence | Indexes + **Wave A:** `maxTimeMS` on remaining app aggregates (`queryBudgets.js`). Atlas Profiler still ops-side. |
+| Evidence | Schema-driven `migrateIndexes.js` + `verify:indexes` + **Wave A:** `maxTimeMS` on remaining app aggregates (`queryBudgets.js`). Atlas Profiler still ops-side. |
 | Next action | Enable Atlas Performance Advisor alerts (Wave B). |
 
 ### 4.4 Locks / deadlocks
@@ -549,7 +549,7 @@
 | --- | --- |
 | Threat | Half-applied schema/index migration |
 | Status | ⚠️ |
-| Evidence | Manual `migrate*` scripts. **Wave A:** prod checklist requires green CI + Wait for CI; backup-before-migrate called out in `BACKUP_RESTORE.md` / ops attestation. Not an automated migration runner. |
+| Evidence | Manual `migrate*` scripts (`migrateIndexes.js` creates replacement indexes before dropping legacy ones, supports `--dry-run` and `--verify`, and `MONGO_AUTO_INDEX=false` is default in production). **Wave A:** prod checklist requires green CI + Wait for CI; backup-before-migrate called out in `BACKUP_RESTORE.md` / ops attestation. Not an automated migration runner. |
 | Next action | Before each migrate: nightly backup verify + dry-run on copy; never untested against prod. |
 
 ### 6.7 Expired credentials

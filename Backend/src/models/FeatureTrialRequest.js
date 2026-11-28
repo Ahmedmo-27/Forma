@@ -50,7 +50,6 @@ const featureTrialRequestSchema = new mongoose.Schema(
             type: String,
             enum: ["pending", "approved", "rejected", "cancelled"],
             default: "pending",
-            index: true,
         },
         adminNote: { type: String, default: "", maxlength: 2000 },
         approvedDurationValue: { type: Number, default: null, min: 1 },

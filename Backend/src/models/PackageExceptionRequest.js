@@ -71,6 +71,7 @@ const packageExceptionRequestSchema = new mongoose.Schema({
 
 packageExceptionRequestSchema.plugin(tenantPlugin);
 packageExceptionRequestSchema.index({ tenantId: 1, member: 1, status: 1 });
+packageExceptionRequestSchema.index({ tenantId: 1, status: 1, createdAt: -1 });
 
 try {
     module.exports = mongoose.model("PackageExceptionRequest");

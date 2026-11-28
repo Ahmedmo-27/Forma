@@ -35,6 +35,7 @@ tenantMetricSnapshotSchema.index(
     { tenantId: 1, grain: 1, localDate: 1, locationId: 1 },
     { unique: true }
 );
+tenantMetricSnapshotSchema.index({ tenantId: 1, grain: 1, locationId: 1, localDate: 1 });
 
 module.exports = mongoose.models.TenantMetricSnapshot
     || mongoose.model("TenantMetricSnapshot", tenantMetricSnapshotSchema);

@@ -5,12 +5,10 @@ const platformMetricSnapshotSchema = new mongoose.Schema(
         snapshotDate: {
             type: Date,
             required: true,
-            index: true,
         },
         period: {
             type: String,
             default: "daily",
-            index: true,
         },
         revenue: {
             mrr: { type: Number, default: 0 },
@@ -66,6 +64,7 @@ const platformMetricSnapshotSchema = new mongoose.Schema(
 );
 
 platformMetricSnapshotSchema.index({ snapshotDate: -1 });
+platformMetricSnapshotSchema.index({ period: 1, snapshotDate: -1 });
 
 try {
     module.exports = mongoose.model("PlatformMetricSnapshot");

@@ -34,6 +34,7 @@ const objectiveSchema = new mongoose.Schema(
 
 objectiveSchema.plugin(tenantPlugin);
 objectiveSchema.index({ tenantId: 1, archived: 1, status: 1 });
+objectiveSchema.index({ tenantId: 1, archived: 1, deadline: 1 });
 objectiveSchema.index({ tenantId: 1, metricKey: 1, deadline: 1 });
 
 module.exports = mongoose.models.Objective || mongoose.model("Objective", objectiveSchema);

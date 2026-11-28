@@ -8,8 +8,8 @@ const mongoose = require("mongoose");
  */
 const passwordSetupTokenSchema = new mongoose.Schema(
     {
-        tokenHash: { type: String, required: true, unique: true, index: true },
-        userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
+        tokenHash: { type: String, required: true, unique: true },
+        userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
         tenantId: { type: mongoose.Schema.Types.ObjectId, ref: "Tenant", required: true },
         email: { type: String, required: true, lowercase: true, trim: true },
         purpose: { type: String, enum: ["invite", "reset"], required: true },
@@ -18,6 +18,10 @@ const passwordSetupTokenSchema = new mongoose.Schema(
     },
     { timestamps: true }
 );
+
+passwordSetupTokenSchema.index({ userId: 1, usedAt: 1, purpose: 1 });
+// Auto-delete expired tokens 7 days after expiresAt to keep a short audit window without unbounded growth.
+passwordSetupTokenSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 7 * 24 * 60 * 60 });
 
 module.exports = mongoose.models.PasswordSetupToken
     || mongoose.model("PasswordSetupToken", passwordSetupTokenSchema);

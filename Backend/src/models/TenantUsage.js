@@ -7,6 +7,12 @@ const tenantPlugin = require("../plugins/tenantPlugin");
  */
 const tenantUsageSchema = new mongoose.Schema(
     {
+        tenantId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Tenant",
+            required: true,
+            unique: true,
+        },
         memberCount: {
             type: Number,
             default: 0,
@@ -40,6 +46,5 @@ const tenantUsageSchema = new mongoose.Schema(
 );
 
 tenantUsageSchema.plugin(tenantPlugin);
-tenantUsageSchema.index({ tenantId: 1 }, { unique: true });
 
 module.exports = mongoose.models.TenantUsage || mongoose.model("TenantUsage", tenantUsageSchema);

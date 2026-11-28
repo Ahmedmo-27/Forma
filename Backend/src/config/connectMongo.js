@@ -64,8 +64,17 @@ function positiveIntEnv(name, fallback) {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;
 }
 
+function resolveAutoIndex() {
+  const raw = process.env.MONGO_AUTO_INDEX;
+  if (raw === "true") return true;
+  if (raw === "false") return false;
+  return process.env.NODE_ENV !== "production";
+}
+
 // Defaults sized for a single API replica. Keep replicas × maxPoolSize under the Atlas connection limit.
 const connectOptions = {
+  // Disable runtime autoIndex in production by default; run `npm run migrate:indexes` on deploy.
+  autoIndex: resolveAutoIndex(),
   // Fail faster than the SPA's 15s axios timeout so cold-start hangs surface cleanly.
   serverSelectionTimeoutMS: 10000,
   family: 4,
@@ -77,6 +86,7 @@ const connectOptions = {
 
 function logConnected() {
   console.log("MongoDB connected", {
+    autoIndex: connectOptions.autoIndex,
     maxPoolSize: connectOptions.maxPoolSize,
     minPoolSize: connectOptions.minPoolSize,
     maxIdleTimeMS: connectOptions.maxIdleTimeMS,

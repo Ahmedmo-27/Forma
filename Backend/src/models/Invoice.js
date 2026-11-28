@@ -12,7 +12,6 @@ const invoiceSchema = new mongoose.Schema(
             type: String,
             required: true,
             unique: true,
-            index: true,
         },
         billingEventId: {
             type: mongoose.Schema.Types.ObjectId,
@@ -32,7 +31,6 @@ const invoiceSchema = new mongoose.Schema(
             type: String,
             enum: ["paid", "refunded", "void"],
             default: "paid",
-            index: true,
         },
         planKey: {
             type: String,
@@ -78,6 +76,9 @@ const invoiceSchema = new mongoose.Schema(
 );
 
 invoiceSchema.plugin(tenantPlugin);
+invoiceSchema.index({ tenantId: 1, issuedAt: -1 });
+invoiceSchema.index({ tenantId: 1, status: 1, issuedAt: -1 });
+invoiceSchema.index({ issuedAt: -1 });
 enforceEgpCurrency(invoiceSchema);
 
 module.exports = mongoose.models.Invoice || mongoose.model("Invoice", invoiceSchema);

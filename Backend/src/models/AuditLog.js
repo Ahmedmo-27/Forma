@@ -80,11 +80,10 @@ const auditLogSchema = new mongoose.Schema({
         ],
     },
     // "platform" rows record console actions that have no single gym (operators, plans, purges).
-    scope: { type: String, enum: ["tenant", "platform"], default: "tenant", index: true },
+    scope: { type: String, enum: ["tenant", "platform"], default: "tenant" },
     tenantId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "Tenant",
-        index: true,
         default: null,
         required: function () {
             return this.scope !== "platform";
@@ -108,7 +107,11 @@ const auditLogSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 auditLogSchema.plugin(tenantPlugin);
+auditLogSchema.index({ tenantId: 1, createdAt: -1 });
 auditLogSchema.index({ tenantId: 1, action: 1, createdAt: -1 });
+auditLogSchema.index({ tenantId: 1, actor: 1, action: 1, createdAt: -1 });
 auditLogSchema.index({ tenantId: 1, targetId: 1, createdAt: -1 });
+auditLogSchema.index({ scope: 1, createdAt: -1 });
+auditLogSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.models.AuditLog || mongoose.model("AuditLog", auditLogSchema);

@@ -21,6 +21,8 @@ const coachRepRequestSchema = new mongoose.Schema({
 
 coachRepRequestSchema.plugin(tenantPlugin);
 coachRepRequestSchema.index({ tenantId: 1, member: 1, status: 1 });
+coachRepRequestSchema.index({ tenantId: 1, status: 1, createdAt: -1 });
+coachRepRequestSchema.index({ tenantId: 1, requestedBy: 1, createdAt: -1 });
 
 try {
     module.exports = mongoose.model("CoachRepRequest");

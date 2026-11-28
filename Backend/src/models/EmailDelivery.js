@@ -16,7 +16,10 @@ const emailDeliverySchema = new mongoose.Schema(
     { timestamps: true }
 );
 
+const { addRetentionTtlIndex } = require("./ttlRetention");
+
 emailDeliverySchema.index({ kind: 1, tenantId: 1, window: 1 }, { unique: true });
+addRetentionTtlIndex(emailDeliverySchema, "EMAIL_DELIVERY_RETENTION_DAYS", 90);
 
 module.exports = mongoose.models.EmailDelivery
     || mongoose.model("EmailDelivery", emailDeliverySchema);

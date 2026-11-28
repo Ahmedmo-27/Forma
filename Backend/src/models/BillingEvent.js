@@ -14,7 +14,6 @@ const billingEventSchema = new mongoose.Schema(
             type: mongoose.Schema.Types.ObjectId,
             ref: "Tenant",
             required: true,
-            index: true,
         },
         type: {
             type: String,
@@ -27,7 +26,6 @@ const billingEventSchema = new mongoose.Schema(
                 "price_change",
                 "manual_grant",
             ],
-            index: true,
         },
         planKey: {
             type: String,
@@ -82,6 +80,8 @@ const billingEventSchema = new mongoose.Schema(
 );
 
 billingEventSchema.index({ tenantId: 1, createdAt: -1 });
+billingEventSchema.index({ type: 1, createdAt: -1 });
+billingEventSchema.index({ createdAt: -1 });
 
 // Guard against modifications and deletions on the immutable ledger
 const rejectMutation = function (next) {

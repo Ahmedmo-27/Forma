@@ -9,7 +9,6 @@ const couponSchema = new mongoose.Schema(
             unique: true,
             uppercase: true,
             trim: true,
-            index: true,
         },
         type: {
             type: String,

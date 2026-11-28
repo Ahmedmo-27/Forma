@@ -14,7 +14,6 @@ const planPriceSchema = new mongoose.Schema(
             type: mongoose.Schema.Types.ObjectId,
             ref: "Plan",
             required: true,
-            index: true,
         },
         cycle: {
             type: String,

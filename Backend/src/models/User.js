@@ -174,5 +174,13 @@ userSchema.index(
     { unique: true, partialFilterExpression: { phoneKey: { $gt: "" } } }
 );
 userSchema.index({ "memberships.tenantId": 1, "memberships.status": 1 });
+userSchema.index({ tenantId: 1, role: 1 });
+userSchema.index(
+    { suspendedUntil: 1 },
+    {
+        partialFilterExpression: { isBlocked: true, restrictionType: "suspend" },
+        name: "suspended_staff_until_partial",
+    }
+);
 
 module.exports = mongoose.models.User || mongoose.model("User", userSchema);

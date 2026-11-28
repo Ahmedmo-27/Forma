@@ -70,6 +70,7 @@ const saleSchema = new mongoose.Schema(
 saleSchema.plugin(tenantPlugin);
 
 saleSchema.index({ tenantId: 1, receiptNumber: 1 }, { unique: true });
+saleSchema.index({ tenantId: 1, createdAt: -1 });
 saleSchema.index({ tenantId: 1, locationId: 1, createdAt: -1 });
 saleSchema.index({ tenantId: 1, "items.vendorId": 1, createdAt: -1 });
 saleSchema.index({ tenantId: 1, memberId: 1, createdAt: -1 });

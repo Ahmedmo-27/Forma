@@ -33,7 +33,9 @@ inboxConversationSchema.index(
     { tenantId: 1, channelId: 1, contactExternalId: 1 },
     { unique: true }
 );
+inboxConversationSchema.index({ tenantId: 1, lastMessageAt: -1 });
 inboxConversationSchema.index({ tenantId: 1, status: 1, lastMessageAt: -1 });
+inboxConversationSchema.index({ tenantId: 1, status: 1, snoozedUntil: 1 });
 inboxConversationSchema.index({ tenantId: 1, assignedTo: 1, lastMessageAt: -1 });
 inboxConversationSchema.index({ tenantId: 1, memberId: 1 });
 

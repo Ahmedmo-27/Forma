@@ -59,9 +59,12 @@ const notificationSchema = new mongoose.Schema({
 
 notificationSchema.plugin(tenantPlugin);
 notificationSchema.index({ tenantId: 1, recipient: 1, read: 1, createdAt: -1 });
+const { addRetentionTtlIndex } = require("./ttlRetention");
+
 notificationSchema.index(
     { tenantId: 1, recipient: 1, dedupeKey: 1 },
     { unique: true, partialFilterExpression: { dedupeKey: { $type: "string" } } }
 );
+addRetentionTtlIndex(notificationSchema, "NOTIFICATION_RETENTION_DAYS", 90);
 
 module.exports = mongoose.models.Notification || mongoose.model("Notification", notificationSchema);

@@ -21,6 +21,7 @@
     "migrate:lifetime": "node src/scripts/migrateAddLifetimeBilling.js",
     "migrate:lifetime-to-yearly": "node src/scripts/migrateLifetimeToYearly.js",
     "migrate:indexes": "node src/scripts/migrateIndexes.js",
+    "verify:indexes": "node src/scripts/migrateIndexes.js --verify",
     "migrate:uploads": "node src/scripts/migrateUploads.js",
     "migrate:currency": "node src/scripts/normalizeCurrencyToEgp.js",
     "migrate:locations": "node src/scripts/migrateLocations.js",

@@ -39,6 +39,7 @@ Recommended or optional:
 | `WHATSAPP_REPLY_GAP_MS` | `3000` | Minimum gap between inbox replies. |
 | `REDIS_URL` | **leave unset** | Not used for now. Rate limits stay in-memory; replicas must remain 1. |
 | `MONGO_MAX_POOL_SIZE` | `20` | Keep `replicas × pool` under Atlas connection limit. |
+| `MONGO_AUTO_INDEX` | `false` in prod | Auto-index is disabled in production; run `npm run migrate:indexes` on deploy. |
 | `UPLOAD_TRANSFORM_CONCURRENCY` | `3` | Max concurrent sharp/PDF transforms. |
 
 Soft warnings at boot (the server still starts): secrets shorter than 32 characters, identical tenant and platform JWT secrets, missing `FRONTEND_ORIGIN`, missing `REDIS_URL` (expected — keep replicas=1). Fix unexpected warnings in Railway logs.
@@ -58,9 +59,10 @@ The server must stay awake for jobs to run. Railway keeps it running. On Render 
 ## 4. Deploy
 
 1. CI green on the commit (`Backend` isolation suite and full suite, `Frontend` lint and build, `npm audit`).
-2. Deploy to **Render (testing)** first. Check `/health`, sign in, open Maintenance, and confirm a due item produces a bell notification.
-3. Deploy to Railway. The old instance receives `SIGTERM`, drains for up to `SHUTDOWN_GRACE_MS`, and exits. The new instance must pass `/health` before taking traffic.
-4. Vercel deploys the SPA with `BACKEND_ORIGIN=https://api.forma-official.com`.
+2. Run `npm run migrate:indexes -- --dry-run` (and `npm run migrate:indexes` if new/updated indexes are present) against the target database before promoting code (`MONGO_AUTO_INDEX` defaults to `false` in production).
+3. Deploy to **Render (testing)** first. Check `/health`, sign in, open Maintenance, and confirm a due item produces a bell notification.
+4. Deploy to Railway. The old instance receives `SIGTERM`, drains for up to `SHUTDOWN_GRACE_MS`, and exits. The new instance must pass `/health` before taking traffic.
+5. Vercel deploys the SPA with `BACKEND_ORIGIN=https://api.forma-official.com`.
 
 ## 5. Post-deploy smoke test
 

@@ -12,7 +12,6 @@ const manualPaymentSchema = new mongoose.Schema(
             type: String,
             required: true,
             unique: true,
-            index: true,
         },
         planKey: {
             type: String,
@@ -41,7 +40,6 @@ const manualPaymentSchema = new mongoose.Schema(
             type: String,
             enum: ["pending", "confirmed", "rejected"],
             default: "pending",
-            index: true,
         },
         proofStorageKey: {
             type: String,
@@ -75,6 +73,7 @@ const manualPaymentSchema = new mongoose.Schema(
 
 manualPaymentSchema.plugin(tenantPlugin);
 manualPaymentSchema.index({ status: 1, createdAt: -1 });
+manualPaymentSchema.index({ tenantId: 1, status: 1, createdAt: -1 });
 enforceEgpCurrency(manualPaymentSchema);
 
 module.exports = mongoose.models.ManualPayment || mongoose.model("ManualPayment", manualPaymentSchema);

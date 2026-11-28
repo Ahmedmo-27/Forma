@@ -70,7 +70,6 @@ const crossTenantStaffRequestSchema = new mongoose.Schema(
             type: String,
             enum: ["pending", "approved_dual", "approved_transfer", "rejected"],
             default: "pending",
-            index: true,
         },
         adminNote: { type: String, default: "", maxlength: 2000 },
         decidedByPlatformUserId: {

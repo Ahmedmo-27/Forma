@@ -21,6 +21,8 @@ const salesRepRequestSchema = new mongoose.Schema({
 
 salesRepRequestSchema.plugin(tenantPlugin);
 salesRepRequestSchema.index({ tenantId: 1, member: 1, status: 1 });
+salesRepRequestSchema.index({ tenantId: 1, status: 1, createdAt: -1 });
+salesRepRequestSchema.index({ tenantId: 1, requestedBy: 1, createdAt: -1 });
 
 try {
     module.exports = mongoose.model("SalesRepRequest");

@@ -9,7 +9,6 @@ const featureSchema = new mongoose.Schema(
             unique: true,
             lowercase: true,
             trim: true,
-            index: true,
         },
         name: {
             type: String,
