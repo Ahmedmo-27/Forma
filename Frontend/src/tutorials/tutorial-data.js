@@ -1,5 +1,6 @@
 import { hasAccess } from '../lib/access';
 import { REPORT_FEATURES } from '../lib/tenantGuards';
+import { buildFindSteps } from './tutorial-find';
 
 export { REPORT_FEATURES };
 
@@ -19,6 +20,8 @@ const CHECKIN_ROLES = ['Receptionist', 'Owner', 'General Manager', 'Sales Manage
 const DIRECTORY_ROLES = ['Owner', 'General Manager', 'Sales Manager', 'Accountant', 'Head Coach', 'Receptionist'];
 const SALES_ROLES = ['Sales', 'Sales Manager', 'Owner', 'General Manager'];
 const SALES_LEAD_ROLES = ['Sales Manager', 'Owner', 'General Manager'];
+const CLASS_ADMIN_ROLES = ['Sales Manager', 'Owner', 'General Manager'];
+const DROPIN_ROLES = ['Receptionist', 'Owner', 'General Manager', 'Sales Manager', 'Sales'];
 const COACH_ROLES = ['Coach', 'Head Coach'];
 const ASSIGN_ROLES = ['Owner', 'General Manager', 'Sales Manager', 'Head Coach'];
 const ASSIGNED_ROLES = ['Sales', 'Coach', 'Head Coach'];
@@ -305,6 +308,15 @@ export const tutorialSections = [
             'checkin-search',
             '/checkin?mode=lookup',
           ),
+          {
+            title: 'Classes and drop-ins',
+            description:
+              'When this gym runs classes, the desk can choose open gym vs a class at check-in. Use Drop-ins for paid walk-ins who are not on a membership check-in.',
+            target: 'checkin-class-options',
+            route: '/checkin',
+            fallback: '[data-walkthrough="checkin-modes"]',
+            requiresGymClasses: true,
+          },
           step(
             'Today’s arrivals',
             'Everyone who checked in today lands on this board, with the live count for the desk.',
@@ -731,6 +743,16 @@ export const tutorialSections = [
             reveal: 'new-package',
             fallback: '[data-walkthrough="packages-board"]',
           },
+          {
+            title: 'Open gym and classes',
+            description:
+              'Choose open gym access, specific classes or categories, or all-access. Class credits apply when the plan opens a pool of classes.',
+            target: 'package-class-access',
+            route: '/sales/packages',
+            reveal: 'new-package',
+            fallback: '[data-walkthrough="new-package-form"]',
+            requiresGymClasses: true,
+          },
         ],
       },
       {
@@ -810,6 +832,160 @@ export const tutorialSections = [
             roles: IMPORTED_ROLES,
             access: 'reports',
           },
+        ],
+      },
+    ],
+  },
+  {
+    title: 'Classes',
+    scenarios: [
+      {
+        id: 'manage-classes',
+        title: 'Class catalog',
+        subtitle: 'Name the classes packages can include',
+        badge: 'Classes',
+        roles: CLASS_ADMIN_ROLES,
+        access: 'packages',
+        feature: 'packages',
+        requiresGymClasses: true,
+        keywords: ['classes', 'catalog', 'drop-in', 'package inclusions'],
+        steps: [
+          step(
+            'Classes page',
+            'This catalog is what membership packages can open. Create each class before you attach it to a plan.',
+            'classes-header',
+            '/sales/classes',
+          ),
+          step(
+            'Class list',
+            'Each row is a class with category, drop-in setting, and which branches it runs at.',
+            'classes-board',
+            '/sales/classes',
+          ),
+          step(
+            'New class',
+            'New Class opens a blank form. Nothing is saved until you confirm.',
+            'classes-new',
+            '/sales/classes',
+          ),
+        ],
+      },
+      {
+        id: 'class-categories',
+        title: 'Class categories',
+        subtitle: 'Group classes so a package can open a whole type at once',
+        badge: 'Classes',
+        roles: CLASS_ADMIN_ROLES,
+        access: 'packages',
+        feature: 'packages',
+        requiresGymClasses: true,
+        keywords: ['categories', 'groups', 'studio', 'package'],
+        steps: [
+          step(
+            'Categories page',
+            'Categories bundle classes (for example Studio or Cycling) so packages can open the whole group.',
+            'class-categories-header',
+            '/sales/class-categories',
+          ),
+          step(
+            'Category list',
+            'Each row shows the category name and which classes sit under it.',
+            'class-categories-board',
+            '/sales/class-categories',
+          ),
+          step(
+            'New category',
+            'New category starts an empty group. Assign classes when you edit the category or the class.',
+            'class-categories-new',
+            '/sales/class-categories',
+          ),
+        ],
+      },
+      {
+        id: 'class-schedule',
+        title: 'Class schedule',
+        subtitle: 'Put classes on the calendar for each day',
+        badge: 'Classes',
+        roles: CLASS_ADMIN_ROLES,
+        access: 'packages',
+        feature: 'packages',
+        requiresGymClasses: true,
+        keywords: ['schedule', 'timetable', 'sessions', 'recurring'],
+        steps: [
+          step(
+            'Schedule page',
+            'This is the daily timetable. Sessions here are what members book and what drop-ins attach to.',
+            'schedule-header',
+            '/sales/schedule',
+          ),
+          step(
+            'Day board',
+            'The board lists classes for the selected day with time, coach, branch, and booked slots.',
+            'schedule-board',
+            '/sales/schedule',
+          ),
+          step(
+            'Schedule a class',
+            'Schedule class adds a one-off or recurring session. Pick the class, time, coach, and branch.',
+            'schedule-new',
+            '/sales/schedule',
+          ),
+        ],
+      },
+      {
+        id: 'drop-in-pricing',
+        title: 'Drop-in pricing',
+        subtitle: 'Defaults plus per-class and per-branch prices',
+        badge: 'Classes',
+        roles: CLASS_ADMIN_ROLES,
+        access: 'packages',
+        feature: 'packages',
+        requiresGymClasses: true,
+        keywords: ['drop-in', 'pricing', 'day-use', 'walk-in'],
+        steps: [
+          step(
+            'Pricing page',
+            'Set the gym-wide defaults for open gym day-use and class drop-ins.',
+            'dropin-pricing-header',
+            '/sales/drop-in-pricing',
+          ),
+          step(
+            'Defaults and overrides',
+            'Override a branch open-gym price or a single class price. Blank means the default applies.',
+            'dropin-pricing-board',
+            '/sales/drop-in-pricing',
+          ),
+        ],
+      },
+      {
+        id: 'drop-ins',
+        title: 'Record drop-ins',
+        subtitle: 'Sell open gym day-use or a single class walk-in',
+        badge: 'Classes',
+        roles: DROPIN_ROLES,
+        access: ['check_in', 'packages'],
+        feature: ['checkin', 'packages'],
+        requiresGymClasses: true,
+        keywords: ['drop-in', 'walk-in', 'guest', 'day-use', 'class'],
+        steps: [
+          step(
+            'Drop-ins page',
+            'Use this when someone pays for open gym or a class without a full membership check-in.',
+            'dropins-header',
+            '/sales/drop-ins',
+          ),
+          step(
+            'Record a visit',
+            'Switch between open gym and class, pick guest or member, then record the payment.',
+            'dropins-form',
+            '/sales/drop-ins',
+          ),
+          step(
+            'Recent drop-ins',
+            'The list below shows today’s recorded walk-ins with amount and payment method.',
+            'dropins-board',
+            '/sales/drop-ins',
+          ),
         ],
       },
     ],
@@ -2290,11 +2466,17 @@ export function featureAllowed(feature, hasFeature) {
   return keys.some((key) => hasFeature(key));
 }
 
-function passesGate(item, user, hasFeature) {
+function gymClassesAllowed(item, isGymClassesMode) {
+  if (!item?.requiresGymClasses) return true;
+  return Boolean(isGymClassesMode);
+}
+
+function passesGate(item, user, hasFeature, isGymClassesMode = false) {
   if (!user) return false;
   if (item.roles?.length && !item.roles.includes(user.role)) return false;
   if (item.access && !hasAccess(user, item.access)) return false;
   if (!featureAllowed(item.feature, hasFeature)) return false;
+  if (!gymClassesAllowed(item, isGymClassesMode)) return false;
   return true;
 }
 
@@ -2307,29 +2489,41 @@ export function findTutorialScenario(id) {
   return undefined;
 }
 
-export function visibleSteps(scenario, user, hasFeature) {
-  if (!scenario || !passesGate(scenario, user, hasFeature)) return [];
-  return (scenario.steps || [])
+export function visibleSteps(scenario, user, hasFeature, isGymClassesMode = false) {
+  if (!scenario || !passesGate(scenario, user, hasFeature, isGymClassesMode)) return [];
+  const featureSteps = (scenario.steps || [])
     .filter((item) => {
       if (item.roles?.length && !item.roles.includes(user.role)) return false;
       if (item.access && !hasAccess(user, item.access)) return false;
       if (item.feature && !featureAllowed(item.feature, hasFeature)) return false;
+      if (!gymClassesAllowed(item, isGymClassesMode)) return false;
       return true;
     })
     .map((item) => ({
       ...item,
       route: resolveRoute(item.route, user),
     }));
+  if (!featureSteps.length) return [];
+
+  // Chrome guides already start on the control; skip duplicate locate steps.
+  const findSteps = (scenario.id === 'your-account' || scenario.id === 'notifications')
+    ? []
+    : buildFindSteps(scenario.id, user).map((item) => ({
+      ...item,
+      route: resolveRoute(item.route, user),
+    }));
+
+  return [...findSteps, ...featureSteps];
 }
 
-export function sectionsForUser(user, hasFeature) {
+export function sectionsForUser(user, hasFeature, isGymClassesMode = false) {
   return tutorialSections
     .map((section) => ({
       ...section,
       scenarios: section.scenarios
         .map((scenario) => ({
           ...scenario,
-          steps: visibleSteps(scenario, user, hasFeature),
+          steps: visibleSteps(scenario, user, hasFeature, isGymClassesMode),
         }))
         .filter((scenario) => scenario.steps.length > 0),
     }))

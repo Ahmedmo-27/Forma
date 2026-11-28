@@ -21,7 +21,7 @@ function HelpDialog({ onClose, onStart }) {
   const { t } = useI18n();
   const tx = useCallback((value) => (value ? t(value) : value), [t]);
   const { user } = useAuth();
-  const { hasFeature } = useTenant();
+  const { hasFeature, isGymClassesMode } = useTenant();
   const [query, setQuery] = useState('');
 
   useEffect(() => {
@@ -33,7 +33,7 @@ function HelpDialog({ onClose, onStart }) {
   }, [onClose]);
 
   const sections = useMemo(() => {
-    const base = sectionsForUser(user, hasFeature);
+    const base = sectionsForUser(user, hasFeature, isGymClassesMode);
     const q = query.trim().toLowerCase();
     if (!q) return base;
     return base
@@ -52,7 +52,7 @@ function HelpDialog({ onClose, onStart }) {
         }),
       }))
       .filter((section) => section.scenarios.length > 0);
-  }, [user, hasFeature, query, tx]);
+  }, [user, hasFeature, isGymClassesMode, query, tx]);
 
   const total = sections.reduce((sum, section) => sum + section.scenarios.length, 0);
 

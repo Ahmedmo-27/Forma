@@ -26,3 +26,7 @@ Backend/scripts/ops/sync-test-to-prod.js
 prod.env
 docs/migration/Forma_Tenant_Data_Migration_Template.xlsx
 docs/migration/generate_migration_template.py
+Frontend/src/i18n/ar/tutorials-seed.json
+Frontend/scripts/extract-tutorial-i18n.mjs
+Frontend/scripts/merge-tutorial-seed.mjs
+Frontend/scripts/build-tutorials-ar.mjs

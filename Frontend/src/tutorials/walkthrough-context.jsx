@@ -64,6 +64,15 @@ async function fetchSubjectId(subject) {
   return '';
 }
 
+function queryShown(selector) {
+  if (!selector) return null;
+  for (const part of String(selector).split(',').map((s) => s.trim()).filter(Boolean)) {
+    const el = document.querySelector(part);
+    if (isShown(el)) return el;
+  }
+  return null;
+}
+
 function pickElement(step, allowFallback = true) {
   if (!step) return null;
   const primary = step.target
@@ -71,8 +80,8 @@ function pickElement(step, allowFallback = true) {
     : null;
   if (isShown(primary)) return primary;
   if (allowFallback && step.fallback) {
-    const alt = document.querySelector(step.fallback);
-    if (isShown(alt)) return alt;
+    const alt = queryShown(step.fallback);
+    if (alt) return alt;
   }
   return null;
 }
@@ -81,7 +90,7 @@ export function WalkthroughProvider({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
-  const { hasFeature } = useTenant();
+  const { hasFeature, isGymClassesMode } = useTenant();
 
   const [activeScenarioId, setActiveScenarioId] = useState(null);
   const [stepIndex, setStepIndex] = useState(0);
@@ -97,10 +106,10 @@ export function WalkthroughProvider({ children }) {
     if (!activeScenarioId) return null;
     const scenario = findTutorialScenario(activeScenarioId);
     if (!scenario) return null;
-    const steps = visibleSteps(scenario, user, hasFeature);
+    const steps = visibleSteps(scenario, user, hasFeature, isGymClassesMode);
     if (!steps.length) return null;
     return { ...scenario, steps };
-  }, [activeScenarioId, user, hasFeature]);
+  }, [activeScenarioId, user, hasFeature, isGymClassesMode]);
 
   const baseSteps = activeScenario?.steps ?? EMPTY_STEPS;
   const steps = useMemo(
@@ -219,7 +228,7 @@ export function WalkthroughProvider({ children }) {
     const seq = startSeq.current + 1;
     startSeq.current = seq;
     const scenario = findTutorialScenario(scenarioId);
-    const nextSteps = visibleSteps(scenario, user, hasFeature);
+    const nextSteps = visibleSteps(scenario, user, hasFeature, isGymClassesMode);
     if (!nextSteps.length) {
       toast.error('This guide is not available for your access');
       return;
@@ -277,7 +286,7 @@ export function WalkthroughProvider({ children }) {
     };
 
     begin();
-  }, [user, hasFeature, location, navigate, tourMemberId, tourSubjectIds]);
+  }, [user, hasFeature, isGymClassesMode, location, navigate, tourMemberId, tourSubjectIds]);
 
   const nextStep = useCallback(() => {
     if (!isActive) return;

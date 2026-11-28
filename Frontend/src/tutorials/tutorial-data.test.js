@@ -8,7 +8,9 @@ import {
   resolveRoute,
   sectionsForUser,
   tutorialSections,
+  visibleSteps,
 } from './tutorial-data.js';
+import { buildFindSteps, SCENARIO_FIND } from './tutorial-find.js';
 
 function allScenarios() {
   return tutorialSections.flatMap((section) => section.scenarios);
@@ -111,5 +113,87 @@ describe('tutorial guide plan gating', () => {
     expectId('Coach', 'sales-requests');
     expectId('Owner', 'coach-attendance');
     expectId('Sales Manager', 'report-imported');
+  });
+});
+
+const CLASS_GUIDE_IDS = [
+  'manage-classes',
+  'class-categories',
+  'class-schedule',
+  'drop-in-pricing',
+  'drop-ins',
+];
+
+describe('tutorial gym_classes mode gating', () => {
+  it('hides class guides when the gym is floor-only even with all plan features', () => {
+    const user = { role: 'Owner', access: EXPECTED_KEYS.Owner };
+    const ids = scenarioIds(sectionsForUser(user, () => true, false));
+    for (const id of CLASS_GUIDE_IDS) {
+      expect(ids.includes(id), id).toBe(false);
+    }
+    expect(ids).toEqual(expect.arrayContaining(['packages', 'check-in']));
+  });
+
+  it('shows class guides when gym_classes mode is on for allowed roles', () => {
+    const user = { role: 'Owner', access: EXPECTED_KEYS.Owner };
+    const ids = scenarioIds(sectionsForUser(user, () => true, true));
+    expect(ids).toEqual(expect.arrayContaining(CLASS_GUIDE_IDS));
+  });
+
+  it('shows drop-ins for Receptionist under gym_classes but not manage-classes', () => {
+    const user = { role: 'Receptionist', access: EXPECTED_KEYS.Receptionist };
+    const ids = scenarioIds(sectionsForUser(user, () => true, true));
+    expect(ids).toContain('drop-ins');
+    expect(ids.includes('manage-classes')).toBe(false);
+  });
+
+  it('keeps packages and check-in for gym-only but omits class-only steps', () => {
+    const user = { role: 'Owner', access: EXPECTED_KEYS.Owner };
+    const packages = findTutorialScenario('packages');
+    const checkIn = findTutorialScenario('check-in');
+    const packageSteps = visibleSteps(packages, user, () => true, false).map((s) => s.title);
+    const checkInSteps = visibleSteps(checkIn, user, () => true, false).map((s) => s.title);
+    expect(packageSteps).not.toContain('Open gym and classes');
+    expect(checkInSteps).not.toContain('Classes and drop-ins');
+
+    const packageStepsOn = visibleSteps(packages, user, () => true, true).map((s) => s.title);
+    const checkInStepsOn = visibleSteps(checkIn, user, () => true, true).map((s) => s.title);
+    expect(packageStepsOn).toContain('Open gym and classes');
+    expect(checkInStepsOn).toContain('Classes and drop-ins');
+  });
+});
+
+describe('tutorial find / locate steps', () => {
+  it('defines a find path for every scenario except getting-around', () => {
+    for (const scenario of allScenarios()) {
+      if (scenario.id === 'getting-around') continue;
+      expect(SCENARIO_FIND[scenario.id], scenario.id).toBeTruthy();
+    }
+  });
+
+  it('prepends a Management tab then Packages card for the packages guide', () => {
+    const user = { role: 'Owner', access: EXPECTED_KEYS.Owner };
+    const steps = visibleSteps(findTutorialScenario('packages'), user, () => true, true);
+    expect(steps[0].title).toBe('Open Management');
+    expect(steps[0].findStep).toBe(true);
+    expect(steps[1].title).toBe('Open Packages');
+    expect(steps[1].target).toBe('mgmt-packages');
+    expect(steps[1].route).toBe('/management');
+    expect(steps.some((s) => s.title === 'Package catalog')).toBe(true);
+  });
+
+  it('uses Check In for Receptionist drop-ins and Management for Owner', () => {
+    const receptionist = buildFindSteps('drop-ins', { role: 'Receptionist' });
+    expect(receptionist[0].title).toBe('Open Check In');
+    const owner = buildFindSteps('drop-ins', { role: 'Owner' });
+    expect(owner[0].title).toBe('Open Management');
+    expect(owner[1].target).toBe('mgmt-drop-ins');
+  });
+
+  it('skips locate steps for getting-around', () => {
+    const user = { role: 'Owner', access: EXPECTED_KEYS.Owner };
+    const steps = visibleSteps(findTutorialScenario('getting-around'), user, () => true);
+    expect(steps[0].title).toBe('Page tabs');
+    expect(steps[0].findStep).toBeFalsy();
   });
 });
