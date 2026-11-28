@@ -13,17 +13,10 @@ import {
 } from "../../ui";
 import {
   ShieldAlert,
-  ShieldCheck,
   Ban,
-  Clock,
-  Globe,
-  Monitor,
   CheckCircle2,
   X,
-  AlertTriangle,
-  Code2,
 } from "lucide-react";
-import { formatDate, formatRelativeTime } from "../../lib/utils/formatters";
 
 export default function ThreatJourneyTimelineModal({ journeyId, onClose }) {
   const queryClient = useQueryClient();

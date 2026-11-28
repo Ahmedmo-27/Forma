@@ -15,7 +15,6 @@ import {
   Pagination,
 } from "../../ui";
 import {
-  ShieldAlert,
   ShieldCheck,
   Search,
   RefreshCw,
