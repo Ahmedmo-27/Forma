@@ -9,6 +9,7 @@ import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
 import DatePicker from '../../components/DatePicker';
 import OnboardingChecklist from './OnboardingChecklist';
+import { visibleOwnerQuickLinks } from './ownerQuickLinks';
 import {
   PageHeader, Card, CardHeader, StatCard,
   Avatar, EmptyState, fmtDate, fmtTimeWithSeconds, toLocalDateString,
@@ -44,6 +45,19 @@ import {
 import { useI18n } from '../../i18n/useI18n';
 import { tr } from '../../i18n/translate';
 import { useFormat } from '../../i18n/useFormat';
+
+const QUICK_LINK_UI = {
+  executive: { labelKey: 'Executive Summary', icon: TrendingUp, accent: 'var(--navy)' },
+  members: { labelKey: 'All Members', icon: Users, accent: 'var(--navy)' },
+  sales_dashboard: { labelKey: 'Sales Dashboard', icon: LayoutDashboard, accent: 'var(--blue)' },
+  packages: { labelKey: 'Packages', icon: Package, accent: 'var(--green)' },
+  transfer: { labelKey: 'Transfer', icon: RefreshCw, accent: 'var(--amber)' },
+  contracts: { labelKey: 'Contracts', icon: ClipboardList, accent: 'var(--sky)' },
+  revenue: { labelKey: 'Revenue', icon: Wallet, accent: 'var(--green)' },
+  package_requests: { labelKey: 'Pkg Requests', icon: Bell, accent: 'var(--amber)' },
+  check_in: { labelKey: 'Check-In', icon: CheckCircle2, accent: 'var(--green)' },
+  role_access: { labelKey: 'Role Access', icon: Shield, accent: 'var(--navy)' },
+};
 
 function _monthStart() {
   return `${toLocalDateString().slice(0, 7)}-01`;
@@ -169,6 +183,16 @@ export default function OwnerDashboard() {
   });
 
   const firstName = user?.name?.split(' ')[0] ?? t('there');
+
+  const quickLinks = visibleOwnerQuickLinks(user, hasFeature).map((link) => {
+    const ui = QUICK_LINK_UI[link.key];
+    return {
+      to: link.to,
+      label: t(ui.labelKey),
+      icon: ui.icon,
+      accent: ui.accent,
+    };
+  });
 
   return (
     <Layout>
@@ -318,22 +342,12 @@ export default function OwnerDashboard() {
                 </div>
               </Card>
 
-              {/* Quick links */}
+              {/* Quick links — only routes the user can open (role, access key, and plan feature) */}
+              {quickLinks.length > 0 && (
               <Card>
                 <CardHeader title={t('Quick Links')} />
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                  {[
-                    ...(hasFeature('business_intelligence') && hasAccess(user, ['reports', 'owner_dashboard']) ? [{ label: t('Executive Summary'), icon: TrendingUp, to: '/reports/executive', accent: 'var(--navy)' }] : []),
-                    { label: t('All Members'),       icon: Users, to: '/members',                      accent: 'var(--navy)', access: 'members' },
-                    { label: t('Sales Dashboard'),   icon: LayoutDashboard, to: '/sales/dashboard',              accent: 'var(--blue)', access: 'sales_dashboard' },
-                    { label: t('Packages'),          icon: Package, to: '/sales/packages',               accent: 'var(--green)', access: 'packages' },
-                    { label: t('Transfer'),          icon: RefreshCw, to: '/tasks',                        accent: 'var(--amber)', access: 'members' },
-                    { label: t('Contracts'),         icon: ClipboardList, to: '/accounting/contract-history',  accent: 'var(--sky)', access: 'contracts' },
-                    { label: t('Revenue'),           icon: Wallet, to: '/sales/targets',                accent: 'var(--green)', access: 'targets' },
-                    { label: t('Pkg Requests'),      icon: Bell, to: '/accounting/package-requests',  accent: 'var(--amber)', access: 'package_approvals' },
-                    { label: t('Check-In'),          icon: CheckCircle2, to: '/checkin',                       accent: 'var(--green)', access: 'check_in' },
-                    { label: t('Role Access'),       icon: Shield, to: '/owner/access',                 accent: 'var(--navy)', access: 'access_control' },
-                  ].filter((q) => hasAccess(user, q.access)).map(q => {
+                  {quickLinks.map(q => {
                     const LinkIcon = q.icon;
                     return (
                     <button key={q.to} onClick={() => navigate(q.to)} style={{
@@ -351,6 +365,7 @@ export default function OwnerDashboard() {
                   );})}
                 </div>
               </Card>
+              )}
             </div>
           </>
         )}

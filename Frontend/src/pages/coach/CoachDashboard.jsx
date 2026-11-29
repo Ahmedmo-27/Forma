@@ -2,7 +2,8 @@ import { useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
-import { hasAccess } from '../../lib/access';
+import { useTenant } from '../../context/TenantContext';
+import { canSeeRoute } from '../../lib/canSeeRoute';
 import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
@@ -18,6 +19,7 @@ export default function CoachDashboard() {
   const { fmtDate } = useFormat();
   usePageTitle(t('Coach Dashboard'));
   const { user } = useAuth();
+  const { hasFeature } = useTenant();
   const navigate = useNavigate();
   const isManager = user?.role === 'Head Coach';
 
@@ -107,12 +109,12 @@ export default function CoachDashboard() {
               )}
             </Card>
 
-            {/* Quick actions */}
+            {/* Quick actions — only routes the user can open (role, access key, and plan feature) */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginTop: 16 }}>
               {[
-                { label: tr('Session Check-in'), icon: Check, to: '/coach/checkin', access: 'coach_checkin' },
-                { label: tr('My Members'), icon: Users, to: '/coach/members', access: 'coach_members' },
-              ].filter((c) => hasAccess(user, c.access)).map(c => {
+                { label: tr('Session Check-in'), icon: Check, to: '/coach/checkin' },
+                { label: tr('My Members'), icon: Users, to: '/coach/members' },
+              ].filter((c) => canSeeRoute(user, hasFeature, c.to)).map(c => {
                 const ActionIcon = c.icon;
                 return (
                 <button key={c.to} onClick={() => navigate(c.to)} style={{

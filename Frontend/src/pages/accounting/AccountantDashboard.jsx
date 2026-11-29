@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
 import { hasAccess } from '../../lib/access';
+import { canSeeRoute } from '../../lib/canSeeRoute';
 import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
@@ -50,9 +51,9 @@ function ExceptionFlag() {
   );
 }
 
-function QuickLink({ to, label, sub, accent, user, access }) {
+function QuickLink({ to, label, sub, accent, user, hasFeature }) {
   const navigate = useNavigate();
-  if (!hasAccess(user, access)) return null;
+  if (!canSeeRoute(user, hasFeature, to)) return null;
   return (
     <button
       type="button"
@@ -77,7 +78,7 @@ export default function AccountantDashboard() {
   const { fmtDate, fmtDateTime } = useCairoDates();
   usePageTitle(t('Dashboard'));
   const { user } = useAuth();
-  const { currency = 'EGP' } = useTenant() || {};
+  const { currency = 'EGP', hasFeature } = useTenant() || {};
   const navigate = useNavigate();
   const fmt = (n) => fmtNumber(n ?? 0);
 
@@ -302,10 +303,10 @@ export default function AccountantDashboard() {
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
-          <QuickLink user={user} access="package_approvals" to="/accounting/package-requests" label={t('Package Requests')} sub={t('Review & approve packages')} accent="var(--amber)" />
-          <QuickLink user={user} access="contracts" to="/accounting/contract-history" label={t('Contract History')} sub={t('All processed contracts')} accent="var(--blue)" />
-          <QuickLink user={user} access="targets" to="/sales/targets" label={t('Revenue')} sub={t('Revenue breakdown & reports')} accent="var(--green)" />
-          <QuickLink user={user} access="members" to="/members" label={t('Members')} sub={t('Browse member profiles')} accent="var(--navy)" />
+          <QuickLink user={user} hasFeature={hasFeature} to="/accounting/package-requests" label={t('Package Requests')} sub={t('Review & approve packages')} accent="var(--amber)" />
+          <QuickLink user={user} hasFeature={hasFeature} to="/accounting/contract-history" label={t('Contract History')} sub={t('All processed contracts')} accent="var(--blue)" />
+          <QuickLink user={user} hasFeature={hasFeature} to="/sales/targets" label={t('Revenue')} sub={t('Revenue breakdown & reports')} accent="var(--green)" />
+          <QuickLink user={user} hasFeature={hasFeature} to="/members" label={t('Members')} sub={t('Browse member profiles')} accent="var(--navy)" />
         </div>
       </div>
     </Layout>

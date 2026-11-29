@@ -2,7 +2,9 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
+import { useTenant } from '../../context/TenantContext';
 import { hasAccess } from '../../lib/access';
+import { canSeeRoute } from '../../lib/canSeeRoute';
 import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
@@ -94,6 +96,7 @@ export default function SalesDashboard() {
   }, 'en-US') : '—');
   usePageTitle(t('Dashboard'));
   const { user } = useAuth();
+  const { hasFeature } = useTenant();
   const navigate = useNavigate();
   const isManager = ['Sales Manager', 'Owner', 'General Manager'].includes(user?.role);
 
@@ -305,19 +308,22 @@ export default function SalesDashboard() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
 
                 {/* Manager: Quick Management Shortcuts */}
-                {isManager && (
+                {isManager && (() => {
+                  const shortcuts = [
+                    { label: t('Targets'), sub: t('Revenue tracking'), to: '/sales/targets', icon: BarChart3 },
+                    { label: t('Packages'), sub: t('Manage plans'), to: '/sales/packages', icon: Package },
+                    { label: t('Task Assignment'), sub: t('Distribute members'), to: '/tasks', icon: RefreshCw },
+                    { label: t('Staff Accounts'), sub: t('Manage team access'), to: '/sales/staff', icon: Users },
+                  ].filter((c) => canSeeRoute(user, hasFeature, c.to));
+                  if (!shortcuts.length) return null;
+                  return (
                   <Card noPad>
                     <div style={{ padding: '12px 18px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                       <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--t1)' }}>{t('Quick Management')}</span>
                       <span style={{ fontSize: 11, color: 'var(--t4)' }}>{t('Shortcuts')}</span>
                     </div>
                     <div style={{ padding: 12, display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
-                      {[
-                        { label: t('Targets'), sub: t('Revenue tracking'), to: '/sales/targets', icon: BarChart3, access: 'targets' },
-                        { label: t('Packages'), sub: t('Manage plans'), to: '/sales/packages', icon: Package, access: 'packages' },
-                        { label: t('Task Assignment'), sub: t('Distribute members'), to: '/tasks', icon: RefreshCw, access: 'members' },
-                        { label: t('Staff Accounts'), sub: t('Manage team access'), to: '/sales/staff', icon: Users, access: 'staff' },
-                      ].filter((c) => hasAccess(user, c.access)).map(c => {
+                      {shortcuts.map(c => {
                         const ShortcutIcon = c.icon;
                         return (
                         <button key={c.to} onClick={() => navigate(c.to)}
@@ -363,7 +369,8 @@ export default function SalesDashboard() {
                       );})}
                     </div>
                   </Card>
-                )}
+                  );
+                })()}
 
                 {/* Manager: Expiring soon / Sales: Recent Notes */}
                 {isManager ? (
