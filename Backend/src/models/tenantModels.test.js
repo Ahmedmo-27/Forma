@@ -27,7 +27,10 @@ describe("Phase 1: Core Models & Tenant Helpers", () => {
             const raw = "secret_data";
             const encrypted = encryptSecret(raw);
             const [iv, tag, cipher] = encrypted.split(":");
-            const tamperedCipher = cipher.slice(0, -2) + "ff";
+            // XOR the last byte so the change is guaranteed (plain "…ff" is a no-op ~0.4% of the time).
+            const lastByte = Number.parseInt(cipher.slice(-2), 16) ^ 0xff;
+            const tamperedCipher = cipher.slice(0, -2) + lastByte.toString(16).padStart(2, "0");
+            expect(tamperedCipher).not.toBe(cipher);
             const decrypted = decryptSecret(`${iv}:${tag}:${tamperedCipher}`);
             expect(decrypted).toBeNull();
         });
