@@ -40,6 +40,23 @@ function readBalanced(source, openIndex, where) {
     return { argsSrc: source.slice(openIndex, i - 1), end: i };
 }
 
+/** Resolve `const name = ["a", "b"]` bindings so `allowRoles(...name)` can be scanned. */
+function resolveArrayLiteral(source, name) {
+    const re = new RegExp(`(?:const|let)\\s+${name}\\s*=\\s*\\[([^\\]]*)\\]`);
+    const match = source.match(re);
+    return match ? match[1] : null;
+}
+
+function expandSpreads(argsSrc, source, where) {
+    return argsSrc.replace(/\.\.\.([A-Za-z_][A-Za-z0-9_]*)/g, (full, name) => {
+        const inner = resolveArrayLiteral(source, name);
+        if (inner == null) {
+            throw new Error(`Unresolved spread ${full} in ${where}`);
+        }
+        return inner;
+    });
+}
+
 function parseStrings(argsSrc, where) {
     const strings = [];
     const re = /"([^"\\]*)"|'([^'\\]*)'/g;
@@ -117,7 +134,8 @@ export function loadRouteCalls() {
                 const line = source.slice(0, match.index).split("\n").length;
                 const where = `${file}:${line}`;
                 const { argsSrc, end } = readBalanced(source, match.index + match[0].length, where);
-                const strings = parseStrings(argsSrc, where);
+                const expanded = expandSpreads(argsSrc, source, where);
+                const strings = parseStrings(expanded, where);
                 if (strings.length < spec.min || (spec.max && strings.length > spec.max)) {
                     throw new Error(`${spec.name} in ${where} has ${strings.length} string arguments`);
                 }
@@ -127,7 +145,7 @@ export function loadRouteCalls() {
                     file,
                     end,
                     binding: bindingName(source, match.index),
-                    ...classify(spec.kind, strings, argsSrc, where),
+                    ...classify(spec.kind, strings, expanded, where),
                 };
                 if (spec.kind === "allowRoles" || spec.kind === "allowAnyFeature") {
                     call.planFeatures = pairedFeatures(source, call);

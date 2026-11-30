@@ -72,6 +72,7 @@ describe("Check-in validation & package enforcement", () => {
 
         expect(res.status).toHaveBeenCalledWith(403);
         expect(res.json).toHaveBeenCalledWith({
+            code: "CHECKIN_MEMBER_BLOCKED",
             message: "Cannot check in — member is blocked",
         });
     });

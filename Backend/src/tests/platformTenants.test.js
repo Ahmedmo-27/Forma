@@ -22,6 +22,7 @@ import {
 } from "../controllers/platformStaffAccessController";
 import mailer from "../services/mailer";
 import PasswordSetupToken from "../models/PasswordSetupToken";
+const ownerMail = require("../services/ownerMail");
 const identityUniqueness = require("../utils/identityUniqueness");
 const passwordUtils = require("../utils/passwordUtils");
 
@@ -333,6 +334,7 @@ describe("Phase 2: Platform Subscriber (Tenant) Management", () => {
                 populate: vi.fn().mockResolvedValue(mockTenant),
             });
             vi.spyOn(AuditLog, "create").mockResolvedValue({});
+            vi.spyOn(ownerMail, "notifySuspended").mockResolvedValue(undefined);
 
             const req = {
                 params: { id: tenantId.toString() },
@@ -351,6 +353,7 @@ describe("Phase 2: Platform Subscriber (Tenant) Management", () => {
 
             expect(mockTenant.status).toBe("suspended");
             expect(mockTenant.save).toHaveBeenCalled();
+            expect(ownerMail.notifySuspended).toHaveBeenCalledWith(mockTenant);
             expect(AuditLog.create).toHaveBeenCalledWith(
                 expect.objectContaining({
                     tenantId,
