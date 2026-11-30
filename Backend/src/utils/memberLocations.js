@@ -54,6 +54,19 @@ function applyMemberLocations(personOrMember, { primaryLocationId, addLocationId
 }
 
 /**
+ * Link a member to a desk/sale branch when assigning a package.
+ * Returns whether a new link was added (false if already linked or no locationId).
+ */
+function linkMemberToDeskLocation(member, locationId) {
+    if (!member || !locationId) return { linked: false, locationId: null };
+    if (memberHasLocation(member, locationId)) {
+        return { linked: false, locationId: locationId._id || locationId };
+    }
+    applyMemberLocations(member, { addLocationId: locationId });
+    return { linked: true, locationId: locationId._id || locationId };
+}
+
+/**
  * Mongo clause matching members linked to one or more branch ObjectIds.
  */
 function memberLinkedToLocationsClause(locationObjectIds) {
@@ -82,6 +95,7 @@ module.exports = {
     memberLinkedLocationIds,
     memberHasLocation,
     applyMemberLocations,
+    linkMemberToDeskLocation,
     memberLinkedToLocationsClause,
     toObjectIdList,
 };

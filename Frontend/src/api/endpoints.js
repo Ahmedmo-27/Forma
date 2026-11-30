@@ -231,6 +231,21 @@ export const assignPackage       = (id, data) =>
   api.post(`/members/${id}/package`, data);
 export const updateMemberSubscription = (memberId, subscriptionId, data) =>
   api.patch(`/members/${memberId}/subscriptions/${subscriptionId}`, data);
+export const extendMemberDeposit = (memberId, subscriptionId, data) =>
+  api.post(`/members/${memberId}/subscriptions/${subscriptionId}/deposit/extend`, data);
+export const settleMemberDeposit = (memberId, subscriptionId, data) =>
+  api.post(`/members/${memberId}/subscriptions/${subscriptionId}/deposit/settle`, data);
+export const terminateMemberDeposit = (memberId, subscriptionId, data) =>
+  api.post(`/members/${memberId}/subscriptions/${subscriptionId}/deposit/terminate`, data);
+/** Unified payment-plan endpoints (deposit + installments). */
+export const payMemberPaymentPlan = (memberId, subscriptionId, data) =>
+  api.post(`/members/${memberId}/subscriptions/${subscriptionId}/payment-plan/pay`, data);
+export const extendMemberPaymentPlan = (memberId, subscriptionId, data) =>
+  api.post(`/members/${memberId}/subscriptions/${subscriptionId}/payment-plan/extend`, data);
+export const adjustMemberInstallment = (memberId, subscriptionId, data) =>
+  api.post(`/members/${memberId}/subscriptions/${subscriptionId}/payment-plan/adjust`, data);
+export const terminateMemberPaymentPlan = (memberId, subscriptionId, data) =>
+  api.post(`/members/${memberId}/subscriptions/${subscriptionId}/payment-plan/terminate`, data);
 export const addPTSessions       = (id, data) =>
   api.post(`/members/${id}/pt-sessions`, data);
 

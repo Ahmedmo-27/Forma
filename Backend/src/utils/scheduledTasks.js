@@ -294,6 +294,11 @@ function runOwnerDigestJob() {
     return runOwnerDigests();
 }
 
+function runMemberDepositOverdueJob() {
+    const { runMemberDepositOverdue } = require("../services/billing/memberDepositOverdueJob");
+    return runMemberDepositOverdue();
+}
+
 /** Job name, interval, and runner for every scheduled task. */
 const JOBS = [
     { name: "freeze_cycles", intervalMs: HALF_HOUR_MS, run: processFreezeCycles, startDelayMs: 0 },
@@ -304,6 +309,8 @@ const JOBS = [
     { name: "analytics", intervalMs: HOUR_MS, run: runAnalyticsJobs, startDelayMs: 60 * 1000 },
     { name: "owner_reminders", intervalMs: HOUR_MS, run: runOwnerReminders, startDelayMs: 90 * 1000 },
     { name: "dunning", intervalMs: HOUR_MS, run: runDunningJob, startDelayMs: 2 * 60 * 1000 },
+    // Member deposit hard-stop on settleBy (no member grace).
+    { name: "member_deposit_overdue", intervalMs: HOUR_MS, run: runMemberDepositOverdueJob, startDelayMs: 2.5 * 60 * 1000 },
     // Each branch is reminded at most once per MAINTENANCE_REMINDER_REPEAT_HOURS window.
     { name: "maintenance_reminders", intervalMs: HOUR_MS, run: runMaintenanceRemindersJob, startDelayMs: 2 * 60 * 1000 },
     { name: "owner_weekly_digest", intervalMs: HOUR_MS, run: runOwnerDigestJob, startDelayMs: 3 * 60 * 1000 },

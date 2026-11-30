@@ -21,9 +21,99 @@ describe("assignPackageSchema", () => {
         expect(result.success).toBe(false);
     });
 
-    it("accepts positive pricePaid", () => {
-        const result = assignPackageSchema.safeParse({ ...basePayload, pricePaid: 100 });
+    it("accepts positive pricePaid with full payment method", () => {
+        const result = assignPackageSchema.safeParse({
+            ...basePayload,
+            pricePaid: 100,
+            paymentPlan: { mode: "full", method: "cash" },
+        });
         expect(result.success).toBe(true);
+    });
+
+    it("requires payment method for full mode", () => {
+        const missing = assignPackageSchema.safeParse({ ...basePayload, pricePaid: 100 });
+        expect(missing.success).toBe(false);
+
+        const noMethod = assignPackageSchema.safeParse({
+            ...basePayload,
+            pricePaid: 100,
+            paymentPlan: { mode: "full" },
+        });
+        expect(noMethod.success).toBe(false);
+    });
+
+    it("rejects deposit mode with zero upfront when deposit fields are empty", () => {
+        const result = assignPackageSchema.safeParse({
+            ...basePayload,
+            pricePaid: 50,
+            paymentPlan: { mode: "deposit", deposit: { initialPaid: 0, initialPercent: 0 } },
+        });
+        expect(result.success).toBe(false);
+    });
+
+    it("accepts deposit mode with a positive initialPaid", () => {
+        const result = assignPackageSchema.safeParse({
+            ...basePayload,
+            pricePaid: 200,
+            paymentPlan: {
+                mode: "deposit",
+                method: "cash",
+                deposit: { initialPaid: 200, settleByMode: "period_days", periodDays: 30 },
+            },
+        });
+        expect(result.success).toBe(true);
+    });
+
+    it("requires payment method for deposit mode", () => {
+        const result = assignPackageSchema.safeParse({
+            ...basePayload,
+            pricePaid: 200,
+            paymentPlan: {
+                mode: "deposit",
+                deposit: { initialPaid: 200, settleByMode: "period_days", periodDays: 30 },
+            },
+        });
+        expect(result.success).toBe(false);
+    });
+
+    it("accepts installments mode with rows and positive first payment", () => {
+        const result = assignPackageSchema.safeParse({
+            ...basePayload,
+            pricePaid: 500,
+            paymentPlan: {
+                mode: "installments",
+                method: "visa",
+                listPrice: 1000,
+                installmentScheduleMeta: { dueMode: "equal_splits", count: 2 },
+                installments: [{ agreedPercent: 50 }, { agreedPercent: 50 }],
+            },
+        });
+        expect(result.success).toBe(true);
+    });
+
+    it("rejects installments with zero first payment", () => {
+        const result = assignPackageSchema.safeParse({
+            ...basePayload,
+            pricePaid: 0,
+            paymentPlan: {
+                mode: "installments",
+                installmentScheduleMeta: { dueMode: "equal_splits", count: 2 },
+            },
+        });
+        expect(result.success).toBe(false);
+    });
+
+    it("requires dayOfMonth for fixed_day_of_month installments", () => {
+        const result = assignPackageSchema.safeParse({
+            ...basePayload,
+            pricePaid: 100,
+            paymentPlan: {
+                mode: "installments",
+                installmentScheduleMeta: { dueMode: "fixed_day_of_month", count: 3 },
+                installments: [{}, {}, {}],
+            },
+        });
+        expect(result.success).toBe(false);
     });
 
     it("accepts a custom endDate override", () => {
@@ -31,6 +121,7 @@ describe("assignPackageSchema", () => {
             ...basePayload,
             pricePaid: 100,
             endDate: "2026-07-31",
+            paymentPlan: { mode: "full", method: "visa" },
         });
         expect(result.success).toBe(true);
         expect(result.data.endDate).toBe("2026-07-31");
@@ -41,6 +132,7 @@ describe("assignPackageSchema", () => {
             ...basePayload,
             pricePaid: 100,
             accessType: "sessions",
+            paymentPlan: { mode: "full", method: "cash" },
         });
         expect(missing.success).toBe(false);
 
@@ -49,6 +141,7 @@ describe("assignPackageSchema", () => {
             pricePaid: 100,
             accessType: "sessions",
             sessionLimit: 10,
+            paymentPlan: { mode: "full", method: "cash" },
         });
         expect(ok.success).toBe(true);
     });
@@ -175,9 +268,12 @@ describe("memberId coercion for request schemas", () => {
             hasException: false,
             name: "Gym",
             pricePaid: 500,
+            locationId: "507f1f77bcf86cd799439011",
+            paymentPlan: { mode: "full", method: "cash" },
         });
         expect(result.success).toBe(true);
         expect(result.data.memberId).toBe("105");
+        expect(result.data.locationId).toBe("507f1f77bcf86cd799439011");
     });
 
     it("salesRequestSchema accepts numeric systemId", () => {

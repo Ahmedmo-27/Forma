@@ -147,6 +147,7 @@ const AR = {
   'Create Staff Account': 'إنشاء حساب موظف',
   'Create a new staff account': 'إنشاء حساب موظف جديد',
   'All member contracts': 'جميع عقود الأعضاء',
+  'Your sold contracts': 'عقودك المباعة',
   'Coach Team': 'فريق المدربين',
   'Coach team overview & stats': 'نظرة عامة وإحصائيات فريق المدربين',
   'Create Coach Account': 'إنشاء حساب مدرب',

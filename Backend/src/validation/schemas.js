@@ -161,6 +161,65 @@ const invitationSchema = z.object({
     invitedPhone: z.string().trim().min(5, "Invited phone is required").max(40),
 });
 
+/**
+ * Optional payment-plan payload on assign (Phase 3–4 UI). Schema accepts it now
+ * so controllers can persist without a second validation pass. Zero deposit is
+ * rejected when mode is deposit. Sales/Receptionist request-flow is scaffolded
+ * via existing package-exception pattern later.
+ */
+/** Member / platform cash payment methods (Visa, Cash, Instapay/Bank Transfer). */
+const paymentMethodSchema = z.enum(["visa", "cash", "instapay_bank_transfer"]);
+
+const memberPaymentPlanInputSchema = z.object({
+    mode: z.enum(["full", "deposit", "installments"]).default("full"),
+    listPrice: z.coerce.number().nonnegative().optional(),
+    /** How the initial cash was collected (required for deposit / installments). */
+    method: paymentMethodSchema.optional(),
+    deposit: z.object({
+        initialPaid: z.coerce.number().positive("Deposit must be greater than zero").optional(),
+        initialPercent: z.coerce.number().gt(0).max(100).optional(),
+        settleBy: z.string().max(40).nullable().optional(),
+        settleByMode: z.enum(["date", "period_days"]).optional(),
+        periodDays: z.coerce.number().int().positive().optional(),
+    }).optional(),
+    installmentScheduleMeta: z.object({
+        dueMode: z.enum(["equal_splits", "fixed_day_of_month"]).optional(),
+        dayOfMonth: z.coerce.number().int().min(1).max(28).optional(),
+        count: z.coerce.number().int().min(2).max(24).optional(),
+    }).optional(),
+    /** Explicit installment rows (amount and/or %). Blank rows share leftover equally. */
+    installments: z.array(z.object({
+        agreedAmount: z.coerce.number().nonnegative().optional(),
+        agreedPercent: z.coerce.number().min(0).max(100).optional(),
+    })).min(2).max(24).optional(),
+}).optional();
+
+const recordPaymentPlanPaymentSchema = z.object({
+    amountPaid: z.coerce.number().nonnegative().optional(),
+    waiveRemainder: z.preprocess(
+        (v) => v === true || v === "true" || v === 1 || v === "1",
+        z.boolean()
+    ).optional(),
+    installmentIndex: z.coerce.number().int().positive().optional(),
+    method: paymentMethodSchema.optional(),
+    note: z.string().trim().max(500).nullable().optional(),
+    settleBy: z.string().max(40).nullable().optional(),
+    dueAt: z.string().max(40).nullable().optional(),
+    periodDays: z.coerce.number().int().positive().optional(),
+}).refine(
+    (data) => (Number(data.amountPaid) > 0) || data.waiveRemainder === true || data.settleBy || data.dueAt || data.periodDays,
+    { message: "Provide amountPaid, waiveRemainder, or an extend date" }
+).refine(
+    (data) => !(Number(data.amountPaid) > 0) || Boolean(data.method),
+    { message: "Payment method is required when recording a payment", path: ["method"] }
+);
+
+const adjustInstallmentSchema = z.object({
+    installmentIndex: z.coerce.number().int().positive(),
+    agreedAmount: z.coerce.number().nonnegative(),
+    reason: z.string().trim().max(500).nullable().optional(),
+});
+
 const assignPackageSchema = z.object({
     packageId: objectId,
     name: z.string().trim().min(1).max(120),
@@ -172,6 +231,7 @@ const assignPackageSchema = z.object({
     freezeLimitDays: z.coerce.number().int().nonnegative().optional(),
     invitationLimit: z.coerce.number().int().nonnegative().optional(),
     renewalDiscountPercent: z.coerce.number().min(0).max(100).optional(),
+    // Cash collected now; must be > 0 (zero deposit / zero upfront not allowed).
     pricePaid: z.coerce.number().positive("Price paid must be greater than zero"),
     discountPercent: z.coerce.number().min(0).max(100).optional(),
     startDate: z.string().max(40).nullable().optional(),
@@ -181,7 +241,65 @@ const assignPackageSchema = z.object({
         (v) => v === true || v === "true" || v === 1 || v === "1",
         z.boolean()
     ).optional(),
-}).superRefine(refinePackageAccessType);
+    paymentPlan: memberPaymentPlanInputSchema,
+}).superRefine((data, ctx) => {
+    refinePackageAccessType(data, ctx);
+    const plan = data.paymentPlan;
+    const mode = plan?.mode || "full";
+    if (!plan?.method) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Payment method is required (visa, cash, or instapay_bank_transfer)",
+            path: ["paymentPlan", "method"],
+        });
+    }
+    if (mode === "full") return;
+    if (plan.mode === "deposit") {
+        const paid = plan.deposit?.initialPaid ?? data.pricePaid;
+        const pct = plan.deposit?.initialPercent;
+        if (!(Number(paid) > 0) && !(Number(pct) > 0)) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "Deposit requires an upfront amount greater than zero",
+                path: ["paymentPlan", "deposit"],
+            });
+        }
+    }
+    if (plan.mode === "installments") {
+        if (!(Number(data.pricePaid) > 0)) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "First installment payment must be greater than zero",
+                path: ["pricePaid"],
+            });
+        }
+        const count = plan.installmentScheduleMeta?.count;
+        const rows = plan.installments;
+        if ((!rows || rows.length < 2) && !(Number(count) >= 2)) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "Installments require at least 2 rows or count >= 2",
+                path: ["paymentPlan", "installments"],
+            });
+        }
+        if (plan.installmentScheduleMeta?.dueMode === "fixed_day_of_month"
+            && !(Number(plan.installmentScheduleMeta?.dayOfMonth) >= 1)) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "dayOfMonth is required for fixed day-of-month schedules",
+                path: ["paymentPlan", "installmentScheduleMeta", "dayOfMonth"],
+            });
+        }
+    }
+});
+
+/** Platform manual payment proof fields used by signup / deposit flows (Phase 2). */
+const manualPaymentKindSchema = z.object({
+    paymentKind: z.enum(["full_period", "deposit", "deposit_settlement"]).optional(),
+    percentOfPlan: z.coerce.number().min(0).max(100).nullable().optional(),
+    appliedToward: z.enum(["period", "deposit"]).optional(),
+    method: paymentMethodSchema.optional(),
+});
 
 /** Partial update of an already-assigned subscription (Owner / GM / Sales Manager). */
 const updateSubscriptionSchema = z.object({
@@ -234,13 +352,62 @@ const createExceptionSchema = z.object({
     startDate: z.string().max(40).nullable().optional(),
     endDate: z.string().max(40).nullable().optional(),
     reason: z.string().trim().max(1000).nullable().optional(),
+    locationId: nullableObjectId,
     upgrade: z.preprocess(
         (v) => v === true || v === "true" || v === 1 || v === "1",
         z.boolean()
     ).optional(),
+    paymentPlan: memberPaymentPlanInputSchema,
 }).superRefine((data, ctx) => {
     if (data.accessType === "sessions") {
         refinePackageAccessType(data, ctx);
+    }
+    const plan = data.paymentPlan;
+    const mode = plan?.mode || "full";
+    if (!plan?.method) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Payment method is required (visa, cash, or instapay_bank_transfer)",
+            path: ["paymentPlan", "method"],
+        });
+    }
+    if (mode === "full") return;
+    if (plan.mode === "deposit") {
+        const paid = plan.deposit?.initialPaid ?? data.pricePaid;
+        const pct = plan.deposit?.initialPercent;
+        if (!(Number(paid) > 0) && !(Number(pct) > 0)) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "Deposit requires an upfront amount greater than zero",
+                path: ["paymentPlan", "deposit"],
+            });
+        }
+    }
+    if (plan.mode === "installments") {
+        if (!(Number(data.pricePaid) > 0)) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "First installment payment must be greater than zero",
+                path: ["pricePaid"],
+            });
+        }
+        const count = plan.installmentScheduleMeta?.count;
+        const rows = plan.installments;
+        if ((!rows || rows.length < 2) && !(Number(count) >= 2)) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "Installments require at least 2 rows or count >= 2",
+                path: ["paymentPlan", "installments"],
+            });
+        }
+        if (plan.installmentScheduleMeta?.dueMode === "fixed_day_of_month"
+            && !(Number(plan.installmentScheduleMeta?.dayOfMonth) >= 1)) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "dayOfMonth is required for fixed day-of-month schedules",
+                path: ["paymentPlan", "installmentScheduleMeta", "dayOfMonth"],
+            });
+        }
     }
 });
 
@@ -945,6 +1112,11 @@ module.exports = {
     addAlertSchema,
     invitationSchema,
     assignPackageSchema,
+    memberPaymentPlanInputSchema,
+    paymentMethodSchema,
+    recordPaymentPlanPaymentSchema,
+    adjustInstallmentSchema,
+    manualPaymentKindSchema,
     updateSubscriptionSchema,
     createExceptionSchema,
     exceptionStatusSchema,

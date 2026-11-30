@@ -4,7 +4,10 @@ import { Card, CardHeader, Badge, Table, EmptyState, Btn, Modal, Input, Textarea
 import { getPackages, getSalesUsers, getMemberPendingException, createPackageException, updatePackageExceptionStatus, assignPackage, updateMemberSubscription, createPackage, addPTSessions, refundMember, refundPTSessions, cancelMemberPackage, transferMemberPackage } from '../../../api/endpoints';
 import CatalogPackageForm, { EMPTY_PACKAGE_FORM, validatePackageForm, packageFormToPayload } from '../../../components/PackageForm';
 import PackageAcceptModal from '../../../components/accounting/PackageAcceptModal';
+import PaymentPlanSettlementModal from '../../../components/PaymentPlanSettlementModal';
+import { PAYMENT_METHODS, paymentMethodLabel } from '../../../lib/paymentMethods';
 import { useTenant } from '../../../context/TenantContext';
+import { useLocationScope, ALL_LOCATIONS } from '../../../context/LocationContext';
 import { useTourReveal, useWalkthrough } from '../../../tutorials/walkthrough-context';
 import useLocationEffect from '../../../hooks/useLocationEffect';
 import { ArrowLeftRight, Ban, Banknote, Calendar, CircleOff, CornerDownLeft, FileSignature, Pencil } from 'lucide-react';
@@ -19,9 +22,24 @@ import { rich } from '../richText';
 // Raw values are sent to the API; only the displayed label is translated (`t(value)`).
 const ACTIVITY_TYPES = [tr('gym'), tr('crossfit'), tr('box'), tr('mma'), tr('kickboxing'), tr('calisthenics')];
 const DURATIONS = [tr('1 month'), tr('3 months'), tr('6 months'), tr('1 year')];
+const PLAN_STATUS_LABEL = {
+  active: tr('active'),
+  overdue: tr('overdue'),
+  settled: tr('settled'),
+  partial: tr('partial'),
+  waived: tr('waived'),
+  paid: tr('paid'),
+  pending: tr('pending'),
+  cancelled: tr('cancelled'),
+};
 
 function monthsLabel(t, count) {
   return count === 1 ? t('1 month') : t('{count} months', { count });
+}
+
+function planStatusLabel(t, status) {
+  if (!status) return '—';
+  return PLAN_STATUS_LABEL[status] ? t(PLAN_STATUS_LABEL[status]) : status;
 }
 
 const EMPTY_FORM = {
@@ -29,7 +47,91 @@ const EMPTY_FORM = {
   accessType: 'unlimited', sessionLimit: '',
   price: '', freezeLimitDays: '0', invitationLimit: '0', renewalDiscountPercent: '0',
   description: '', pricePaid: '', discountPercent: '0', startDate: '', endDate: '', reason: '',
+  paymentMode: 'full', settleBy: '', depositPercent: '', paymentMethod: 'cash',
+  installmentDueMode: 'equal_splits', installmentDayOfMonth: '1', installmentCount: '2',
+  installmentRows: [
+    { agreedPercent: '50', agreedAmount: '' },
+    { agreedPercent: '50', agreedAmount: '' },
+  ],
 };
+
+function defaultInstallmentRows(count = 2) {
+  const n = Math.max(2, Math.min(24, Math.floor(Number(count) || 2)));
+  return Array.from({ length: n }, () => ({ agreedPercent: '', agreedAmount: '' }));
+}
+
+function buildPaymentPlanPayload(form) {
+  if (form.paymentMode === 'deposit') {
+    const payload = {
+      mode: 'deposit',
+      listPrice: Number(form.price) || undefined,
+      method: form.paymentMethod || undefined,
+      deposit: {
+        initialPaid: Number(form.pricePaid) || undefined,
+        settleByMode: 'date',
+        settleBy: form.settleBy || undefined,
+      },
+    };
+    if (form.depositPercent !== '' && form.depositPercent != null) {
+      payload.deposit.initialPercent = Number(form.depositPercent);
+    }
+    return payload;
+  }
+  if (form.paymentMode === 'installments') {
+    const rows = (form.installmentRows || []).map((row) => {
+      const out = {};
+      if (row.agreedAmount !== '' && row.agreedAmount != null) out.agreedAmount = Number(row.agreedAmount);
+      if (row.agreedPercent !== '' && row.agreedPercent != null) out.agreedPercent = Number(row.agreedPercent);
+      return out;
+    });
+    return {
+      mode: 'installments',
+      listPrice: Number(form.price) || undefined,
+      method: form.paymentMethod || undefined,
+      installmentScheduleMeta: {
+        dueMode: form.installmentDueMode === 'fixed_day_of_month' ? 'fixed_day_of_month' : 'equal_splits',
+        dayOfMonth: form.installmentDueMode === 'fixed_day_of_month'
+          ? Number(form.installmentDayOfMonth) || 1
+          : undefined,
+        count: rows.length || Number(form.installmentCount) || 2,
+      },
+      installments: rows,
+    };
+  }
+  // Full payment — still persist method on a settled paymentPlan ledger.
+  return {
+    mode: 'full',
+    listPrice: Number(form.price) || undefined,
+    method: form.paymentMethod || undefined,
+  };
+}
+
+function validateInstallmentForm(form, t) {
+  if (form.paymentMode !== 'installments') return null;
+  const rows = form.installmentRows || [];
+  if (rows.length < 2) return t('Installments require at least 2 payments.');
+  if (form.installmentDueMode === 'fixed_day_of_month') {
+    const day = Number(form.installmentDayOfMonth);
+    if (!(day >= 1 && day <= 28)) return t('Day of month must be between 1 and 28.');
+  }
+  const listPrice = Number(form.price) || 0;
+  let explicitSum = 0;
+  let blank = 0;
+  for (const row of rows) {
+    const hasAmt = row.agreedAmount !== '' && row.agreedAmount != null && !Number.isNaN(Number(row.agreedAmount));
+    const hasPct = row.agreedPercent !== '' && row.agreedPercent != null && !Number.isNaN(Number(row.agreedPercent));
+    if (hasAmt) explicitSum += Number(row.agreedAmount);
+    else if (hasPct && listPrice > 0) explicitSum += (listPrice * Number(row.agreedPercent)) / 100;
+    else blank += 1;
+  }
+  if (blank === 0 && listPrice > 0 && Math.abs(explicitSum - listPrice) > 0.05) {
+    return t('Installment amounts must add up to the package price ({price}).', { price: listPrice });
+  }
+  if (blank > 0 && explicitSum - listPrice > 0.05) {
+    return t('Installment amounts exceed the package price.');
+  }
+  return null;
+}
 
 function isClosedSubscription(sub) {
   if (!sub) return true;
@@ -430,6 +532,7 @@ function PackagesContent({ member, user, onRefresh }) {
   const [showAcceptModal, setShowAcceptModal] = useState(false);
   const [confirm, setConfirm] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [settlementSub, setSettlementSub] = useState(null);
 
   // Refund package
   const [showRefundModal, setShowRefundModal] = useState(false);
@@ -479,6 +582,7 @@ function PackagesContent({ member, user, onRefresh }) {
   const canRefund = isOwner || isAccountant || isGM;
   const canTransfer = isOwner || isAccountant || isGM;
   const canEditSubscription = isOwner || isGM || isSalesManager;
+  const canManageDeposit = isOwner || isGM || isSalesManager;
   const memberKey = member.systemId ?? member._id;
 
   const fetchPending = useCallback(async () => {
@@ -619,6 +723,24 @@ function PackagesContent({ member, user, onRefresh }) {
       { label: t('Start'),            value: fmtDate(sub.startDate) },
       { label: t('Expiry'),           value: fmtDate(sub.endDate) },
       { label: t('Price Paid'),       value: money(sub.pricePaid) },
+      ...(sub.paymentPlan?.mode === 'full' ? [
+        { label: t('Payment plan'), value: t('Full payment') },
+        { label: t('Payment method'), value: paymentMethodLabel(sub.paymentPlan.payments?.[0]?.method, t) },
+      ] : []),
+      ...(sub.paymentPlan?.mode === 'deposit' ? [
+        { label: t('Payment plan'), value: t('Deposit') },
+        { label: t('Balance due'), value: money(sub.paymentPlan.balanceDue ?? 0) },
+        { label: t('Settle by'), value: fmtDate(sub.paymentPlan.deposit?.settleBy) },
+        { label: t('Deposit status'), value: planStatusLabel(t, sub.paymentPlan.status) },
+        { label: t('Payment method'), value: paymentMethodLabel(sub.paymentPlan.payments?.[0]?.method, t) },
+      ] : []),
+      ...(sub.paymentPlan?.mode === 'installments' ? [
+        { label: t('Payment plan'), value: t('Installments') },
+        { label: t('Balance due'), value: money(sub.paymentPlan.balanceDue ?? 0) },
+        { label: t('Installments'), value: String(sub.paymentPlan.installments?.length || 0) },
+        { label: t('Plan status'), value: planStatusLabel(t, sub.paymentPlan.status) },
+        { label: t('Payment method'), value: paymentMethodLabel(sub.paymentPlan.payments?.[0]?.method, t) },
+      ] : []),
       { label: t('Discount'),         value: sub.discountPercent ? `${sub.discountPercent}%` : t('None') },
       { label: t('Freeze Limit'),     value: t('{count} days', { count: pkg.freezeLimitDays ?? 0 }) },
       { label: t('Invitation Slots'), value: `${pkg.invitationLimit ?? 0}` },
@@ -647,6 +769,22 @@ function PackagesContent({ member, user, onRefresh }) {
   const canUpgrade = canAddPackage && !loadingPending && !member.isBlocked && Boolean(activeSub);
   const pkg     = purchasedPkg(activeSub);
 
+  const openPaymentPlans = activeSubs.filter(
+    (s) => s.paymentPlan
+      && ['deposit', 'installments'].includes(s.paymentPlan.mode)
+      && !['settled', 'waived', 'cancelled'].includes(s.paymentPlan.status)
+  );
+  const hasPaymentPlanOverdue = openPaymentPlans.some(
+    (s) => s.paymentPlan.status === 'overdue' || s.paymentPlan.restriction?.blockedForPayment
+  );
+  const hasOpenPaymentPlan = openPaymentPlans.some(
+    (s) => s.paymentPlan.status === 'active' && Number(s.paymentPlan.balanceDue) > 0
+  );
+  const canManagePaymentPlan = canManageDeposit
+    && activeSub?.paymentPlan
+    && ['deposit', 'installments'].includes(activeSub.paymentPlan.mode)
+    && !['settled', 'waived', 'cancelled'].includes(activeSub.paymentPlan.status);
+
   // Find upcoming/scheduled package (start date is in the future)
   const upcomingSub = subs.find(s => !isClosedSubscription(s) && new Date(s.startDate) > now);
   const upcomingPkg = purchasedPkg(upcomingSub);
@@ -657,6 +795,17 @@ function PackagesContent({ member, user, onRefresh }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {hasPaymentPlanOverdue && (
+        <Alert type="danger">
+          {t('Package payment is overdue. Check-in is blocked until the remaining balance is settled.')}
+        </Alert>
+      )}
+      {hasOpenPaymentPlan && !hasPaymentPlanOverdue && (
+        <Alert type="warning">
+          {t('This member has an open package payment balance. Settle before the due date to avoid a hard stop.')}
+        </Alert>
+      )}
+
       {!loadingPending && pending && (
         <Card style={{ borderColor: 'var(--amber-bd)' }}>
           <CardHeader title={t('Pending Package Assignment')}>
@@ -707,6 +856,16 @@ function PackagesContent({ member, user, onRefresh }) {
             )}
             {canUpgrade && (
               <Btn variant="outline" size="xs" onClick={() => { setPackageMode('upgrade'); setShowAddPackage(true); }}>{t('Upgrade')}</Btn>
+            )}
+            {canManagePaymentPlan && (
+              <Btn
+                variant="outline"
+                size="xs"
+                disabled={actionLoading}
+                onClick={() => setSettlementSub(activeSub)}
+              >
+                {activeSub.paymentPlan.mode === 'installments' ? t('Manage installments') : t('Settle payment plan')}
+              </Btn>
             )}
             {canAddPackage && !loadingPending && !member.isBlocked && (
               <span data-walkthrough="add-package-btn">
@@ -1091,13 +1250,29 @@ function PackagesContent({ member, user, onRefresh }) {
           }}
         />
       )}
+
+      <PaymentPlanSettlementModal
+        open={!!settlementSub}
+        onClose={() => setSettlementSub(null)}
+        memberId={memberKey}
+        subscription={settlementSub}
+        onSuccess={() => onRefresh?.()}
+      />
     </div>
   );
 }
 
 function requestToForm(request) {
   const accessType = request.accessType === 'sessions' ? 'sessions' : 'unlimited';
+  const plan = request.paymentPlan;
+  const installmentRows = Array.isArray(plan?.installments) && plan.installments.length
+    ? plan.installments.map((row) => ({
+      agreedAmount: row.agreedAmount != null ? String(row.agreedAmount) : '',
+      agreedPercent: row.agreedPercent != null ? String(row.agreedPercent) : '',
+    }))
+    : defaultInstallmentRows(plan?.installmentScheduleMeta?.count || 2);
   return {
+    ...EMPTY_FORM,
     basePackageId: request.basePackage?._id ?? '',
     name: request.name ?? '',
     activityType: request.activityType ?? 'gym',
@@ -1114,6 +1289,14 @@ function requestToForm(request) {
     startDate: request.startDate ? toLocalDateString(request.startDate) : '',
     endDate: request.endDate ? toLocalDateString(request.endDate) : '',
     reason: request.reason ?? '',
+    paymentMode: plan?.mode === 'installments' || plan?.mode === 'deposit' ? plan.mode : 'full',
+    settleBy: plan?.deposit?.settleBy ? toLocalDateString(plan.deposit.settleBy) : '',
+    depositPercent: plan?.deposit?.initialPercent != null ? String(plan.deposit.initialPercent) : '',
+    paymentMethod: plan?.method || 'cash',
+    installmentDueMode: plan?.installmentScheduleMeta?.dueMode || 'equal_splits',
+    installmentDayOfMonth: String(plan?.installmentScheduleMeta?.dayOfMonth || 1),
+    installmentCount: String(installmentRows.length),
+    installmentRows,
   };
 }
 
@@ -1168,6 +1351,145 @@ function PackageFormFields({ form, set, readOnly, makeException, allEditable, lo
       )}
       <Input label={t('Price ({currency})', { currency })} type="number" value={form.price} onChange={e => set?.('price', e.target.value)} disabled={fieldDisabled('price')} readOnly={readOnly} />
       <Input label={t('Price Paid ({currency})', { currency })} type="number" value={form.pricePaid} onChange={e => set?.('pricePaid', e.target.value)} disabled={fieldDisabled('pricePaid')} readOnly={readOnly} />
+      {!readOnly && set && (
+        <Select
+          label={t('Payment mode')}
+          value={form.paymentMode || 'full'}
+          onChange={(e) => {
+            const mode = e.target.value;
+            set('paymentMode', mode);
+            if (mode === 'installments' && !(form.installmentRows?.length >= 2)) {
+              set('installmentRows', defaultInstallmentRows(2));
+              set('installmentCount', '2');
+            }
+          }}
+        >
+          <option value="full">{t('Full payment')}</option>
+          <option value="deposit">{t('Deposit (settle later)')}</option>
+          <option value="installments">{t('Installments')}</option>
+        </Select>
+      )}
+      {form.paymentMode === 'deposit' && !readOnly && set && (
+        <Input
+          label={t('Settle by')}
+          type="date"
+          value={form.settleBy || ''}
+          onChange={(e) => set('settleBy', e.target.value)}
+          hint={t('Hard stop on this date — check-in blocks if unpaid. Zero deposit is not allowed.')}
+        />
+      )}
+      {!readOnly && set && (
+        <Select
+          label={t('Payment method')}
+          value={form.paymentMethod || 'cash'}
+          onChange={(e) => set('paymentMethod', e.target.value)}
+          hint={t('How the cash collected now was paid.')}
+        >
+          {PAYMENT_METHODS.map((m) => (
+            <option key={m.value} value={m.value}>{t(m.label)}</option>
+          ))}
+        </Select>
+      )}
+      {readOnly && form.paymentMethod && (
+        <div style={{ fontSize: 12, color: 'var(--t2)' }}>
+          {t('Payment method')}: {paymentMethodLabel(form.paymentMethod, t)}
+        </div>
+      )}
+      {form.paymentMode === 'installments' && !readOnly && set && (
+        <div style={{ gridColumn: '1 / -1', display: 'grid', gap: 10 }}>
+          <Select
+            label={t('Due date mode')}
+            value={form.installmentDueMode || 'equal_splits'}
+            onChange={(e) => set('installmentDueMode', e.target.value)}
+          >
+            <option value="equal_splits">{t('Equal splits (~every 30 days)')}</option>
+            <option value="fixed_day_of_month">{t('Fixed day of month')}</option>
+          </Select>
+          {form.installmentDueMode === 'fixed_day_of_month' && (
+            <Input
+              label={t('Day of month (1–28)')}
+              type="number"
+              min="1"
+              max="28"
+              value={form.installmentDayOfMonth || '1'}
+              onChange={(e) => set('installmentDayOfMonth', e.target.value)}
+            />
+          )}
+          <Input
+            label={t('Number of installments')}
+            type="number"
+            min="2"
+            max="24"
+            value={form.installmentCount || String(form.installmentRows?.length || 2)}
+            onChange={(e) => {
+              const count = e.target.value;
+              set('installmentCount', count);
+              const n = Math.max(2, Math.min(24, Math.floor(Number(count) || 2)));
+              const prev = form.installmentRows || [];
+              const next = Array.from({ length: n }, (_, i) => prev[i] || { agreedPercent: '', agreedAmount: '' });
+              set('installmentRows', next);
+            }}
+            hint={t('Price Paid is cash collected now toward the first installment(s). Must be greater than zero.')}
+          />
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <thead>
+                <tr style={{ textAlign: 'left', color: 'var(--t3)' }}>
+                  <th style={{ padding: '4px 6px' }}>#</th>
+                  <th style={{ padding: '4px 6px' }}>{t('%')}</th>
+                  <th style={{ padding: '4px 6px' }}>{t('Amount in {currency}', { currency })}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(form.installmentRows || []).map((row, idx) => (
+                  <tr key={idx} style={{ borderTop: '1px solid var(--border)' }}>
+                    <td style={{ padding: '6px' }}>{idx + 1}</td>
+                    <td style={{ padding: '6px' }}>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.01"
+                        value={row.agreedPercent}
+                        onChange={(e) => {
+                          const next = [...(form.installmentRows || [])];
+                          next[idx] = { ...next[idx], agreedPercent: e.target.value };
+                          set('installmentRows', next);
+                        }}
+                        style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid var(--border)' }}
+                        placeholder={t('Auto')}
+                      />
+                    </td>
+                    <td style={{ padding: '6px' }}>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={row.agreedAmount}
+                        onChange={(e) => {
+                          const next = [...(form.installmentRows || [])];
+                          next[idx] = { ...next[idx], agreedAmount: e.target.value };
+                          set('installmentRows', next);
+                        }}
+                        style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid var(--border)' }}
+                        placeholder={t('Auto')}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div style={{ fontSize: 11, color: 'var(--t3)', marginTop: 6 }}>
+              {t('Leave blank to split leftover equally. Mixes like 50% then 5×10% are supported.')}
+            </div>
+          </div>
+        </div>
+      )}
+      {form.paymentMode === 'installments' && readOnly && Array.isArray(form.installmentRows) && form.installmentRows.length > 0 && (
+        <div style={{ gridColumn: '1 / -1', fontSize: 12, color: 'var(--t2)' }}>
+          {t('Installments')}: {form.installmentRows.length} · {t('Due date mode')}: {form.installmentDueMode === 'fixed_day_of_month' ? t('Fixed day of month') : t('Equal splits (~every 30 days)')}
+        </div>
+      )}
       <Input label={t('Discount %')} type="number" min="0" max="100" value={form.discountPercent} onChange={e => set?.('discountPercent', e.target.value)} disabled={fieldDisabled('discountPercent')} readOnly={readOnly} />
       <Input label={t('Freeze Limit (days)')} type="number" value={form.freezeLimitDays} onChange={e => set?.('freezeLimitDays', e.target.value)} disabled={fieldDisabled('freezeLimitDays')} readOnly={readOnly} />
       <Input label={t('Invitation Slots')} type="number" value={form.invitationLimit} onChange={e => set?.('invitationLimit', e.target.value)} disabled={fieldDisabled('invitationLimit')} readOnly={readOnly} />
@@ -1344,6 +1666,11 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
   const { t } = useI18n();
   const { fmtNumber } = useFormat();
   const { currency = 'EGP' } = useTenant() || {};
+  const { selectedLocationId } = useLocationScope();
+  const deskLocationId =
+    selectedLocationId && selectedLocationId !== ALL_LOCATIONS
+      ? String(selectedLocationId)
+      : undefined;
   const [packages, setPackages] = useState([]);
   const [loading, setLoading] = useState(false);
   const [makeException, setMakeException] = useState(false);
@@ -1458,6 +1785,20 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       toast.error(t('Price paid must be a non-negative number.'));
       return;
     }
+    if ((form.paymentMode === 'deposit' || form.paymentMode === 'installments') && !(Number(form.pricePaid) > 0)) {
+      toast.error(t('First payment must be greater than zero.'));
+      return;
+    }
+    if (!form.paymentMethod) {
+      toast.error(t('Select a payment method.'));
+      return;
+    }
+    if (form.paymentMode === 'deposit' && !form.settleBy) {
+      toast.error(t('Deposit requires a settle-by date.'));
+      return;
+    }
+    const installmentError = validateInstallmentForm(form, t);
+    if (installmentError) { toast.error(installmentError); return; }
     if (form.discountPercent !== '' && (Number(form.discountPercent) < 0 || Number(form.discountPercent) > 100)) {
       toast.error(t('Discount percent must be between 0 and 100.'));
       return;
@@ -1511,6 +1852,8 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         endDate: form.endDate || undefined,
         reason: form.reason?.trim() || null,
         upgrade,
+        locationId: deskLocationId,
+        paymentPlan: buildPaymentPlanPayload(form),
       });
       toast.success(upgrade ? t('Upgrade request sent for Owner, GM, or Accountant approval.') : t('Package request sent for Owner, GM, or Accountant approval.'));
       onSuccess(res.data?.request ?? null);
@@ -1529,6 +1872,20 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       toast.error(t('Price paid must be greater than zero.'));
       return;
     }
+    if (form.paymentMode === 'deposit' && !form.settleBy) {
+      toast.error(t('Deposit requires a settle-by date.'));
+      return;
+    }
+    if (form.paymentMode === 'installments' && !(Number(form.pricePaid) > 0)) {
+      toast.error(t('First payment must be greater than zero.'));
+      return;
+    }
+    if (!form.paymentMethod) {
+      toast.error(t('Select a payment method.'));
+      return;
+    }
+    const installmentError = validateInstallmentForm(form, t);
+    if (installmentError) { toast.error(installmentError); return; }
     if (form.discountPercent !== '' && (Number(form.discountPercent) < 0 || Number(form.discountPercent) > 100)) {
       toast.error(t('Discount percent must be between 0 and 100.'));
       return;
@@ -1574,6 +1931,8 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         startDate: upgrade ? toLocalDateString(new Date()) : (form.startDate || undefined),
         endDate: form.endDate || undefined,
         upgrade,
+        locationId: deskLocationId,
+        paymentPlan: buildPaymentPlanPayload(form),
       });
       toast.success(upgrade ? t('Package upgraded.') : t('Package assigned.'));
       onSuccess();

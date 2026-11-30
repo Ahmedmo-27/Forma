@@ -7,6 +7,7 @@ import {
   markAllNotificationsRead,
 } from '../api/endpoints';
 import { useI18n } from '../i18n/useI18n';
+import { localizeNotification } from '../lib/notificationLocalize';
 
 function timeAgo(date, t) {
   const diff = Date.now() - new Date(date).getTime();
@@ -89,6 +90,18 @@ export default function NotificationBell({ variant = 'bar' }) {
       const locationId = n.metadata?.locationId;
       navigate(locationId ? `/maintenance?locationId=${encodeURIComponent(locationId)}` : '/maintenance');
       return;
+    }
+    if (n.type === 'subscription_reminder' || n.type === 'subscription_overdue') {
+      // Owner / GM / Accountant all have accounting access; owner settings is Owner-only.
+      navigate('/accounting/dashboard');
+      return;
+    }
+    if (n.type === 'package_payment_overdue') {
+      const memberId = n.member?.systemId || n.member?._id;
+      if (memberId) {
+        navigate(`/members/${memberId}?tab=packages`);
+        return;
+      }
     }
     if (n.type === 'sales_rep_request_pending') {
       navigate('/sales/requests');
@@ -195,7 +208,9 @@ export default function NotificationBell({ variant = 'bar' }) {
             ) : !notifications.length ? (
               <div style={{ padding: 24, textAlign: 'center', fontSize: 12, color: 'var(--t4)' }}>{t('No notifications')}</div>
             ) : (
-              notifications.map((n) => (
+              notifications.map((n) => {
+                const copy = localizeNotification(n, t);
+                return (
                 <button
                   key={n._id}
                   onClick={() => handleClick(n)}
@@ -209,11 +224,12 @@ export default function NotificationBell({ variant = 'bar' }) {
                   onMouseEnter={e => e.currentTarget.style.background = 'color-mix(in srgb, var(--navy) 25%, transparent)'}
                   onMouseLeave={e => e.currentTarget.style.background = n.read ? 'var(--card)' : 'color-mix(in srgb, var(--navy) 6%, transparent)'}
                 >
-                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t1)', marginBottom: 2 }}>{n.title}</div>
-                  <div style={{ fontSize: 12, color: 'var(--t3)', marginBottom: 4 }}>{n.message}</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t1)', marginBottom: 2 }}>{copy.title}</div>
+                  <div style={{ fontSize: 12, color: 'var(--t3)', marginBottom: 4 }}>{copy.message}</div>
                   <div style={{ fontSize: 10, color: 'var(--t4)' }}>{timeAgo(n.createdAt, t)}</div>
                 </button>
-              ))
+                );
+              })
             )}
           </div>
         </div>

@@ -74,8 +74,8 @@ export const ERROR_MESSAGES = {
     primaryAction: { label: tr("Contact Support"), action: "support" },
   },
   TENANT_SUSPENDED: {
-    title: tr("Subscription Suspended"),
-    message: tr("Your gym's subscription is currently suspended. Data access is restricted."),
+    title: tr("Subscription Expired"),
+    message: tr("Your gym's subscription has expired. Please contact Forma support or renew your plan to sign in again."),
     severity: "danger",
     presentation: "banner",
     primaryAction: { label: tr("Contact Support"), action: "billing" },
@@ -191,9 +191,19 @@ export const ERROR_MESSAGES = {
   // Front Desk Check-in
   CHECKIN_MEMBER_BLOCKED: {
     title: tr("Member Blocked"),
-    message: tr("This member account is flagged as blocked. Access through the turnstile is restricted."),
+    message: tr("Cannot check in — member is blocked"),
     severity: "danger",
-    presentation: "modal",
+    presentation: "toast",
+    preferCatalog: true,
+    primaryAction: { label: tr("View Member Details"), action: "view_member" },
+    secondaryAction: { label: tr("Dismiss"), action: "dismiss" },
+  },
+  CHECKIN_MEMBER_SUSPENDED: {
+    title: tr("Member Suspended"),
+    message: tr("Cannot check in — member is suspended"),
+    severity: "warning",
+    presentation: "toast",
+    preferCatalog: true,
     primaryAction: { label: tr("View Member Details"), action: "view_member" },
     secondaryAction: { label: tr("Dismiss"), action: "dismiss" },
   },
@@ -226,6 +236,27 @@ export const ERROR_MESSAGES = {
     severity: "warning",
     presentation: "modal",
     primaryAction: { label: tr("Grant Permission"), action: "request_camera" },
+  },
+  PACKAGE_DEPOSIT_OVERDUE: {
+    title: tr("Package payment overdue"),
+    message: tr("Cannot check in — package deposit is overdue (due {dueDate}). Settle the remaining balance to restore access."),
+    severity: "danger",
+    presentation: "toast",
+    preferCatalog: true,
+  },
+  PACKAGE_INSTALLMENT_OVERDUE: {
+    title: tr("Package payment overdue"),
+    message: tr("Cannot check in — package installment is overdue (due {dueDate}). Settle the remaining balance to restore access."),
+    severity: "danger",
+    presentation: "toast",
+    preferCatalog: true,
+  },
+  PACKAGE_PAYMENT_BLOCKED: {
+    title: tr("Package payment overdue"),
+    message: tr("Package payment is overdue. Check-in is blocked until the remaining balance is settled."),
+    severity: "danger",
+    presentation: "toast",
+    preferCatalog: true,
   },
 
   // Data & Conflict
@@ -444,11 +475,14 @@ export const ERROR_MESSAGES = {
 };
 
 /**
- * Format error message with placeholder replacement from details
+ * Format error message with placeholder replacement from details.
+ * When `preferCatalog` is set on the catalog entry, the localized template wins
+ * over the raw API English string (used for payment-plan check-in blocks).
  */
 export function formatErrorMessage(code, details = {}, fallbackMessage = null) {
   const item = ERROR_MESSAGES[code] || ERROR_MESSAGES.INTERNAL_ERROR;
-  let text = tActive(fallbackMessage || item.message);
+  const source = item.preferCatalog ? item.message : (fallbackMessage || item.message);
+  let text = tActive(source);
 
   if (details && typeof details === "object") {
     for (const [key, val] of Object.entries(details)) {

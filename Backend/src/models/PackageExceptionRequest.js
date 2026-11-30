@@ -57,7 +57,48 @@ const packageExceptionRequestSchema = new mongoose.Schema({
     endDate: { type: Date, default: null },
     isUpgrade: { type: Boolean, default: false },
 
+    /**
+     * Optional deposit / installment request from Sales/Receptionist
+     * (approved by Owner/GM/Accountant). Shape mirrors Member paymentPlan inputs.
+     */
+    paymentPlan: {
+        mode: { type: String, enum: ["full", "deposit", "installments"], default: "full" },
+        listPrice: { type: Number, default: null },
+        method: {
+            type: String,
+            enum: require("../constants/paymentMethods").PAYMENT_METHODS,
+            default: null,
+        },
+        deposit: {
+            initialPaid: { type: Number, default: null },
+            initialPercent: { type: Number, default: null },
+            settleBy: { type: Date, default: null },
+            settleByMode: { type: String, enum: ["date", "period_days"], default: "date" },
+            periodDays: { type: Number, default: null },
+        },
+        installmentScheduleMeta: {
+            dueMode: {
+                type: String,
+                enum: ["equal_splits", "fixed_day_of_month"],
+                default: "equal_splits",
+            },
+            dayOfMonth: { type: Number, default: null },
+            count: { type: Number, default: null },
+        },
+        installments: [{
+            agreedAmount: { type: Number, default: null },
+            agreedPercent: { type: Number, default: null },
+        }],
+    },
+
     reason: { type: String, default: null },
+
+    /** Desk branch where the package was requested; linked onto the member on approval. */
+    locationId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Location",
+        default: null,
+    },
 
     notificationMessage: { type: String, default: null },
 

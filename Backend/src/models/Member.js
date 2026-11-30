@@ -146,6 +146,113 @@ const packageSnapshotSchema = new mongoose.Schema({
     eligibleLocationIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Location" }],
 }, { _id: false });
 
+/**
+ * Optional member payment plan (deposit / installments). Missing = full payment
+ * at assign time (legacy). pricePaid remains cash collected so far (revenue).
+ * Member deposit overdue = hard stop on settleBy (no +14d member grace).
+ * Zero deposit not allowed when mode is deposit. Assign roles stay
+ * Accountant/Owner/GM; Sales/Receptionist may request deposit/installment
+ * exceptions later (same pattern as package exception requests — Phase 3–4).
+ */
+const paymentPlanAdjustmentSchema = new mongoose.Schema(
+    {
+        at: { type: Date, default: Date.now },
+        amountDelta: { type: Number, default: 0 },
+        reason: { type: String, default: null, trim: true, maxlength: 500 },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    },
+    { _id: false }
+);
+
+const paymentPlanInstallmentSchema = new mongoose.Schema(
+    {
+        index: { type: Number, required: true, min: 1 },
+        dueAt: { type: Date, required: true },
+        agreedAmount: { type: Number, required: true, min: 0 },
+        agreedPercent: { type: Number, min: 0, max: 100, default: null },
+        paidAmount: { type: Number, default: 0, min: 0 },
+        status: {
+            type: String,
+            enum: ["pending", "partial", "paid", "overdue", "waived"],
+            default: "pending",
+        },
+        paidAt: { type: Date, default: null },
+        adjustments: { type: [paymentPlanAdjustmentSchema], default: [] },
+    },
+    { _id: false }
+);
+
+const paymentPlanLedgerEntrySchema = new mongoose.Schema(
+    {
+        at: { type: Date, default: Date.now },
+        amount: { type: Number, required: true, min: 0 },
+        method: {
+            type: String,
+            // visa | cash | instapay_bank_transfer (+ other for adjustments; card/transfer legacy)
+            enum: require("../constants/paymentMethods").MEMBER_LEDGER_METHOD_ENUM,
+            default: "cash",
+        },
+        kind: {
+            type: String,
+            // deposit_initial | deposit_settlement | installment | full | adjustment
+            enum: ["deposit_initial", "deposit_settlement", "installment", "full", "adjustment"],
+            default: "full",
+        },
+        installmentIndex: { type: Number, default: null },
+        recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+        note: { type: String, default: null, trim: true, maxlength: 500 },
+    },
+    { _id: false }
+);
+
+const paymentPlanSchema = new mongoose.Schema(
+    {
+        mode: {
+            type: String,
+            enum: ["full", "deposit", "installments"],
+            default: "full",
+        },
+        listPrice: { type: Number, min: 0, default: null },
+        amountPaidTotal: { type: Number, min: 0, default: 0 },
+        balanceDue: { type: Number, min: 0, default: 0 },
+        status: {
+            type: String,
+            enum: ["active", "settled", "overdue", "cancelled", "waived"],
+            default: "settled",
+        },
+        deposit: {
+            initialPaid: { type: Number, min: 0, default: null },
+            initialPercent: { type: Number, min: 0, max: 100, default: null },
+            settleBy: { type: Date, default: null },
+            settleByMode: {
+                type: String,
+                enum: ["date", "period_days"],
+                default: "date",
+            },
+            periodDays: { type: Number, min: 1, default: null },
+        },
+        installments: { type: [paymentPlanInstallmentSchema], default: undefined },
+        // User chooses equal splits from start OR fixed day-of-month (schema supports both; UI later).
+        installmentScheduleMeta: {
+            dueMode: {
+                type: String,
+                enum: ["equal_splits", "fixed_day_of_month"],
+                default: "equal_splits",
+            },
+            dayOfMonth: { type: Number, min: 1, max: 28, default: null },
+        },
+        payments: { type: [paymentPlanLedgerEntrySchema], default: [] },
+        restriction: {
+            blockedForPayment: { type: Boolean, default: false },
+            alertId: { type: mongoose.Schema.Types.ObjectId, default: null },
+            resolvedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+            resolvedAt: { type: Date, default: null },
+            resolution: { type: String, default: null, trim: true, maxlength: 500 },
+        },
+    },
+    { _id: false }
+);
+
 const subscriptionSchema = new mongoose.Schema({
     subscriptionId: {
         type: Number
@@ -169,7 +276,7 @@ const subscriptionSchema = new mongoose.Schema({
         type: Date,
         required: true
     },
-    // Immutable amount collected for this subscription (payment record)
+    // Cash collected so far for this subscription (member revenue = pricePaid only)
     pricePaid: {
         type: Number,
         required: true
@@ -243,6 +350,11 @@ const subscriptionSchema = new mongoose.Schema({
     transferFee: { type: Number, default: 0, min: 0 },
     transferredAt: { type: Date, default: null },
     transferredBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    // Optional; omit for legacy full-pay subscriptions (treat as mode full / settled).
+    paymentPlan: {
+        type: paymentPlanSchema,
+        default: undefined,
+    },
 }, { timestamps: true });
 
 const memberSchema = new mongoose.Schema({

@@ -64,7 +64,7 @@ const { notifyMemberAssigned, notifyTaskAssigned } = require("../utils/notificat
 const {
     clearRestrictionFields,
     maybeClearExpiredSuspension,
-    checkInDeniedMessage,
+    sendCheckInDenied,
     isTimedSuspension,
 } = require("../utils/memberRestriction");
 const Task = require("../models/Task");
@@ -80,6 +80,7 @@ const {
     applyMemberLocations,
     memberHasLocation,
     memberLinkedLocationIds,
+    linkMemberToDeskLocation,
 } = require("../utils/memberLocations");
 const { startMemberImport, getMemberImport } = require("../services/memberImportRunner");
 const { remainingCapacity, planLimitPayload } = require("../services/planLimitService");
@@ -166,10 +167,7 @@ async function recordClassAttendance(req, res, { query, deskLoc, now }) {
     const member = memberDoc;
 
     await maybeClearExpiredSuspension(member);
-    const denied = checkInDeniedMessage(member);
-    if (denied) {
-        return res.status(403).json({ message: denied });
-    }
+    if (sendCheckInDenied(res, member)) return;
 
     for (const sub of member.subscriptions || []) {
         lazyExpireSubscription(sub, now);
@@ -1036,8 +1034,7 @@ async function recordFrontDeskPtSession(req, res, { query, deskLoc, now }) {
     const member = await Member.findOne(query).select(`${PT_DESK_FIELDS} userlog`).lean();
     if (!member) return res.status(404).json({ message: "Member not found" });
     await maybeClearExpiredSuspension(member);
-    const ptDenied = checkInDeniedMessage(member);
-    if (ptDenied) return res.status(403).json({ message: ptDenied });
+    if (sendCheckInDenied(res, member)) return;
     if (member.couch_subscription_status !== "active") {
         return res.status(400).json({ message: "Cannot check in — this member has no active PT package" });
     }
@@ -1177,6 +1174,21 @@ const checkInMember = async (req, res) => {
         const ptEnabled = Array.isArray(req.planFeatures) ? req.planFeatures.includes("pt_tracking") : true;
         const classesEnabled = await tenantClassesEnabled(req);
 
+        // Deposit overdue / blockedForPayment must fail before the fast-path write.
+        try {
+            const previewQuery = Member.findOne(query)
+                .select("isBlocked restrictionType suspendedUntil subscriptions");
+            const preview = typeof previewQuery?.lean === "function"
+                ? await previewQuery.lean()
+                : await previewQuery;
+            if (preview) {
+                await maybeClearExpiredSuspension(preview, { save: false });
+                if (sendCheckInDenied(res, preview, now)) return;
+            }
+        } catch (_) {
+            // Fall through — slow path still enforces restriction / payment blocks.
+        }
+
         if (requestedType === "pt") {
             if (!ptEnabled) {
                 return res.status(403).json({ message: "PT tracking is not enabled for your gym's plan" });
@@ -1275,10 +1287,7 @@ const checkInMember = async (req, res) => {
         const member = memberDoc;
 
         await maybeClearExpiredSuspension(member);
-        const denied = checkInDeniedMessage(member);
-        if (denied) {
-            return res.status(403).json({ message: denied });
-        }
+        if (sendCheckInDenied(res, member)) return;
 
         if (decideType) {
             const options = checkInOptions(member, {
@@ -2413,6 +2422,7 @@ const assignPackage = async (req, res) => {
             endDate: endDateOverride,
             ptSessionsExpDate,
             upgrade,
+            paymentPlan: paymentPlanInput,
         } = req.body;
 
         if (!packageId) {
@@ -2431,13 +2441,31 @@ const assignPackage = async (req, res) => {
             return res.status(400).json({ message: "Price paid must be greater than zero" });
         }
 
+        const paymentMode = paymentPlanInput?.mode || (paymentPlanInput ? "deposit" : "full");
+
         const memberDoc = await findMember(req.params.memberId);
         if (!memberDoc) {
             return res.status(404).json({ message: "Member not found" });
         }
-        const memberForbidden = forbidIfOutOfLocationScope(req, memberDoc);
-        if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
         const member = memberDoc;
+
+        // Selling at a desk branch enrolls the member there so check-in/profile
+        // under that navbar scope succeeds (guests often start at another home).
+        const deskLocationRaw = req.body?.locationId || req.locationScope?.locationId || null;
+        let linkedDeskLocation = false;
+        if (deskLocationRaw) {
+            if (!userCanAccessLocation(req.user, req.tenant, deskLocationRaw) && req.user.role !== "Owner") {
+                return res.status(403).json({
+                    code: "LOCATION_FORBIDDEN",
+                    message: "You do not have access to this location",
+                });
+            }
+            const linkResult = linkMemberToDeskLocation(member, deskLocationRaw);
+            linkedDeskLocation = linkResult.linked;
+        }
+
+        const memberForbidden = forbidIfOutOfLocationScope(req, member);
+        if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
 
         if (member.isBlocked) {
             return res.status(403).json({ message: "Cannot assign package — member is blocked" });
@@ -2455,9 +2483,7 @@ const assignPackage = async (req, res) => {
         }
 
         const { packageEligibleForMemberLocations } = require("../utils/packageLocationEligibility");
-        const preferredLocationId = req.body?.locationId
-            || req.locationScope?.locationId
-            || member.locationId;
+        const preferredLocationId = deskLocationRaw || member.locationId;
         if (!packageEligibleForMemberLocations(
             basePkg,
             memberLinkedLocationIds(member),
@@ -2490,6 +2516,47 @@ const assignPackage = async (req, res) => {
             invitationLimit: Number(invitationLimit) || 0,
             renewalDiscountPercent: Number(renewalDiscountPercent) || 0,
         };
+
+        const {
+            buildDepositPaymentPlan,
+            buildInstallmentPaymentPlan,
+            buildFullPaymentPlan,
+        } = require("../services/billing/memberPaymentPlan");
+        // Deposit / full can be built before start resolution; installments need start for dueAt.
+        let builtPaymentPlan = undefined;
+        if (paymentMode === "deposit") {
+            try {
+                builtPaymentPlan = buildDepositPaymentPlan({
+                    listPrice: paymentPlanInput?.listPrice ?? terms.price,
+                    amountPaid: paymentPlanInput?.deposit?.initialPaid ?? pricePaid,
+                    percent: paymentPlanInput?.deposit?.initialPercent,
+                    settleBy: paymentPlanInput?.deposit?.settleBy,
+                    settleByMode: paymentPlanInput?.deposit?.settleByMode,
+                    periodDays: paymentPlanInput?.deposit?.periodDays,
+                    method: paymentPlanInput?.method,
+                    recordedBy: req.user.id,
+                });
+            } catch (planErr) {
+                return res.status(planErr.statusCode || 400).json({
+                    code: planErr.code,
+                    message: planErr.message,
+                });
+            }
+        } else if (paymentMode === "full") {
+            try {
+                builtPaymentPlan = buildFullPaymentPlan({
+                    listPrice: paymentPlanInput?.listPrice ?? terms.price,
+                    amountPaid: pricePaid,
+                    method: paymentPlanInput?.method,
+                    recordedBy: req.user.id,
+                });
+            } catch (planErr) {
+                return res.status(planErr.statusCode || 400).json({
+                    code: planErr.code,
+                    message: planErr.message,
+                });
+            }
+        }
 
         let packageToAssign = basePkg._id;
         let packageName = basePkg.name;
@@ -2542,6 +2609,28 @@ const assignPackage = async (req, res) => {
         }
         const start = resolvedStart.start;
 
+        if (paymentMode === "installments") {
+            try {
+                const meta = paymentPlanInput?.installmentScheduleMeta || {};
+                builtPaymentPlan = buildInstallmentPaymentPlan({
+                    listPrice: paymentPlanInput?.listPrice ?? terms.price,
+                    initialPaid: pricePaid,
+                    rows: paymentPlanInput?.installments || null,
+                    count: meta.count,
+                    dueMode: meta.dueMode || "equal_splits",
+                    dayOfMonth: meta.dayOfMonth,
+                    startDate: start,
+                    method: paymentPlanInput?.method,
+                    recordedBy: req.user.id,
+                });
+            } catch (planErr) {
+                return res.status(planErr.statusCode || 400).json({
+                    code: planErr.code,
+                    message: planErr.message,
+                });
+            }
+        }
+
         const overlapError = upgrading
             ? null
             : validateNoOverlappingSubscription(member.subscriptions, start, now, assignActivityType);
@@ -2576,13 +2665,18 @@ const assignPackage = async (req, res) => {
         if (start <= new Date()) {
             member.status = "active";
         }
+        const cashPaid = builtPaymentPlan
+            ? Number(builtPaymentPlan.amountPaidTotal)
+            : Number(pricePaid);
+
         member.subscriptions.push({
             subscriptionId,
             package: packageToAssign,
             packageSnapshot: buildPackageSnapshot(snapshotSource),
             startDate: start,
             endDate,
-            pricePaid: Number(pricePaid),
+            // Member revenue = cash collected so far only.
+            pricePaid: cashPaid,
             discountPercent: Number(discountPercent) || 0,
             sessionsUsed: 0,
             subscriptionStatus: "active",
@@ -2591,6 +2685,7 @@ const assignPackage = async (req, res) => {
             createdBy: req.user.id,
             approvedBy: req.user.id,
             salesManager: null,
+            ...(builtPaymentPlan ? { paymentPlan: builtPaymentPlan } : {}),
         });
         // Only reset counters if new package starts now (not for future-scheduled packages)
         if (start <= new Date()) {
@@ -2598,6 +2693,14 @@ const assignPackage = async (req, res) => {
             member.invitationsUsed = 0;
         }
         const assignmentLabel = upgrading ? "upgraded" : "assigned";
+        if (linkedDeskLocation) {
+            member.userlog.push({
+                type: "other",
+                text: "Linked to an additional branch",
+                createdBy: req.user.id,
+                locationId: deskLocationRaw,
+            });
+        }
         member.userlog.push({
             type: hadSubscription ? "renewal" : "other",
             text: packageTermsDiffer(basePkg, terms)
@@ -4355,6 +4458,233 @@ const getMemberImportJob = async (req, res) => {
     }
 };
 
+function findSubscriptionOnMember(member, subscriptionId) {
+    const ref = String(subscriptionId);
+    return (member.subscriptions || []).find(
+        (s) => String(s._id) === ref || (s.subscriptionId != null && String(s.subscriptionId) === ref)
+    );
+}
+
+function clearPaymentPlanAlert(memberDoc, sub) {
+    if (!sub.paymentPlan?.restriction?.alertId) return;
+    const alert = (memberDoc.alerts || []).id?.(sub.paymentPlan.restriction.alertId)
+        || (memberDoc.alerts || []).find((a) => String(a._id) === String(sub.paymentPlan.restriction.alertId));
+    if (alert) alert.active = false;
+}
+
+/**
+ * Extend deposit settleBy or installment dueAt (Owner / GM / Sales Manager).
+ * POST .../deposit/extend and .../payment-plan/extend
+ */
+const extendDepositSettleBy = async (req, res) => {
+    try {
+        const { settleBy, periodDays, dueAt, installmentIndex } = req.body || {};
+        const memberDoc = await findMember(req.params.memberId);
+        if (!memberDoc) return res.status(404).json({ message: "Member not found" });
+        const memberForbidden = forbidIfOutOfLocationScope(req, memberDoc);
+        if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
+
+        const sub = findSubscriptionOnMember(memberDoc, req.params.subscriptionId);
+        if (!sub) return res.status(404).json({ message: "Subscription not found" });
+
+        const {
+            extendSettleBy,
+            extendInstallmentDue,
+        } = require("../services/billing/memberPaymentPlan");
+        try {
+            if (sub.paymentPlan?.mode === "installments") {
+                extendInstallmentDue(sub, {
+                    installmentIndex: installmentIndex ?? null,
+                    dueAt: dueAt || settleBy,
+                });
+            } else {
+                extendSettleBy(sub, { settleBy: settleBy || dueAt, periodDays });
+            }
+        } catch (err) {
+            return res.status(err.statusCode || 400).json({ code: err.code, message: err.message });
+        }
+
+        clearPaymentPlanAlert(memberDoc, sub);
+
+        const label = sub.paymentPlan?.mode === "installments"
+            ? `Installment due date extended to ${new Date(dueAt || settleBy).toISOString().slice(0, 10)}`
+            : `Deposit settle-by extended to ${new Date(sub.paymentPlan.deposit.settleBy).toISOString().slice(0, 10)}`;
+        memberDoc.userlog.push({
+            type: "other",
+            text: label,
+            createdBy: req.user.id,
+        });
+        await memberDoc.save();
+        res.json({ message: label, subscription: sub });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+/**
+ * Record payment / settle deposit or installment plan (Owner / GM / Sales Manager).
+ * POST .../deposit/settle and .../payment-plan/pay
+ */
+const settleMemberDeposit = async (req, res) => {
+    try {
+        const {
+            amountPaid = 0,
+            waiveRemainder = false,
+            note,
+            installmentIndex,
+            method,
+        } = req.body || {};
+        const cash = Number(amountPaid) || 0;
+        if (cash <= 0 && !waiveRemainder) {
+            return res.status(400).json({
+                message: "Provide amountPaid greater than zero, or set waiveRemainder to true",
+            });
+        }
+
+        const memberDoc = await findMember(req.params.memberId);
+        if (!memberDoc) return res.status(404).json({ message: "Member not found" });
+        const memberForbidden = forbidIfOutOfLocationScope(req, memberDoc);
+        if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
+
+        const sub = findSubscriptionOnMember(memberDoc, req.params.subscriptionId);
+        if (!sub) return res.status(404).json({ message: "Subscription not found" });
+
+        const {
+            settleDeposit,
+            recordInstallmentPayment,
+        } = require("../services/billing/memberPaymentPlan");
+        try {
+            if (sub.paymentPlan?.mode === "installments") {
+                recordInstallmentPayment(sub, {
+                    amountPaid: cash,
+                    waiveRemainder: Boolean(waiveRemainder),
+                    installmentIndex: installmentIndex ?? null,
+                    method,
+                    recordedBy: req.user.id,
+                    note,
+                });
+            } else {
+                settleDeposit(sub, {
+                    amountPaid: cash,
+                    waiveRemainder: Boolean(waiveRemainder),
+                    method,
+                    recordedBy: req.user.id,
+                    note,
+                });
+            }
+        } catch (err) {
+            return res.status(err.statusCode || 400).json({ code: err.code, message: err.message });
+        }
+
+        // Keep pricePaid = cash collected so far (revenue).
+        if (cash > 0) {
+            sub.pricePaid = Number(sub.paymentPlan.amountPaidTotal) || (Number(sub.pricePaid) + cash);
+        }
+
+        clearPaymentPlanAlert(memberDoc, sub);
+
+        const modeLabel = sub.paymentPlan?.mode === "installments" ? "Installment" : "Deposit";
+        memberDoc.userlog.push({
+            type: "other",
+            text: waiveRemainder && cash <= 0
+                ? `${modeLabel} remainder waived`
+                : `${modeLabel} payment recorded${cash > 0 ? ` (+${cash} collected)` : ""}${waiveRemainder ? " (remainder waived)" : ""}`,
+            createdBy: req.user.id,
+        });
+        await memberDoc.save();
+        res.json({
+            message: `${modeLabel} payment recorded`,
+            subscription: sub,
+            member: memberDoc,
+        });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+/**
+ * Adjust agreed amount on a pending/partial installment (Owner / GM / Sales Manager).
+ * POST .../payment-plan/adjust
+ */
+const adjustMemberInstallment = async (req, res) => {
+    try {
+        const { installmentIndex, agreedAmount, reason } = req.body || {};
+        const memberDoc = await findMember(req.params.memberId);
+        if (!memberDoc) return res.status(404).json({ message: "Member not found" });
+        const memberForbidden = forbidIfOutOfLocationScope(req, memberDoc);
+        if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
+
+        const sub = findSubscriptionOnMember(memberDoc, req.params.subscriptionId);
+        if (!sub) return res.status(404).json({ message: "Subscription not found" });
+
+        const { adjustInstallmentAgreed } = require("../services/billing/memberPaymentPlan");
+        try {
+            adjustInstallmentAgreed(sub, {
+                installmentIndex,
+                agreedAmount,
+                reason,
+                by: req.user.id,
+            });
+        } catch (err) {
+            return res.status(err.statusCode || 400).json({ code: err.code, message: err.message });
+        }
+
+        memberDoc.userlog.push({
+            type: "other",
+            text: `Installment #${installmentIndex} agreed amount set to ${agreedAmount}${reason ? ` (${reason})` : ""}`,
+            createdBy: req.user.id,
+        });
+        await memberDoc.save();
+        res.json({ message: "Installment adjusted", subscription: sub });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+/**
+ * Terminate a deposit or installment package early (Owner / GM / Sales Manager).
+ * POST .../deposit/terminate and .../payment-plan/terminate
+ */
+const terminateDepositPackage = async (req, res) => {
+    try {
+        const { reason } = req.body || {};
+        const memberDoc = await findMember(req.params.memberId);
+        if (!memberDoc) return res.status(404).json({ message: "Member not found" });
+        const memberForbidden = forbidIfOutOfLocationScope(req, memberDoc);
+        if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
+
+        const sub = findSubscriptionOnMember(memberDoc, req.params.subscriptionId);
+        if (!sub) return res.status(404).json({ message: "Subscription not found" });
+        if (!sub.paymentPlan || !["deposit", "installments"].includes(sub.paymentPlan.mode)) {
+            return res.status(400).json({ message: "Subscription has no open payment plan" });
+        }
+
+        const modeLabel = sub.paymentPlan.mode === "installments" ? "Installment" : "Deposit";
+        sub.cancelled = true;
+        sub.cancelledAt = new Date();
+        sub.cancelledBy = req.user.id;
+        sub.cancelReason = reason || `${modeLabel} package terminated`;
+        sub.subscriptionStatus = "cancelled";
+        sub.paymentPlan.status = "cancelled";
+        if (!sub.paymentPlan.restriction) sub.paymentPlan.restriction = {};
+        sub.paymentPlan.restriction.blockedForPayment = false;
+        sub.paymentPlan.restriction.resolvedBy = req.user.id;
+        sub.paymentPlan.restriction.resolvedAt = new Date();
+        sub.paymentPlan.restriction.resolution = "terminated";
+        clearPaymentPlanAlert(memberDoc, sub);
+
+        memberDoc.userlog.push({
+            type: "other",
+            text: `${modeLabel} package terminated${reason ? `: ${reason}` : ""}`,
+            createdBy: req.user.id,
+        });
+        await memberDoc.save();
+        res.json({ message: `${modeLabel} package terminated`, subscription: sub });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
 module.exports = {
     createMember,
     updateMember,
@@ -4375,6 +4705,10 @@ module.exports = {
     getAllNotes,
     assignPackage,
     updateSubscription,
+    extendDepositSettleBy,
+    settleMemberDeposit,
+    adjustMemberInstallment,
+    terminateDepositPackage,
     getTodayCheckIns,
     uploadNationalId,
     uploadProfilePhoto,

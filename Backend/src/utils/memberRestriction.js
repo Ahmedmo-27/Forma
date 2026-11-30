@@ -34,12 +34,52 @@ async function maybeClearExpiredSuspension(member, { save = true } = {}) {
     return true;
 }
 
-function checkInDeniedMessage(member) {
-    if (!isMemberRestricted(member)) return null;
-    if (isTimedSuspension(member)) {
-        return "Cannot check in — member is suspended";
+/**
+ * Structured check-in denial for API responses.
+ * Payment blocks include `code` + `details` for frontend errorCatalog localization.
+ */
+function checkInDeniedPayload(member, now = new Date()) {
+    if (isMemberRestricted(member)) {
+        if (isTimedSuspension(member)) {
+            return {
+                code: "CHECKIN_MEMBER_SUSPENDED",
+                message: "Cannot check in — member is suspended",
+            };
+        }
+        return {
+            code: "CHECKIN_MEMBER_BLOCKED",
+            message: "Cannot check in — member is blocked",
+        };
     }
-    return "Cannot check in — member is blocked";
+
+    try {
+        const {
+            findActivePaymentBlockedSubscription,
+            paymentBlockedPayload,
+        } = require("../services/billing/memberPaymentPlan");
+        const blockedSub = findActivePaymentBlockedSubscription(member?.subscriptions, now);
+        if (blockedSub) return paymentBlockedPayload(blockedSub);
+    } catch (_) {
+        // Helper load failure must not break check-in for unrelated members.
+    }
+
+    return null;
+}
+
+function checkInDeniedMessage(member, now = new Date()) {
+    const payload = checkInDeniedPayload(member, now);
+    return payload ? payload.message : null;
+}
+
+/** Express helper: send 403 with code/details when denied; returns true if a response was sent. */
+function sendCheckInDenied(res, member, now = new Date()) {
+    const payload = checkInDeniedPayload(member, now);
+    if (!payload) return false;
+    const body = { message: payload.message };
+    if (payload.code) body.code = payload.code;
+    if (payload.details) body.details = payload.details;
+    res.status(403).json(body);
+    return true;
 }
 
 module.exports = {
@@ -49,4 +89,6 @@ module.exports = {
     clearRestrictionFields,
     maybeClearExpiredSuspension,
     checkInDeniedMessage,
+    checkInDeniedPayload,
+    sendCheckInDenied,
 };

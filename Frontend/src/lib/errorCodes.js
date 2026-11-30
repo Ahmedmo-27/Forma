@@ -191,6 +191,31 @@ export const ERROR_CODES = {
     category: "front_desk",
     retryable: true,
   },
+  CHECKIN_MEMBER_SUSPENDED: {
+    code: "CHECKIN_MEMBER_SUSPENDED",
+    status: 403,
+    category: "front_desk",
+    retryable: false,
+  },
+  PACKAGE_DEPOSIT_OVERDUE: {
+    code: "PACKAGE_DEPOSIT_OVERDUE",
+    status: 403,
+    category: "front_desk",
+    retryable: false,
+  },
+  PACKAGE_INSTALLMENT_OVERDUE: {
+    code: "PACKAGE_INSTALLMENT_OVERDUE",
+    status: 403,
+    category: "front_desk",
+    retryable: false,
+  },
+  /** @deprecated Prefer PACKAGE_DEPOSIT_OVERDUE / PACKAGE_INSTALLMENT_OVERDUE */
+  PACKAGE_PAYMENT_BLOCKED: {
+    code: "PACKAGE_PAYMENT_BLOCKED",
+    status: 403,
+    category: "front_desk",
+    retryable: false,
+  },
 
   // Data & Conflict
   VALIDATION_FAILED: {

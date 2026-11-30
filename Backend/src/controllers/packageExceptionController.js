@@ -14,6 +14,8 @@ const { writeAudit } = require("../utils/audit");
 const { buildPackageSnapshot } = require("../utils/packageSnapshot");
 const { resolveNextPackageStart, validateNoOverlappingSubscription } = require("../utils/subscriptionUtils");
 const { nextMemberId, nextSubscriptionId } = require("../utils/sequence");
+const { userCanAccessLocation } = require("../utils/locationScope");
+const { linkMemberToDeskLocation } = require("../utils/memberLocations");
 
 const calcEndDate = (startDate, duration) => {
     const end = new Date(startDate);
@@ -137,13 +139,53 @@ const applyApprovedException = async (request, reviewerId) => {
     const hadSubscription = member.subscriptions?.length > 0;
     const startsNowOrPast = startDate <= new Date();
 
+    let paymentPlan;
+    if (request.paymentPlan?.mode === "deposit") {
+        const { buildDepositPaymentPlan } = require("../services/billing/memberPaymentPlan");
+        paymentPlan = buildDepositPaymentPlan({
+            listPrice: request.paymentPlan.listPrice ?? request.price,
+            amountPaid: request.paymentPlan.deposit?.initialPaid ?? request.pricePaid,
+            percent: request.paymentPlan.deposit?.initialPercent,
+            settleBy: request.paymentPlan.deposit?.settleBy,
+            settleByMode: request.paymentPlan.deposit?.settleByMode,
+            periodDays: request.paymentPlan.deposit?.periodDays,
+            method: request.paymentPlan.method,
+            recordedBy: reviewerId,
+        });
+    } else if (request.paymentPlan?.mode === "installments") {
+        const { buildInstallmentPaymentPlan } = require("../services/billing/memberPaymentPlan");
+        const meta = request.paymentPlan.installmentScheduleMeta || {};
+        paymentPlan = buildInstallmentPaymentPlan({
+            listPrice: request.paymentPlan.listPrice ?? request.price,
+            initialPaid: request.pricePaid,
+            rows: request.paymentPlan.installments?.length
+                ? request.paymentPlan.installments
+                : null,
+            count: meta.count,
+            dueMode: meta.dueMode || "equal_splits",
+            dayOfMonth: meta.dayOfMonth,
+            startDate,
+            method: request.paymentPlan.method,
+            recordedBy: reviewerId,
+        });
+    } else if (request.paymentPlan?.mode === "full" || request.paymentPlan?.method) {
+        const { buildFullPaymentPlan } = require("../services/billing/memberPaymentPlan");
+        paymentPlan = buildFullPaymentPlan({
+            listPrice: request.paymentPlan?.listPrice ?? request.price,
+            amountPaid: request.pricePaid,
+            method: request.paymentPlan?.method,
+            recordedBy: reviewerId,
+        });
+    }
+
     const subscription = {
         subscriptionId,
         package: packageId,
         packageSnapshot: buildPackageSnapshot(snapshotSource),
         startDate,
         endDate,
-        pricePaid: request.pricePaid,
+        // Cash collected so far (deposit initial or full).
+        pricePaid: paymentPlan ? paymentPlan.amountPaidTotal : request.pricePaid,
         discountPercent: request.discountPercent ?? 0,
         sessionsUsed: 0,
         subscriptionStatus: "active",
@@ -152,6 +194,7 @@ const applyApprovedException = async (request, reviewerId) => {
         createdBy: request.proposedBy,
         approvedBy: reviewerId,
         salesManager: request.proposedBy,
+        ...(paymentPlan ? { paymentPlan } : {}),
     };
 
     if (!member.memberId) {
@@ -169,6 +212,20 @@ const applyApprovedException = async (request, reviewerId) => {
     }
     member.subscriptions.push(subscription);
     member.PT_sessions = (member.PT_sessions || 0) + freePtSessions;
+
+    const deskLocationId = request.locationId || null;
+    if (deskLocationId) {
+        const linkResult = linkMemberToDeskLocation(member, deskLocationId);
+        if (linkResult.linked) {
+            member.userlog.push({
+                type: "other",
+                text: "Linked to an additional branch",
+                createdBy: reviewerId,
+                locationId: deskLocationId,
+            });
+        }
+    }
+
     member.userlog.push({
         type: hadSubscription ? "renewal" : "other",
         text: upgrading
@@ -205,6 +262,8 @@ const createException = async (req, res) => {
             endDate,
             reason,
             upgrade,
+            paymentPlan: paymentPlanInput,
+            locationId: bodyLocationId,
         } = req.body;
 
         if (!memberId || !basePackageId) {
@@ -214,6 +273,16 @@ const createException = async (req, res) => {
         const member = await findMemberByIdentifier(memberId);
         if (!member) {
             return res.status(404).json({ message: "Member not found" });
+        }
+
+        const deskLocationRaw = bodyLocationId || req.locationScope?.locationId || null;
+        if (deskLocationRaw) {
+            if (!userCanAccessLocation(req.user, req.tenant, deskLocationRaw) && req.user.role !== "Owner") {
+                return res.status(403).json({
+                    code: "LOCATION_FORBIDDEN",
+                    message: "You do not have access to this location",
+                });
+            }
         }
 
         const basePkg = await Package.findById(basePackageId);
@@ -277,6 +346,79 @@ const createException = async (req, res) => {
             resolvedEndDate = customEnd;
         }
 
+        if (paymentPlanInput?.mode === "deposit") {
+            const initial = Number(paymentPlanInput.deposit?.initialPaid ?? pricePaid);
+            if (!(initial > 0) && !(Number(paymentPlanInput.deposit?.initialPercent) > 0)) {
+                return res.status(400).json({
+                    code: "DEPOSIT_ZERO_NOT_ALLOWED",
+                    message: "Deposit must be greater than zero",
+                });
+            }
+        }
+        if (paymentPlanInput?.mode === "installments") {
+            if (!(Number(pricePaid) > 0)) {
+                return res.status(400).json({
+                    code: "DEPOSIT_ZERO_NOT_ALLOWED",
+                    message: "First installment payment must be greater than zero",
+                });
+            }
+            const meta = paymentPlanInput.installmentScheduleMeta || {};
+            const rows = paymentPlanInput.installments;
+            if ((!rows || rows.length < 2) && !(Number(meta.count) >= 2)) {
+                return res.status(400).json({
+                    code: "INSTALLMENT_COUNT",
+                    message: "Installments require at least 2 rows or count >= 2",
+                });
+            }
+        }
+
+        const storedPaymentPlan = (() => {
+            if (!paymentPlanInput?.mode && !paymentPlanInput?.method) return undefined;
+            if (!paymentPlanInput?.mode || paymentPlanInput.mode === "full") {
+                return {
+                    mode: "full",
+                    listPrice: paymentPlanInput.listPrice ?? price ?? basePkg.price,
+                    method: paymentPlanInput.method || null,
+                };
+            }
+            if (paymentPlanInput.mode === "deposit") {
+                return {
+                    mode: "deposit",
+                    listPrice: paymentPlanInput.listPrice ?? price ?? basePkg.price,
+                    method: paymentPlanInput.method || null,
+                    deposit: {
+                        initialPaid: paymentPlanInput.deposit?.initialPaid ?? pricePaid ?? null,
+                        initialPercent: paymentPlanInput.deposit?.initialPercent ?? null,
+                        settleBy: paymentPlanInput.deposit?.settleBy
+                            ? new Date(paymentPlanInput.deposit.settleBy)
+                            : null,
+                        settleByMode: paymentPlanInput.deposit?.settleByMode || "date",
+                        periodDays: paymentPlanInput.deposit?.periodDays ?? null,
+                    },
+                };
+            }
+            if (paymentPlanInput.mode === "installments") {
+                const meta = paymentPlanInput.installmentScheduleMeta || {};
+                return {
+                    mode: "installments",
+                    listPrice: paymentPlanInput.listPrice ?? price ?? basePkg.price,
+                    method: paymentPlanInput.method || null,
+                    installmentScheduleMeta: {
+                        dueMode: meta.dueMode || "equal_splits",
+                        dayOfMonth: meta.dayOfMonth ?? null,
+                        count: meta.count ?? paymentPlanInput.installments?.length ?? null,
+                    },
+                    installments: Array.isArray(paymentPlanInput.installments)
+                        ? paymentPlanInput.installments.map((row) => ({
+                            agreedAmount: row.agreedAmount ?? null,
+                            agreedPercent: row.agreedPercent ?? null,
+                        }))
+                        : [],
+                };
+            }
+            return undefined;
+        })();
+
         const request = await PackageExceptionRequest.create({
             member: member._id,
             basePackage: basePkg._id,
@@ -298,7 +440,10 @@ const createException = async (req, res) => {
             endDate: resolvedEndDate,
             isUpgrade: upgrading,
             reason: reason ?? null,
+            locationId: deskLocationRaw || null,
             notificationMessage,
+            // Sales/Receptionist may request deposit or installments; Owner/GM/Accountant approve.
+            ...(storedPaymentPlan ? { paymentPlan: storedPaymentPlan } : {}),
         });
 
         const approvers = await User.find({

@@ -17,6 +17,7 @@ import { useAuth } from '../context/AuthContext';
 import { hasAccess } from '../lib/access';
 import { useI18n } from '../i18n/useI18n';
 import { tr } from '../i18n/translate';
+import { PAYMENT_METHODS } from '../lib/paymentMethods';
 
 // Values are sent to the API as-is; labels are translated at render time.
 const SOURCES = [
@@ -35,6 +36,7 @@ const EMPTY_PKG = {
   freezeLimitDays: '0',
   invitationLimit: '0',
   renewalDiscountPercent: '0',
+  paymentMethod: 'cash',
 };
 
 export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesRep = null, initialPhone = '' }) {
@@ -238,6 +240,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
       freezeLimitDays: String(pkg.freezeLimitDays ?? 0),
       invitationLimit: String(pkg.invitationLimit ?? 0),
       renewalDiscountPercent: String(pkg.renewalDiscountPercent ?? 0),
+      paymentMethod: pkgForm.paymentMethod || 'cash',
     });
   };
 
@@ -255,9 +258,18 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
       toast.error(t('Price paid must be greater than zero.'));
       return;
     }
+    if (!pkgForm.paymentMethod) {
+      toast.error(t('Select a payment method.'));
+      return;
+    }
 
     setLoading(true);
     try {
+      const paymentPlan = {
+        mode: 'full',
+        listPrice: Number(pkgForm.price) || undefined,
+        method: pkgForm.paymentMethod,
+      };
       const payload = {
         packageId: pkgForm.packageId,
         name: pkgForm.name.trim(),
@@ -270,6 +282,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
         pricePaid: Number(pkgForm.pricePaid),
         discountPercent: Number(pkgForm.discountPercent) || 0,
         locationId: form.locationId || undefined,
+        paymentPlan,
       };
 
       if (canAssignDirectly) {
@@ -290,6 +303,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
           pricePaid: payload.pricePaid,
           discountPercent: payload.discountPercent,
           reason: null,
+          paymentPlan,
         });
         toast.success(t('Package request sent for Owner, GM, or Accountant approval.'));
       }
@@ -381,6 +395,15 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
                 value={pkgForm.discountPercent}
                 onChange={(e) => setPkg('discountPercent', e.target.value)}
               />
+              <Select
+                label={t('Payment method')}
+                value={pkgForm.paymentMethod || 'cash'}
+                onChange={(e) => setPkg('paymentMethod', e.target.value)}
+              >
+                {PAYMENT_METHODS.map((m) => (
+                  <option key={m.value} value={m.value}>{t(m.label)}</option>
+                ))}
+              </Select>
             </div>
           </div>
         ) : (

@@ -23,6 +23,8 @@ const {
     invitationSchema,
     assignPackageSchema,
     updateSubscriptionSchema,
+    recordPaymentPlanPaymentSchema,
+    adjustInstallmentSchema,
     blockMemberSchema,
     suspendMemberSchema,
 } = require("../validation/schemas");
@@ -50,6 +52,10 @@ const {
     switchCoach,
     assignPackage,
     updateSubscription,
+    extendDepositSettleBy,
+    settleMemberDeposit,
+    adjustMemberInstallment,
+    terminateDepositPackage,
     getTodayCheckIns,
     uploadNationalId,
     uploadProfilePhoto,
@@ -135,6 +141,69 @@ router.patch(
     validate(updateSubscriptionSchema),
     autoInvalidate(["members", "revenue", "contracts"]),
     updateSubscription
+);
+// Payment-plan actions (deposit + installments): Owner / GM / Sales Manager.
+const paymentPlanRoles = ["packages", "Owner", "General Manager", "Sales Manager"];
+router.post(
+    "/:memberId/subscriptions/:subscriptionId/deposit/extend",
+    protect,
+    allowRoles(...paymentPlanRoles),
+    requireFeature("packages"),
+    validate(recordPaymentPlanPaymentSchema),
+    autoInvalidate(["members", "revenue"]),
+    extendDepositSettleBy
+);
+router.post(
+    "/:memberId/subscriptions/:subscriptionId/deposit/settle",
+    protect,
+    allowRoles(...paymentPlanRoles),
+    requireFeature("packages"),
+    validate(recordPaymentPlanPaymentSchema),
+    autoInvalidate(["members", "revenue", "contracts"]),
+    settleMemberDeposit
+);
+router.post(
+    "/:memberId/subscriptions/:subscriptionId/deposit/terminate",
+    protect,
+    allowRoles(...paymentPlanRoles),
+    requireFeature("packages"),
+    autoInvalidate(["members", "revenue", "contracts"]),
+    terminateDepositPackage
+);
+router.post(
+    "/:memberId/subscriptions/:subscriptionId/payment-plan/extend",
+    protect,
+    allowRoles(...paymentPlanRoles),
+    requireFeature("packages"),
+    validate(recordPaymentPlanPaymentSchema),
+    autoInvalidate(["members", "revenue"]),
+    extendDepositSettleBy
+);
+router.post(
+    "/:memberId/subscriptions/:subscriptionId/payment-plan/pay",
+    protect,
+    allowRoles(...paymentPlanRoles),
+    requireFeature("packages"),
+    validate(recordPaymentPlanPaymentSchema),
+    autoInvalidate(["members", "revenue", "contracts"]),
+    settleMemberDeposit
+);
+router.post(
+    "/:memberId/subscriptions/:subscriptionId/payment-plan/adjust",
+    protect,
+    allowRoles(...paymentPlanRoles),
+    requireFeature("packages"),
+    validate(adjustInstallmentSchema),
+    autoInvalidate(["members", "revenue"]),
+    adjustMemberInstallment
+);
+router.post(
+    "/:memberId/subscriptions/:subscriptionId/payment-plan/terminate",
+    protect,
+    allowRoles(...paymentPlanRoles),
+    requireFeature("packages"),
+    autoInvalidate(["members", "revenue", "contracts"]),
+    terminateDepositPackage
 );
 router.patch("/:memberId/national-id", protect, allowRoles("accounting_dashboard", "Accountant", "Owner"), uploadLimiter, uploadSingle("nationalIdFile"), autoInvalidate(["members"]), uploadNationalId);
 router.patch("/:memberId/photo", protect, allowRoles("members", "Accountant", "Owner", "Receptionist"), uploadLimiter, uploadSinglePhoto("photoFile"), autoInvalidate(["members"]), uploadProfilePhoto);

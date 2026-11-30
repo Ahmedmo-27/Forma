@@ -18,6 +18,10 @@ const notificationSchema = new mongoose.Schema({
             "coach_rep_request_pending",
             "maintenance_due",
             "staff_identity_resolved",
+            // Platform / member payment-plan reminders (Phase 1+)
+            "subscription_reminder",
+            "subscription_overdue",
+            "package_payment_overdue",
         ],
         required: true,
     },
