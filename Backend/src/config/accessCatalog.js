@@ -358,7 +358,7 @@ const ACCESS_CATALOG = [
     {
         key: "contracts",
         label: "Contracts",
-        description: "View member contract history",
+        description: "View member contract history (Sales see only their own sales)",
         icon: "ScrollText",
         group: "Accountant",
         domain: "accounting",

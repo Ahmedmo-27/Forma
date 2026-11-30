@@ -11,6 +11,8 @@ const FINANCE_ROLES = ["Accountant", "Owner", "General Manager", "Sales Manager"
 
 const PACKAGE_FIELDS = "name duration activityType price freezeLimitDays invitationLimit renewalDiscountPercent hasException description";
 
+const userRefId = (ref) => ref?._id?.toString?.() ?? ref?.toString?.() ?? null;
+
 const matchAcceptedRequest = (requests, memberId, sub, timeZone = CAIRO_ZONE) =>
     requests.find(
         (req) =>
@@ -43,7 +45,7 @@ const resolveContractMeta = (sub, memberId, acceptedRequests, financeUserIds, ti
         };
     }
 
-    const createdById = sub.createdBy?._id?.toString() ?? sub.createdBy?.toString();
+    const createdById = userRefId(sub.createdBy);
     if (createdById && financeUserIds.has(createdById) && !sub.salesManager) {
         return {
             approvedBy: sub.createdBy,
@@ -61,6 +63,12 @@ const resolveContractMeta = (sub, memberId, acceptedRequests, financeUserIds, ti
     }
 
     return null;
+};
+
+/** Sales reps only see contracts they sold (salesManager) or personally created. */
+const isSalesOwnContract = (sub, meta, salesUserId) => {
+    if (!salesUserId) return false;
+    return userRefId(meta.salesManager) === salesUserId || userRefId(sub.createdBy) === salesUserId;
 };
 
 const inDateRange = (date, dateFrom, dateTo, timeZone = CAIRO_ZONE) => {
@@ -83,6 +91,10 @@ const getContracts = async (req, res) => {
         const timeZone = req.tenant?.settings?.locale?.timezone || CAIRO_ZONE;
         const { page, limit, skip } = parsePagination(req.query);
         const { dateFrom, dateTo } = req.query;
+        const salesScoped = req.user?.role === "Sales";
+        const salesUserId = salesScoped
+            ? (req.user.id?.toString() || req.user._id?.toString() || null)
+            : null;
 
         const memberFilter = {
             "subscriptions.0": { $exists: true },
@@ -108,6 +120,7 @@ const getContracts = async (req, res) => {
             member.subscriptions.forEach((sub) => {
                 const meta = resolveContractMeta(sub, member._id, acceptedRequests, financeUserIds, timeZone);
                 if (!meta) return;
+                if (salesScoped && !isSalesOwnContract(sub, meta, salesUserId)) return;
 
                 const addedAt = sub.createdAt ?? sub.startDate;
                 if (!inDateRange(addedAt, dateFrom, dateTo, timeZone)) return;
@@ -177,4 +190,4 @@ const getContracts = async (req, res) => {
     }
 };
 
-module.exports = { getContracts };
+module.exports = { getContracts, isSalesOwnContract, resolveContractMeta };

@@ -158,7 +158,14 @@ export default function Management() {
               <MgmtCard walkthrough="mgmt-create-staff" icon={UserRound} title={t('Create Staff Account')} sub={t('Create a new staff account')} to="/sales/staff" iconBg="#FFF7ED" />
             )}
             {show.contracts && (
-              <MgmtCard walkthrough="mgmt-contracts" icon={ScrollText} title={t('Contracts')}   sub={t('All member contracts')}             to="/accounting/contract-history" iconBg="#FFF7ED" />
+              <MgmtCard
+                walkthrough="mgmt-contracts"
+                icon={ScrollText}
+                title={t('Contracts')}
+                sub={user?.role === 'Sales' ? t('Your sold contracts') : t('All member contracts')}
+                to="/accounting/contract-history"
+                iconBg="#FFF7ED"
+              />
             )}
             {show.coachTeam && (
               <MgmtCard walkthrough="mgmt-coach-team" icon={Users} title={t('Coach Team')}  sub={t('Coach team overview & stats')}      to="/coach/team"   iconBg="#FFF7ED" />
