@@ -176,8 +176,8 @@ export default function MemberQrButton({ member, onSent }) {
       body.append("kind", "qr_checkin");
       body.append("code", String(code));
 
-      const targetId = member.memberId || member._id;
-      if (targetId) body.append("memberId", String(targetId));
+      // Use Mongo _id for lookup — bare memberId numbers can collide with a guest systemId.
+      if (member._id) body.append("memberId", String(member._id));
       if (member.name) body.append("memberName", member.name);
 
       const res = await sendWhatsAppImage(body);

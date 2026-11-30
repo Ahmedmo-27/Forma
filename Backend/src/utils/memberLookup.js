@@ -49,10 +49,20 @@ function buildMemberFilter(id) {
     return null;
 }
 
-function findMemberByIdentifier(id) {
+async function findMemberByIdentifier(id) {
+    const value = String(id ?? "").trim();
+    // Bare numbers can collide (memberId 150 vs guest systemId 150). Prefer
+    // the subscriber memberId match so QR/WhatsApp/desk lookup don't land on a guest.
+    if (/^\d+$/.test(value)) {
+        const numId = Number(value);
+        const byMemberId = await Member.findOne({ memberId: numId });
+        if (byMemberId) return byMemberId;
+        return Member.findOne({ systemId: numId });
+    }
+
     const filter = buildMemberFilter(id);
     if (!filter) {
-        return Promise.resolve(null);
+        return null;
     }
     return Member.findOne(filter);
 }
