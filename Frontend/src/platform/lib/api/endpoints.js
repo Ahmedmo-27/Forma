@@ -175,6 +175,9 @@ export const apiConfirmPayment = (id, data, signal) =>
 export const apiRejectPayment = (id, data, signal) =>
   platformClient.post(`/billing/payments/${id}/reject`, data, { signal });
 
+export const apiRecordManualPayment = (data, signal) =>
+  platformClient.post("/billing/payments", data, { signal });
+
 // ==========================================
 // 6b. Feature trial requests
 // ==========================================

@@ -75,6 +75,7 @@ const {
     getPendingPayments,
     confirmPayment,
     rejectPayment,
+    recordManualPayment,
     getInvoices,
     downloadInvoice,
     processRefund,
@@ -234,6 +235,7 @@ router.post("/tenants/:id/impersonate", requirePlatformPermission(PERMISSIONS.SU
 // Billing & Payments Operations (Phase 4)
 // ==========================================
 router.get("/billing/payments", requirePlatformPermission(PERMISSIONS.BILLING_PAYMENTS), getPendingPayments);
+router.post("/billing/payments", requirePlatformPermission(PERMISSIONS.BILLING_PAYMENTS), autoInvalidate(["tenants", "analytics"], "platform"), recordManualPayment);
 router.post("/billing/payments/:id/confirm", requirePlatformPermission(PERMISSIONS.BILLING_PAYMENTS), autoInvalidate(["tenants", "analytics"], "platform"), confirmPayment);
 router.post("/billing/payments/:id/reject", requirePlatformPermission(PERMISSIONS.BILLING_PAYMENTS), autoInvalidate(["tenants", "analytics"], "platform"), rejectPayment);
 

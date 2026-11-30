@@ -36,6 +36,30 @@ const manualPaymentSchema = new mongoose.Schema(
             default: "EGP",
             uppercase: true,
         },
+        // Phase 2: distinguish platform deposit proofs from full-period payments.
+        // Legacy rows without these fields are treated as full_period / period.
+        paymentKind: {
+            type: String,
+            enum: ["full_period", "deposit", "deposit_settlement"],
+            default: "full_period",
+        },
+        /** How the gym paid: visa | cash | instapay_bank_transfer */
+        method: {
+            type: String,
+            enum: require("../constants/paymentMethods").MANUAL_PAYMENT_METHOD_ENUM,
+            default: "instapay_bank_transfer",
+        },
+        percentOfPlan: {
+            type: Number,
+            min: 0,
+            max: 100,
+            default: null,
+        },
+        appliedToward: {
+            type: String,
+            enum: ["period", "deposit"],
+            default: "period",
+        },
         status: {
             type: String,
             enum: ["pending", "confirmed", "rejected"],

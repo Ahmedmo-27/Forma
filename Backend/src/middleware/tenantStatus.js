@@ -41,19 +41,22 @@ async function enforceSubscriptionStatus(req, res, next) {
         const tenant = req.tenant;
         const now = new Date();
 
-        if (tenant.status === "suspended" || tenant.status === "cancelled") {
-            const message = `This gym is currently ${tenant.status}. Access is restricted.`;
-            return res.status(403).json({
-                error: {
-                    code: "TENANT_SUSPENDED",
-                    message,
-                    status: 403,
-                    requestId: req.requestId,
-                    details: { tenantStatus: tenant.status },
-                },
-                code: "TENANT_SUSPENDED",
-                message,
-            });
+        {
+            const { tenantLoginDeniedPayload } = require("../utils/tenantLoginGate");
+            const denied = tenantLoginDeniedPayload(tenant);
+            if (denied) {
+                return res.status(denied.status).json({
+                    error: {
+                        code: denied.code,
+                        message: denied.message,
+                        status: denied.status,
+                        requestId: req.requestId,
+                        details: denied.details,
+                    },
+                    code: denied.code,
+                    message: denied.message,
+                });
+            }
         }
 
         // Lifetime subscribers: perpetual access, never expire by date, period-end, or past-due

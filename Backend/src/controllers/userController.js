@@ -341,8 +341,10 @@ const loginUser = async (req, res) => {
             signSelectionToken,
             buildLoginResponse,
         } = require("../utils/loginSession");
+        const { tenantLoginDeniedPayload } = require("../utils/tenantLoginGate");
 
-        let memberships = await loadLoginMemberships(user);
+        const allMemberships = await loadLoginMemberships(user, { includeLocked: true });
+        let memberships = allMemberships.filter((m) => !m.locked);
 
         // Optional gym hint collapses multi-membership to one when it matches.
         if (gymHint && memberships.length > 1) {
@@ -353,6 +355,27 @@ const loginUser = async (req, res) => {
         }
 
         if (!memberships.length) {
+            if (allMemberships.some((m) => m.locked)) {
+                const lockedId = allMemberships.find((m) => m.locked)?.tenantId;
+                const lockedTenant = lockedId
+                    ? await runAsPlatform(() => Tenant.findById(lockedId).select("name slug status billing.deposit"))
+                    : null;
+                const denied = tenantLoginDeniedPayload(lockedTenant) || {
+                    code: "TENANT_SUSPENDED",
+                    message: "Your gym's subscription has expired. Please contact Forma support or renew your plan to sign in again.",
+                    status: 403,
+                };
+                logger.auth("warn", "Login rejected: gym subscription locked", {
+                    requestId,
+                    userId: user._id.toString(),
+                    code: denied.code,
+                });
+                return res.status(denied.status).json({
+                    code: denied.code,
+                    message: denied.message,
+                    details: denied.details,
+                });
+            }
             logger.auth("warn", "Login rejected: no active gym memberships", {
                 requestId,
                 userId: user._id.toString(),
@@ -373,7 +396,12 @@ const loginUser = async (req, res) => {
             return res.json({
                 requiresTenantSelection: true,
                 selectionToken,
-                memberships,
+                memberships: memberships.map(({ tenantId, name, slug, role }) => ({
+                    tenantId,
+                    name,
+                    slug,
+                    role,
+                })),
             });
         }
 
@@ -383,6 +411,20 @@ const loginUser = async (req, res) => {
             return res.status(401).json({
                 code: "AUTH_NO_TENANT",
                 message: "This account's gym was not found.",
+            });
+        }
+
+        const denied = tenantLoginDeniedPayload(tenant);
+        if (denied) {
+            logger.auth("warn", "Login rejected: gym subscription locked", {
+                requestId,
+                userId: user._id.toString(),
+                code: denied.code,
+            });
+            return res.status(denied.status).json({
+                code: denied.code,
+                message: denied.message,
+                details: denied.details,
             });
         }
 
@@ -461,11 +503,16 @@ const selectTenant = async (req, res) => {
                 message: "This account's gym was not found.",
             });
         }
-        if (tenant.status === "suspended" || tenant.status === "cancelled") {
-            return res.status(403).json({
-                code: "TENANT_SUSPENDED",
-                message: "This gym's subscription is suspended or cancelled. Please contact your administrator.",
-            });
+        {
+            const { tenantLoginDeniedPayload } = require("../utils/tenantLoginGate");
+            const denied = tenantLoginDeniedPayload(tenant);
+            if (denied) {
+                return res.status(denied.status).json({
+                    code: denied.code,
+                    message: denied.message,
+                    details: denied.details,
+                });
+            }
         }
 
         // Confirm still listed (membership not disabled between steps)

@@ -27,6 +27,21 @@ describe('pickPlanNotice', () => {
     expect(notice.tone).toBe('danger');
   });
 
+  it('surfaces an open platform deposit before other notices', () => {
+    const notice = pickPlanNotice(
+      {
+        ...base,
+        billing: {
+          isLifetime: false,
+          deposit: { status: 'partial', remaining: 700, graceEndsAt: '2026-11-25T00:00:00Z' },
+        },
+      },
+      NOW
+    );
+    expect(notice.kind).toBe('deposit_partial');
+    expect(notice.tone).toBe('warning');
+  });
+
   it('counts down the last week of a trial', () => {
     const notice = pickPlanNotice({ ...base, status: 'trial', trialEndsAt: '2026-11-23T09:00:00Z' }, NOW);
     expect(notice).toMatchObject({ kind: 'trial_3', tone: 'warning' });

@@ -10,7 +10,13 @@ export function GlobalStatusBanner({ statusType, message, onAction }) {
     TENANT_SUSPENDED: {
       Icon: AlertOctagon,
       bg: "bg-red-600",
-      defaultMsg: tr("Your gym's subscription is suspended. Read-only mode is active."),
+      defaultMsg: tr("Your gym's subscription has expired. Please contact Forma support or renew your plan to sign in again."),
+      actionLabel: tr("Contact Support"),
+    },
+    DEPOSIT_OVERDUE: {
+      Icon: AlertOctagon,
+      bg: "bg-red-600",
+      defaultMsg: tr("Your platform deposit is overdue. Please settle the remaining balance with Forma support."),
       actionLabel: tr("Contact Support"),
     },
     SUBSCRIPTION_PAST_DUE: {

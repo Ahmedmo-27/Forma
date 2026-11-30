@@ -116,11 +116,16 @@ const protect = async (req, res, next) => {
                 }
                 if (rejectIfStaffRestricted(res, cached.user)) return;
                 const cachedStatus = cached.tenant?.status;
-                if (cachedStatus === "suspended" || cachedStatus === "cancelled") {
-                    return res.status(403).json({
-                        code: "TENANT_SUSPENDED",
-                        message: "Your gym's subscription is suspended or cancelled. Please contact your administrator.",
-                    });
+                {
+                    const { tenantLoginDeniedPayload } = require("../utils/tenantLoginGate");
+                    const denied = tenantLoginDeniedPayload(cached.tenant || { status: cachedStatus });
+                    if (denied) {
+                        return res.status(denied.status).json({
+                            code: denied.code,
+                            message: denied.message,
+                            details: denied.details,
+                        });
+                    }
                 }
                 tenantSlug = cached.tenantSlug || tenantSlug;
                 req.tenant = cached.tenant;
@@ -203,11 +208,16 @@ const protect = async (req, res, next) => {
                     ? tenant.planId
                     : null;
                 attachPlanFeatures(req);
-                if (tenant.status === "suspended" || tenant.status === "cancelled") {
-                    return res.status(403).json({
-                        code: "TENANT_SUSPENDED",
-                        message: "Your gym's subscription is suspended or cancelled. Please contact your administrator.",
-                    });
+                {
+                    const { tenantLoginDeniedPayload } = require("../utils/tenantLoginGate");
+                    const denied = tenantLoginDeniedPayload(tenant);
+                    if (denied) {
+                        return res.status(denied.status).json({
+                            code: denied.code,
+                            message: denied.message,
+                            details: denied.details,
+                        });
+                    }
                 }
                 tenantSlug = tenant.slug;
             }

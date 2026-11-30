@@ -9,6 +9,7 @@ const {
 const { formatUserResponse } = require("./userAbilities");
 const { setTenantAuthCookie } = require("./authCookies");
 const { isCrossSiteAuthRequest } = require("./crossSiteAuth");
+const { isTenantLoginBlocked, tenantLoginDeniedPayload } = require("./tenantLoginGate");
 
 const SELECTION_TTL = "5m";
 const SESSION_TTL = "8h";
@@ -22,24 +23,33 @@ function accessContextFor(tenant) {
 
 /**
  * Active gym memberships for login picker (name, slug, role, status).
+ * Hard-locked gyms (suspended / cancelled / deposit overdue) are omitted from
+ * the picker; callers use `lockedMemberships` / `tenantLoginDeniedPayload` when
+ * every membership is locked so login can return a clear subscription-expired error.
+ *
+ * @param {object} [options]
+ * @param {boolean} [options.includeLocked=false] Include locked gyms with `locked: true`.
  */
-async function loadLoginMemberships(user) {
+async function loadLoginMemberships(user, options = {}) {
+    const includeLocked = options.includeLocked === true;
     const ids = activeMembershipTenantIds(user);
     if (!ids.length) return [];
 
     const tenants = await runAsPlatform(
         () => Tenant.find({ _id: { $in: ids } })
-            .select("name slug status")
+            .select("name slug status billing.deposit")
             .lean(),
         { reason: "login membership tenant lookup" }
     );
     const byId = new Map(tenants.map((t) => [String(t._id), t]));
+    const now = new Date();
 
     return ids
         .map((id) => {
             const tenant = byId.get(String(id));
             if (!tenant) return null;
-            if (tenant.status === "suspended" || tenant.status === "cancelled") return null;
+            const locked = isTenantLoginBlocked(tenant, now);
+            if (locked && !includeLocked) return null;
             const membership = resolveMembership(user, id);
             if (!membership) return null;
             return {
@@ -47,6 +57,8 @@ async function loadLoginMemberships(user) {
                 name: tenant.name || tenant.slug || "Gym",
                 slug: tenant.slug || "",
                 role: membership.role,
+                locked: Boolean(locked),
+                lockReason: locked ? (tenantLoginDeniedPayload(tenant, now)?.details?.reason || tenant.status) : null,
             };
         })
         .filter(Boolean);

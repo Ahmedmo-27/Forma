@@ -19,6 +19,28 @@ export function dismissKey(tenantId, kind) {
 export function pickPlanNotice(tenant, now = new Date()) {
   if (!tenant || tenant.billing?.isLifetime) return null;
 
+  const deposit = tenant.billing?.deposit;
+  if (deposit && (deposit.status === 'overdue' || deposit.status === 'partial' || deposit.status === 'pending')) {
+    const remaining = Number(deposit.remaining);
+    const graceEndsAt = deposit.graceEndsAt ? new Date(deposit.graceEndsAt) : null;
+    if (deposit.status === 'overdue') {
+      return {
+        kind: 'deposit_overdue',
+        tone: 'danger',
+        text: 'Your platform deposit is overdue. Sign-in will stay locked until the remaining balance is settled with Forma support.',
+        cta: 'Contact support',
+      };
+    }
+    return {
+      kind: `deposit_${deposit.status}`,
+      tone: graceEndsAt && graceEndsAt.getTime() - now.getTime() < 3 * DAY_MS ? 'danger' : 'warning',
+      text: Number.isFinite(remaining) && remaining > 0
+        ? `A platform deposit balance of ${remaining} remains. Settle it before ${graceEndsAt ? graceEndsAt.toLocaleDateString() : 'the due date'} to start/keep your subscription period.`
+        : 'Your platform deposit still has an outstanding balance. Settle it with Forma support to activate the full subscription period.',
+      cta: 'Contact support',
+    };
+  }
+
   if (tenant.status === 'past_due') {
     const graceEndsAt = tenant.dunning?.graceEndsAt ? new Date(tenant.dunning.graceEndsAt) : null;
     return {

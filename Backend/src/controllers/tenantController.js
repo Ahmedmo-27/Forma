@@ -66,6 +66,22 @@ function sanitizeTenantResponse(tenant, plan, usage = {}) {
             cycle: tenant?.billing?.cycle || "monthly",
             isLifetime,
             lifetime: lifetimeDetails,
+            deposit: tenant?.billing?.deposit && tenant.billing.deposit.status
+                && tenant.billing.deposit.status !== "none"
+                ? {
+                    status: tenant.billing.deposit.status,
+                    requiredAmount: tenant.billing.deposit.requiredAmount ?? null,
+                    paidAmount: tenant.billing.deposit.paidAmount ?? 0,
+                    paidPercent: tenant.billing.deposit.paidPercent ?? null,
+                    dueAt: tenant.billing.deposit.dueAt || null,
+                    graceEndsAt: tenant.billing.deposit.graceEndsAt || null,
+                    remaining: Math.max(
+                        0,
+                        (Number(tenant.billing.deposit.requiredAmount) || 0)
+                            - (Number(tenant.billing.deposit.paidAmount) || 0)
+                    ),
+                }
+                : null,
         },
         plan: plan ? {
             id: plan._id,

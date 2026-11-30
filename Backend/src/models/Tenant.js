@@ -69,6 +69,29 @@ const lifetimeBillingSchema = new mongoose.Schema(
     { _id: false }
 );
 
+/**
+ * Optional platform deposit: partial payment collected before the subscription
+ * period starts. Missing deposit (legacy tenants) is treated as settled/none —
+ * full payment at period start. Zero deposit is not allowed when a deposit is required.
+ * Phase 2 wires payment UX; Phase 1 hard-locks login when status is overdue
+ * (or graceEndsAt has passed while still unpaid).
+ */
+const tenantDepositSchema = new mongoose.Schema(
+    {
+        requiredAmount: { type: Number, min: 0, default: null },
+        paidAmount: { type: Number, min: 0, default: 0 },
+        paidPercent: { type: Number, min: 0, max: 100, default: null },
+        dueAt: { type: Date, default: null },
+        graceEndsAt: { type: Date, default: null },
+        status: {
+            type: String,
+            enum: ["none", "pending", "partial", "settled", "overdue", "waived"],
+            default: "none",
+        },
+    },
+    { _id: false }
+);
+
 const tenantBillingSchema = new mongoose.Schema(
     {
         cycle: {
@@ -85,6 +108,10 @@ const tenantBillingSchema = new mongoose.Schema(
         lifetime: {
             type: lifetimeBillingSchema,
             default: () => ({}),
+        },
+        deposit: {
+            type: tenantDepositSchema,
+            default: undefined,
         },
     },
     { _id: false }

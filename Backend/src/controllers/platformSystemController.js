@@ -73,7 +73,7 @@ async function getSystemHealth(_req, res) {
             audit,
             monitoring: { sentry: monitoring.isEnabled() },
             settings: {
-                dunningSchedule: dunningSetting?.value || { gracePeriodDays: 3, reminderDays: [3, 1], trialReminderDays: [7, 3, 1], overdueReminderDays: [0, 2] },
+                dunningSchedule: dunningSetting?.value || { gracePeriodDays: 14, reminderDays: [30, 14, 7], trialReminderDays: [7, 3, 1], overdueReminderDays: [0, 13] },
                 sellerDetails: sellerSetting?.value || null,
             },
         });

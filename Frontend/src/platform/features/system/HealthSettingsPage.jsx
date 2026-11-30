@@ -116,10 +116,10 @@ export default function HealthSettingsPage() {
   const [savingSeller, setSavingSeller] = useState(false);
 
   // 2. Dunning Schedule
-  const [gracePeriodDays, setGracePeriodDays] = useState(3);
-  const [reminderDays, setReminderDays] = useState("3, 1");
+  const [gracePeriodDays, setGracePeriodDays] = useState(14);
+  const [reminderDays, setReminderDays] = useState("30, 14, 7");
   const [trialReminderDays, setTrialReminderDays] = useState("7, 3, 1");
-  const [overdueReminderDays, setOverdueReminderDays] = useState("0, 2");
+  const [overdueReminderDays, setOverdueReminderDays] = useState("0, 13");
   const [savingDunning, setSavingDunning] = useState(false);
 
   // Query System Health
@@ -163,10 +163,10 @@ export default function HealthSettingsPage() {
       }
       const schedule = healthData.settings.dunningSchedule;
       if (schedule) {
-        const grace = schedule.gracePeriodDays ?? 3;
+        const grace = schedule.gracePeriodDays ?? 14;
         const joinDays = (days, fallback) => (Array.isArray(days) && days.length ? days.join(", ") : fallback);
         setGracePeriodDays(grace);
-        setReminderDays(joinDays(schedule.reminderDays, "3, 1"));
+        setReminderDays(joinDays(schedule.reminderDays, "30, 14, 7"));
         setTrialReminderDays(joinDays(schedule.trialReminderDays, "7, 3, 1"));
         setOverdueReminderDays(joinDays(schedule.overdueReminderDays, `0, ${Math.max(0, grace - 1)}`));
       }
@@ -742,7 +742,7 @@ export default function HealthSettingsPage() {
                   required
                 />
                 <span className="text-[11px] text-[var(--platform-text-muted)] mt-1 block">
-                  How long a gym stays past due (still usable) after its billing period ends. When the grace period ends, the gym is suspended automatically. Use 0 to suspend right away.
+                  How long a gym stays past due (read-only) after its billing period ends. When the grace period ends, staff login is hard-locked until payment is settled. Default is 14 days. Use 0 to suspend right away.
                 </span>
               </div>
 
@@ -753,10 +753,10 @@ export default function HealthSettingsPage() {
                 <Input
                   value={reminderDays}
                   onChange={(e) => setReminderDays(e.target.value)}
-                  placeholder="3, 1"
+                  placeholder="30, 14, 7"
                 />
                 <span className="text-[11px] text-[var(--platform-text-muted)] mt-1 block">
-                  Comma-separated days. Example: 3, 1 emails the owner three days and one day before renewal is due.
+                  Comma-separated days. Default 30, 14, 7 notifies Owner, GM, and Accountant in-app (owner also gets email) before renewal is due.
                 </span>
               </div>
 
@@ -778,10 +778,10 @@ export default function HealthSettingsPage() {
                 <Input
                   value={overdueReminderDays}
                   onChange={(e) => setOverdueReminderDays(e.target.value)}
-                  placeholder="0, 2"
+                  placeholder="0, 13"
                 />
                 <span className="text-[11px] text-[var(--platform-text-muted)] mt-1 block">
-                  0 sends a notice the day the gym becomes past due. Each value must be less than the grace period.
+                  0 sends a notice the day the gym becomes past due. Each value must be less than the grace period (default grace is 14).
                 </span>
               </div>
 

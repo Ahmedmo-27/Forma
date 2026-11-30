@@ -23,6 +23,7 @@ import {
 } from "../../ui";
 import { ConfirmDialog } from "../../shell/ConfirmDialog";
 import ManualGrantModal from "./ManualGrantModal";
+import RecordPaymentModal from "./RecordPaymentModal";
 import ProcessRefundModal from "./ProcessRefundModal";
 import {
   CreditCard,
@@ -35,6 +36,7 @@ import {
   Clock,
   Search,
   ShieldCheck,
+  Banknote,
 } from "lucide-react";
 import { formatCurrency, formatDate, formatRelativeTime } from "../../lib/utils/formatters";
 
@@ -53,6 +55,7 @@ export default function PaymentsInvoicesPage() {
 
   // Modals state
   const [grantModalOpen, setGrantModalOpen] = useState(false);
+  const [recordPaymentOpen, setRecordPaymentOpen] = useState(false);
   const [refundModalOpen, setRefundModalOpen] = useState(false);
 
   // Confirmation state for Payment Review
@@ -161,7 +164,15 @@ export default function PaymentsInvoicesPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 flex-wrap justify-end">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setRecordPaymentOpen(true)}
+          >
+            <Banknote className="w-4 h-4 mr-1.5" />
+            Record Payment
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -336,7 +347,24 @@ export default function PaymentsInvoicesPage() {
                         </td>
 
                         <td className="py-3 px-4 font-mono font-bold text-sm text-[var(--platform-text-primary)]">
-                          {formatCurrency(p.amount)}
+                          <div>{formatCurrency(p.amount)}</div>
+                          {p.paymentKind && p.paymentKind !== "full_period" && (
+                            <Badge variant="accent" size="xs" className="mt-1 capitalize">
+                              {p.paymentKind.replace(/_/g, " ")}
+                              {p.percentOfPlan != null ? ` · ${p.percentOfPlan}%` : ""}
+                            </Badge>
+                          )}
+                          {p.method && (
+                            <div className="mt-1 text-[10px] text-[var(--platform-text-muted)] capitalize">
+                              {p.method === "instapay_bank_transfer"
+                                ? "Instapay/Bank Transfer"
+                                : p.method === "visa"
+                                  ? "Visa"
+                                  : p.method === "cash"
+                                    ? "Cash"
+                                    : String(p.method).replace(/_/g, " ")}
+                            </div>
+                          )}
                         </td>
 
                         <td className="py-3 px-4 font-mono text-[11px]">
@@ -598,6 +626,13 @@ export default function PaymentsInvoicesPage() {
         onGranted={() => {
           refetchPayments();
           refetchInvoices();
+        }}
+      />
+      <RecordPaymentModal
+        open={recordPaymentOpen}
+        onOpenChange={setRecordPaymentOpen}
+        onRecorded={() => {
+          refetchPayments();
         }}
       />
 

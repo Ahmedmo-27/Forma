@@ -70,7 +70,7 @@ describe("owner email templates", () => {
         expect(daysUntil("2026-11-15T01:00:00.000Z", now)).toBe(3);
         expect(daysUntil("2026-11-13T01:00:00.000Z", now)).toBe(1);
         expect(daysUntil("2026-11-12T00:00:00.000Z", now)).toBeNull();
-        expect(normalizeReminderDays(undefined)).toEqual([3, 1]);
-        expect(normalizeReminderDays([3, 0, 1])).toEqual([3, 1]);
+        expect(normalizeReminderDays(undefined)).toEqual([30, 14, 7]);
+        expect(normalizeReminderDays([30, 0, 14, 7])).toEqual([30, 14, 7]);
     });
 });

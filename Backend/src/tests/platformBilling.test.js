@@ -82,9 +82,11 @@ describe("Phase 4: Billing & Payments Operations", () => {
                 tenantId: mockTenant,
                 planKey: "gold",
                 cycle: "monthly",
+                intervalCount: 1,
                 amount: 1500,
                 currency: "EGP",
                 status: "pending",
+                paymentKind: "full_period",
                 save: vi.fn().mockResolvedValue(true),
             };
 
@@ -223,6 +225,58 @@ describe("Phase 4: Billing & Payments Operations", () => {
             const delta = mockTenant.currentPeriodEnd.getTime() - before;
             expect(delta).toBeGreaterThanOrEqual(expectedMs - 5000);
             expect(delta).toBeLessThanOrEqual(expectedMs + 5000);
+        });
+
+        it("confirms a deposit without activating the period until fully settled", async () => {
+            const billingService = require("../services/billing/billingService");
+            vi.spyOn(billingService, "resolveActivePlanPrice").mockResolvedValue({ amount: 1000 });
+
+            const tenantId = new mongoose.Types.ObjectId();
+            const mockTenant = {
+                _id: tenantId,
+                name: "Deposit Gym",
+                slug: "deposit-gym",
+                status: "trial",
+                billing: { cycle: "monthly" },
+                save: vi.fn().mockResolvedValue(true),
+            };
+            const mockPayment = {
+                _id: new mongoose.Types.ObjectId(),
+                paymentRef: "MANUAL-DEP-001",
+                tenantId: mockTenant,
+                planKey: "gold",
+                cycle: "monthly",
+                intervalCount: 1,
+                amount: 300,
+                percentOfPlan: 30,
+                currency: "EGP",
+                status: "pending",
+                paymentKind: "deposit",
+                save: vi.fn().mockResolvedValue(true),
+            };
+            vi.spyOn(ManualPayment, "findById").mockReturnValue({
+                populate: vi.fn().mockResolvedValue(mockPayment),
+            });
+            vi.spyOn(BillingEvent, "create").mockResolvedValue([{ _id: new mongoose.Types.ObjectId() }]);
+            vi.spyOn(Invoice, "create").mockResolvedValue({ invoiceNumber: "INV-2026-0099" });
+            vi.spyOn(PlatformCounter, "findOneAndUpdate").mockResolvedValue({ seq: 99 });
+
+            const res = { json: vi.fn(), status: vi.fn().mockReturnThis() };
+            await confirmPayment(
+                {
+                    params: { id: mockPayment._id.toString() },
+                    body: { reason: "Partial deposit verified" },
+                    platformUser: adminUser,
+                },
+                res
+            );
+
+            expect(mockTenant.billing.deposit.status).toBe("partial");
+            expect(mockTenant.billing.deposit.paidAmount).toBe(300);
+            expect(mockTenant.currentPeriodEnd).toBeUndefined();
+            expect(res.json).toHaveBeenCalledWith(
+                expect.objectContaining({ periodActivated: false })
+            );
         });
 
         it("rejects payment submission with mandatory reason", async () => {

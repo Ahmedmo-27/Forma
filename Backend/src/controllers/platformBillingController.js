@@ -6,6 +6,8 @@ const Plan = require("../models/Plan");
 const AuditLog = require("../models/AuditLog");
 const billingService = require("../services/billing/billingService");
 const invoiceService = require("../services/invoiceService");
+const platformDeposit = require("../services/billing/platformDepositService");
+const ownerMail = require("../services/ownerMail");
 const { runAsPlatform } = require("../context/tenantContext");
 const { parsePagination, buildPagination } = require("../utils/pagination");
 const logger = require("../utils/logger");
@@ -14,6 +16,66 @@ const mailer = require("../services/mailer");
 const { BILLING_CURRENCY } = require("../config/currency");
 const { assessLimitChange, overLimitResponse } = require("../services/planLimitService");
 const { escapeRegex } = require("../utils/username");
+const { invalidateAuthContext } = require("../middleware/authContextCache");
+const { invalidateTenantCache, invalidatePlatformCache } = require("../utils/cacheInvalidator");
+const { normalizePaymentMethod } = require("../constants/paymentMethods");
+
+function normalizePaymentKind(value) {
+    const kind = String(value || "full_period").trim();
+    if (["full_period", "deposit", "deposit_settlement"].includes(kind)) return kind;
+    return "full_period";
+}
+
+async function resolvePlanPriceAmount(payment) {
+    const planPrice = await billingService.resolveActivePlanPrice(
+        payment.planKey,
+        payment.cycle,
+        payment.intervalCount || 1
+    );
+    return Number(planPrice?.amount) || 0;
+}
+
+async function loadGracePeriodDays() {
+    try {
+        const schedule = await ownerMail.loadDunningSchedule();
+        return schedule.gracePeriodDays;
+    } catch (_) {
+        return 14;
+    }
+}
+
+async function issueInvoiceAndEmail({ tenant, payment, billingEvent, platformUser }) {
+    const invoice = await invoiceService.createInvoiceForPayment({
+        tenant,
+        planKey: payment.planKey,
+        cycle: payment.cycle,
+        amount: payment.amount,
+        currency: BILLING_CURRENCY,
+        paymentRef: payment.paymentRef,
+        paymentMethod: payment.method || "instapay_bank_transfer",
+        billingEventId: billingEvent?._id || null,
+    });
+
+    try {
+        let ownerEmail = invoice.buyerDetails?.ownerEmail;
+        if (!ownerEmail && tenant.ownerUserId) {
+            const ownerId = tenant.ownerUserId._id || tenant.ownerUserId;
+            const owner = await User.findById(ownerId).select("email");
+            ownerEmail = owner?.email;
+        }
+        if (ownerEmail) {
+            await mailer.sendInvoiceEmail({
+                to: ownerEmail,
+                invoiceNumber: invoice.invoiceNumber,
+                html: invoiceService.renderInvoiceHtml(invoice),
+            });
+        }
+    } catch (mailErr) {
+        logger.warn("platform", "Invoice email failed", { error: mailErr.message });
+    }
+
+    return invoice;
+}
 
 // ==========================================
 // 1. Manual Payments Inbox
@@ -59,7 +121,7 @@ async function confirmPayment(req, res) {
     return runAsPlatform(async () => {
         try {
             const { id } = req.params;
-            const { reason } = req.body;
+            const { reason } = req.body || {};
             if (!reason || !reason.trim()) {
                 return res.status(400).json({ message: "Mandatory 'reason' required to confirm payment" });
             }
@@ -72,50 +134,158 @@ async function confirmPayment(req, res) {
             }
 
             const tenant = payment.tenantId;
+            if (!tenant) return res.status(404).json({ message: "Tenant not found for payment" });
 
-            let billingEvent;
             if (payment.cycle === "lifetime") {
                 return res.status(400).json({
                     code: "LIFETIME_DISABLED",
                     message: "Lifetime subscriptions are no longer available. Reject or refund this payment manually.",
                 });
-            } else {
-                const now = new Date();
-                const intervalCount = billingService.normalizeIntervalCount(payment.intervalCount);
-                const months = billingService.periodMonths(payment.cycle, intervalCount);
-                tenant.status = "active";
-                tenant.billing.cycle = payment.cycle;
-                tenant.billing.intervalCount = intervalCount;
-                tenant.currentPeriodEnd = new Date(now.getTime() + months * 30 * 24 * 60 * 60 * 1000);
-                await tenant.save();
+            }
 
-                const createdEvents = await BillingEvent.create([
-                    {
-                        tenantId: tenant._id,
-                        type: "purchase",
-                        planKey: payment.planKey,
+            const now = new Date();
+            const intervalCount = billingService.normalizeIntervalCount(payment.intervalCount);
+            const months = billingService.periodMonths(payment.cycle, intervalCount);
+            const paymentKind = normalizePaymentKind(req.body?.paymentKind || payment.paymentKind);
+            payment.paymentKind = paymentKind;
+            if (req.body?.percentOfPlan != null) payment.percentOfPlan = Number(req.body.percentOfPlan);
+            if (req.body?.appliedToward) payment.appliedToward = req.body.appliedToward;
+
+            let billingEvent;
+            let depositResult = null;
+            let periodActivated = false;
+            const gracePeriodDays = await loadGracePeriodDays();
+
+            if (paymentKind === "deposit") {
+                const planPriceAmount = await resolvePlanPriceAmount(payment);
+                depositResult = platformDeposit.applyDepositPayment(tenant, {
+                    amount: payment.amount,
+                    percent: payment.percentOfPlan,
+                    planPrice: planPriceAmount,
+                    now,
+                    gracePeriodDays,
+                });
+                payment.percentOfPlan = depositResult.deposit.paidPercent;
+                payment.appliedToward = "deposit";
+                payment.amount = depositResult.appliedAmount;
+
+                // Period starts only when the deposit is fully settled.
+                if (depositResult.settled) {
+                    platformDeposit.activateBillingPeriod(tenant, {
                         cycle: payment.cycle,
                         intervalCount,
-                        amount: payment.amount,
-                        currency: BILLING_CURRENCY,
-                        actorId: req.platformUser.id,
-                        actorType: "PlatformAdmin",
-                        externalRef: payment.paymentRef,
-                        meta: { confirmedBy: req.platformUser.email, reason },
+                        periodMonths: months,
+                        now,
+                    });
+                    periodActivated = true;
+                } else if (!tenant.billing?.cycle) {
+                    tenant.billing.cycle = payment.cycle;
+                    tenant.billing.intervalCount = intervalCount;
+                }
+
+                await tenant.save();
+                const createdEvents = await BillingEvent.create([{
+                    tenantId: tenant._id,
+                    type: "purchase",
+                    planKey: payment.planKey,
+                    cycle: payment.cycle,
+                    intervalCount,
+                    amount: payment.amount,
+                    currency: BILLING_CURRENCY,
+                    actorId: req.platformUser.id,
+                    actorType: "PlatformAdmin",
+                    externalRef: payment.paymentRef,
+                    meta: {
+                        confirmedBy: req.platformUser.email,
+                        reason,
+                        paymentKind,
+                        depositStatus: tenant.billing.deposit?.status,
+                        periodActivated,
                     },
-                ]);
+                }]);
+                billingEvent = createdEvents[0];
+            } else if (paymentKind === "deposit_settlement") {
+                depositResult = platformDeposit.applyDepositSettlement(tenant, {
+                    amount: payment.amount,
+                    now,
+                    gracePeriodDays,
+                });
+                payment.appliedToward = "deposit";
+                payment.percentOfPlan = depositResult.deposit.paidPercent;
+                payment.amount = depositResult.appliedAmount;
+
+                if (depositResult.settled) {
+                    platformDeposit.activateBillingPeriod(tenant, {
+                        cycle: payment.cycle || tenant.billing?.cycle,
+                        intervalCount: intervalCount || tenant.billing?.intervalCount || 1,
+                        periodMonths: months,
+                        now,
+                    });
+                    periodActivated = true;
+                }
+                await tenant.save();
+                const createdEvents = await BillingEvent.create([{
+                    tenantId: tenant._id,
+                    type: "purchase",
+                    planKey: payment.planKey,
+                    cycle: payment.cycle,
+                    intervalCount,
+                    amount: payment.amount,
+                    currency: BILLING_CURRENCY,
+                    actorId: req.platformUser.id,
+                    actorType: "PlatformAdmin",
+                    externalRef: payment.paymentRef,
+                    meta: {
+                        confirmedBy: req.platformUser.email,
+                        reason,
+                        paymentKind,
+                        depositStatus: tenant.billing.deposit?.status,
+                        periodActivated,
+                    },
+                }]);
+                billingEvent = createdEvents[0];
+            } else {
+                // Full period payment — activates immediately and clears any open deposit.
+                platformDeposit.activateBillingPeriod(tenant, {
+                    cycle: payment.cycle,
+                    intervalCount,
+                    periodMonths: months,
+                    now,
+                });
+                platformDeposit.markDepositSettled(tenant);
+                if (tenant.billing.deposit) {
+                    tenant.billing.deposit.status = "settled";
+                    tenant.billing.deposit.paidAmount = tenant.billing.deposit.requiredAmount
+                        || Number(payment.amount)
+                        || tenant.billing.deposit.paidAmount;
+                    tenant.billing.deposit.paidPercent = 100;
+                    tenant.billing.deposit.graceEndsAt = null;
+                }
+                periodActivated = true;
+                payment.appliedToward = "period";
+                await tenant.save();
+
+                const createdEvents = await BillingEvent.create([{
+                    tenantId: tenant._id,
+                    type: "purchase",
+                    planKey: payment.planKey,
+                    cycle: payment.cycle,
+                    intervalCount,
+                    amount: payment.amount,
+                    currency: BILLING_CURRENCY,
+                    actorId: req.platformUser.id,
+                    actorType: "PlatformAdmin",
+                    externalRef: payment.paymentRef,
+                    meta: { confirmedBy: req.platformUser.email, reason, paymentKind },
+                }]);
                 billingEvent = createdEvents[0];
             }
 
-            const invoice = await invoiceService.createInvoiceForPayment({
+            const invoice = await issueInvoiceAndEmail({
                 tenant,
-                planKey: payment.planKey,
-                cycle: payment.cycle,
-                amount: payment.amount,
-                currency: BILLING_CURRENCY,
-                paymentRef: payment.paymentRef,
-                paymentMethod: "manual_transfer",
-                billingEventId: billingEvent?._id || null,
+                payment,
+                billingEvent,
+                platformUser: req.platformUser,
             });
 
             payment.status = "confirmed";
@@ -124,34 +294,154 @@ async function confirmPayment(req, res) {
             payment.reviewedAt = new Date();
             await payment.save();
 
-            try {
-                let ownerEmail = invoice.buyerDetails?.ownerEmail;
-                if (!ownerEmail && tenant.ownerUserId) {
-                    const ownerId = tenant.ownerUserId._id || tenant.ownerUserId;
-                    const owner = await User.findById(ownerId).select("email");
-                    ownerEmail = owner?.email;
-                }
-                if (ownerEmail) {
-                    await mailer.sendInvoiceEmail({
-                        to: ownerEmail,
-                        invoiceNumber: invoice.invoiceNumber,
-                        html: invoiceService.renderInvoiceHtml(invoice),
-                    });
-                }
-            } catch (mailErr) {
-                logger.warn("platform", "Invoice email failed", { error: mailErr.message });
-            }
+            invalidateTenantCache(tenant._id, "tenant");
+            invalidateAuthContext({ tenantId: String(tenant._id) });
+            invalidatePlatformCache("tenants", "analytics");
 
             res.json({
-                message: "Payment confirmed and invoice issued successfully",
+                message: periodActivated
+                    ? "Payment confirmed, period activated, and invoice issued"
+                    : "Deposit confirmed. Subscription period starts after the remaining balance is settled.",
                 invoiceNumber: invoice.invoiceNumber,
                 payment,
+                deposit: tenant.billing?.deposit || null,
+                periodActivated,
             });
         } catch (err) {
+            if (err.statusCode) {
+                return res.status(err.statusCode).json({ code: err.code, message: err.message });
+            }
             logger.error("platform", "confirmPayment error", { error: err.message });
             res.status(500).json({ message: "Server error", error: err.message });
         }
     }, { actorId: req.platformUser?.id, reason: "confirm_manual_payment" });
+}
+
+/**
+ * Platform-created manual payment proof (deposit / settlement / full period).
+ * POST /api/platform/billing/payments
+ */
+async function recordManualPayment(req, res) {
+    return runAsPlatform(async () => {
+        try {
+            const {
+                tenantId,
+                planKey,
+                cycle = "monthly",
+                intervalCount: rawIntervalCount,
+                amount,
+                percentOfPlan,
+                paymentKind: rawKind = "full_period",
+                method: rawMethod,
+                notes = "",
+                paymentRef: customRef,
+            } = req.body || {};
+
+            if (!tenantId || !planKey) {
+                return res.status(400).json({ message: "tenantId and planKey are required" });
+            }
+
+            let paymentMethod;
+            try {
+                paymentMethod = normalizePaymentMethod(rawMethod, { required: true });
+            } catch (methodErr) {
+                return res.status(methodErr.statusCode || 400).json({
+                    code: methodErr.code,
+                    message: methodErr.message,
+                });
+            }
+
+            const paymentKind = normalizePaymentKind(rawKind);
+            const tenant = await Tenant.findById(tenantId);
+            if (!tenant) return res.status(404).json({ message: "Tenant not found" });
+
+            if (cycle === "lifetime") {
+                return res.status(400).json({
+                    code: "LIFETIME_DISABLED",
+                    message: "Lifetime subscriptions are no longer available",
+                });
+            }
+
+            const intervalCount = billingService.normalizeIntervalCount(rawIntervalCount);
+            const planPriceDoc = await billingService.resolveActivePlanPrice(planKey, cycle, intervalCount);
+            const planPriceAmount = Number(planPriceDoc.amount) || 0;
+
+            let resolvedAmount = amount != null && amount !== "" ? Number(amount) : null;
+            let resolvedPercent = percentOfPlan != null && percentOfPlan !== "" ? Number(percentOfPlan) : null;
+            let appliedToward = "period";
+
+            if (paymentKind === "deposit") {
+                const resolved = platformDeposit.resolveDepositAmounts({
+                    planPrice: planPriceAmount,
+                    amount: resolvedAmount,
+                    percent: resolvedPercent,
+                });
+                resolvedAmount = resolved.amount;
+                resolvedPercent = resolved.percent;
+                appliedToward = "deposit";
+            } else if (paymentKind === "deposit_settlement") {
+                const remaining = platformDeposit.remainingDue(tenant);
+                if (!(remaining > 0) && resolvedAmount == null) {
+                    return res.status(400).json({
+                        code: "DEPOSIT_NOT_OPEN",
+                        message: "No open platform deposit balance to settle",
+                    });
+                }
+                if (resolvedAmount == null) resolvedAmount = remaining;
+                if (!(resolvedAmount > 0)) {
+                    return res.status(400).json({ message: "Settlement amount must be greater than zero" });
+                }
+                if (planPriceAmount > 0) {
+                    resolvedPercent = platformDeposit.roundPercent((resolvedAmount / planPriceAmount) * 100);
+                }
+                appliedToward = "deposit";
+            } else {
+                if (resolvedAmount == null) resolvedAmount = planPriceAmount;
+                if (!(resolvedAmount > 0)) {
+                    return res.status(400).json({ message: "Amount must be greater than zero" });
+                }
+                if (planPriceAmount > 0) {
+                    resolvedPercent = platformDeposit.roundPercent((resolvedAmount / planPriceAmount) * 100);
+                }
+            }
+
+            const paymentRef = customRef?.trim()
+                || `MANUAL-${paymentKind.toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
+
+            const payment = await ManualPayment.create({
+                tenantId: tenant._id,
+                paymentRef,
+                planKey,
+                cycle,
+                intervalCount,
+                amount: resolvedAmount,
+                currency: BILLING_CURRENCY,
+                status: "pending",
+                paymentKind,
+                method: paymentMethod,
+                percentOfPlan: resolvedPercent,
+                appliedToward,
+                notes: notes || `Recorded by ${req.platformUser.email}`,
+                submittedBy: null,
+            });
+
+            res.status(201).json({
+                message: "Manual payment recorded. Confirm to apply it.",
+                payment,
+                planPrice: planPriceAmount,
+                remainingDeposit: platformDeposit.remainingDue(tenant),
+            });
+        } catch (err) {
+            if (err.statusCode) {
+                return res.status(err.statusCode).json({ code: err.code, message: err.message });
+            }
+            if (err.code === 11000) {
+                return res.status(409).json({ message: "paymentRef already exists" });
+            }
+            logger.error("platform", "recordManualPayment error", { error: err.message });
+            res.status(500).json({ message: "Server error", error: err.message });
+        }
+    }, { actorId: req.platformUser?.id, reason: "record_manual_payment" });
 }
 
 async function rejectPayment(req, res) {
@@ -429,6 +719,7 @@ module.exports = {
     getPendingPayments,
     confirmPayment,
     rejectPayment,
+    recordManualPayment,
     getInvoices,
     downloadInvoice,
     processRefund,

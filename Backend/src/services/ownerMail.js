@@ -5,11 +5,18 @@ const EmailDelivery = require("../models/EmailDelivery");
 const mailer = require("./mailer");
 const logger = require("../utils/logger");
 const { runAsPlatform } = require("../context/tenantContext");
+const {
+    notifyBillingStaff,
+    notificationTypeForMailKind,
+    titleForMailKind,
+} = require("./billingStaffNotify");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const DEFAULT_REMINDER_DAYS = [3, 1];
+/** Days before period end to remind Owner / GM / Accountant (in-app + owner email). */
+const DEFAULT_REMINDER_DAYS = [30, 14, 7];
 const DEFAULT_TRIAL_REMINDER_DAYS = [7, 3, 1];
-const DEFAULT_GRACE_DAYS = 3;
+/** Days past_due before hard-lock suspension. */
+const DEFAULT_GRACE_DAYS = 14;
 
 function appOrigin() {
     return (process.env.FRONTEND_ORIGIN || "https://app.forma-official.com")
@@ -79,9 +86,29 @@ async function sendToOwner(tenant, send) {
     return send(owner);
 }
 
+async function fanOutBillingNotification({ kind, tenant, daysLeft, window, message }) {
+    const type = notificationTypeForMailKind(kind);
+    const title = titleForMailKind(kind, daysLeft);
+    const body = message || title;
+    return notifyBillingStaff({
+        tenantId: tenant._id,
+        tenantSlug: tenant.slug || null,
+        ownerUserId: tenant.ownerUserId?._id || tenant.ownerUserId || null,
+        type,
+        title,
+        message: body,
+        dedupeKey: `billing:${kind}:${window}`,
+        metadata: {
+            kind,
+            daysLeft: daysLeft ?? null,
+            window,
+        },
+    });
+}
+
 async function notifyPaymentRejected(payment, reason) {
     try {
-        const tenant = await Tenant.findById(payment.tenantId).select("name ownerUserId");
+        const tenant = await Tenant.findById(payment.tenantId).select("name slug ownerUserId");
         if (!tenant) return;
         await sendToOwner(tenant, (owner) => mailer.sendPaymentRejected({
             to: owner.email,
@@ -90,6 +117,15 @@ async function notifyPaymentRejected(payment, reason) {
             reason,
             appUrl: appOrigin(),
         }));
+        await fanOutBillingNotification({
+            kind: "payment_rejected",
+            tenant,
+            daysLeft: null,
+            window: String(payment._id || payment.paymentRef || Date.now()),
+            message: reason
+                ? `A payment proof for ${tenant.name} was rejected: ${reason}`
+                : `A payment proof for ${tenant.name} was rejected.`,
+        });
     } catch (error) {
         logger.warn("mail", "Payment rejected email failed", { error: error.message });
     }
@@ -103,6 +139,14 @@ async function notifySuspended(tenant) {
             gymName: tenant.name,
             appUrl: appOrigin(),
         }));
+        const suspendedAt = tenant.dunning?.suspendedAt || new Date();
+        await fanOutBillingNotification({
+            kind: "account_suspended",
+            tenant,
+            daysLeft: 0,
+            window: reminderWindow(suspendedAt, "suspended"),
+            message: `${tenant.name}'s subscription has expired and access is locked until payment is settled.`,
+        });
     } catch (error) {
         logger.warn("mail", "Suspension email failed", { error: error.message });
     }
@@ -130,11 +174,22 @@ async function releaseDelivery(kind, tenantId, window) {
 }
 
 /**
- * Send one deduplicated owner email. `window` defaults to the offset; pass a
- * date-keyed window (see reminderWindow) for anything that repeats per cycle.
- * Resolves true when an email went out.
+ * Send one deduplicated owner email and fan-out in-app notifications to
+ * Owner / GM / Accountant. `window` defaults to the offset; pass a date-keyed
+ * window (see reminderWindow) for anything that repeats per cycle.
+ * Resolves true when an email went out (in-app may still succeed when email skips).
  */
-async function sendReminder({ kind, tenant, daysLeft, window = String(daysLeft), send }) {
+async function sendReminder({ kind, tenant, daysLeft, window = String(daysLeft), send, inAppMessage = null }) {
+    // In-app fan-out is independent of email delivery so missing owner email
+    // still notifies GM / Accountant.
+    await fanOutBillingNotification({
+        kind,
+        tenant,
+        daysLeft,
+        window,
+        message: inAppMessage,
+    });
+
     const claimed = await claimDelivery(kind, tenant._id, window);
     if (!claimed) return false;
     try {
@@ -161,7 +216,7 @@ async function runOwnerReminders(now = new Date()) {
     const trials = await Tenant.find({
         status: "trial",
         trialEndsAt: { $gt: now, $lte: trialHorizon },
-    }).select("name trialEndsAt ownerUserId");
+    }).select("name slug trialEndsAt ownerUserId");
 
     for (const tenant of trials) {
         const daysLeft = daysUntil(tenant.trialEndsAt, now);
@@ -171,6 +226,7 @@ async function runOwnerReminders(now = new Date()) {
             tenant,
             daysLeft,
             window: reminderWindow(tenant.trialEndsAt, daysLeft),
+            inAppMessage: `The trial for ${tenant.name} ends in ${daysLeft} day${daysLeft === 1 ? "" : "s"}.`,
             send: (owner) => mailer.sendTrialEnding({
                 to: owner.email,
                 name: owner.name,
@@ -186,7 +242,7 @@ async function runOwnerReminders(now = new Date()) {
         status: { $in: ["active", "past_due"] },
         "billing.cycle": { $ne: "lifetime" },
         currentPeriodEnd: { $gt: now, $lte: billingHorizon },
-    }).select("name currentPeriodEnd ownerUserId");
+    }).select("name slug currentPeriodEnd ownerUserId");
 
     for (const tenant of billing) {
         const daysLeft = daysUntil(tenant.currentPeriodEnd, now);
@@ -196,6 +252,7 @@ async function runOwnerReminders(now = new Date()) {
             tenant,
             daysLeft,
             window: reminderWindow(tenant.currentPeriodEnd, daysLeft),
+            inAppMessage: `Subscription renewal for ${tenant.name} is due in ${daysLeft} day${daysLeft === 1 ? "" : "s"}.`,
             send: (owner) => mailer.sendPaymentReminder({
                 to: owner.email,
                 name: owner.name,
@@ -219,4 +276,6 @@ module.exports = {
     notifyPaymentRejected,
     notifySuspended,
     runOwnerReminders,
+    DEFAULT_REMINDER_DAYS,
+    DEFAULT_GRACE_DAYS,
 };

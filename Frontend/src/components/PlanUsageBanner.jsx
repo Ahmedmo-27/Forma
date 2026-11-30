@@ -21,6 +21,20 @@ const CAP_LIMITS = { members: 'maxMembers', staff: 'maxStaff', branches: 'maxBra
  */
 function localizeNotice(notice, tenant, t, fmtDate, fmtNumber) {
   const { kind } = notice;
+  if (kind === 'deposit_overdue') {
+    return t('Your platform deposit is overdue. Sign-in will stay locked until the remaining balance is settled with Forma support.');
+  }
+  if (kind === 'deposit_partial' || kind === 'deposit_pending') {
+    const remaining = tenant?.billing?.deposit?.remaining;
+    const graceEndsAt = tenant?.billing?.deposit?.graceEndsAt;
+    if (remaining != null && graceEndsAt) {
+      return t('A platform deposit balance of {amount} remains. Settle it before {date} to activate your subscription period.', {
+        amount: fmtNumber(remaining),
+        date: fmtDate(graceEndsAt),
+      });
+    }
+    return t('Your platform deposit still has an outstanding balance. Settle it with Forma support to activate the full subscription period.');
+  }
   if (kind === 'past_due') {
     const graceEndsAt = tenant?.dunning?.graceEndsAt;
     return graceEndsAt

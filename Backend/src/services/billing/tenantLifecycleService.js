@@ -11,7 +11,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * CRITICAL SAFETY INVARIANT:
  * Lifetime tenants ("billing.cycle === 'lifetime'") MUST NEVER BE EXPIRED OR DOWNGRADED.
  */
-async function processTenantExpiryCycles(now = new Date(), { gracePeriodDays = 3 } = {}) {
+async function processTenantExpiryCycles(now = new Date(), { gracePeriodDays = 14 } = {}) {
     return runAsPlatform(async () => {
         try {
             // 1. Expire trials: ONLY for non-lifetime tenants

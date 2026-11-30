@@ -7,7 +7,7 @@ const Tenant = require("../models/Tenant");
 const AuditLog = require("../models/AuditLog");
 const ownerMail = require("../services/ownerMail");
 const mailer = require("../services/mailer");
-const { runDunning, applyPastDue, daysSince } = require("../services/billing/dunningService");
+const { runDunning, applyPastDue, daysSince, markOverdueDeposits } = require("../services/billing/dunningService");
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date("2026-03-10T09:00:00.000Z");
@@ -153,5 +153,19 @@ describe("dunning", () => {
 
         expect(summary.suspended).toBe(1);
         expect(healthy.status).toBe("suspended");
+    });
+
+    it("marks unpaid platform deposits past grace as overdue", async () => {
+        vi.spyOn(Tenant, "updateMany").mockResolvedValue({ modifiedCount: 2 });
+        mockPastDue([]);
+        const summary = await runDunning(NOW);
+        expect(summary.depositsOverdue).toBe(2);
+        expect(Tenant.updateMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                "billing.deposit.status": { $in: ["pending", "partial"] },
+            }),
+            { $set: { "billing.deposit.status": "overdue" } }
+        );
+        expect(await markOverdueDeposits(NOW)).toBe(2);
     });
 });
