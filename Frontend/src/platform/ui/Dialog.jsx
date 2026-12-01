@@ -13,11 +13,18 @@ export function Dialog({
   className = "",
 }) {
   const dialogRef = useRef(null);
+  const onCloseRef = useRef(onClose);
 
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // Only depend on isOpen. Callers almost always pass an inline onClose, so
+  // including it would re-run this effect on every keystroke and steal focus.
   useEffect(() => {
     function handleKeyDown(e) {
       if (e.key === "Escape") {
-        onClose?.();
+        onCloseRef.current?.();
       }
     }
 
@@ -33,7 +40,7 @@ export function Dialog({
       document.body.style.overflow = "";
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
