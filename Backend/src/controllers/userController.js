@@ -594,7 +594,16 @@ const getSalesRevenue = async (req, res) => {
         const Member = require("../models/Member");
         require("../models/Package");
 
-        const members = await Member.find({ assignedSales: req.user.id })
+        const salesUserId = String(req.user.id);
+        // Credit contracts this rep sold (salesManager/createdBy), including on others' books.
+        const members = await Member.find({
+            $or: [
+                { assignedSales: req.user.id },
+                { "subscriptions.salesManager": req.user.id },
+                { "subscriptions.createdBy": req.user.id },
+            ],
+            ...(req.locationFilter || {}),
+        })
             .select("subscriptions status createdAt")
             .populate("subscriptions.package", "name price duration")
             .lean();
@@ -619,6 +628,7 @@ const getSalesRevenue = async (req, res) => {
 
         members.forEach((member) => {
             for (const sub of member.subscriptions || []) {
+                if (subscriptionSellerId(sub, member) !== salesUserId) continue;
                 const price = subscriptionSalePrice(sub);
                 if (!price) continue;
 
@@ -821,20 +831,38 @@ const getUserById = async (req, res) => {
 
 const STATUS_STAT_KEYS = { active: "active", frozen: "frozen", expired: "expired", guest: "guests" };
 
+function refId(value) {
+    if (value == null) return null;
+    if (typeof value === "object") return String(value._id || value.id || value);
+    return String(value);
+}
+
+/**
+ * Who sold the contract:
+ * 1) explicit salesManager (package request / edited credit)
+ * 2) current book owner (desk assigns often leave salesManager null)
+ * 3) createdBy as last resort
+ */
+function subscriptionSellerId(sub, member) {
+    return refId(sub?.salesManager) || refId(member?.assignedSales) || refId(sub?.createdBy) || null;
+}
+
 function buildRepStats(members, repId, now = new Date()) {
     const stats = { total: 0, active: 0, frozen: 0, expired: 0, guests: 0, monthlyRevenue: 0 };
-    const repKey = repId.toString();
+    const repKey = String(repId);
     const currentMonthKey = monthKey(now);
 
     members.forEach((member) => {
-        const assignedId = member.assignedSales?._id?.toString() || member.assignedSales?.toString();
-        if (assignedId !== repKey) return;
+        const assignedId = refId(member.assignedSales);
+        if (assignedId === repKey) {
+            stats.total += 1;
+            const statKey = STATUS_STAT_KEYS[member.status];
+            if (statKey) stats[statKey] += 1;
+        }
 
-        stats.total += 1;
-        const statKey = STATUS_STAT_KEYS[member.status];
-        if (statKey) stats[statKey] += 1;
-
+        // Revenue follows who sold the contract, not only who currently owns the book.
         for (const sub of member.subscriptions || []) {
+            if (subscriptionSellerId(sub, member) !== repKey) continue;
             const price = subscriptionSalePrice(sub);
             if (!price) continue;
             const saleDate = sub.startDate || sub.createdAt;
@@ -1334,8 +1362,14 @@ const getSalesMySubscriptions = async (req, res) => {
             return res.status(400).json({ message: "dateTo must be on or after dateFrom" });
         }
 
+        const salesUserId = String(req.user.id);
         const members = await Member.find({
-            assignedSales: req.user.id,
+            $or: [
+                { "subscriptions.salesManager": req.user.id },
+                { "subscriptions.createdBy": req.user.id },
+                // Legacy rows credited only via book ownership
+                { assignedSales: req.user.id },
+            ],
             "subscriptions.startDate": { $gte: dayStart, $lte: dayEnd },
             ...(req.locationFilter || {}),
         })
@@ -1346,31 +1380,31 @@ const getSalesMySubscriptions = async (req, res) => {
         members.forEach((member) => {
             member.subscriptions.forEach((sub) => {
                 const sd = new Date(sub.startDate);
-                if (sd >= dayStart && sd <= dayEnd) {
-                    entries.push({
-                        member: {
-                            _id:           member._id,
-                            name:          member.name,
-                            systemId:      member.systemId,
-                            phones:        member.phones,
-                            status:        member.status,
-                        },
-                        subscription: {
-                            _id:             sub._id,
-                            subscriptionId:  sub.subscriptionId,
-                            package:         resolveSubscriptionPackage(sub),
-                            packageSnapshot: sub.packageSnapshot || null,
-                            startDate:       sub.startDate,
-                            endDate:         sub.endDate,
-                            pricePaid:       sub.pricePaid,
-                            refundAmount:    Number(sub.refundAmount) || 0,
-                            refunded:        Boolean(sub.refunded) || Number(sub.refundAmount) > 0,
-                            netPaid:         subscriptionSalePrice(sub),
-                            discountPercent: sub.discountPercent,
-                            isRenewal:       sub.isRenewal,
-                        },
-                    });
-                }
+                if (sd < dayStart || sd > dayEnd) return;
+                if (subscriptionSellerId(sub, member) !== salesUserId) return;
+                entries.push({
+                    member: {
+                        _id:           member._id,
+                        name:          member.name,
+                        systemId:      member.systemId,
+                        phones:        member.phones,
+                        status:        member.status,
+                    },
+                    subscription: {
+                        _id:             sub._id,
+                        subscriptionId:  sub.subscriptionId,
+                        package:         resolveSubscriptionPackage(sub),
+                        packageSnapshot: sub.packageSnapshot || null,
+                        startDate:       sub.startDate,
+                        endDate:         sub.endDate,
+                        pricePaid:       sub.pricePaid,
+                        refundAmount:    Number(sub.refundAmount) || 0,
+                        refunded:        Boolean(sub.refunded) || Number(sub.refundAmount) > 0,
+                        netPaid:         subscriptionSalePrice(sub),
+                        discountPercent: sub.discountPercent,
+                        isRenewal:       sub.isRenewal,
+                    },
+                });
             });
         });
 

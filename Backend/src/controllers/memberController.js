@@ -560,7 +560,10 @@ const createMember = async (req, res) => {
         const phoneKey = conflict.phoneKey;
 
         const systemId = await generateSystemId();
-        const salesAssignee = await resolveSalesAssignee(assignedSales || null);
+        // Sales creating a guest keeps the book on themselves; others fall back to the pool manager.
+        const salesAssignee = await resolveSalesAssignee(
+            assignedSales || (req.user.role === "Sales" ? req.user.id : null)
+        );
         let coachAssigneeId = null;
         if (coachId) {
             const coachAssignee = await validateCoachAssignee(coachId);

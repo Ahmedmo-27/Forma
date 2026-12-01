@@ -93,7 +93,7 @@ describe("member list filters", () => {
         expect(filter["subscriptions.endDate"]).toBeUndefined();
     });
 
-    it("counts each status with one aggregate so string ids still match", async () => {
+    it("casts string ObjectIds in aggregate $match for status counts", async () => {
         const Member = {
             aggregate: vi.fn(async () => [{
                 total: [{ n: 10 }],
@@ -109,7 +109,9 @@ describe("member list filters", () => {
         expect(stats).toEqual({ total: 10, active: 4, frozen: 1, expired: 2, guest: 3, blocked: 1 });
         expect(Member.aggregate).toHaveBeenCalledTimes(1);
         const pipeline = Member.aggregate.mock.calls[0][0];
-        expect(pipeline[0]).toEqual({ $match: baseFilter });
+        expect(String(pipeline[0].$match.assignedSales)).toBe("507f1f77bcf86cd799439011");
+        expect(pipeline[0].$match.assignedSales).toEqual(expect.any(Object));
+        expect(pipeline[0].$match.assignedSales.constructor.name).toBe("ObjectId");
         expect(pipeline[1].$facet.active[0].$match).toEqual({ status: "active", isBlocked: { $ne: true } });
         expect(pipeline[1].$facet.blocked[0].$match).toEqual({ isBlocked: true });
     });
@@ -126,8 +128,8 @@ describe("member list filters", () => {
         });
 
         expect(periodFilter.userlog).toEqual({ $elemMatch: { type: "assign", text: /bulk/i } });
-        expect(periodFilter.assignedSales).toBe("507f1f77bcf86cd799439011");
-        expect(periodFilter.current_couch).toBe("507f1f77bcf86cd799439012");
+        expect(String(periodFilter.assignedSales)).toBe("507f1f77bcf86cd799439011");
+        expect(String(periodFilter.current_couch)).toBe("507f1f77bcf86cd799439012");
         expect(periodFilter.$and).toEqual(expect.arrayContaining([
             expect.objectContaining({
                 subscriptions: {
@@ -220,8 +222,8 @@ describe("member list filters", () => {
             source: "Walk in",
         });
         expect(filter.status).toBe("guest");
-        expect(filter.assignedSales).toBe("507f1f77bcf86cd799439011");
-        expect(filter.current_couch).toBe("507f1f77bcf86cd799439012");
+        expect(String(filter.assignedSales)).toBe("507f1f77bcf86cd799439011");
+        expect(String(filter.current_couch)).toBe("507f1f77bcf86cd799439012");
         expect(filter.createdAt.$gte).toEqual(start);
         expect(filter.source).toBe("Walk in");
     });

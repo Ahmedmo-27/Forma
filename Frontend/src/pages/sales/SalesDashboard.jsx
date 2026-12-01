@@ -11,7 +11,7 @@ import Layout from '../../components/Layout';
 import { PageHeader, Card, StatCard, Avatar, EmptyState, toLocalDateString, DashboardSkeleton, CAIRO_ZONE } from '../../components/ui';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
-import { getAllMembers, getSalesTeam, getRequests, getTodayCheckIns, getSalesManagerRevenue } from '../../api/endpoints';
+import { getAllMembers, getSalesTeam, getRequests, getTodayCheckIns, getSalesManagerRevenue, getSalesMySubscriptions } from '../../api/endpoints';
 import {
   BarChart3,
   Check,
@@ -29,6 +29,17 @@ function getAssignedRepId(member) {
   return String(rep._id ?? rep.id ?? rep);
 }
 
+function refId(value) {
+  if (value == null) return null;
+  if (typeof value === 'object') return String(value._id ?? value.id ?? value);
+  return String(value);
+}
+
+/** Who sold the contract: salesManager, else book owner, else createdBy. */
+function subscriptionSellerId(sub, member) {
+  return refId(sub?.salesManager) || getAssignedRepId(member) || refId(sub?.createdBy);
+}
+
 function isCurrentMonth(date) {
   if (!date) return false;
   const dStr = toLocalDateString(date);
@@ -43,15 +54,16 @@ function buildRepStatsFromMembers(members, repId) {
   if (!key) return stats;
 
   for (const member of members) {
-    if (getAssignedRepId(member) !== key) continue;
-
-    stats.total += 1;
-    if (member.status === 'active') stats.active += 1;
-    else if (member.status === 'frozen') stats.frozen += 1;
-    else if (member.status === 'expired') stats.expired += 1;
-    else if (member.status === 'guest') stats.guests += 1;
+    if (getAssignedRepId(member) === key) {
+      stats.total += 1;
+      if (member.status === 'active') stats.active += 1;
+      else if (member.status === 'frozen') stats.frozen += 1;
+      else if (member.status === 'expired') stats.expired += 1;
+      else if (member.status === 'guest') stats.guests += 1;
+    }
 
     for (const sub of member.subscriptions || []) {
+      if (subscriptionSellerId(sub, member) !== key) continue;
       const saleDate = sub.startDate || sub.createdAt;
       if (!isCurrentMonth(saleDate)) continue;
       const price = contractNetRevenue(sub);
@@ -106,6 +118,7 @@ export default function SalesDashboard() {
   const [requests, setRequests] = useState([]);
   const [checkIns, setCheckIns] = useState([]);
   const [revenue, setRevenue]   = useState(null);
+  const [myTodaySubs, setMyTodaySubs] = useState(null);
   const [showTodaySubs, setShowTodaySubs] = useState(false);
   const [showActivity, setShowActivity]   = useState(false);
   const [repSearch, setRepSearch]         = useState('');
@@ -113,12 +126,13 @@ export default function SalesDashboard() {
   const load = useCallback(async (attempt = 0) => {
     setLoading(true);
     try {
+      const todayKey = toLocalDateString();
       const settled = await Promise.allSettled([
         getAllMembers({ all: 'true' }),
         getRequests(),
         getTodayCheckIns(),
         isManager ? getSalesTeam() : Promise.resolve(null),
-        isManager ? getSalesManagerRevenue() : Promise.resolve(null),
+        isManager ? getSalesManagerRevenue() : getSalesMySubscriptions({ dateFrom: todayKey, dateTo: todayKey }),
       ]);
 
       const [mRes, rRes, cRes, tRes, revRes] = settled;
@@ -144,6 +158,7 @@ export default function SalesDashboard() {
       else { setCheckIns([]); failed = true; }
 
       if (isManager) {
+        setMyTodaySubs(null);
         if (tRes.status === 'fulfilled') {
           const payload = tRes.value.data;
           setTeam(Array.isArray(payload?.team) ? payload.team : Array.isArray(payload) ? payload : []);
@@ -151,6 +166,15 @@ export default function SalesDashboard() {
 
         if (revRes.status === 'fulfilled') setRevenue(revRes.value.data);
         else { setRevenue(null); failed = true; }
+      } else {
+        setRevenue(null);
+        setTeam([]);
+        if (revRes.status === 'fulfilled') {
+          setMyTodaySubs(revRes.value.data);
+        } else {
+          setMyTodaySubs(null);
+          failed = true;
+        }
       }
 
       if (failed) toast.error(t('Failed to load some dashboard data'));
@@ -188,21 +212,29 @@ export default function SalesDashboard() {
     return end >= now && end <= weekFromNow;
   });
 
-  // Today's subscriptions for Sales rep — only today (resets at midnight)
+  // Today's subscriptions — manager: all books; Sales: contracts they sold (API)
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const tomorrow = new Date(today);
   tomorrow.setDate(tomorrow.getDate() + 1);
-  const todaySubscriptions = [];
+  const todaySubscriptionsFromMembers = [];
   members.forEach(m => {
     (m.subscriptions || []).forEach(sub => {
       const subDate = new Date(sub.createdAt || sub.startDate);
       if (subDate >= today && subDate < tomorrow) {
-        todaySubscriptions.push({ member: m, subscription: sub });
+        todaySubscriptionsFromMembers.push({ member: m, subscription: sub });
       }
     });
   });
-  const todayRevenue = todaySubscriptions.reduce((sum, e) => sum + contractNetRevenue(e.subscription), 0);
+  const todaySubscriptions = !isManager && myTodaySubs
+    ? (myTodaySubs.entries || []).map((e) => ({
+        member: e.member,
+        subscription: e.subscription,
+      }))
+    : todaySubscriptionsFromMembers;
+  const todayRevenue = !isManager && myTodaySubs
+    ? Number(myTodaySubs.totalRevenue ?? 0) || todaySubscriptions.reduce((sum, e) => sum + contractNetRevenue(e.subscription), 0)
+    : todaySubscriptions.reduce((sum, e) => sum + contractNetRevenue(e.subscription), 0);
 
   // Filter check-ins: Sales sees only their own, Manager sees all
   const myCheckIns = isManager

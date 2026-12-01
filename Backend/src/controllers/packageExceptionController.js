@@ -236,6 +236,30 @@ const applyApprovedException = async (request, reviewerId) => {
         createdBy: reviewerId,
     });
 
+    // Sales credit lives on subscription.salesManager, but dashboards/stats scope the
+    // rep's book via assignedSales. Claim the member for the selling Sales rep when
+    // they are still on the manager pool (or unassigned) so their own stats populate.
+    const sellerId = request.proposedBy?._id || request.proposedBy;
+    if (sellerId) {
+        const seller = await User.findById(sellerId).select("name role");
+        if (seller?.role === "Sales") {
+            const currentId = member.assignedSales?._id || member.assignedSales;
+            let shouldClaim = !currentId;
+            if (currentId && String(currentId) !== String(seller._id)) {
+                const current = await User.findById(currentId).select("role");
+                shouldClaim = !current || current.role === "Sales Manager";
+            }
+            if (shouldClaim && String(currentId || "") !== String(seller._id)) {
+                member.assignedSales = seller._id;
+                member.userlog.push({
+                    type: "assign",
+                    text: `Assigned to ${seller.name} (package sale)`,
+                    createdBy: reviewerId,
+                });
+            }
+        }
+    }
+
     await member.save();
     return member;
 };

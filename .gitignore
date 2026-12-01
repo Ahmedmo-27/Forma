@@ -30,3 +30,5 @@ Frontend/src/i18n/ar/tutorials-seed.json
 Frontend/scripts/extract-tutorial-i18n.mjs
 Frontend/scripts/merge-tutorial-seed.mjs
 Frontend/scripts/build-tutorials-ar.mjs
+Backend/src/scripts/verifyCommercialCatalog.js
+Backend/src/scripts/retireLegacyPlans.js

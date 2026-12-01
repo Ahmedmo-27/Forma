@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const { escapeRegex } = require("./username");
 const { cairoDayBounds } = require("./revenueUtils");
 const { normalizePhone, phoneCandidates } = require("./identityUniqueness");
@@ -6,6 +7,37 @@ function numericId(value) {
     const raw = String(value ?? "").trim().replace(/^[sS]/, "");
     if (!/^\d+$/.test(raw)) return null;
     return Number(raw);
+}
+
+/** Aggregate $match does not cast string ids — convert known ObjectId fields. */
+function castObjectId(value) {
+    if (value == null || value === "") return null;
+    if (value instanceof mongoose.Types.ObjectId) return value;
+    if (typeof value === "object" && value._id) return castObjectId(value._id);
+    const raw = String(value);
+    if (!mongoose.Types.ObjectId.isValid(raw)) return null;
+    return new mongoose.Types.ObjectId(raw);
+}
+
+function castObjectIdInFilter(filter = {}) {
+    const next = { ...filter };
+    if (next.assignedSales) {
+        const cast = castObjectId(next.assignedSales);
+        if (cast) next.assignedSales = cast;
+    }
+    if (next.current_couch) {
+        const cast = castObjectId(next.current_couch);
+        if (cast) next.current_couch = cast;
+    }
+    if (next.locationId && !(next.locationId instanceof mongoose.Types.ObjectId) && !next.locationId.$in && !next.locationId.$ne) {
+        const cast = castObjectId(next.locationId);
+        if (cast) next.locationId = cast;
+    }
+    if (next.packageId) {
+        const cast = castObjectId(next.packageId);
+        if (cast) next.packageId = cast;
+    }
+    return next;
 }
 
 /** Digits / + / spaces / dashes — not a name query. */
@@ -193,11 +225,12 @@ function buildMemberListFilter({
     }
 
     if (assignedSales && assignedSales !== "null" && assignedSales !== "undefined") {
-        filter.assignedSales = assignedSales;
+        // Cast so find() and aggregate $match both hit ObjectId refs.
+        filter.assignedSales = castObjectId(assignedSales) || assignedSales;
     }
 
     if (currentCouch && currentCouch !== "null" && currentCouch !== "undefined") {
-        filter.current_couch = currentCouch;
+        filter.current_couch = castObjectId(currentCouch) || currentCouch;
     }
 
     if (gender && gender !== "all" && gender !== "All") {
@@ -392,8 +425,9 @@ function statsFilterFromListFilter(filter = {}) {
  * Count with the same query path as the member list — one aggregation to avoid N+1 counts.
  */
 async function getMemberStatusStats(Member, baseFilter = {}) {
+    const matchFilter = castObjectIdInFilter(baseFilter);
     const [row] = await Member.aggregate([
-        { $match: baseFilter },
+        { $match: matchFilter },
         {
             $facet: {
                 total: [{ $count: "n" }],
@@ -418,6 +452,8 @@ async function getMemberStatusStats(Member, baseFilter = {}) {
 
 module.exports = {
     numericId,
+    castObjectId,
+    castObjectIdInFilter,
     isPhoneLikeQuery,
     phoneSearchVariants,
     buildDateRange,
