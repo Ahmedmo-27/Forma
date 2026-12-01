@@ -100,6 +100,8 @@ AppError (isOperational = true)
 | `CHECKIN_MEMBER_BLOCKED` | 403 | front_desk | No | ErrorModal | Review member alert notes or manager PIN. |
 | `CHECKIN_MEMBERSHIP_EXPIRED` | 400 | front_desk | No | ErrorModal | Renew member package. |
 | `CHECKIN_NO_SESSIONS_LEFT` | 400 | front_desk | No | ErrorModal | Add sessions to package. |
+| `PACKAGE_DEPOSIT_OVERDUE` | 400 | front_desk | Yes | ErrorModal | Settle remaining deposit (or extend settle-by) on the member Packages tab. Copy is localized from the error catalog, not the API English string. |
+| `PACKAGE_INSTALLMENT_OVERDUE` | 400 | front_desk | Yes | ErrorModal | Record the installment (or extend/adjust) via Manage installments. Localized via error catalog. |
 | `CHECKIN_UNKNOWN_BARCODE` | 404 | front_desk | Yes | Toast / Modal | Re-scan barcode or search by name. |
 | `CHECKIN_SCANNER_PERMISSION` | Client | front_desk | Yes | ErrorModal | Allow camera access in browser. |
 | `VALIDATION_FAILED` | 400 | data | Yes | Inline Field Errors | Correct highlighted input fields. |

@@ -205,6 +205,41 @@ Follow the interactive prompts:
    - Provide mandatory audit reason (e.g., `Verified wire slip ref #83921 with CIB bank statement`).
    - The platform atomically updates tenant subscription, increments sequential invoice counter, writes `purchase` to `BillingEvent`, and records an `AuditLog`.
 
+### Runbook 3b: Recording a Deposit or Full-Period Manual Payment
+Use this when a gym pays before (or for) a billing period via sales-assisted manual capture.
+
+1. Open `/platform/payments-invoices` and choose **Record manual payment** (or the equivalent action on the tenant).
+2. Select the gym, plan, and cycle.
+3. Choose payment kind:
+   - **Deposit (partial, before period starts)** — collects an upfront amount or percent. The subscription period does **not** start until the remaining balance is settled. Zero deposit is not allowed.
+   - **Deposit settlement** — records the remaining balance (leave amount blank to take the full remainder).
+   - **Full period payment** — pays the period in full.
+4. Select **payment method** (required): **Visa**, **Cash**, or **Instapay/Bank Transfer**.
+5. Save. Confirm the row in the **Pending Payments Inbox** so the ledger and tenant entitlement update.
+6. If a deposit stays unpaid past its grace window, staff login is **hard-locked** until settlement (same gate as subscription dunning suspension).
+
+### Runbook 3c: Dunning Defaults (Grace, Reminders, Hard-Lock)
+Defaults the product expects:
+
+| Setting | Default | Effect |
+|---|---|---|
+| Grace period | **14 days** | After the period ends the gym stays past due (read-only). When grace ends, staff login is hard-locked until payment. |
+| Renewal reminders | **30, 14, 7** days before period end | In-app to Owner, GM, and Accountant; owner also gets email. |
+| Overdue reminders | Days **after** past due (each value must be less than grace) | Same recipients; `0` = notice on the day the gym becomes past due. |
+
+**How to apply or repair the schedule**
+
+1. Open `/platform/system/health` → **Dunning** tab.
+2. Set grace to `14` and renewal reminders to `30, 14, 7` (unless you intentionally use different policy).
+3. Click **Save Dunning Policy**.
+
+If an older `dunning_schedule` document is already stored, the UI may show non-default values even though code defaults are 14 / 30,14,7. **You must Save** after correcting the fields; loading the page alone does not rewrite the stored schedule.
+
+**Hard-lock behavior**
+
+- Subscription past due + grace ended → tenant suspended by dunning; staff cannot sign in until reactivated after payment.
+- Unpaid platform deposit past its grace → login stays locked with a deposit-overdue notice until Forma support records settlement.
+
 ### Runbook 4: Emergency Tenant Hard Purge
 1. Navigate to `/platform/tenants/:id`.
 2. Ensure tenant status is `cancelled` or `suspended`.
