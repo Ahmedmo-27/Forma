@@ -62,7 +62,7 @@ describe('pickPlanNotice', () => {
     const over = pickPlanNotice({ ...base, usage: { members: 10, staff: 21, branches: 1 } }, NOW);
     expect(over).toMatchObject({ kind: 'cap_over_staff', tone: 'danger' });
     expect(over.text).toContain('21 staff accounts');
-    expect(over.text).toContain('remove 6');
+    expect(over.text).toContain('Remove 6');
   });
 
   it('ignores unlimited caps', () => {

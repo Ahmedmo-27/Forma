@@ -136,7 +136,9 @@ describe("Platform Storage Capacity Allowance & Telemetry", () => {
 
         vi.spyOn(Tenant, "findById").mockReturnValue({
             populate: vi.fn().mockReturnValue({
-                populate: vi.fn().mockResolvedValue(mockTenant),
+                populate: vi.fn().mockReturnValue({
+                    populate: vi.fn().mockResolvedValue(mockTenant),
+                }),
             }),
         });
 
@@ -187,9 +189,11 @@ describe("Platform Storage Capacity Allowance & Telemetry", () => {
         vi.spyOn(Tenant, "find").mockReturnValue({
             populate: vi.fn().mockReturnValue({
                 populate: vi.fn().mockReturnValue({
-                    sort: vi.fn().mockReturnValue({
-                        skip: vi.fn().mockReturnValue({
-                            limit: vi.fn().mockResolvedValue([mockTenant]),
+                    populate: vi.fn().mockReturnValue({
+                        sort: vi.fn().mockReturnValue({
+                            skip: vi.fn().mockReturnValue({
+                                limit: vi.fn().mockResolvedValue([mockTenant]),
+                            }),
                         }),
                     }),
                 }),

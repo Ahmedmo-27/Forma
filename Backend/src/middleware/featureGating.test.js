@@ -84,7 +84,10 @@ describe("Phase 4: Feature Gating, Limits & Subscription State", () => {
 
             await requireFeature("exec_analytics")(req, res, next);
 
-            expect(populate).toHaveBeenCalledWith("planId");
+            expect(populate).toHaveBeenCalledWith([
+                { path: "tenantTypeId" },
+                { path: "planId" },
+            ]);
             expect(next).toHaveBeenCalled();
             expect(res.status).not.toHaveBeenCalled();
         });
