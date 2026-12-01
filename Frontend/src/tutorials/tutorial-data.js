@@ -94,7 +94,6 @@ export const FILTER_RESULTS_STATE = {
   },
 };
 
-const PACKAGE_ACTOR_ROLES = ['Sales Manager', 'Owner', 'Accountant', 'General Manager'];
 const PACKAGE_REQUEST_ROLES = ['Sales', 'Sales Manager', 'Receptionist', 'Owner', 'Accountant', 'General Manager'];
 const PAYMENT_PLAN_MANAGE_ROLES = ['Owner', 'General Manager', 'Sales Manager', 'Accountant'];
 const ROLE_DEFAULT_ROLES = ['Owner', 'General Manager', 'Sales Manager'];

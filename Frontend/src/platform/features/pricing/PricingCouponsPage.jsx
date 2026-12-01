@@ -30,7 +30,7 @@ import {
   XCircle,
   Edit2,
 } from "lucide-react";
-import { formatCurrency } from "../../lib/utils/formatters";
+import { formatCurrency, formatDate } from "../../lib/utils/formatters";
 
 function flattenTypePrices(types) {
   const rows = [];

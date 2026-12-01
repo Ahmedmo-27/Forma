@@ -50,7 +50,6 @@ const AR = {
   'Update Billing': 'تحديث بيانات الفوترة',
   'Trial Period Ended': 'انتهت الفترة التجريبية',
   'Your free trial has ended. Contact Forma support to renew your subscription.': 'انتهت فترتك التجريبية المجانية. تواصل مع دعم فورما لتجديد اشتراكك.',
-  'Contact Support': 'تواصل مع الدعم',
   'Scheduled Maintenance': 'صيانة مجدولة',
   'Forma is temporarily performing scheduled upgrades. We will be back online shortly.': 'تجري فورما تحديثات مجدولة مؤقتًا. سنعود للعمل قريبًا.',
   'Refresh': 'تحديث',
