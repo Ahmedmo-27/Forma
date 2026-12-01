@@ -235,6 +235,9 @@ const AR = {
   'Aggregated message consumption against current billing entitlement': 'إجمالي الرسائل المستهلكة مقارنة بالحصة المتاحة في باقتك الحالية',
   'Messages Sent This Month': 'الرسائل المرسلة هذا الشهر',
   'Quotas reset at the start of each calendar month based on your gym’s current plan ({plan}).': 'تُعاد الحصص في بداية كل شهر ميلادي وفقًا لباقة الجيم الحالية ({plan}).',
+  'Quotas reset at the start of each calendar month.': 'تُعاد الحصص في بداية كل شهر ميلادي.',
+  'WhatsApp is not available for your gym': 'واتساب غير متاح لجيمك',
+  'Academy': 'الأكاديمية',
 
   // Gym settings: plan and usage
   'Subscription Details': 'تفاصيل الاشتراك',
@@ -248,6 +251,7 @@ const AR = {
   'Past due': 'متأخر السداد',
   'Suspended': 'معلّق',
   'PLAN TIER': 'مستوى الباقة',
+  'BILLING PERIOD': 'فترة الفوترة',
   'RENEWAL / EXPIRY': 'التجديد / الانتهاء',
   'Plan Quotas & Fair-Use Meters': 'حدود الباقة ومؤشرات الاستخدام',
   'Track your active usage against subscription allocations': 'تابع استخدامك الفعلي مقارنة بحدود اشتراكك',
