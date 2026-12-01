@@ -1,5 +1,6 @@
 import { dirFor, normalizeLanguage, translate } from '../../i18n/translate';
 import { formatDate, formatDateTime, formatNumber } from '../../i18n/format';
+import { paymentMethodLabel } from '../../lib/paymentMethods';
 
 const escapeHtml = (value) =>
   String(value ?? '')
@@ -21,6 +22,7 @@ export function contractHtml(signature, lang = 'en') {
     ['Package', [c.packageName, c.activityType].filter(Boolean).join(' · ')],
     ['Period', t('{start} to {end}', { start: fmt(c.startDate), end: fmt(c.endDate) })],
     ['Price paid', `${c.currency ?? ''} ${formatNumber(code, c.pricePaid ?? 0)}`],
+    ['Payment method', paymentMethodLabel(c.paymentMethod, t)],
   ];
   const image = String(signature.image || '').startsWith('data:image/png;base64,') ? signature.image : '';
   const signedAt = formatDateTime(code, signature.signedAt);

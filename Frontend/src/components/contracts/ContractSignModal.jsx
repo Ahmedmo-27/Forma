@@ -6,6 +6,7 @@ import { getContractSignature, signMemberContract } from '../../api/endpoints';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { printContract } from './printContract';
+import { paymentMethodLabel } from '../../lib/paymentMethods';
 
 const DATE_OPTIONS = { timeZone: CAIRO_ZONE, day: '2-digit', month: 'short', year: 'numeric' };
 const DATE_TIME_OPTIONS = {
@@ -30,6 +31,7 @@ function ContractSummary({ contract }) {
     ['Package', [contract.packageName, contract.activityType].filter(Boolean).join(' · ')],
     ['Period', t('{start} to {end}', { start: day(contract.startDate), end: day(contract.endDate) })],
     ['Price paid', `${contract.currency} ${fmtNumber(contract.pricePaid ?? 0)}`],
+    ['Payment method', paymentMethodLabel(contract.paymentMethod, t)],
   ];
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '6px 14px', fontSize: 13, marginBottom: 14 }}>

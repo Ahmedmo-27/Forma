@@ -9,6 +9,7 @@ import { useTenant } from '../../context/TenantContext';
 import ContractDetailModal from '../../components/accounting/ContractDetailModal';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
+import { formatPaymentMethods, isOpenPaymentPlan } from '../../lib/paymentMethods';
 
 const PAGE_SIZE = 10;
 
@@ -59,9 +60,13 @@ export default function ContractHistory() {
       if (dateFrom) params.dateFrom = dateFrom;
       if (dateTo) params.dateTo = dateTo;
       const res = await getContracts(params);
-      setContracts(res.data.contracts ?? []);
+      const list = res.data.contracts ?? [];
+      setContracts(list);
       setPagination(res.data.pagination ?? { page: 1, totalPages: 1, total: 0, limit: PAGE_SIZE });
       setTotalRevenue(res.data.totalRevenue ?? 0);
+      setSelected((cur) => (
+        cur ? list.find((item) => String(item._id) === String(cur._id)) ?? null : null
+      ));
     } catch {
       toast.error(t('Failed to load contract history.'));
     } finally {
@@ -73,7 +78,7 @@ export default function ContractHistory() {
 
   const rowStyle = { borderBottom: '1px solid var(--border)', cursor: 'pointer' };
   const headers = [
-    t('Contract #'), t('Member'), t('Package'), t('Price Paid'), t('Start Date'),
+    t('Contract #'), t('Member'), t('Package'), t('Price Paid'), t('Payment method'), t('Start Date'),
     t('Signed'), t('Sales Manager'), t('Processed By'), t('Date Added'),
   ];
 
@@ -167,6 +172,14 @@ export default function ContractHistory() {
                       {c.cancelled && !c.refunded && (
                         <div style={{ fontSize: 10, color: 'var(--red)', fontWeight: 600, marginTop: 2 }} title={c.cancelReason || undefined}>{t('Cancelled · no refund')}</div>
                       )}
+                      {isOpenPaymentPlan(c.paymentPlan) && !c.refunded && !c.cancelled && (
+                        <div style={{ fontSize: 10, color: 'var(--amber)', fontWeight: 600, marginTop: 2 }}>
+                          {t('Balance due')}: EGP {c.paymentPlan.balanceDue ?? 0}
+                        </div>
+                      )}
+                    </td>
+                    <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>
+                      {formatPaymentMethods(c.paymentPlan || { method: c.paymentMethod }, t)}
                     </td>
                     <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>{fmtDate(c.startDate)}</td>
                     <td style={{ padding: '10px 14px', fontSize: 12 }} title={c.signed ? t('Signed by {name}', { name: c.signerName }) : undefined}>

@@ -41,6 +41,7 @@ function adoptSession(resData, setUser, setChecked, sessionEpoch) {
 export function AuthProvider({ children }) {
   const [user,    setUser]    = useState(null);
   const [checked, setChecked] = useState(false); // true once session is verified
+  const [loggingOut, setLoggingOut] = useState(false);
   const [tenantSelection, setTenantSelection] = useState(null); // { selectionToken, memberships }
   // Bumped on login so an in-flight boot /users/me 401 cannot wipe a fresh session.
   const sessionEpoch = useRef(0);
@@ -145,6 +146,7 @@ export function AuthProvider({ children }) {
 
   const signOut = useCallback(async () => {
     const wasImpersonation = Boolean(user?.isImpersonation);
+    setLoggingOut(true);
     try {
       await api.post('/users/logout', {}, { skipGlobalError: true });
     } catch (_) {}
@@ -152,12 +154,14 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('ff_token');
     localStorage.removeItem('ff_user');
     localStorage.removeItem('ff_tenant_slug');
+    localStorage.removeItem('ff_location_id');
     clearTenantBearer();
     if (wasImpersonation) {
       broadcastImpersonationExit();
     }
     setTenantSelection(null);
     setUser(null);
+    setLoggingOut(false);
   }, [user?.isImpersonation]);
 
   const refreshUser = useCallback(() => {
@@ -201,11 +205,14 @@ export function AuthProvider({ children }) {
       signIn,
       signOut,
       refreshUser,
+      loggingOut,
       tenantSelection,
       completeTenantSelection,
       cancelTenantSelection,
     }}>
       {children}
+      {/* Cover during sign-out so the dashboard never flashes before /login. */}
+      {loggingOut ? <WorkspaceBoot label="Signing out…" /> : null}
     </AuthContext.Provider>
   );
 }

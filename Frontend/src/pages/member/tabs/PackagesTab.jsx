@@ -583,7 +583,7 @@ function PackagesContent({ member, user, onRefresh }) {
   const canRefund = isOwner || isAccountant || isGM;
   const canTransfer = isOwner || isAccountant || isGM;
   const canEditSubscription = isOwner || isGM || isSalesManager;
-  const canManageDeposit = isOwner || isGM || isSalesManager;
+  const canManageDeposit = isOwner || isGM || isSalesManager || isAccountant;
   const memberKey = member.systemId ?? member._id;
 
   const fetchPending = useCallback(async () => {
@@ -985,7 +985,7 @@ function PackagesContent({ member, user, onRefresh }) {
       <Card noPad>
         <CardHeader title={t('Subscription History ({count})', { count: subs.length })} />
         {!subs.length ? <EmptyState message={t('No subscriptions on record')} /> :
-          <Table headers={[t('Sub #'), t('Package'), t('Activity'), t('Duration'), t('Created At'), t('Start'), t('End'), t('Price'), t('Discount'), t('Exception'), t('Renewal'), t('Outcome')]}>
+          <Table headers={[t('Sub #'), t('Package'), t('Activity'), t('Duration'), t('Created At'), t('Start'), t('End'), t('Price'), t('Payment method'), t('Discount'), t('Exception'), t('Renewal'), t('Outcome')]}>
             {[...subs].reverse().map((s, i) => {
               const isRefunded = s.refundAmount > 0;
               const isTransferred = isTransferredAway(s);
@@ -1011,6 +1011,9 @@ function PackagesContent({ member, user, onRefresh }) {
                   ) : (
                     <span style={{ color: 'var(--green)' }}>{money(s.pricePaid)}</span>
                   )}
+                </td>
+                <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t3)' }}>
+                  {paymentMethodLabel(s.paymentPlan?.payments?.[0]?.method, t)}
                 </td>
                 <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t3)' }}>{s.discountPercent ? `${s.discountPercent}%` : '—'}</td>
                 <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t3)' }}>{purchasedPkg(s)?.hasException ? t('Yes') : '—'}</td>

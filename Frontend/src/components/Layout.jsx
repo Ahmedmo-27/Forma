@@ -514,7 +514,10 @@ export default function Layout({ children }) {
     setShowMobileSearch(false);
   }, [location.pathname]);
 
-  const logout = () => { signOut(); navigate('/'); };
+  const logout = async () => {
+    await signOut();
+    navigate('/login', { replace: true });
+  };
 
   return (
     <div style={{ minHeight: '100svh', display: 'flex', flexDirection: 'column', background: 'var(--bg)' }}>

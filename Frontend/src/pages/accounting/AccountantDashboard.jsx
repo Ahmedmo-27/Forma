@@ -16,6 +16,7 @@ import {
 } from '../../api/endpoints';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
+import { formatPaymentMethods, isOpenPaymentPlan } from '../../lib/paymentMethods';
 
 const TODAY = toLocalDateString();
 
@@ -229,7 +230,7 @@ export default function AccountantDashboard() {
             {!pending.length && !loading
               ? <EmptyState message={t('No pending requests')} sub={t('New sales manager requests will appear here')} />
               : (
-                <Table loading={loading} skeletonRows={3} headers={[t('Member'), t('Package'), t('Sales Manager'), t('Price'), t('Submitted')]}>
+                <Table loading={loading} skeletonRows={3} headers={[t('Member'), t('Package'), t('Sales Manager'), t('Price'), t('Payment method'), t('Submitted')]}>
                   {pending.map((r) => {
                     const memberId = r.member?.systemId ?? r.member?._id;
                     return (
@@ -252,6 +253,7 @@ export default function AccountantDashboard() {
                         </td>
                         <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>{r.proposedBy?.name ?? '—'}</td>
                         <td style={{ padding: '10px 14px', fontSize: 12, fontWeight: 700, color: 'var(--green)' }}><bdi>EGP {r.pricePaid}</bdi></td>
+                        <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>{formatPaymentMethods(r.paymentPlan, t)}</td>
                         <td style={{ padding: '10px 14px', fontSize: 11, color: 'var(--t4)' }}>{fmtDateTime(r.createdAt)}</td>
                       </tr>
                     );
@@ -273,7 +275,7 @@ export default function AccountantDashboard() {
             {!recentContracts.length && !loading
               ? <EmptyState message={t('No contracts yet')} sub={t('Approved packages and direct assignments appear here')} />
               : (
-                <Table loading={loading} skeletonRows={3} headers={[t('Member'), t('Package'), t('Price'), t('Sales Manager'), t('Date')]}>
+                <Table loading={loading} skeletonRows={3} headers={[t('Member'), t('Package'), t('Price'), t('Payment method'), t('Sales Manager'), t('Date')]}>
                   {recentContracts.map((c) => {
                     const memberId = c.member?.systemId ?? c.member?._id;
                     return (
@@ -291,7 +293,17 @@ export default function AccountantDashboard() {
                             : (c.member?.name ?? '—')}
                         </td>
                         <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>{c.package?.name ?? '—'}</td>
-                        <td style={{ padding: '10px 14px', fontSize: 12, fontWeight: 700, color: 'var(--green)' }}><bdi>EGP {c.pricePaid}</bdi></td>
+                        <td style={{ padding: '10px 14px', fontSize: 12, fontWeight: 700, color: 'var(--green)' }}>
+                          <bdi>EGP {c.pricePaid}</bdi>
+                          {isOpenPaymentPlan(c.paymentPlan) && (
+                            <div style={{ fontSize: 10, color: 'var(--amber)', fontWeight: 600, marginTop: 2 }}>
+                              {t('Balance due')}: EGP {c.paymentPlan.balanceDue ?? 0}
+                            </div>
+                          )}
+                        </td>
+                        <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>
+                          {formatPaymentMethods(c.paymentPlan || { method: c.paymentMethod }, t)}
+                        </td>
                         <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>{c.salesManager?.name ?? '—'}</td>
                         <td style={{ padding: '10px 14px', fontSize: 11, color: 'var(--t4)' }}>{fmtDate(c.createdAt)}</td>
                       </tr>

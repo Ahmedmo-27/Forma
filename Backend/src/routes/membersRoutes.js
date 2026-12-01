@@ -142,12 +142,18 @@ router.patch(
     autoInvalidate(["members", "revenue", "contracts"]),
     updateSubscription
 );
-// Payment-plan actions (deposit + installments): Owner / GM / Sales Manager.
-const paymentPlanRoles = ["packages", "Owner", "General Manager", "Sales Manager"];
+// Payment-plan settle/extend: package managers (packages) + accountants (refunds).
+const paymentPlanAccess = allowAnyFeature(
+    ["packages", "refunds"],
+    "Owner",
+    "General Manager",
+    "Sales Manager",
+    "Accountant"
+);
 router.post(
     "/:memberId/subscriptions/:subscriptionId/deposit/extend",
     protect,
-    allowRoles(...paymentPlanRoles),
+    paymentPlanAccess,
     requireFeature("packages"),
     validate(recordPaymentPlanPaymentSchema),
     autoInvalidate(["members", "revenue"]),
@@ -156,7 +162,7 @@ router.post(
 router.post(
     "/:memberId/subscriptions/:subscriptionId/deposit/settle",
     protect,
-    allowRoles(...paymentPlanRoles),
+    paymentPlanAccess,
     requireFeature("packages"),
     validate(recordPaymentPlanPaymentSchema),
     autoInvalidate(["members", "revenue", "contracts"]),
@@ -165,7 +171,7 @@ router.post(
 router.post(
     "/:memberId/subscriptions/:subscriptionId/deposit/terminate",
     protect,
-    allowRoles(...paymentPlanRoles),
+    paymentPlanAccess,
     requireFeature("packages"),
     autoInvalidate(["members", "revenue", "contracts"]),
     terminateDepositPackage
@@ -173,7 +179,7 @@ router.post(
 router.post(
     "/:memberId/subscriptions/:subscriptionId/payment-plan/extend",
     protect,
-    allowRoles(...paymentPlanRoles),
+    paymentPlanAccess,
     requireFeature("packages"),
     validate(recordPaymentPlanPaymentSchema),
     autoInvalidate(["members", "revenue"]),
@@ -182,7 +188,7 @@ router.post(
 router.post(
     "/:memberId/subscriptions/:subscriptionId/payment-plan/pay",
     protect,
-    allowRoles(...paymentPlanRoles),
+    paymentPlanAccess,
     requireFeature("packages"),
     validate(recordPaymentPlanPaymentSchema),
     autoInvalidate(["members", "revenue", "contracts"]),
@@ -191,7 +197,7 @@ router.post(
 router.post(
     "/:memberId/subscriptions/:subscriptionId/payment-plan/adjust",
     protect,
-    allowRoles(...paymentPlanRoles),
+    paymentPlanAccess,
     requireFeature("packages"),
     validate(adjustInstallmentSchema),
     autoInvalidate(["members", "revenue"]),
@@ -200,7 +206,7 @@ router.post(
 router.post(
     "/:memberId/subscriptions/:subscriptionId/payment-plan/terminate",
     protect,
-    allowRoles(...paymentPlanRoles),
+    paymentPlanAccess,
     requireFeature("packages"),
     autoInvalidate(["members", "revenue", "contracts"]),
     terminateDepositPackage

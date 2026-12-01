@@ -2,6 +2,16 @@ import { CAIRO_ZONE } from '../ui';
 import { useTenant } from '../../context/TenantContext';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
+import { formatPaymentMethods, isOpenPaymentPlan } from '../../lib/paymentMethods';
+import { tr } from '../../i18n/translate';
+
+const PLAN_STATUS_LABEL = {
+  active: tr('active'),
+  overdue: tr('overdue'),
+  settled: tr('settled'),
+  waived: tr('waived'),
+  cancelled: tr('cancelled'),
+};
 
 function DetailRow({ label, value }) {
   return (
@@ -59,6 +69,18 @@ export default function PackageTermsGrid({ data, title, showEndDate = false }) {
   const startDate = data.startDate;
   const endDate = data.endDate;
   const basePackageName = data.basePackage?.name;
+  const plan = data.paymentPlan;
+  const paymentMethodText = formatPaymentMethods(plan || { method: data.paymentMethod }, t);
+  const planStatus = plan?.status
+    ? (PLAN_STATUS_LABEL[plan.status] ? t(PLAN_STATUS_LABEL[plan.status]) : plan.status)
+    : null;
+  const planModeLabel = plan?.mode === 'deposit'
+    ? t('Deposit (settle later)')
+    : plan?.mode === 'installments'
+      ? t('Installments')
+      : plan?.mode === 'full'
+        ? t('Full payment')
+        : null;
 
   return (
     <div>
@@ -90,6 +112,15 @@ export default function PackageTermsGrid({ data, title, showEndDate = false }) {
         )}
         <DetailRow label={t('Price ({currency})', { currency })} value={num(price)} />
         <DetailRow label={t('Price Paid ({currency})', { currency })} value={num(pricePaid)} />
+        <DetailRow label={t('Payment method')} value={paymentMethodText} />
+        {planModeLabel && <DetailRow label={t('Payment plan')} value={planModeLabel} />}
+        {planStatus && <DetailRow label={t('Plan status')} value={planStatus} />}
+        {isOpenPaymentPlan(plan) && (
+          <DetailRow
+            label={t('Balance due')}
+            value={num(plan.balanceDue ?? 0)}
+          />
+        )}
         <DetailRow label={t('Discount %')} value={discountPercent ? `${discountPercent}%` : '0%'} />
         <DetailRow label={t('Freeze Limit')} value={t('{count} days', { count: freezeLimitDays ?? 0 })} />
         <DetailRow label={t('Invitation Slots')} value={invitationLimit ?? 0} />

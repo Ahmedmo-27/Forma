@@ -13,6 +13,7 @@ import { useWalkthrough } from '../../tutorials/walkthrough-context';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { hasAccess } from '../../lib/access';
+import { formatPaymentMethods } from '../../lib/paymentMethods';
 
 const PAGE_SIZE = 10;
 
@@ -119,6 +120,13 @@ function RequestDetailModal({ request, open, onClose, isReviewer, onApprove, onR
         <DetailRow label={t('Duration')} value={request.duration} />
         <DetailRow label={t('Price (EGP)')} value={fmtMoney(request.price)} />
         <DetailRow label={t('Price Paid (EGP)')} value={fmtMoney(request.pricePaid)} />
+        <DetailRow label={t('Payment method')} value={formatPaymentMethods(request.paymentPlan, t)} />
+        {request.paymentPlan?.mode && request.paymentPlan.mode !== 'full' && (
+          <DetailRow
+            label={t('Payment plan')}
+            value={request.paymentPlan.mode === 'deposit' ? t('Deposit (settle later)') : t('Installments')}
+          />
+        )}
         <DetailRow label={t('Discount %')} value={request.discountPercent ? `${request.discountPercent}%` : '0%'} />
         <DetailRow label={t('Freeze Limit')} value={t('{count} days', { count: request.freezeLimitDays ?? 0 })} />
         <DetailRow label={t('Invitation Slots')} value={request.invitationLimit ?? 0} />
@@ -266,7 +274,7 @@ export default function PackageRequests() {
     cursor: 'pointer',
   };
 
-  const headers = [t('Member'), t('Package'), t('Type'), t('Proposed By'), t('Price Paid'), t('Submitted'), t('Status')];
+  const headers = [t('Member'), t('Package'), t('Type'), t('Proposed By'), t('Price Paid'), t('Payment method'), t('Submitted'), t('Status')];
 
   const renderRow = (r) => (
     <tr
@@ -287,6 +295,7 @@ export default function PackageRequests() {
       </td>
       <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>{r.proposedBy?.name ?? '—'}</td>
       <td style={{ padding: '10px 14px', fontSize: 12, fontWeight: 700, color: 'var(--green)' }}><bdi>EGP {r.pricePaid}</bdi></td>
+      <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>{formatPaymentMethods(r.paymentPlan, t)}</td>
       <td style={{ padding: '10px 14px', fontSize: 11, color: 'var(--t4)' }}>{fmtDateTime(r.createdAt)}</td>
       <td style={{ padding: '10px 14px' }}><Badge status={r.status} /></td>
     </tr>
@@ -348,6 +357,7 @@ export default function PackageRequests() {
                   <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>{r.proposedBy?.name ?? '—'}</td>
                   <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>{r.reviewedBy?.name ?? '—'}</td>
                   <td style={{ padding: '10px 14px', fontSize: 12, fontWeight: 700, color: 'var(--green)' }}><bdi>EGP {r.pricePaid}</bdi></td>
+                  <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>{formatPaymentMethods(r.paymentPlan, t)}</td>
                   <td style={{ padding: '10px 14px', fontSize: 11, color: 'var(--t4)' }}>{fmtDateTime(r.createdAt)}</td>
                   <td style={{ padding: '10px 14px' }}><Badge status={r.status} /></td>
                 </tr>

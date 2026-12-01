@@ -43,6 +43,18 @@ const AR = {
   'Who should be credited for this contract': 'من يجب احتساب هذا العقد له',
   'This contract is signed. You can still change the sales person, but package terms are locked.': 'هذا العقد موقَّع. يمكنك تغيير مندوب المبيعات، لكن شروط الباقة مقفلة.',
   'Attributed sale': 'بيعة منسوبة',
+  'Payment method': 'طريقة السداد',
+  'Payment history': 'سجل المدفوعات',
+  'Payment plan': 'خطة الدفع',
+  'Plan status': 'حالة الخطة',
+  'Balance due': 'الرصيد المستحق',
+  'Settle payment plan': 'تسوية خطة الدفع',
+  'Manage installments': 'إدارة الأقساط',
+  'Deposit (settle later)': 'عربون (تسوية لاحقًا)',
+  'Installments': 'أقساط',
+  'Full payment': 'دفع كامل',
+  'This member has an open package payment balance. Settle before the due date to avoid a hard stop.': 'هذا العضو لديه رصيد باقة مفتوح. سوِّه قبل تاريخ الاستحقاق لتفادي الإيقاف.',
+  'Package payment is overdue. Check-in is blocked until the remaining balance is settled.': 'دفعة الباقة متأخرة. يُمنع تسجيل الحضور حتى تسوية الرصيد المتبقي.',
 
   // Package requests
   'Package Exception Request': 'طلب باقة استثنائية',

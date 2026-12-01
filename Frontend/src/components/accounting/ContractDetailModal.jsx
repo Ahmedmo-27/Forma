@@ -4,16 +4,19 @@ import toast from 'react-hot-toast';
 import { Modal, Btn, Badge, CAIRO_ZONE, Input, Select, Spinner, Alert, toLocalDateString } from '../ui';
 import SalesManagerSection from './SalesManagerSection';
 import PackageTermsGrid from './PackageTermsGrid';
+import PaymentPlanSettlementModal from '../PaymentPlanSettlementModal';
 import { getSalesUsers, updateMemberSubscription } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { tr } from '../../i18n/translate';
+import { formatPaymentMethods, isOpenPaymentPlan, paymentMethodLabel } from '../../lib/paymentMethods';
 
 const ACTIVITY_TYPES = [tr('gym'), tr('crossfit'), tr('box'), tr('mma'), tr('kickboxing'), tr('calisthenics')];
 const DURATIONS = [tr('1 month'), tr('3 months'), tr('6 months'), tr('1 year')];
 const EDIT_ROLES = new Set(['Owner', 'General Manager', 'Sales Manager']);
+const SETTLE_ROLES = new Set(['Owner', 'General Manager', 'Sales Manager', 'Accountant']);
 
 function DetailRow({ label, value }) {
   return (
@@ -52,17 +55,19 @@ function formFromContract(contract) {
 
 export default function ContractDetailModal({ contract, open, onClose, onSaved }) {
   const { t } = useI18n();
-  const { fmtDateTime } = useFormat();
+  const { fmtDateTime, fmtDate, fmtNumber } = useFormat();
   const { currency = 'EGP' } = useTenant() || {};
   const { user } = useAuth();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(() => formFromContract(contract));
   const [saving, setSaving] = useState(false);
   const [salesUsers, setSalesUsers] = useState([]);
+  const [settleOpen, setSettleOpen] = useState(false);
 
   useEffect(() => {
     if (!open) {
       setEditing(false);
+      setSettleOpen(false);
       return;
     }
     setForm(formFromContract(contract));
@@ -89,6 +94,11 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
   const isClosed = Boolean(contract.refunded || contract.cancelled || Number(contract.refundAmount) > 0);
   const canEdit = EDIT_ROLES.has(user?.role) && !isClosed;
   const termsLocked = Boolean(contract.signed);
+  const plan = contract.paymentPlan;
+  const needsSettlement = isOpenPaymentPlan(plan) && !isClosed;
+  const canSettle = SETTLE_ROLES.has(user?.role) && needsSettlement;
+  const money = (n) => `${currency} ${fmtNumber(n ?? 0)}`;
+  const payments = Array.isArray(plan?.payments) ? [...plan.payments].reverse() : [];
 
   const set = (key) => (e) => {
     const value = e.target.value;
@@ -173,6 +183,11 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
     </>
   ) : (
     <>
+      {canSettle && (
+        <Btn size="sm" onClick={() => setSettleOpen(true)}>
+          {plan?.mode === 'installments' ? t('Manage installments') : t('Settle payment plan')}
+        </Btn>
+      )}
       {canEdit && (
         <Btn variant="outline" size="sm" onClick={() => setEditing(true)}>{t('Edit')}</Btn>
       )}
@@ -181,136 +196,213 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
   );
 
   return (
-    <Modal
-      open={open}
-      onClose={() => !saving && onClose?.()}
-      title={t('Contract #{id}', { id: contract.subscriptionId ?? '—' })}
-      size="lg"
-      footer={footer}
-    >
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-        <Badge status={isDirect ? 'active' : 'accepted'} />
-        <span style={{
-          fontSize: 11, fontWeight: 600, color: 'var(--t3)',
-          background: 'var(--bg)', border: '1px solid var(--border)',
-          padding: '2px 8px', borderRadius: 4,
-        }}>
-          {sourceLabel(t, contract.source)}
-        </span>
-        {contract.isRenewal && (
+    <>
+      <Modal
+        open={open}
+        onClose={() => !saving && onClose?.()}
+        title={t('Contract #{id}', { id: contract.subscriptionId ?? '—' })}
+        size="lg"
+        footer={footer}
+      >
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 16 }}>
+          <Badge status={isDirect ? 'active' : 'accepted'} />
           <span style={{
-            fontSize: 11, fontWeight: 600, color: 'var(--amber)',
-            background: 'var(--amber-bg)', border: '1px solid var(--amber-bd)',
+            fontSize: 11, fontWeight: 600, color: 'var(--t3)',
+            background: 'var(--bg)', border: '1px solid var(--border)',
             padding: '2px 8px', borderRadius: 4,
           }}>
-            {t('Renewal')}
+            {sourceLabel(t, contract.source)}
           </span>
-        )}
-        {contract.signed && (
-          <span style={{
-            fontSize: 11, fontWeight: 600, color: 'var(--green)',
-            background: 'var(--green-bg)', border: '1px solid var(--green-bd)',
-            padding: '2px 8px', borderRadius: 4,
-          }}>
-            {t('Signed')}
-          </span>
-        )}
-      </div>
-
-      <div style={{
-        display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))',
-        gap: 1, background: 'var(--border)', border: '1px solid var(--border)',
-        borderRadius: 6, overflow: 'hidden', marginBottom: 16,
-      }}>
-        <DetailRow label={t('Member')} value={
-          memberId
-            ? <Link to={`/members/${memberId}`} style={{ color: 'var(--blue)', textDecoration: 'none' }}><bdi>{contract.member?.name ?? '—'}</bdi></Link>
-            : (contract.member?.name ?? '—')
-        } />
-        <DetailRow label={t('Contract #')} value={contract.subscriptionId ?? '—'} />
-        <DetailRow label={t('Price Paid')} value={contract.pricePaid != null ? contract.pricePaid : '—'} />
-        <DetailRow label={t('Refund')} value={Number(contract.refundAmount) > 0 ? contract.refundAmount : '—'} />
-        <DetailRow label={t('Net')} value={contract.netPaid ?? contract.pricePaid ?? '—'} />
-        <DetailRow label={t('Date Added')} value={contract.createdAt ? fmtDateTime(contract.createdAt, {
-          timeZone: CAIRO_ZONE,
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-          hour: 'numeric',
-          minute: '2-digit',
-          second: '2-digit',
-          hour12: true,
-        }, 'en-US') : '—'} />
-        <DetailRow label={t('Processed By')} value={contract.approvedBy?.name} />
-      </div>
-
-      {editing ? (
-        <div style={{
-          background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8,
-          padding: '14px 16px', marginBottom: 16,
-        }}>
-          <Select
-            label={t('Sales person')}
-            value={form.salesPersonId}
-            onChange={set('salesPersonId')}
-            hint={t('Who should be credited for this contract')}
-          >
-            <option value="">{t('No sales person')}</option>
-            {salesUsers.map((person) => (
-              <option key={person._id} value={person._id}>
-                {person.name}{person.role ? ` (${t(person.role)})` : ''}
-              </option>
-            ))}
-          </Select>
-        </div>
-      ) : (
-        <SalesManagerSection salesManager={contract.salesManager} directAssignment={isDirect && !contract.salesManager} />
-      )}
-
-      {editing ? (
-        <div>
-          <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--t4)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 8 }}>
-            {t('Package Terms')}
-          </p>
-          {termsLocked ? (
-            <Alert type="warning">
-              {t('This contract is signed. You can still change the sales person, but package terms are locked.')}
-            </Alert>
-          ) : (
-            <Alert type="info">
-              {t('Changes apply to this membership only. Signed contracts cannot be edited.')}
-            </Alert>
+          {contract.isRenewal && (
+            <span style={{
+              fontSize: 11, fontWeight: 600, color: 'var(--amber)',
+              background: 'var(--amber-bg)', border: '1px solid var(--amber-bd)',
+              padding: '2px 8px', borderRadius: 4,
+            }}>
+              {t('Renewal')}
+            </span>
           )}
-          <div className="grid-2" style={{ marginTop: 4 }}>
-            <Input label={t('Package Name')} value={form.name} onChange={set('name')} disabled={termsLocked} readOnly={termsLocked} />
-            <Select label={t('Activity')} value={form.activityType} onChange={set('activityType')} disabled={termsLocked} readOnly={termsLocked}>
-              {ACTIVITY_TYPES.map((a) => <option key={a} value={a}>{t(a)}</option>)}
+          {contract.signed && (
+            <span style={{
+              fontSize: 11, fontWeight: 600, color: 'var(--green)',
+              background: 'var(--green-bg)', border: '1px solid var(--green-bd)',
+              padding: '2px 8px', borderRadius: 4,
+            }}>
+              {t('Signed')}
+            </span>
+          )}
+          {needsSettlement && (
+            <span style={{
+              fontSize: 11, fontWeight: 600, color: 'var(--amber)',
+              background: 'var(--amber-bg)', border: '1px solid var(--amber-bd)',
+              padding: '2px 8px', borderRadius: 4,
+            }}>
+              {plan?.status === 'overdue' ? t('overdue') : t('Balance due')}
+            </span>
+          )}
+        </div>
+
+        {needsSettlement && (
+          <div style={{ marginBottom: 16 }}>
+            <Alert type={plan?.status === 'overdue' || plan?.restriction?.blockedForPayment ? 'danger' : 'warning'}>
+              {plan?.status === 'overdue' || plan?.restriction?.blockedForPayment
+                ? t('Package payment is overdue. Check-in is blocked until the remaining balance is settled.')
+                : t('This member has an open package payment balance. Settle before the due date to avoid a hard stop.')}
+              {canSettle && (
+                <div style={{ marginTop: 10 }}>
+                  <Btn size="xs" onClick={() => setSettleOpen(true)}>
+                    {plan?.mode === 'installments' ? t('Manage installments') : t('Settle payment plan')}
+                  </Btn>
+                </div>
+              )}
+            </Alert>
+          </div>
+        )}
+
+        <div style={{
+          display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))',
+          gap: 1, background: 'var(--border)', border: '1px solid var(--border)',
+          borderRadius: 6, overflow: 'hidden', marginBottom: 16,
+        }}>
+          <DetailRow label={t('Member')} value={
+            memberId
+              ? <Link to={`/members/${memberId}`} style={{ color: 'var(--blue)', textDecoration: 'none' }}><bdi>{contract.member?.name ?? '—'}</bdi></Link>
+              : (contract.member?.name ?? '—')
+          } />
+          <DetailRow label={t('Contract #')} value={contract.subscriptionId ?? '—'} />
+          <DetailRow label={t('Price Paid')} value={contract.pricePaid != null ? contract.pricePaid : '—'} />
+          <DetailRow label={t('Payment method')} value={formatPaymentMethods(plan || { method: contract.paymentMethod }, t)} />
+          {needsSettlement && (
+            <DetailRow label={t('Balance due')} value={money(plan.balanceDue)} />
+          )}
+          <DetailRow label={t('Refund')} value={Number(contract.refundAmount) > 0 ? contract.refundAmount : '—'} />
+          <DetailRow label={t('Net')} value={contract.netPaid ?? contract.pricePaid ?? '—'} />
+          <DetailRow label={t('Date Added')} value={contract.createdAt ? fmtDateTime(contract.createdAt, {
+            timeZone: CAIRO_ZONE,
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: true,
+          }, 'en-US') : '—'} />
+          <DetailRow label={t('Processed By')} value={contract.approvedBy?.name} />
+        </div>
+
+        {editing ? (
+          <div style={{
+            background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8,
+            padding: '14px 16px', marginBottom: 16,
+          }}>
+            <Select
+              label={t('Sales person')}
+              value={form.salesPersonId}
+              onChange={set('salesPersonId')}
+              hint={t('Who should be credited for this contract')}
+            >
+              <option value="">{t('No sales person')}</option>
+              {salesUsers.map((person) => (
+                <option key={person._id} value={person._id}>
+                  {person.name}{person.role ? ` (${t(person.role)})` : ''}
+                </option>
+              ))}
             </Select>
-            <Select label={t('Duration')} value={form.duration} onChange={set('duration')} disabled={termsLocked} readOnly={termsLocked}>
-              {DURATIONS.map((d) => <option key={d} value={d}>{t(d)}</option>)}
-            </Select>
-            <Input label={t('Price ({currency})', { currency })} type="number" value={form.price} onChange={set('price')} disabled={termsLocked} readOnly={termsLocked} />
-            <Input label={t('Price Paid ({currency})', { currency })} type="number" value={form.pricePaid} onChange={set('pricePaid')} disabled={termsLocked} readOnly={termsLocked} />
-            <Input label={t('Discount %')} type="number" min="0" max="100" value={form.discountPercent} onChange={set('discountPercent')} disabled={termsLocked} readOnly={termsLocked} />
-            <Input label={t('Freeze Limit (days)')} type="number" value={form.freezeLimitDays} onChange={set('freezeLimitDays')} disabled={termsLocked} readOnly={termsLocked} />
-            <Input label={t('Invitation Slots')} type="number" value={form.invitationLimit} onChange={set('invitationLimit')} disabled={termsLocked} readOnly={termsLocked} />
-            <Input label={t('Renewal Discount %')} type="number" min="0" max="100" value={form.renewalDiscountPercent} onChange={set('renewalDiscountPercent')} disabled={termsLocked} readOnly={termsLocked} />
-            <Input label={t('Start Date')} type="date" value={form.startDate} onChange={set('startDate')} disabled={termsLocked} readOnly={termsLocked} />
-            <Input label={t('End Date')} type="date" value={form.endDate} onChange={set('endDate')} disabled={termsLocked} readOnly={termsLocked} />
-            <div style={{ gridColumn: '1 / -1' }}>
-              <Input label={t('Reason')} value={form.reason} onChange={set('reason')} placeholder={t('Optional note for this edit')} />
+          </div>
+        ) : (
+          <SalesManagerSection salesManager={contract.salesManager} directAssignment={isDirect && !contract.salesManager} />
+        )}
+
+        {editing ? (
+          <div>
+            <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--t4)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 8 }}>
+              {t('Package Terms')}
+            </p>
+            {termsLocked ? (
+              <Alert type="warning">
+                {t('This contract is signed. You can still change the sales person, but package terms are locked.')}
+              </Alert>
+            ) : (
+              <Alert type="info">
+                {t('Changes apply to this membership only. Signed contracts cannot be edited.')}
+              </Alert>
+            )}
+            <div className="grid-2" style={{ marginTop: 4 }}>
+              <Input label={t('Package Name')} value={form.name} onChange={set('name')} disabled={termsLocked} readOnly={termsLocked} />
+              <Select label={t('Activity')} value={form.activityType} onChange={set('activityType')} disabled={termsLocked} readOnly={termsLocked}>
+                {ACTIVITY_TYPES.map((a) => <option key={a} value={a}>{t(a)}</option>)}
+              </Select>
+              <Select label={t('Duration')} value={form.duration} onChange={set('duration')} disabled={termsLocked} readOnly={termsLocked}>
+                {DURATIONS.map((d) => <option key={d} value={d}>{t(d)}</option>)}
+              </Select>
+              <Input label={t('Price ({currency})', { currency })} type="number" value={form.price} onChange={set('price')} disabled={termsLocked} readOnly={termsLocked} />
+              <Input label={t('Price Paid ({currency})', { currency })} type="number" value={form.pricePaid} onChange={set('pricePaid')} disabled={termsLocked} readOnly={termsLocked} />
+              <Input label={t('Discount %')} type="number" min="0" max="100" value={form.discountPercent} onChange={set('discountPercent')} disabled={termsLocked} readOnly={termsLocked} />
+              <Input label={t('Freeze Limit (days)')} type="number" value={form.freezeLimitDays} onChange={set('freezeLimitDays')} disabled={termsLocked} readOnly={termsLocked} />
+              <Input label={t('Invitation Slots')} type="number" value={form.invitationLimit} onChange={set('invitationLimit')} disabled={termsLocked} readOnly={termsLocked} />
+              <Input label={t('Renewal Discount %')} type="number" min="0" max="100" value={form.renewalDiscountPercent} onChange={set('renewalDiscountPercent')} disabled={termsLocked} readOnly={termsLocked} />
+              <Input label={t('Start Date')} type="date" value={form.startDate} onChange={set('startDate')} disabled={termsLocked} readOnly={termsLocked} />
+              <Input label={t('End Date')} type="date" value={form.endDate} onChange={set('endDate')} disabled={termsLocked} readOnly={termsLocked} />
+              <div style={{ gridColumn: '1 / -1' }}>
+                <Input label={t('Reason')} value={form.reason} onChange={set('reason')} placeholder={t('Optional note for this edit')} />
+              </div>
             </div>
           </div>
-        </div>
-      ) : (
-        <PackageTermsGrid data={contract} title={t('Package Terms')} showEndDate />
-      )}
+        ) : (
+          <PackageTermsGrid data={contract} title={t('Package Terms')} showEndDate />
+        )}
 
-      {!canEdit && isClosed && (
-        <p style={{ fontSize: 12, color: 'var(--t3)', marginTop: 12 }}>
-          {t('Refunded or cancelled packages cannot be edited.')}
-        </p>
+        {!editing && payments.length > 0 && (
+          <div style={{ marginTop: 16, overflowX: 'auto' }}>
+            <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--t4)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 8 }}>
+              {t('Payment history')}
+            </p>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <thead>
+                <tr style={{ textAlign: 'left', color: 'var(--t3)' }}>
+                  <th style={{ padding: '4px 6px' }}>{t('Date')}</th>
+                  <th style={{ padding: '4px 6px' }}>{t('Amount')}</th>
+                  <th style={{ padding: '4px 6px' }}>{t('Payment method')}</th>
+                  <th style={{ padding: '4px 6px' }}>{t('Note')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {payments.map((entry, idx) => (
+                  <tr key={`${entry.at}-${idx}`} style={{ borderTop: '1px solid var(--border)' }}>
+                    <td style={{ padding: '6px' }}>{entry.at ? fmtDate(entry.at) : '—'}</td>
+                    <td style={{ padding: '6px' }}>{money(entry.amount || 0)}</td>
+                    <td style={{ padding: '6px' }}>{paymentMethodLabel(entry.method, t)}</td>
+                    <td style={{ padding: '6px', color: 'var(--t3)' }}>{entry.note || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {!canEdit && isClosed && (
+          <p style={{ fontSize: 12, color: 'var(--t3)', marginTop: 12 }}>
+            {t('Refunded or cancelled packages cannot be edited.')}
+          </p>
+        )}
+      </Modal>
+
+      {canSettle && (
+        <PaymentPlanSettlementModal
+          open={settleOpen}
+          onClose={() => setSettleOpen(false)}
+          memberId={memberId}
+          subscription={{
+            _id: contract._id,
+            subscriptionId: contract.subscriptionId,
+            paymentPlan: plan,
+          }}
+          onSuccess={() => {
+            setSettleOpen(false);
+            onSaved?.();
+          }}
+        />
       )}
-    </Modal>
+    </>
   );
 }

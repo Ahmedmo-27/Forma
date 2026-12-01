@@ -2,6 +2,7 @@
 const AR = {
   // Workspace boot, error boundary, feature gate
   'Loading workspace': 'جارٍ تحميل مساحة العمل',
+  'Signing out…': 'جارٍ تسجيل الخروج…',
   'Something went wrong': 'حدث خطأ ما',
   'An unexpected error occurred. Refresh the page to continue.': 'حدث خطأ غير متوقع. حدّث الصفحة للمتابعة.',
   'Refresh Page': 'تحديث الصفحة',

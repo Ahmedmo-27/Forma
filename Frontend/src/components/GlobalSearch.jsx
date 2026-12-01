@@ -406,7 +406,10 @@ export default function GlobalSearch() {
                         <span style={{ width: 6, height: 6, borderRadius: '50%', background: STATUS_DOT[m.status] ?? '#A6A0C2', flexShrink: 0 }} />
                       </div>
                       <div style={{ display: 'flex', gap: 10, fontSize: 11, color: 'var(--t4)' }}>
-                        <span dir="ltr" style={{ fontFamily: 'monospace', unicodeBidi: 'isolate' }}>#{highlight(String(m.systemId), q)}{m.memberId ? ` / ${highlight(String(m.memberId), q)}` : ''}</span>
+                        <span dir="ltr" style={{ fontFamily: 'monospace', unicodeBidi: 'isolate' }}>
+                          #{highlight(String(m.systemId), q)}
+                          {m.memberId != null && m.memberId !== '' && <> / {highlight(String(m.memberId), q)}</>}
+                        </span>
                         {m.phones && <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{highlight(m.phones, q)}</span>}
                         {pkg && <span style={{ color: 'var(--t3)' }}>{pkg.name}</span>}
                       </div>

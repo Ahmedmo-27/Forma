@@ -54,6 +54,8 @@ async function loadContract(req) {
 
 function contractSnapshot({ member, sub, tenant }) {
     const pkg = resolveSubscriptionPackage(sub);
+    const payments = Array.isArray(sub.paymentPlan?.payments) ? sub.paymentPlan.payments : [];
+    const paymentMethod = payments.find((entry) => entry?.method)?.method || null;
     return {
         gymName: tenant?.settings?.branding?.displayName || tenant?.name || "",
         legalName: tenant?.billingProfile?.legalName || "",
@@ -66,6 +68,7 @@ function contractSnapshot({ member, sub, tenant }) {
         startDate: sub.startDate,
         endDate: sub.endDate,
         pricePaid: sub.pricePaid,
+        paymentMethod,
         currency: tenant?.settings?.locale?.currency || BILLING_CURRENCY,
     };
 }

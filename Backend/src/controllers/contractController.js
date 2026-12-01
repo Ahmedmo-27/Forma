@@ -85,6 +85,46 @@ const inDateRange = (date, dateFrom, dateTo, timeZone = CAIRO_ZONE) => {
     return true;
 };
 
+/** Compact payment-plan projection for accounting contract views. */
+const serializeContractPaymentPlan = (plan) => {
+    if (!plan || typeof plan !== "object") return null;
+    const payments = Array.isArray(plan.payments)
+        ? plan.payments.map((entry) => ({
+            at: entry.at,
+            amount: entry.amount,
+            method: entry.method || null,
+            kind: entry.kind || null,
+            installmentIndex: entry.installmentIndex ?? null,
+            note: entry.note || null,
+        }))
+        : [];
+    const methods = [];
+    for (const entry of payments) {
+        if (entry.method && !methods.includes(entry.method)) methods.push(entry.method);
+    }
+    return {
+        mode: plan.mode || null,
+        listPrice: plan.listPrice ?? null,
+        amountPaidTotal: plan.amountPaidTotal ?? 0,
+        balanceDue: plan.balanceDue ?? 0,
+        status: plan.status || null,
+        deposit: plan.deposit
+            ? {
+                initialPaid: plan.deposit.initialPaid ?? null,
+                settleBy: plan.deposit.settleBy || null,
+                settleByMode: plan.deposit.settleByMode || null,
+            }
+            : undefined,
+        installments: Array.isArray(plan.installments) ? plan.installments : undefined,
+        payments,
+        methods,
+        primaryMethod: methods[0] || null,
+        restriction: plan.restriction
+            ? { blockedForPayment: Boolean(plan.restriction.blockedForPayment) }
+            : undefined,
+    };
+};
+
 const getContracts = async (req, res) => {
     try {
         // Auth is enforced by allowRoles("contracts", ...) on the route.
@@ -127,6 +167,7 @@ const getContracts = async (req, res) => {
 
                 const purchasedPkg = resolveSubscriptionPackage(sub);
                 const refundAmount = Number(sub.refundAmount) || 0;
+                const paymentPlan = serializeContractPaymentPlan(sub.paymentPlan);
                 contracts.push({
                     _id: sub._id,
                     subscriptionId: sub.subscriptionId,
@@ -154,6 +195,8 @@ const getContracts = async (req, res) => {
                     approvedBy: meta.approvedBy,
                     salesManager: meta.salesManager,
                     source: meta.source,
+                    paymentPlan,
+                    paymentMethod: paymentPlan?.primaryMethod || null,
                 });
             });
         });
@@ -190,4 +233,4 @@ const getContracts = async (req, res) => {
     }
 };
 
-module.exports = { getContracts, isSalesOwnContract, resolveContractMeta };
+module.exports = { getContracts, isSalesOwnContract, resolveContractMeta, serializeContractPaymentPlan };
