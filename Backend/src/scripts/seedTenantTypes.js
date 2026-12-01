@@ -55,6 +55,7 @@ const ACADEMY_FEATURES = [
     "members",
     "checkin",
     "packages",
+    "shared_packages",
     "sales_crm",
     "whatsapp",
     "excel_import",

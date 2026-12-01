@@ -54,6 +54,7 @@ const {
 } = require("../controllers/platformLocationController");
 const {
     getFeatures,
+    getModuleGroups,
     getRoles,
     createFeature,
     updateFeature,
@@ -183,15 +184,16 @@ router.post("/users/:id/revoke-sessions", requirePlatformPermission(PERMISSIONS.
 // Features & Plans Management (Phase 3)
 // ==========================================
 router.get("/features", requirePlatformPermission(PERMISSIONS.TENANTS_READ), cacheResponse({ ttlSeconds: 600, scope: "platform", tags: ["platform:plans"] }), getFeatures);
+router.get("/module-groups", requirePlatformPermission(PERMISSIONS.TENANTS_READ), cacheResponse({ ttlSeconds: 600, scope: "platform", tags: ["platform:plans"] }), getModuleGroups);
 router.get("/roles", requirePlatformPermission(PERMISSIONS.TENANTS_READ), cacheResponse({ ttlSeconds: 600, scope: "platform", tags: ["platform:plans"] }), getRoles);
-router.post("/features", requirePlatformPermission(PERMISSIONS.FEATURES_MANAGE), autoInvalidate(["plans"], "platform"), createFeature);
-router.patch("/features/:id", requirePlatformPermission(PERMISSIONS.FEATURES_MANAGE), autoInvalidate(["plans"], "platform"), updateFeature);
+router.post("/features", requirePlatformPermission(PERMISSIONS.FEATURES_MANAGE), autoInvalidate(["plans", "entitlements"], "platform"), createFeature);
+router.patch("/features/:id", requirePlatformPermission(PERMISSIONS.FEATURES_MANAGE), autoInvalidate(["plans", "entitlements"], "platform"), updateFeature);
 
 router.get("/plans", requirePlatformPermission(PERMISSIONS.TENANTS_READ), cacheResponse({ ttlSeconds: 600, scope: "platform", tags: ["platform:plans"] }), getPlans);
-router.post("/plans", requirePlatformPermission(PERMISSIONS.PLANS_MANAGE), autoInvalidate(["plans"], "platform"), createPlan);
+router.post("/plans", requirePlatformPermission(PERMISSIONS.PLANS_MANAGE), autoInvalidate(["plans", "entitlements"], "platform"), createPlan);
 router.post("/plans/:id/impact-preview", requirePlatformPermission(PERMISSIONS.PLANS_MANAGE), getPlanImpactPreview);
-router.patch("/plans/:id", requirePlatformPermission(PERMISSIONS.PLANS_MANAGE), autoInvalidate(["plans", "tenants"], "platform"), updatePlan);
-router.post("/plans/:id/archive", requirePlatformPermission(PERMISSIONS.PLANS_MANAGE), autoInvalidate(["plans"], "platform"), archivePlan);
+router.patch("/plans/:id", requirePlatformPermission(PERMISSIONS.PLANS_MANAGE), autoInvalidate(["plans", "tenants", "entitlements"], "platform"), updatePlan);
+router.post("/plans/:id/archive", requirePlatformPermission(PERMISSIONS.PLANS_MANAGE), autoInvalidate(["plans", "entitlements"], "platform"), archivePlan);
 
 // Tenant types (replaces plan tiers as the product model)
 const {
@@ -201,13 +203,15 @@ const {
     createTenantType,
     updateTenantType,
     archiveTenantType,
+    getTenantTypeImpactPreview,
 } = require("../controllers/platformTenantTypeController");
 router.get("/tenant-types", requirePlatformPermission(PERMISSIONS.TENANTS_READ), cacheResponse({ ttlSeconds: 600, scope: "platform", tags: ["platform:plans"] }), listTenantTypes);
 router.get("/tenant-types/access-catalog", requirePlatformPermission(PERMISSIONS.TENANTS_READ), getAccessCatalog);
 router.get("/tenant-types/:id", requirePlatformPermission(PERMISSIONS.TENANTS_READ), getTenantType);
-router.post("/tenant-types", requirePlatformPermission(PERMISSIONS.PLANS_MANAGE), autoInvalidate(["plans", "tenants"], "platform"), createTenantType);
-router.patch("/tenant-types/:id", requirePlatformPermission(PERMISSIONS.PLANS_MANAGE), autoInvalidate(["plans", "tenants"], "platform"), updateTenantType);
-router.post("/tenant-types/:id/archive", requirePlatformPermission(PERMISSIONS.PLANS_MANAGE), autoInvalidate(["plans"], "platform"), archiveTenantType);
+router.post("/tenant-types", requirePlatformPermission(PERMISSIONS.PLANS_MANAGE), autoInvalidate(["plans", "tenants", "entitlements"], "platform"), createTenantType);
+router.post("/tenant-types/:id/impact-preview", requirePlatformPermission(PERMISSIONS.PLANS_MANAGE), getTenantTypeImpactPreview);
+router.patch("/tenant-types/:id", requirePlatformPermission(PERMISSIONS.PLANS_MANAGE), autoInvalidate(["plans", "tenants", "entitlements"], "platform"), updateTenantType);
+router.post("/tenant-types/:id/archive", requirePlatformPermission(PERMISSIONS.PLANS_MANAGE), autoInvalidate(["plans", "entitlements"], "platform"), archiveTenantType);
 
 // Pricing Tiers & Lifetime Seat Caps
 router.get("/prices", requirePlatformPermission(PERMISSIONS.TENANTS_READ), cacheResponse({ ttlSeconds: 600, scope: "platform", tags: ["platform:plans"] }), getPlanPrices);

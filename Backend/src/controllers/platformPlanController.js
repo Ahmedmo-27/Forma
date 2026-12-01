@@ -10,7 +10,14 @@ const { writePlatformAudit } = require("../utils/audit");
 const { parsePagination, buildPagination } = require("../utils/pagination");
 const logger = require("../utils/logger");
 const { BILLING_CURRENCY } = require("../config/currency");
-const { FEATURES, FEATURE_BY_KEY, CATEGORIES, catalogEntry } = require("../config/featureRegistry");
+const {
+    FEATURES,
+    FEATURE_BY_KEY,
+    CATEGORIES,
+    catalogEntry,
+    registryMeta,
+    MODULE_GROUPS,
+} = require("../config/featureRegistry");
 const featureSync = require("../services/featureSync");
 const { escapeRegex } = require("../utils/username");
 
@@ -95,11 +102,10 @@ async function ensureDefaultFeatures() {
     }
 }
 
-/** Registry metadata (pages a feature controls) merged onto a catalog document. */
+/** Registry metadata (pages / kind / module group) merged onto a catalog document. */
 function withRegistryMeta(feature) {
     const plain = typeof feature.toObject === "function" ? feature.toObject() : feature;
-    const meta = FEATURE_BY_KEY.get(plain.key);
-    return { ...plain, pages: meta?.pages || [], builtIn: Boolean(meta) };
+    return { ...plain, ...registryMeta(plain.key) };
 }
 
 async function getFeatures(_req, res) {
@@ -109,6 +115,23 @@ async function getFeatures(_req, res) {
             .populate("rollout.pilotTenantIds", "slug name")
             .sort({ category: 1, name: 1 });
         res.json(features.map(withRegistryMeta));
+    } catch (err) {
+        res.status(500).json({ message: "Server error", error: err.message });
+    }
+}
+
+/** Module family catalog + helpers for admin open/close UIs. */
+async function getModuleGroups(_req, res) {
+    try {
+        res.json({
+            groups: MODULE_GROUPS,
+            features: FEATURES.map((feature) => ({
+                key: feature.key,
+                kind: feature.kind,
+                moduleGroup: feature.moduleGroup,
+                name: feature.name,
+            })),
+        });
     } catch (err) {
         res.status(500).json({ message: "Server error", error: err.message });
     }
@@ -691,6 +714,7 @@ async function deleteCoupon(req, res) {
 
 module.exports = {
     getFeatures,
+    getModuleGroups,
     getRoles,
     SYSTEM_ROLES,
     DEFAULT_FEATURES,

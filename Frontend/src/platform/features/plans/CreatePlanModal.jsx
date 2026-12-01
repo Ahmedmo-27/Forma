@@ -12,6 +12,9 @@ import {
 import { apiCreatePlan, apiUpdatePlan } from "../../lib/api/endpoints";
 import PlanImpactModal from "./PlanImpactModal";
 import { isNonNegativeNumber, isPositiveInteger } from "../../lib/utils/validation";
+import EntitlementKindBadge from "../../components/EntitlementKindBadge";
+import ModuleProgressHints from "../../components/ModuleProgressHints";
+import { sortEntitlements } from "../../lib/entitlementMeta";
 
 // Matches the backend Plan key rule, so any custom tier (e.g. "enterprise") can be created.
 const PLAN_KEY_PATTERN = /^[a-z0-9][a-z0-9_-]{1,31}$/;
@@ -408,8 +411,17 @@ export default function CreatePlanModal({
               </div>
             </div>
 
+            <ModuleProgressHints
+              features={availableFeatures}
+              enabledKeys={selectedFeatures}
+              onEnableKeys={(keys) =>
+                setSelectedFeatures((prev) => [...new Set([...prev, ...keys])])
+              }
+              className="mb-2"
+            />
+
             <div className="grid grid-cols-2 gap-2.5 max-h-48 overflow-y-auto p-3 rounded-lg border border-[var(--platform-border-subtle)] bg-[var(--platform-surface-raised)]">
-              {availableFeatures.map((feat) => {
+              {sortEntitlements(availableFeatures).map((feat) => {
                 const checked = selectedFeatures.includes(feat.key);
                 return (
                   <label
@@ -426,10 +438,11 @@ export default function CreatePlanModal({
                       className="mt-0.5"
                     />
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-xs font-medium text-[var(--platform-text-primary)]">
                           {feat.name}
                         </span>
+                        <EntitlementKindBadge feature={feat} />
                         {feat.isCore && (
                           <Badge variant="info" size="xs">
                             Core
@@ -438,6 +451,7 @@ export default function CreatePlanModal({
                       </div>
                       <span className="text-[10px] font-mono text-[var(--platform-text-muted)] block truncate">
                         {feat.key}
+                        {feat.moduleGroupName ? ` · ${feat.moduleGroupName}` : ""}
                       </span>
                       {Array.isArray(feat.pages) && feat.pages.length > 0 && (
                         <span className="text-[10px] text-[var(--platform-text-muted)] block truncate" title={feat.pages.join(", ")}>

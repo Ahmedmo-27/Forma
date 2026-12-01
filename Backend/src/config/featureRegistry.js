@@ -1,22 +1,92 @@
 /**
- * Single source of truth for every plan feature key.
+ * Single source of truth for every plan entitlement key.
  *
- * Each entry is a tenant-facing module. Super admin can add or remove a module
- * on a plan (Plan.features) or for one gym (Tenant.featureOverrides). The
- * `pages` list is shown in the super admin panel so operators can see what a
- * toggle controls.
+ * Entitlements are either:
+ * - `kind: "module"` — opening this key unlocks a whole product surface
+ *   (example: Bar & Shop / retail).
+ * - `kind: "feature"` — opening this key unlocks a focused capability
+ *   (example: transfer members to sales / tasks).
  *
- * - `backfill: "all"`  new in this release. On first sync the key is added to
+ * Related keys share a `moduleGroup` so the admin UI can show progress toward
+ * enabling a whole module family when many sibling features are selected.
+ *
+ * Super admin can add or remove any key on a tenant type / plan
+ * (`TenantType.features` / `Plan.features`) or for one gym
+ * (`Tenant.featureOverrides`). The `pages` list is shown in the super admin
+ * panel so operators can see what a toggle controls.
+ *
+ * - `backfill: "all"`  new in a release. On first sync the key is added to
  *   every existing plan (and lifetime snapshot) so current gyms keep what they
  *   had. Super admin can remove it afterwards.
  * - `backfill: null`   shipped earlier. Sync only registers the catalog entry.
  */
+
+/** Logical module families used for grouping + "close to whole module" progress. */
+const MODULE_GROUPS = [
+    {
+        id: "members",
+        name: "Members",
+        description: "Member directory, check-in, and multi-branch access",
+    },
+    {
+        id: "packages",
+        name: "Packages & Memberships",
+        description: "Packages, shared memberships, and exception approvals",
+    },
+    {
+        id: "sales",
+        name: "Sales",
+        description: "CRM, conversion funnels, and member transfers to sales",
+    },
+    {
+        id: "coaching",
+        name: "Coaching",
+        description: "Coaching workspace and personal training",
+    },
+    {
+        id: "finance",
+        name: "Finance & Accounting",
+        description: "Ledger, contracts, and financial statements",
+    },
+    {
+        id: "retail",
+        name: "Bar & Shop",
+        description: "Full retail POS, products, vendors, and revenue",
+    },
+    {
+        id: "communication",
+        name: "Communication",
+        description: "WhatsApp, shared inbox, and notifications",
+    },
+    {
+        id: "analytics",
+        name: "Analytics & Reports",
+        description: "Basic reports plus executive and BI analytics",
+    },
+    {
+        id: "operations",
+        name: "Operations",
+        description: "Facility maintenance and contacts directory",
+    },
+    {
+        id: "management",
+        name: "Staff & Access",
+        description: "Staff accounts, access control, and branch settings",
+    },
+    {
+        id: "integrations",
+        name: "Integrations",
+        description: "Spreadsheet import and export tools",
+    },
+];
 
 const FEATURES = [
     {
         key: "members",
         name: "Members Management",
         category: "members",
+        kind: "module",
+        moduleGroup: "members",
         description: "Full membership directory, profiles, barcodes, and statuses",
         isCore: true,
         backfill: null,
@@ -26,6 +96,8 @@ const FEATURES = [
         key: "checkin",
         name: "Access & Check-in",
         category: "core",
+        kind: "module",
+        moduleGroup: "members",
         description: "Front desk barcode scanning, access gates, and attendance tracking",
         isCore: true,
         backfill: null,
@@ -35,6 +107,8 @@ const FEATURES = [
         key: "packages",
         name: "Packages & Subscriptions",
         category: "finance",
+        kind: "module",
+        moduleGroup: "packages",
         description: "Gym membership packages, durations, session tracking, and renewals",
         isCore: true,
         backfill: null,
@@ -44,6 +118,8 @@ const FEATURES = [
         key: "pt_tracking",
         name: "Personal Training (PT)",
         category: "coaching",
+        kind: "feature",
+        moduleGroup: "coaching",
         description: "PT assignment, coach session balances, and coach commissions",
         isCore: false,
         backfill: null,
@@ -53,6 +129,8 @@ const FEATURES = [
         key: "accounting",
         name: "Ledger & Accounting",
         category: "finance",
+        kind: "module",
+        moduleGroup: "finance",
         description: "Income, expense transactions, cash drawer tracking, and financial statements",
         isCore: false,
         backfill: null,
@@ -62,15 +140,30 @@ const FEATURES = [
         key: "exception_approvals",
         name: "Exception Approvals",
         category: "finance",
+        kind: "feature",
+        moduleGroup: "packages",
         description: "Discount, freeze, refund, and package exception approval workflows",
         isCore: false,
         backfill: null,
         pages: ["Package requests"],
     },
     {
+        key: "shared_packages",
+        name: "Shared Packages",
+        category: "finance",
+        kind: "feature",
+        moduleGroup: "packages",
+        description: "Sell dual-holder shared memberships with one pooled sessions, freeze, and invitation budget",
+        isCore: false,
+        backfill: null,
+        pages: ["Manage packages", "Assign package", "Package requests", "Member packages"],
+    },
+    {
         key: "sales_crm",
         name: "Sales Pipeline & CRM",
         category: "sales",
+        kind: "module",
+        moduleGroup: "sales",
         description: "Lead tracking, pipeline stages, sales rep assignment, and conversion reports",
         isCore: false,
         backfill: null,
@@ -80,6 +173,8 @@ const FEATURES = [
         key: "whatsapp",
         name: "WhatsApp Automation",
         category: "communication",
+        kind: "module",
+        moduleGroup: "communication",
         description: "Automated WhatsApp notifications, payment receipts, and expiring reminders",
         isCore: false,
         backfill: null,
@@ -89,6 +184,8 @@ const FEATURES = [
         key: "excel_import",
         name: "Excel Import & Export",
         category: "integrations",
+        kind: "feature",
+        moduleGroup: "integrations",
         description: "Bulk member import from spreadsheet and CSV financial export",
         isCore: false,
         backfill: null,
@@ -98,6 +195,8 @@ const FEATURES = [
         key: "exec_analytics",
         name: "Executive Analytics",
         category: "analytics",
+        kind: "feature",
+        moduleGroup: "analytics",
         description: "Churn analytics, revenue forecasting, retention cohorts, and attendance heatmaps",
         isCore: false,
         backfill: null,
@@ -107,6 +206,8 @@ const FEATURES = [
         key: "funnels",
         name: "Sales Conversion Funnels",
         category: "analytics",
+        kind: "feature",
+        moduleGroup: "sales",
         description: "Lead-to-member conversion tracking, drop-off analysis, and marketing ROI",
         isCore: false,
         backfill: null,
@@ -116,6 +217,8 @@ const FEATURES = [
         key: "business_intelligence",
         name: "Business Intelligence",
         category: "analytics",
+        kind: "feature",
+        moduleGroup: "analytics",
         description: "Custom KPI dashboards, executive summaries, and multi-branch rollups",
         isCore: false,
         backfill: null,
@@ -125,6 +228,8 @@ const FEATURES = [
         key: "multi_branches",
         name: "Multi-Branch Locations",
         category: "core",
+        kind: "feature",
+        moduleGroup: "members",
         description: "Link multiple gym branches, switch location data in the navbar, and grant staff per-location access",
         isCore: false,
         backfill: null,
@@ -134,6 +239,8 @@ const FEATURES = [
         key: "inbox",
         name: "Shared Inbox",
         category: "communication",
+        kind: "feature",
+        moduleGroup: "communication",
         description: "One shared WhatsApp inbox for the gym with assignment and member linking",
         isCore: false,
         backfill: null,
@@ -145,6 +252,8 @@ const FEATURES = [
         key: "retail",
         name: "Bar & Shop (Retail POS)",
         category: "operations",
+        kind: "module",
+        moduleGroup: "retail",
         description: "Point of sale, products, stock, vendors, and retail revenue reports",
         isCore: false,
         backfill: "all",
@@ -154,6 +263,8 @@ const FEATURES = [
         key: "maintenance",
         name: "Facility Maintenance",
         category: "operations",
+        kind: "module",
+        moduleGroup: "operations",
         description: "Maintenance checklists, recurring items, and completion history",
         isCore: false,
         backfill: "all",
@@ -163,7 +274,9 @@ const FEATURES = [
         key: "tasks",
         name: "Tasks & Transfers",
         category: "operations",
-        description: "Assigning members to staff, task filters, assigned tasks, and quick transfer",
+        kind: "feature",
+        moduleGroup: "sales",
+        description: "Assigning members to staff, task filters, assigned tasks, and quick transfer to sales",
         isCore: false,
         backfill: "all",
         pages: ["Tasks", "Assign tasks", "Task filter", "Assigned tasks", "Quick transfer"],
@@ -172,6 +285,8 @@ const FEATURES = [
         key: "coaching",
         name: "Coaching Workspace",
         category: "coaching",
+        kind: "module",
+        moduleGroup: "coaching",
         description: "Coach dashboard, trainees, transfers, team, targets, and coach team profiles",
         isCore: false,
         backfill: "all",
@@ -181,6 +296,8 @@ const FEATURES = [
         key: "reports_basic",
         name: "Basic Reports",
         category: "analytics",
+        kind: "module",
+        moduleGroup: "analytics",
         description: "Reports hub plus guest, expired, and imported member reports",
         isCore: false,
         backfill: "all",
@@ -190,6 +307,8 @@ const FEATURES = [
         key: "contacts",
         name: "Contacts Directory",
         category: "operations",
+        kind: "feature",
+        moduleGroup: "operations",
         description: "Staff and reception contact directory",
         isCore: false,
         backfill: "all",
@@ -199,6 +318,8 @@ const FEATURES = [
         key: "staff_management",
         name: "Staff Management",
         category: "management",
+        kind: "module",
+        moduleGroup: "management",
         description: "Staff accounts, teams overview, role changes, and password resets",
         isCore: false,
         backfill: "all",
@@ -208,6 +329,8 @@ const FEATURES = [
         key: "access_control",
         name: "Access Control",
         category: "management",
+        kind: "feature",
+        moduleGroup: "management",
         description: "Per-role and per-user access checklists for gym staff",
         isCore: false,
         backfill: "all",
@@ -217,6 +340,8 @@ const FEATURES = [
         key: "locations",
         name: "Branch Settings",
         category: "management",
+        kind: "feature",
+        moduleGroup: "management",
         description: "Create, edit, and remove branches from gym settings",
         isCore: false,
         backfill: "all",
@@ -226,6 +351,8 @@ const FEATURES = [
         key: "notifications",
         name: "Notifications & Announcements",
         category: "communication",
+        kind: "feature",
+        moduleGroup: "communication",
         description: "In-app notification bell and platform announcements",
         isCore: false,
         backfill: "all",
@@ -239,6 +366,7 @@ const RETIRED_FEATURES = ["audit"];
 const FEATURE_KEYS = FEATURES.map((feature) => feature.key);
 const FEATURE_KEY_SET = new Set(FEATURE_KEYS);
 const FEATURE_BY_KEY = new Map(FEATURES.map((feature) => [feature.key, feature]));
+const MODULE_GROUP_BY_ID = new Map(MODULE_GROUPS.map((group) => [group.id, group]));
 
 const CATEGORIES = [
     "core",
@@ -256,14 +384,120 @@ const CATEGORIES = [
 /** Keys introduced with backfill "all"; the default for freshly seeded plans. */
 const MODULE_KEYS = FEATURES.filter((feature) => feature.backfill === "all").map((feature) => feature.key);
 
+/** Keys whose entitlement kind is a whole product module. */
+const WHOLE_MODULE_KEYS = FEATURES.filter((feature) => feature.kind === "module").map((feature) => feature.key);
+
+/** Keys whose entitlement kind is a focused capability/feature. */
+const CAPABILITY_FEATURE_KEYS = FEATURES.filter((feature) => feature.kind === "feature").map(
+    (feature) => feature.key
+);
+
 function isKnownFeature(key) {
     return FEATURE_KEY_SET.has(key);
+}
+
+function entitlementKind(key) {
+    return FEATURE_BY_KEY.get(key)?.kind || "feature";
+}
+
+function isWholeModule(key) {
+    return entitlementKind(key) === "module";
+}
+
+function moduleGroupOf(key) {
+    const groupId = FEATURE_BY_KEY.get(key)?.moduleGroup;
+    return groupId ? MODULE_GROUP_BY_ID.get(groupId) || null : null;
+}
+
+function keysInModuleGroup(groupId) {
+    return FEATURES.filter((feature) => feature.moduleGroup === groupId).map((feature) => feature.key);
+}
+
+/**
+ * Progress toward enabling every entitlement in a module family.
+ * Returns null when the group has fewer than 2 keys (nothing meaningful to progress).
+ *
+ * "Near complete" when at least 2 keys are enabled, not all are enabled, and
+ * enabled/total >= 2/3 (or only one key remains).
+ */
+function getModuleGroupProgress(groupId, enabledKeys = []) {
+    const group = MODULE_GROUP_BY_ID.get(groupId);
+    if (!group) return null;
+
+    const keys = keysInModuleGroup(groupId);
+    if (keys.length < 2) {
+        const only = keys[0];
+        const enabled = only ? enabledKeys.includes(only) : false;
+        return {
+            groupId,
+            name: group.name,
+            description: group.description,
+            total: keys.length,
+            enabled: enabled ? 1 : 0,
+            missingKeys: enabled ? [] : keys.slice(),
+            ratio: enabled ? 1 : 0,
+            complete: enabled,
+            nearComplete: false,
+        };
+    }
+
+    const enabledSet = new Set(enabledKeys);
+    const enabled = keys.filter((key) => enabledSet.has(key));
+    const missingKeys = keys.filter((key) => !enabledSet.has(key));
+    const ratio = enabled.length / keys.length;
+    const complete = missingKeys.length === 0;
+    const nearComplete =
+        !complete && enabled.length >= 2 && (missingKeys.length === 1 || ratio >= 2 / 3);
+
+    return {
+        groupId,
+        name: group.name,
+        description: group.description,
+        total: keys.length,
+        enabled: enabled.length,
+        missingKeys,
+        ratio,
+        complete,
+        nearComplete,
+    };
+}
+
+/** Near-complete module families for a given enabled key set (admin UI hints). */
+function getNearCompleteModuleGroups(enabledKeys = []) {
+    return MODULE_GROUPS.map((group) => getModuleGroupProgress(group.id, enabledKeys)).filter(
+        (progress) => progress?.nearComplete
+    );
 }
 
 /** Catalog fields only (what gets stored on the Feature document). */
 function catalogEntry(feature) {
     const { key, name, category, description, isCore } = feature;
     return { key, name, category, description, isCore };
+}
+
+/** Runtime/API metadata merged onto Feature documents for the admin panel. */
+function registryMeta(featureOrKey) {
+    const meta =
+        typeof featureOrKey === "string" ? FEATURE_BY_KEY.get(featureOrKey) : featureOrKey;
+    if (!meta) {
+        return {
+            pages: [],
+            builtIn: false,
+            kind: "feature",
+            entitlementKind: "feature",
+            moduleGroup: null,
+            moduleGroupName: null,
+        };
+    }
+    const group = MODULE_GROUP_BY_ID.get(meta.moduleGroup) || null;
+    return {
+        pages: meta.pages || [],
+        builtIn: true,
+        kind: meta.kind || "feature",
+        entitlementKind: meta.kind || "feature",
+        moduleGroup: meta.moduleGroup || null,
+        moduleGroupName: group?.name || null,
+    };
 }
 
 module.exports = {
@@ -273,6 +507,17 @@ module.exports = {
     RETIRED_FEATURES,
     CATEGORIES,
     MODULE_KEYS,
+    MODULE_GROUPS,
+    MODULE_GROUP_BY_ID,
+    WHOLE_MODULE_KEYS,
+    CAPABILITY_FEATURE_KEYS,
     isKnownFeature,
+    entitlementKind,
+    isWholeModule,
+    moduleGroupOf,
+    keysInModuleGroup,
+    getModuleGroupProgress,
+    getNearCompleteModuleGroups,
     catalogEntry,
+    registryMeta,
 };

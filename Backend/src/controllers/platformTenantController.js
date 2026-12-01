@@ -133,8 +133,8 @@ async function getTenants(req, res) {
 
         const [tenants, total] = await Promise.all([
             Tenant.find(filter)
-                .populate("tenantTypeId", "key name prices limits fairUseCaps behavior")
-                .populate("planId", "key name priceMonthly priceYearly limits fairUseCaps")
+                .populate("tenantTypeId", "key name features allowedRoles prices limits fairUseCaps behavior")
+                .populate("planId", "key name features allowedRoles priceMonthly priceYearly limits fairUseCaps")
                 .populate("ownerUserId", "name email")
                 .sort(sort)
                 .skip(skip)
@@ -177,14 +177,23 @@ async function getTenants(req, res) {
                         id: entitlement?._id,
                         key: typeKey,
                         name: typeName,
+                        features: entitlement?.features || [],
+                        allowedRoles: entitlement?.allowedRoles || [],
+                        limits: entitlement?.limits || null,
                     },
                     tenantType: t.tenantTypeId
                         ? {
                               id: t.tenantTypeId._id,
                               key: t.tenantTypeId.key,
                               name: t.tenantTypeId.name,
+                              features: t.tenantTypeId.features || [],
+                              allowedRoles: t.tenantTypeId.allowedRoles || [],
+                              limits: t.tenantTypeId.limits || null,
                           }
                         : null,
+                    featureOverrides: t.featureOverrides || { add: [], remove: [] },
+                    roleOverrides: t.roleOverrides || { add: [], remove: [] },
+                    limitOverrides: t.limitOverrides || {},
                     owner: t.ownerUserId
                         ? { id: t.ownerUserId._id, name: t.ownerUserId.name, email: t.ownerUserId.email }
                         : null,

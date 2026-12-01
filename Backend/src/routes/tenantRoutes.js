@@ -24,7 +24,9 @@ router.use("/billing", tenantBillingRoutes);
 router.use(protect);
 
 // GET /api/tenant/me — accessible to all authenticated staff
-router.get("/me", cacheResponse({ ttlSeconds: 60, tags: ["tenant"], browserCache: false }), getMyTenant);
+// platform:entitlements is busted when TenantType / Plan / Feature catalog changes
+// so gyms do not keep a stale effectiveFeatures list after platform enables a module.
+router.get("/me", cacheResponse({ ttlSeconds: 60, tags: ["tenant", "platform:entitlements"], browserCache: false }), getMyTenant);
 
 // GET /api/tenant/onboarding — owner setup checklist
 router.get(

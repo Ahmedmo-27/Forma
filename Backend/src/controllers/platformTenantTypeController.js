@@ -264,6 +264,66 @@ async function archiveTenantType(req, res) {
     }
 }
 
+/**
+ * Preview how changing a type's features would affect live tenants.
+ * Live inheritance: recurring + lifetime-follow-tier tenants pick up type defaults
+ * immediately; lifetime snapshot tenants keep their frozen featureSnapshot.
+ */
+async function getTenantTypeImpactPreview(req, res) {
+    try {
+        const { id } = req.params;
+        const { targetFeatures = [] } = req.body;
+
+        const type = await TenantType.findById(id);
+        if (!type) return res.status(404).json({ message: "Tenant type not found" });
+
+        const currentFeatures = new Set(type.features || []);
+        const nextFeatures = new Set(Array.isArray(targetFeatures) ? targetFeatures : []);
+
+        const featuresAdded = [...nextFeatures].filter((f) => !currentFeatures.has(f));
+        const featuresRemoved = [...currentFeatures].filter((f) => !nextFeatures.has(f));
+
+        const activeTenants = await Tenant.find({
+            tenantTypeId: type._id,
+            isSoftDeleted: { $ne: true },
+            status: { $in: ["trial", "active", "past_due"] },
+        }).select("name slug billing");
+
+        let recurringCount = 0;
+        let lifetimeFollowTierCount = 0;
+        let lifetimeSnapshotCount = 0;
+
+        for (const t of activeTenants) {
+            if (t.billing?.cycle === "lifetime") {
+                if (t.billing.lifetime?.entitlementPolicy === "snapshot") {
+                    lifetimeSnapshotCount++;
+                } else {
+                    lifetimeFollowTierCount++;
+                }
+            } else {
+                recurringCount++;
+            }
+        }
+
+        const totalAffectedTenants = recurringCount + lifetimeFollowTierCount;
+
+        res.json({
+            tenantType: { id: type._id, key: type.key, name: type.name },
+            featuresAdded,
+            featuresRemoved,
+            totalSubscribers: activeTenants.length,
+            impact: {
+                totalAffectedTenants,
+                recurringSubscribersAffected: recurringCount,
+                lifetimeFollowTierAffected: lifetimeFollowTierCount,
+                lifetimeSnapshotProtected: lifetimeSnapshotCount,
+            },
+        });
+    } catch (err) {
+        res.status(500).json({ message: "Server error", error: err.message });
+    }
+}
+
 module.exports = {
     listTenantTypes,
     getTenantType,
@@ -271,4 +331,5 @@ module.exports = {
     createTenantType,
     updateTenantType,
     archiveTenantType,
+    getTenantTypeImpactPreview,
 };

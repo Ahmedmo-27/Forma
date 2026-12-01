@@ -11,6 +11,9 @@ import {
 import { Button, Input, Badge, Checkbox, Callout, Skeleton, Dialog, platformToast } from "../../ui";
 import { usePermission } from "../../lib/auth/PermissionContext";
 import { FEATURE_CATEGORIES } from "../plans/CreateFeatureModal";
+import EntitlementKindBadge from "../../components/EntitlementKindBadge";
+import ModuleProgressHints from "../../components/ModuleProgressHints";
+import { sortEntitlements } from "../../lib/entitlementMeta";
 
 function planKey(plan) {
   return String(plan?._id || plan?.id || "");
@@ -87,15 +90,23 @@ export default function TenantFeatureEditor({ tenant, onSaved }) {
 
   const savedPlan = visiblePlans.find((plan) => planKey(plan) === currentPlanId) || tenant.plan;
   const savedPlanFeatures = new Set(savedPlan?.features || []);
+  const tenantTypeFeatures = new Set(
+    (tenant.tenantType || tenant.tenantTypeId)?.features || []
+  );
 
   // A lifetime gym on a frozen snapshot ignores plan edits: its base is the snapshot.
+  // Prefer tenant type features (Gym / Academy) when present; fall back to legacy plan.
   const lifetime = tenant.billing?.lifetime;
   const snapshotFeatures = Array.isArray(lifetime?.featureSnapshot) ? lifetime.featureSnapshot : [];
   const usesSnapshot =
     tenant.billing?.cycle === "lifetime" &&
     lifetime?.entitlementPolicy === "snapshot" &&
     snapshotFeatures.length > 0;
-  const baseFeatures = usesSnapshot ? new Set(snapshotFeatures) : savedPlanFeatures;
+  const baseFeatures = usesSnapshot
+    ? new Set(snapshotFeatures)
+    : tenantTypeFeatures.size > 0
+      ? tenantTypeFeatures
+      : savedPlanFeatures;
 
   const dirtyPlans = visiblePlans.filter(
     (plan) => !sameMembers(draftFeatures[planKey(plan)] || [], plan.features || [])
@@ -106,22 +117,26 @@ export default function TenantFeatureEditor({ tenant, onSaved }) {
 
   const filteredFeatures = useMemo(() => {
     const query = search.trim().toLowerCase();
-    const categoryOrder = new Map(FEATURE_CATEGORIES.map((category, index) => [category.value, index]));
-    return [...features]
-      .filter((feature) => {
-        if (!query) return true;
-        return (
-          feature.name.toLowerCase().includes(query) ||
-          feature.key.toLowerCase().includes(query)
-        );
-      })
-      .sort((left, right) => {
-        const leftOrder = categoryOrder.get(left.category) ?? 99;
-        const rightOrder = categoryOrder.get(right.category) ?? 99;
-        if (leftOrder !== rightOrder) return leftOrder - rightOrder;
-        return left.name.localeCompare(right.name);
-      });
+    return sortEntitlements(features).filter((feature) => {
+      if (!query) return true;
+      return (
+        feature.name.toLowerCase().includes(query) ||
+        feature.key.toLowerCase().includes(query) ||
+        (feature.moduleGroupName || "").toLowerCase().includes(query)
+      );
+    });
   }, [features, search]);
+
+  const gymEffectiveKeys = useMemo(() => {
+    return features
+      .map((feature) => feature.key)
+      .filter((key) => {
+        const inBase = baseFeatures.has(key);
+        const added = addFeatures.includes(key);
+        const removed = removeFeatures.includes(key);
+        return (inBase && !removed) || added;
+      });
+  }, [features, baseFeatures, addFeatures, removeFeatures]);
 
   const togglePlanFeature = (plan, featureKey) => {
     const id = planKey(plan);
@@ -261,9 +276,24 @@ export default function TenantFeatureEditor({ tenant, onSaved }) {
   return (
     <div className="space-y-4">
       <Callout variant="info" className="text-xs">
-        Check a feature to include it on that plan. Gyms on the plan receive it, unless that gym has turned the feature off.
-        The column beside each feature adds or removes it for <strong>{tenant.name}</strong> only.
+        Check a feature or whole module to include it. Gyms inherit type/plan entitlements unless this gym column overrides them.
+        <strong> Whole module</strong> opens an entire product surface (e.g. Bar &amp; Shop);{" "}
+        <strong>Feature</strong> opens a single capability (e.g. transfer a member to sales).
       </Callout>
+
+      <ModuleProgressHints
+        features={features}
+        enabledKeys={gymEffectiveKeys}
+        onEnableKeys={(keys) => {
+          for (const key of keys) {
+            const inBase = baseFeatures.has(key);
+            const added = addFeatures.includes(key);
+            const removed = removeFeatures.includes(key);
+            const enabled = (inBase && !removed) || added;
+            if (!enabled) toggleGymFeature(key);
+          }
+        }}
+      />
 
       {error && <Callout variant="danger">{error}</Callout>}
 
@@ -387,9 +417,13 @@ export default function TenantFeatureEditor({ tenant, onSaved }) {
                 return (
                   <tr key={feature.key} className="hover:bg-[var(--platform-surface-subtle)]/60">
                     <td className="sticky left-0 z-10 w-[240px] min-w-[240px] bg-[var(--platform-surface)] px-4 py-3 shadow-[1px_0_0_0_var(--platform-border-subtle)]">
-                      <div className="font-medium text-[var(--platform-text-primary)]">{feature.name}</div>
+                      <div className="flex items-center gap-1.5 flex-wrap font-medium text-[var(--platform-text-primary)]">
+                        <span>{feature.name}</span>
+                        <EntitlementKindBadge feature={feature} />
+                      </div>
                       <div className="mt-0.5 font-mono text-[10px] text-[var(--platform-text-muted)]">
                         {feature.key}
+                        {feature.moduleGroupName ? ` · ${feature.moduleGroupName}` : ""}
                       </div>
                       {feature.pages?.length > 0 && (
                         <div className="mt-1 text-[10px] leading-snug text-[var(--platform-text-secondary)]">

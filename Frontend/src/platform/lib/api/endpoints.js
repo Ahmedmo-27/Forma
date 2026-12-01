@@ -150,6 +150,9 @@ export const apiCreateTenantType = (data, signal) =>
 export const apiUpdateTenantType = (id, data, signal) =>
   platformClient.patch(`/tenant-types/${id}`, data, { signal });
 
+export const apiGetTenantTypeImpactPreview = (id, data, signal) =>
+  platformClient.post(`/tenant-types/${id}/impact-preview`, data, { signal });
+
 export const apiArchiveTenantType = (id, data, signal) =>
   platformClient.post(`/tenant-types/${id}/archive`, data || {}, { signal });
 

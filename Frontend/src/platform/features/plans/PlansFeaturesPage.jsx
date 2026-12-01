@@ -43,6 +43,8 @@ import {
   Activity,
 } from "lucide-react";
 import { formatCurrency } from "../../lib/utils/formatters";
+import EntitlementKindBadge from "../../components/EntitlementKindBadge";
+import { sortEntitlements, buildModuleGroupProgress } from "../../lib/entitlementMeta";
 
 function rolloutLabel(rollout) {
   const pilots = rollout.pilotTenantIds?.length || 0;
@@ -101,14 +103,8 @@ export default function PlansFeaturesPage() {
     ? plans
     : activeCatalogPlans;
   const features = featuresData || [];
-  // Group the matrix by module category so related pages sit together.
-  const matrixFeatures = [...features].sort((a, b) => {
-    const order = (f) => {
-      const index = FEATURE_CATEGORIES.findIndex((c) => c.value === f.category);
-      return index === -1 ? FEATURE_CATEGORIES.length : index;
-    };
-    return order(a) - order(b) || String(a.name).localeCompare(String(b.name));
-  });
+  // Group by module family; whole modules first within each family.
+  const matrixFeatures = sortEntitlements(features);
   const roles = rolesData || [];
 
   // Matrix Filter state
@@ -562,16 +558,40 @@ export default function PlansFeaturesPage() {
                       >
                         <div className="flex items-center gap-2">
                           <Layers className="w-3.5 h-3.5 text-[var(--platform-info)]" />
-                          <span>Platform Features & System Modules ({features.length})</span>
+                          <span>Platform Features &amp; System Modules ({features.length})</span>
                         </div>
                       </td>
                     </tr>
+                    {plans.some((p) =>
+                      buildModuleGroupProgress(features, p.features || []).some((row) => row.nearComplete)
+                    ) ? (
+                      <tr className="bg-[var(--platform-warning)]/5">
+                        <td
+                          colSpan={2 + plans.length}
+                          className="py-2 px-4 text-[11px] text-[var(--platform-text-secondary)]"
+                        >
+                          {plans.map((p) => {
+                            const near = buildModuleGroupProgress(features, p.features || []).filter(
+                              (row) => row.nearComplete
+                            );
+                            if (!near.length) return null;
+                            return (
+                              <div key={p._id || p.key} className="mb-1 last:mb-0">
+                                <span className="font-semibold">{p.name}:</span> close to whole module{" "}
+                                {near.map((row) => `${row.name} (${row.enabled}/${row.total})`).join(", ")}
+                              </div>
+                            );
+                          })}
+                        </td>
+                      </tr>
+                    ) : null}
                     {matrixFeatures
                       .filter(
                         (f) =>
                           !matrixSearch ||
                           f.name.toLowerCase().includes(matrixSearch.toLowerCase()) ||
                           f.key.toLowerCase().includes(matrixSearch.toLowerCase()) ||
+                          (f.moduleGroupName || "").toLowerCase().includes(matrixSearch.toLowerCase()) ||
                           (f.pages || []).some((page) => page.toLowerCase().includes(matrixSearch.toLowerCase()))
                       )
                       .map((feat) => (
@@ -582,8 +602,9 @@ export default function PlansFeaturesPage() {
                           <td className="py-3 px-4 sticky left-0 bg-[var(--platform-surface-raised)] z-10 shadow-[1px_0_0_0_var(--platform-border-subtle)]">
                             <div className="flex items-start gap-2">
                               <div>
-                                <div className="flex items-center gap-1.5 font-medium text-[var(--platform-text-primary)]">
+                                <div className="flex items-center gap-1.5 font-medium text-[var(--platform-text-primary)] flex-wrap">
                                   <span>{feat.name}</span>
+                                  <EntitlementKindBadge feature={feat} />
                                   {feat.isCore && (
                                     <Badge variant="info" size="xs">
                                       Core
@@ -592,6 +613,7 @@ export default function PlansFeaturesPage() {
                                 </div>
                                 <span className="text-[10px] font-mono text-[var(--platform-text-muted)] block">
                                   {feat.key}
+                                  {feat.moduleGroupName ? ` · ${feat.moduleGroupName}` : ""}
                                 </span>
                                 {feat.description && (
                                   <span className="text-[10px] text-[var(--platform-text-muted)] line-clamp-1 mt-0.5">

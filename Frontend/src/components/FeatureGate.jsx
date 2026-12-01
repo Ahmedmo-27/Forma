@@ -45,14 +45,42 @@ export default function FeatureGate({ feature, fallback, children }) {
   const [submitting, setSubmitting] = useState(false);
   const [durationValue, setDurationValue] = useState(14);
   const [durationUnit, setDurationUnit] = useState('days');
+  const [entitlementRefreshDone, setEntitlementRefreshDone] = useState(false);
+  const [refreshingEntitlements, setRefreshingEntitlements] = useState(false);
 
   const pendingRequest = useMemo(
     () => requests.find((r) => r.status === 'pending' && keys.includes(r.featureKey)),
     [requests, keys]
   );
 
+  // If platform just enabled this module on the gym type, TenantContext may still
+  // hold a stale effectiveFeatures list. Refresh once before showing the lock screen.
   useEffect(() => {
-    if (!canRequest || featureAllowed(hasFeature, feature) || loading || !tenant) return undefined;
+    if (loading || !tenant || featureAllowed(hasFeature, feature) || entitlementRefreshDone) {
+      return undefined;
+    }
+    let cancelled = false;
+    setRefreshingEntitlements(true);
+    Promise.resolve(refreshTenant?.())
+      .catch(() => {})
+      .finally(() => {
+        if (cancelled) return;
+        setEntitlementRefreshDone(true);
+        setRefreshingEntitlements(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, tenant, hasFeature, feature, entitlementRefreshDone, refreshTenant]);
+
+  useEffect(() => {
+    setEntitlementRefreshDone(false);
+  }, [primaryKey, tenant?.id]);
+
+  useEffect(() => {
+    if (!canRequest || featureAllowed(hasFeature, feature) || loading || !tenant || !entitlementRefreshDone) {
+      return undefined;
+    }
     let cancelled = false;
     setLoadingRequests(true);
     getMyFeatureTrials()
@@ -69,9 +97,9 @@ export default function FeatureGate({ feature, fallback, children }) {
     return () => {
       cancelled = true;
     };
-  }, [canRequest, feature, hasFeature, loading, tenant, primaryKey]);
+  }, [canRequest, feature, hasFeature, loading, tenant, primaryKey, entitlementRefreshDone]);
 
-  if (loading) {
+  if (loading || refreshingEntitlements) {
     return (
       <Layout>
         <div style={{ margin: '48px 0', textAlign: 'center', color: '#6B7280', fontSize: 14 }}>
@@ -99,6 +127,16 @@ export default function FeatureGate({ feature, fallback, children }) {
 
   if (featureAllowed(hasFeature, feature)) {
     return children;
+  }
+
+  if (!entitlementRefreshDone) {
+    return (
+      <Layout>
+        <div style={{ margin: '48px 0', textAlign: 'center', color: '#6B7280', fontSize: 14 }}>
+          {t('Loading…')}
+        </div>
+      </Layout>
+    );
   }
 
   if (fallback !== undefined) {

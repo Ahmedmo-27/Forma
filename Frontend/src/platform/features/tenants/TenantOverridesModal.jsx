@@ -20,6 +20,9 @@ import {
   Minus,
   RotateCcw,
 } from "lucide-react";
+import EntitlementKindBadge from "../../components/EntitlementKindBadge";
+import ModuleProgressHints from "../../components/ModuleProgressHints";
+import { sortEntitlements } from "../../lib/entitlementMeta";
 
 export default function TenantOverridesModal({
   open,
@@ -44,9 +47,16 @@ export default function TenantOverridesModal({
     enabled: open,
   });
 
-  // Base plan entitlements
-  const basePlanFeatures = new Set(tenant?.plan?.features || tenant?.planId?.features || []);
-  const basePlanRoles = new Set(tenant?.plan?.allowedRoles || tenant?.planId?.allowedRoles || []);
+  // Base entitlements from tenant type (preferred) or legacy plan
+  const entitlementBase =
+    tenant?.tenantType ||
+    tenant?.tenantTypeId ||
+    tenant?.plan ||
+    tenant?.planId ||
+    null;
+  const basePlanFeatures = new Set(entitlementBase?.features || []);
+  const basePlanRoles = new Set(entitlementBase?.allowedRoles || []);
+  const baseLimits = entitlementBase?.limits || {};
 
   // Form State
   const [addFeatures, setAddFeatures] = useState([]);
@@ -193,7 +203,12 @@ export default function TenantOverridesModal({
     (overrideMaxStaff ? 1 : 0) +
     (overrideMaxBranches ? 1 : 0);
 
-  const planName = tenant?.tenantType?.name || tenant?.plan?.name || tenant?.planId?.name || "—";
+  const planName =
+    entitlementBase?.name ||
+    tenant?.tenantType?.name ||
+    tenant?.plan?.name ||
+    tenant?.planId?.name ||
+    "—";
 
   const footer = (
     <div className="flex flex-col sm:flex-row items-center justify-between gap-3 w-full">
@@ -207,7 +222,7 @@ export default function TenantOverridesModal({
           className="text-[var(--platform-text-muted)] hover:text-[var(--platform-danger)]"
         >
           <RotateCcw className="w-3.5 h-3.5 mr-1" />
-          Reset to Plan Defaults
+          Reset to Type Defaults
         </Button>
       </div>
 
@@ -233,7 +248,7 @@ export default function TenantOverridesModal({
       isOpen={open}
       onClose={() => onOpenChange(false)}
       title={`Customize Entitlements: ${tenant?.name || "Gym Tenant"}`}
-      description={`Base Tier: ${planName}. Add or remove individual features, grant extra staff roles, or adjust capacity limits.`}
+      description={`Base type: ${planName}. Add or remove features/roles, or adjust capacity limits for this tenant only.`}
       footer={footer}
       size="xl"
     >
@@ -243,7 +258,7 @@ export default function TenantOverridesModal({
         {/* Current type overview */}
         <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-lg bg-[var(--platform-surface-raised)] border border-[var(--platform-border-subtle)] text-xs">
           <div className="flex items-center gap-2">
-            <span className="text-[var(--platform-text-muted)]">Base Subscription Tier:</span>
+            <span className="text-[var(--platform-text-muted)]">Base Tenant Type:</span>
             <Badge variant="accent" size="sm" className="font-semibold">
               {planName}
             </Badge>
@@ -256,7 +271,7 @@ export default function TenantOverridesModal({
               size="sm"
               className="font-mono"
             >
-              {totalOverridesCount === 0 ? "None (Standard Tier)" : `${totalOverridesCount} Overrides Active`}
+              {totalOverridesCount === 0 ? "None (Type Defaults)" : `${totalOverridesCount} Overrides Active`}
             </Badge>
           </div>
         </div>
@@ -314,13 +329,37 @@ export default function TenantOverridesModal({
               </div>
             </div>
 
+            <Callout variant="info" className="text-xs">
+              <strong>Whole module</strong> opens an entire product surface (e.g. Bar &amp; Shop).{" "}
+              <strong>Feature</strong> opens a single capability (e.g. transfer a member to sales).
+              Every catalog entitlement can be opened or closed for this tenant.
+            </Callout>
+
+            <ModuleProgressHints
+              features={allFeatures}
+              enabledKeys={[
+                ...[...basePlanFeatures].filter((k) => !removeFeatures.includes(k)),
+                ...addFeatures,
+              ]}
+              onEnableKeys={(keys) => {
+                for (const key of keys) {
+                  const isBase = basePlanFeatures.has(key);
+                  const isAdded = addFeatures.includes(key);
+                  const isRemoved = removeFeatures.includes(key);
+                  const enabled = (isBase && !isRemoved) || isAdded;
+                  if (!enabled) handleToggleFeature(key);
+                }
+              }}
+            />
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-64 overflow-y-auto p-2.5 rounded-lg border border-[var(--platform-border-subtle)] bg-[var(--platform-surface-raised)]">
-              {allFeatures
+              {sortEntitlements(allFeatures)
                 .filter(
                   (f) =>
                     !searchQuery ||
                     f.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                    f.key.toLowerCase().includes(searchQuery.toLowerCase())
+                    f.key.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                    (f.moduleGroupName || "").toLowerCase().includes(searchQuery.toLowerCase())
                 )
                 .map((feat) => {
                   const isBase = basePlanFeatures.has(feat.key);
@@ -346,6 +385,7 @@ export default function TenantOverridesModal({
                           <span className="font-semibold text-xs text-[var(--platform-text-primary)]">
                             {feat.name}
                           </span>
+                          <EntitlementKindBadge feature={feat} />
                           <span className="font-mono text-[10px] text-[var(--platform-text-muted)]">
                             ({feat.key})
                           </span>
@@ -367,17 +407,22 @@ export default function TenantOverridesModal({
                           {isBase && !isRemoved && (
                             <Badge variant="success" size="xs">
                               <Check className="w-2.5 h-2.5 mr-0.5" />
-                              Base Plan
+                              Type Default
                             </Badge>
                           )}
                           {!isBase && !isAdded && (
                             <Badge variant="neutral" size="xs">
-                              Higher Tier Feature
+                              Not in Type
                             </Badge>
                           )}
                           <Badge variant="neutral" size="xs" className="capitalize">
                             {feat.category || "core"}
                           </Badge>
+                          {feat.moduleGroupName ? (
+                            <Badge variant="neutral" size="xs">
+                              {feat.moduleGroupName}
+                            </Badge>
+                          ) : null}
                         </div>
 
                         {feat.description && (
@@ -460,7 +505,7 @@ export default function TenantOverridesModal({
                         {isBase && !isRemoved && (
                           <Badge variant="success" size="xs">
                             <Check className="w-2.5 h-2.5 mr-0.5" />
-                            Base Plan
+                            Type Default
                           </Badge>
                         )}
                         <Badge variant="accent" size="xs">
@@ -493,7 +538,7 @@ export default function TenantOverridesModal({
           {/* ── TAB 3: CAPACITY LIMITS OVERRIDES ── */}
           <TabContent value="limits" className="space-y-4 mt-3">
             <Callout variant="neutral" className="text-xs">
-              Leave fields blank to inherit standard limits from the <strong>{planName}</strong>.
+              Leave fields blank to inherit standard limits from the <strong>{planName}</strong> type.
             </Callout>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-lg border border-[var(--platform-border-subtle)] bg-[var(--platform-surface-raised)]">
@@ -503,7 +548,7 @@ export default function TenantOverridesModal({
                 </label>
                 <Input
                   type="number"
-                  placeholder={`Plan default: ${tenant?.plan?.limits?.maxMembers || 500}`}
+                  placeholder={`Type default: ${baseLimits.maxMembers || 500}`}
                   value={overrideMaxMembers}
                   onChange={(e) => setOverrideMaxMembers(e.target.value)}
                   min="1"
@@ -516,7 +561,7 @@ export default function TenantOverridesModal({
                 </label>
                 <Input
                   type="number"
-                  placeholder={`Plan default: ${tenant?.plan?.limits?.maxStaff || 10}`}
+                  placeholder={`Type default: ${baseLimits.maxStaff || 10}`}
                   value={overrideMaxStaff}
                   onChange={(e) => setOverrideMaxStaff(e.target.value)}
                   min="1"
@@ -529,7 +574,7 @@ export default function TenantOverridesModal({
                 </label>
                 <Input
                   type="number"
-                  placeholder={`Plan default: ${tenant?.plan?.limits?.maxBranches || 1}`}
+                  placeholder={`Type default: ${baseLimits.maxBranches || 1}`}
                   value={overrideMaxBranches}
                   onChange={(e) => setOverrideMaxBranches(e.target.value)}
                   min="1"

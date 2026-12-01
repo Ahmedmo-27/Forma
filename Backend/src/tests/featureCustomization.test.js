@@ -15,6 +15,7 @@ const require = createRequire(import.meta.url);
 const registry = require("../config/featureRegistry");
 const { AREAS } = require("../config/roleAccess");
 const Plan = require("../models/Plan");
+const TenantType = require("../models/TenantType");
 const Tenant = require("../models/Tenant");
 const Feature = require("../models/Feature");
 const featureRollout = require("../services/featureRollout");
@@ -23,7 +24,18 @@ const { createPlan } = require("../controllers/platformPlanController");
 const { requireFeature } = require("../middleware/featureGating");
 
 const { getEffectiveFeatures } = Tenant;
-const { FEATURES, FEATURE_KEYS, CATEGORIES, MODULE_KEYS } = registry;
+const {
+    FEATURES,
+    FEATURE_KEYS,
+    CATEGORIES,
+    MODULE_KEYS,
+    MODULE_GROUPS,
+    WHOLE_MODULE_KEYS,
+    CAPABILITY_FEATURE_KEYS,
+    getModuleGroupProgress,
+    getNearCompleteModuleGroups,
+    registryMeta,
+} = registry;
 
 function mockRes() {
     return { status: vi.fn().mockReturnThis(), json: vi.fn() };
@@ -70,6 +82,47 @@ describe("feature registry", () => {
             expect(FEATURES.find((feature) => feature.key === key).backfill).toBe("all");
         }
         expect(FEATURES.find((feature) => feature.key === "inbox").backfill).toBeNull();
+    });
+
+    it("labels every entitlement as a whole module or a feature with a module group", () => {
+        const groupIds = new Set(MODULE_GROUPS.map((group) => group.id));
+        expect(WHOLE_MODULE_KEYS).toContain("retail");
+        expect(CAPABILITY_FEATURE_KEYS).toContain("tasks");
+        for (const feature of FEATURES) {
+            expect(["module", "feature"], feature.key).toContain(feature.kind);
+            expect(groupIds.has(feature.moduleGroup), feature.key).toBe(true);
+        }
+        expect(WHOLE_MODULE_KEYS.length + CAPABILITY_FEATURE_KEYS.length).toBe(FEATURE_KEYS.length);
+    });
+
+    it("exposes registry meta for admin open/close UIs", () => {
+        const retail = registryMeta("retail");
+        expect(retail.entitlementKind).toBe("module");
+        expect(retail.moduleGroup).toBe("retail");
+        expect(retail.moduleGroupName).toBe("Bar & Shop");
+        expect(retail.pages.length).toBeGreaterThan(0);
+
+        const tasks = registryMeta("tasks");
+        expect(tasks.entitlementKind).toBe("feature");
+        expect(tasks.moduleGroup).toBe("sales");
+        expect(tasks.moduleGroupName).toBe("Sales");
+    });
+
+    it("marks near-complete module families when most sibling keys are enabled", () => {
+        const salesKeys = FEATURES.filter((feature) => feature.moduleGroup === "sales").map(
+            (feature) => feature.key
+        );
+        expect(salesKeys.length).toBeGreaterThanOrEqual(2);
+
+        const almost = salesKeys.slice(0, -1);
+        const progress = getModuleGroupProgress("sales", almost);
+        expect(progress.nearComplete).toBe(true);
+        expect(progress.complete).toBe(false);
+        expect(progress.missingKeys).toEqual([salesKeys[salesKeys.length - 1]]);
+
+        expect(getNearCompleteModuleGroups(almost).some((row) => row.groupId === "sales")).toBe(true);
+        expect(getModuleGroupProgress("sales", salesKeys).complete).toBe(true);
+        expect(getModuleGroupProgress("sales", salesKeys).nearComplete).toBe(false);
     });
 });
 
@@ -234,11 +287,17 @@ describe("feature catalog sync", () => {
         vi.spyOn(Feature, "deleteMany").mockResolvedValue({});
         vi.spyOn(Plan, "updateMany").mockResolvedValue({});
         vi.spyOn(Plan, "updateOne").mockResolvedValue({});
+        vi.spyOn(TenantType, "updateMany").mockResolvedValue({});
         vi.spyOn(Tenant, "updateMany").mockResolvedValue({});
     }
 
     const backfilledKeys = () =>
         Plan.updateMany.mock.calls
+            .filter(([, update]) => update.$addToSet)
+            .map(([, update]) => update.$addToSet.features);
+
+    const typeBackfilledKeys = () =>
+        TenantType.updateMany.mock.calls
             .filter(([, update]) => update.$addToSet)
             .map(([, update]) => update.$addToSet.features);
 
@@ -253,23 +312,30 @@ describe("feature catalog sync", () => {
         expect(first.created.sort()).toEqual([...FEATURE_KEYS].sort());
         expect(first.backfilled.sort()).toEqual([...MODULE_KEYS].sort());
         expect(backfilledKeys().sort()).toEqual([...MODULE_KEYS].sort());
+        expect(typeBackfilledKeys().sort()).toEqual([...MODULE_KEYS].sort());
     });
 
     it("does nothing the second time, so operator edits to plans survive", async () => {
         await featureSync.syncFeatureCatalog();
         Plan.updateMany.mockClear();
+        TenantType.updateMany.mockClear();
         Tenant.updateMany.mockClear();
 
         const second = await featureSync.syncFeatureCatalog();
         expect(second.created).toEqual([]);
         expect(second.backfilled).toEqual([]);
         expect(backfilledKeys()).toEqual([]);
+        expect(typeBackfilledKeys()).toEqual([]);
     });
 
     it("retires removed keys from plans, snapshots, and overrides", async () => {
         await featureSync.syncFeatureCatalog();
         expect(Feature.deleteMany).toHaveBeenCalledWith({ key: { $in: registry.RETIRED_FEATURES } });
         expect(Plan.updateMany).toHaveBeenCalledWith(
+            { features: { $in: registry.RETIRED_FEATURES } },
+            { $pull: { features: { $in: registry.RETIRED_FEATURES } } }
+        );
+        expect(TenantType.updateMany).toHaveBeenCalledWith(
             { features: { $in: registry.RETIRED_FEATURES } },
             { $pull: { features: { $in: registry.RETIRED_FEATURES } } }
         );

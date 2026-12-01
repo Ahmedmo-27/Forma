@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Feature = require("../models/Feature");
 const Plan = require("../models/Plan");
+const TenantType = require("../models/TenantType");
 const Tenant = require("../models/Tenant");
 const { runAsPlatform } = require("../context/tenantContext");
 const logger = require("../utils/logger");
@@ -16,11 +17,12 @@ function mongoReady() {
 }
 
 /**
- * Adds a new module key to every plan and to non-empty lifetime snapshots, so
- * gyms keep exactly what they had before the key existed.
+ * Adds a new module key to every plan, tenant type, and non-empty lifetime
+ * snapshots, so gyms keep exactly what they had before the key existed.
  */
 async function addKeyToAllPlans(key) {
     await Plan.updateMany({ features: { $ne: key } }, { $addToSet: { features: key } });
+    await TenantType.updateMany({ features: { $ne: key } }, { $addToSet: { features: key } });
     await Tenant.updateMany(
         { [`${SNAPSHOT_PATH}.0`]: { $exists: true }, [SNAPSHOT_PATH]: { $ne: key } },
         { $addToSet: { [SNAPSHOT_PATH]: key } }
@@ -31,6 +33,7 @@ async function retireKeys(keys) {
     if (!keys.length) return;
     await Feature.deleteMany({ key: { $in: keys } });
     await Plan.updateMany({ features: { $in: keys } }, { $pull: { features: { $in: keys } } });
+    await TenantType.updateMany({ features: { $in: keys } }, { $pull: { features: { $in: keys } } });
     await Tenant.updateMany(
         { [SNAPSHOT_PATH]: { $in: keys } },
         { $pull: { [SNAPSHOT_PATH]: { $in: keys } } }
@@ -44,7 +47,7 @@ async function retireKeys(keys) {
 /**
  * Makes the Feature catalog match config/featureRegistry. Idempotent:
  * - registers missing catalog entries (never overwrites operator edits)
- * - backfills `backfill: "all"` keys onto existing plans exactly once
+ * - backfills `backfill: "all"` keys onto existing plans and tenant types exactly once
  * - retires keys that no longer gate anything
  */
 async function syncFeatureCatalog() {

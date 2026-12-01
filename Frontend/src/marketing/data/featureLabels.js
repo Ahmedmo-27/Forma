@@ -4,9 +4,9 @@ export const FEATURE_LABELS = {
   checkin: "Access & check-in",
   packages: "Packages & subscriptions",
   pt_tracking: "Personal training (PT)",
-  audit: "Audit trail",
   accounting: "Ledger & accounting",
   exception_approvals: "Exception approvals",
+  shared_packages: "Shared packages",
   sales_crm: "Sales pipeline & CRM",
   whatsapp: "WhatsApp automation",
   excel_import: "Excel import & export",
@@ -14,6 +14,17 @@ export const FEATURE_LABELS = {
   funnels: "Sales conversion funnels",
   business_intelligence: "Business intelligence",
   multi_branches: "Multi-branch locations",
+  inbox: "Shared inbox",
+  retail: "Bar & Shop (retail POS)",
+  maintenance: "Facility maintenance",
+  tasks: "Tasks & transfers",
+  coaching: "Coaching workspace",
+  reports_basic: "Basic reports",
+  contacts: "Contacts directory",
+  staff_management: "Staff management",
+  access_control: "Access control",
+  locations: "Branch settings",
+  notifications: "Notifications & announcements",
 };
 
 export function labelFeature(key) {
