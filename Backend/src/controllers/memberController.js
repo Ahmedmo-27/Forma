@@ -532,13 +532,7 @@ const createMember = async (req, res) => {
             for: "member",
             tenantId: req.user.tenantId,
         });
-        if (conflict.kind === "user") {
-            return res.status(409).json({
-                code: "CONFLICT_DUPLICATE",
-                message: "This phone number is already in use.",
-                field: "phone",
-            });
-        }
+        // Staff User phones elsewhere (or here) do not block member create.
         if (conflict.kind === "member") {
             // Same-tenant only — cross-tenant member phones are allowed as independent records.
             const existing = await existingMemberConflictPayload(conflict.doc);

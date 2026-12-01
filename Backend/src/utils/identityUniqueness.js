@@ -116,9 +116,10 @@ async function assertEmailAvailable(email, { excludeUserId, excludePlatformUserI
 
 /**
  * Look up who holds a phone.
- * Staff (User) phones are always checked globally.
+ * Staff (User) phones are always checked globally (reported as kind "user").
  * Member phones: when `for: "member"` and `tenantId` are set, only that tenant's members count.
  * Returns { kind: null| "user"|"member", phoneKey, doc?, tenantId? }.
+ * Callers using for: "member" should ignore kind "user" — staff may also be members elsewhere.
  */
 async function findPhoneConflict(phone, {
     excludeUserId,
@@ -137,17 +138,20 @@ async function findPhoneConflict(phone, {
     const candidates = phoneCandidates(phone);
     const { User, Member } = models();
     return unscoped(async () => {
-        const userQuery = {
-            $or: [
-                { phoneKey: { $in: candidates } },
-                { mobile_number: { $in: candidates } },
-            ],
-        };
-        if (excludeUserId) userQuery._id = { $ne: excludeUserId };
-        const user = await User.findOne(userQuery)
-            .select("_id tenantId phoneKey mobile_number name email memberships");
-        if (user) {
-            return { kind: "user", phoneKey, doc: user, tenantId: user.tenantId || null };
+        // Member flows only care about same-tenant members; staff User phones may coexist.
+        if (purpose !== "member") {
+            const userQuery = {
+                $or: [
+                    { phoneKey: { $in: candidates } },
+                    { mobile_number: { $in: candidates } },
+                ],
+            };
+            if (excludeUserId) userQuery._id = { $ne: excludeUserId };
+            const user = await User.findOne(userQuery)
+                .select("_id tenantId phoneKey mobile_number name email memberships");
+            if (user) {
+                return { kind: "user", phoneKey, doc: user, tenantId: user.tenantId || null };
+            }
         }
 
         const memberQuery = {
@@ -175,7 +179,7 @@ async function findPhoneConflict(phone, {
  * @param {string} phone
  * @param {{ excludeUserId?, excludeMemberId?, tenantId?, for?: "user"|"member" }} [options]
  *   - for: "user" (default) — any User or Member anywhere conflicts (staff identity)
- *   - for: "member" — User anywhere conflicts; Member only conflicts in the same tenantId
+ *   - for: "member" — Member only conflicts in the same tenantId; staff User phones do not conflict
  */
 async function assertPhoneAvailable(phone, {
     excludeUserId,
@@ -191,7 +195,7 @@ async function assertPhoneAvailable(phone, {
     });
 
     if (purpose === "member") {
-        if (conflict.kind === "user") throw duplicateError("phone");
+        // Staff elsewhere may also be a member here — User phones are not conflicts.
         if (conflict.kind === "member" && sameTenantId(conflict.tenantId, tenantId)) {
             throw duplicateError("phone");
         }
@@ -204,7 +208,9 @@ async function assertPhoneAvailable(phone, {
 
 /**
  * Build a set of phone candidate strings already taken.
- * When tenantId is set, only that tenant's members are included (plus all staff phones).
+ * When tenantId is set (member import), only that tenant's members are included —
+ * staff User phones are omitted so staff-elsewhere can import as members.
+ * Without tenantId, includes all staff phones plus all members.
  */
 async function takenPhoneSet(phones, { tenantId = null } = {}) {
     const candidates = [...new Set(phones.flatMap((phone) => phoneCandidates(phone)))];
@@ -220,15 +226,17 @@ async function takenPhoneSet(phones, { tenantId = null } = {}) {
         };
         if (tenantId) memberFilter.tenantId = tenantId;
 
-        const [members, users] = await Promise.all([
-            Member.find(memberFilter).select("phones phoneKey").lean(),
-            User.find({
+        const memberPromise = Member.find(memberFilter).select("phones phoneKey").lean();
+        const userPromise = tenantId
+            ? Promise.resolve([])
+            : User.find({
                 $or: [
                     { phoneKey: { $in: candidates } },
                     { mobile_number: { $in: candidates } },
                 ],
-            }).select("mobile_number phoneKey").lean(),
-        ]);
+            }).select("mobile_number phoneKey").lean();
+
+        const [members, users] = await Promise.all([memberPromise, userPromise]);
 
         const taken = new Set();
         for (const member of members) {

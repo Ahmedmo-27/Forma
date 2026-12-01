@@ -85,16 +85,19 @@ describe("global identity uniqueness", () => {
         });
     });
 
-    it("rejects a member phone that belongs to staff anywhere", async () => {
+    it("allows a member phone that belongs to staff anywhere", async () => {
         const tenantId = new mongoose.Types.ObjectId();
-        mockFindOne(User, { _id: new mongoose.Types.ObjectId(), tenantId });
+        // Member purpose skips User lookup; only same-tenant members conflict.
+        const userSpy = vi.spyOn(User, "findOne");
+        mockFindOne(Member, null);
         await expect(assertPhoneAvailable("01012345678", {
             for: "member",
             tenantId,
-        })).rejects.toMatchObject({
-            statusCode: 409,
-            field: "phone",
-        });
+        })).resolves.toBe("201012345678");
+        expect(userSpy).not.toHaveBeenCalled();
+        expect(Member.findOne).toHaveBeenCalledWith(expect.objectContaining({
+            tenantId,
+        }));
     });
 
     it("accepts a phone that belongs to the user being edited", async () => {
