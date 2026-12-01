@@ -488,6 +488,21 @@ const AR = {
   'Choose a new due date.': 'اختر تاريخ استحقاق جديد.',
   'No installment available to edit.': 'لا يوجد قسط متاح للتعديل.',
   'Enter a valid agreed amount.': 'أدخل مبلغًا متفقًا عليه صالحًا.',
+  'Enter the share partner name and phone.': 'أدخل اسم شريك المشاركة ورقم هاتفه.',
+  'Enter the share partner system ID.': 'أدخل معرّف النظام لشريك المشاركة.',
+  'Shared': 'مشتركة',
+  'Yes — 2 members, shared pool': 'نعم — عضوان، رصيد مشترك',
+  'Share role': 'دور المشاركة',
+  'Primary': 'أساسي',
+  'Secondary': 'ثانوي',
+  'Shared package (2 members)': 'باقة مشتركة (عضوان)',
+  'This catalog package is shared by default.': 'هذه الباقة من الكتالوج مشتركة افتراضيًا.',
+  'Both holders stay active and share one pool of sessions, freeze days, and invitations.':
+    'يبقى كلا العضوين نشطين ويتشاركان رصيدًا واحدًا من الجلسات وأيام التجميد والدعوات.',
+  'Share partner system ID': 'معرّف نظام شريك المشاركة',
+  'Share partner name': 'اسم شريك المشاركة',
+  'Share partner phone': 'هاتف شريك المشاركة',
+  'S100': 'S100',
 };
 
 export default AR;

@@ -11,6 +11,7 @@ const {
     normalizeLocationEligibility,
     packageListLocationFilter,
 } = require("../utils/packageLocationEligibility");
+const { tenantHasSharedPackages } = require("../utils/sharedPackageUtils");
 
 async function assertLocationsExist(ids) {
     if (!ids.length) return null;
@@ -77,10 +78,19 @@ const createPackage = async (req, res) => {
             description,
             locationScope,
             eligibleLocationIds,
+            isShared,
         } = req.body;
 
         if (!name?.trim() || price == null) {
             return res.status(400).json({ message: "Name and price are required" });
+        }
+
+        const wantsShared = Boolean(isShared);
+        if (wantsShared && !tenantHasSharedPackages(req.tenant, req.plan)) {
+            return res.status(403).json({
+                code: "FEATURE_NOT_IN_PLAN",
+                message: "Shared packages are not enabled for this gym",
+            });
         }
 
         const resolvedAccessType = accessType === "sessions" ? "sessions" : "unlimited";
@@ -119,6 +129,7 @@ const createPackage = async (req, res) => {
             classCredits: inclusions.classCredits,
             locationScope: eligibility.locationScope,
             eligibleLocationIds: eligibility.eligibleLocationIds,
+            isShared: wantsShared,
             isActive: true,
             hasException: false,
             createdBy: req.user.id,
@@ -173,6 +184,7 @@ const PACKAGE_UPDATE_FIELDS = [
     "renewalDiscountPercent",
     "description",
     "isActive",
+    "isShared",
 ];
 
 // Update package
@@ -181,6 +193,16 @@ const updatePackage = async (req, res) => {
         const update = {};
         for (const key of PACKAGE_UPDATE_FIELDS) {
             if (req.body[key] !== undefined) update[key] = req.body[key];
+        }
+
+        if (update.isShared !== undefined) {
+            update.isShared = Boolean(update.isShared);
+            if (update.isShared && !tenantHasSharedPackages(req.tenant, req.plan)) {
+                return res.status(403).json({
+                    code: "FEATURE_NOT_IN_PLAN",
+                    message: "Shared packages are not enabled for this gym",
+                });
+            }
         }
 
         if (update.accessType !== undefined) {

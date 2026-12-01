@@ -29,6 +29,7 @@ describe("packageSnapshot", () => {
             renewalDiscountPercent: 15,
             description: "Standard",
             hasException: false,
+            isShared: false,
             free_pt_sessions: 1,
             includesOpenGym: true,
             opensAllClasses: false,

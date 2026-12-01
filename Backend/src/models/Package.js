@@ -68,6 +68,12 @@ const packageSchema = new mongoose.Schema({
         default: true
     },
 
+    // Dual-holder shared membership (requires tenant feature shared_packages)
+    isShared: {
+        type: Boolean,
+        default: false,
+    },
+
     // Member-specific package created when a sales manager proposes custom terms
     hasException: {
         type: Boolean,

@@ -13,9 +13,37 @@ const { parsePagination, buildPagination } = require("../utils/pagination");
 const { writeAudit } = require("../utils/audit");
 const { buildPackageSnapshot } = require("../utils/packageSnapshot");
 const { resolveNextPackageStart, validateNoOverlappingSubscription } = require("../utils/subscriptionUtils");
-const { nextMemberId, nextSubscriptionId } = require("../utils/sequence");
+const { nextMemberId, nextSubscriptionId, nextSystemId } = require("../utils/sequence");
 const { userCanAccessLocation } = require("../utils/locationScope");
-const { linkMemberToDeskLocation } = require("../utils/memberLocations");
+const { linkMemberToDeskLocation, applyMemberLocations } = require("../utils/memberLocations");
+const { assertPhoneAvailable } = require("../utils/identityUniqueness");
+const { resolveSalesAssignee } = require("../utils/salesAssignment");
+const {
+    isEffectivelyShared,
+    assertSharedFeatureOrThrow,
+    resolveSharePartner,
+    enrollSharedOnMembers,
+} = require("../utils/sharedPackageUtils");
+
+const generateSystemId = async () => nextSystemId();
+
+async function createMemberRecord(personData, maxAttempts = 5) {
+    const sequence = require("../utils/sequence");
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        try {
+            if (attempt > 0) {
+                personData.systemId = await generateSystemId();
+            }
+            return await Member.create(personData);
+        } catch (error) {
+            if (sequence.isDuplicateKeyError(error, ["systemId"]) && attempt < maxAttempts - 1) {
+                continue;
+            }
+            throw error;
+        }
+    }
+    throw new Error("Could not create share partner");
+}
 
 const calcEndDate = (startDate, duration) => {
     const end = new Date(startDate);
@@ -36,7 +64,7 @@ const generateSubscriptionId = async () => {
     return nextSubscriptionId();
 };
 
-const buildExceptionPackage = async (request, memberId, userId, freePtSessions = 0) => {
+const buildExceptionPackage = async (request, memberId, userId, freePtSessions = 0, isShared = false) => {
     const accessType = request.accessType === "sessions" ? "sessions" : "unlimited";
     return Package.create({
         name: request.name,
@@ -49,6 +77,7 @@ const buildExceptionPackage = async (request, memberId, userId, freePtSessions =
         invitationLimit: request.invitationLimit,
         renewalDiscountPercent: request.renewalDiscountPercent,
         description: request.description,
+        isShared: Boolean(isShared),
         isActive: true,
         hasException: true,
         basedOn: request.basePackage,
@@ -58,23 +87,29 @@ const buildExceptionPackage = async (request, memberId, userId, freePtSessions =
     });
 };
 
-const applyApprovedException = async (request, reviewerId) => {
+const applyApprovedException = async (request, reviewerId, { tenant = null, plan = null } = {}) => {
     const member = await Member.findById(request.member);
     if (!member) throw new Error("Member not found");
 
     const basePkg = await Package.findById(request.basePackage);
     const freePtSessions = basePkg?.free_pt_sessions || 0;
+    const wantsShared = isEffectivelyShared({
+        catalogPackage: basePkg,
+        shareAsShared: Boolean(request.shareAsShared),
+    });
+    assertSharedFeatureOrThrow(tenant, plan, wantsShared);
 
     let packageId;
     let packageName;
     let snapshotSource;
 
-    if (request.hasException) {
+    if (request.hasException || (wantsShared && !basePkg?.isShared)) {
         const exceptionPkg = await buildExceptionPackage(
             request,
             member._id,
             request.proposedBy,
-            freePtSessions
+            freePtSessions,
+            wantsShared
         );
         packageId = exceptionPkg._id;
         packageName = exceptionPkg.name;
@@ -100,7 +135,15 @@ const applyApprovedException = async (request, reviewerId) => {
             renewalDiscountPercent: request.renewalDiscountPercent,
             description: request.description,
             hasException: false,
+            isShared: wantsShared,
             free_pt_sessions: freePtSessions,
+            includesOpenGym: basePkg?.includesOpenGym,
+            opensAllClasses: basePkg?.opensAllClasses,
+            opensClassIds: basePkg?.opensClassIds,
+            opensCategoryIds: basePkg?.opensCategoryIds,
+            classCredits: basePkg?.classCredits,
+            locationScope: basePkg?.locationScope,
+            eligibleLocationIds: basePkg?.eligibleLocationIds,
         };
     }
 
@@ -135,7 +178,6 @@ const applyApprovedException = async (request, reviewerId) => {
             endDate = customEnd;
         }
     }
-    const subscriptionId = await generateSubscriptionId();
     const hadSubscription = member.subscriptions?.length > 0;
     const startsNowOrPast = startDate <= new Date();
 
@@ -178,40 +220,117 @@ const applyApprovedException = async (request, reviewerId) => {
         });
     }
 
-    const subscription = {
-        subscriptionId,
-        package: packageId,
-        packageSnapshot: buildPackageSnapshot(snapshotSource),
-        startDate,
-        endDate,
-        // Cash collected so far (deposit initial or full).
-        pricePaid: paymentPlan ? paymentPlan.amountPaidTotal : request.pricePaid,
-        discountPercent: request.discountPercent ?? 0,
-        sessionsUsed: 0,
-        subscriptionStatus: "active",
-        isRenewal: hadSubscription,
-        isUpgrade: upgrading,
-        createdBy: request.proposedBy,
-        approvedBy: reviewerId,
-        salesManager: request.proposedBy,
-        ...(paymentPlan ? { paymentPlan } : {}),
-    };
+    const cashPaid = paymentPlan ? paymentPlan.amountPaidTotal : request.pricePaid;
+    const snapshot = buildPackageSnapshot({
+        ...snapshotSource,
+        isShared: wantsShared || Boolean(snapshotSource?.isShared),
+    });
 
-    if (!member.memberId) {
-        member.memberId = await generateMemberId();
-    }
-    if (!member.barcode && member.memberId) {
-        member.barcode = generateBarcode(member.memberId);
-    }
+    let secondaryMember = null;
+    if (wantsShared) {
+        const partnerPayload = request.sharePartner?.mode
+            ? {
+                mode: request.sharePartner.mode,
+                systemId: request.sharePartner.systemId,
+                name: request.sharePartner.name,
+                phone: request.sharePartner.phone,
+            }
+            : null;
+        const partnerResult = await resolveSharePartner(partnerPayload, {
+            primaryMember: member,
+            actorId: reviewerId,
+            tenantId: member.tenantId,
+            helpers: {
+                findMemberByIdentifier,
+                createMemberRecord,
+                generateSystemId,
+                assertPhoneAvailable,
+                applyMemberLocations,
+                resolveSalesAssignee,
+            },
+        });
+        secondaryMember = partnerResult.partner;
+        const secondaryOverlap = upgrading
+            ? null
+            : validateNoOverlappingSubscription(
+                secondaryMember.subscriptions,
+                startDate,
+                now,
+                assignActivityType
+            );
+        if (secondaryOverlap) {
+            const error = new Error(`Share partner: ${secondaryOverlap}`);
+            error.statusCode = 400;
+            throw error;
+        }
 
-    member.isMember = true;
-    if (startsNowOrPast) {
-        member.status = "active";
-        member.freezeDaysUsed = 0;
-        member.invitationsUsed = 0;
+        const primarySubscriptionId = await generateSubscriptionId();
+        const secondarySubscriptionId = await generateSubscriptionId();
+        await enrollSharedOnMembers({
+            primaryMember: member,
+            secondaryMember,
+            packageToAssign: packageId,
+            snapshot,
+            startDate,
+            endDate,
+            cashPaid,
+            discountPercent: request.discountPercent ?? 0,
+            paymentPlan,
+            createdBy: request.proposedBy,
+            approvedBy: reviewerId,
+            salesManager: request.proposedBy,
+            isRenewal: hadSubscription,
+            isUpgrade: upgrading,
+            primarySubscriptionId,
+            secondarySubscriptionId,
+            startsNowOrPast,
+            generateMemberId,
+            generateBarcode,
+        });
+        member.PT_sessions = (member.PT_sessions || 0) + freePtSessions;
+        secondaryMember.PT_sessions = (secondaryMember.PT_sessions || 0) + freePtSessions;
+        secondaryMember.userlog = secondaryMember.userlog || [];
+        secondaryMember.userlog.push({
+            type: "other",
+            text: `Shared package received with ${member.name} (S${member.systemId}): ${packageName}`,
+            createdBy: reviewerId,
+        });
+    } else {
+        const subscriptionId = await generateSubscriptionId();
+        const subscription = {
+            subscriptionId,
+            package: packageId,
+            packageSnapshot: snapshot,
+            startDate,
+            endDate,
+            pricePaid: cashPaid,
+            discountPercent: request.discountPercent ?? 0,
+            sessionsUsed: 0,
+            subscriptionStatus: "active",
+            isRenewal: hadSubscription,
+            isUpgrade: upgrading,
+            createdBy: request.proposedBy,
+            approvedBy: reviewerId,
+            salesManager: request.proposedBy,
+            ...(paymentPlan ? { paymentPlan } : {}),
+        };
+
+        if (!member.memberId) {
+            member.memberId = await generateMemberId();
+        }
+        if (!member.barcode && member.memberId) {
+            member.barcode = generateBarcode(member.memberId);
+        }
+
+        member.isMember = true;
+        if (startsNowOrPast) {
+            member.status = "active";
+            member.freezeDaysUsed = 0;
+            member.invitationsUsed = 0;
+        }
+        member.subscriptions.push(subscription);
+        member.PT_sessions = (member.PT_sessions || 0) + freePtSessions;
     }
-    member.subscriptions.push(subscription);
-    member.PT_sessions = (member.PT_sessions || 0) + freePtSessions;
 
     const deskLocationId = request.locationId || null;
     if (deskLocationId) {
@@ -230,9 +349,11 @@ const applyApprovedException = async (request, reviewerId) => {
         type: hadSubscription ? "renewal" : "other",
         text: upgrading
             ? `Package upgraded: ${packageName}`
-            : request.hasException
-                ? `Package exception approved by accountant (${packageName})`
-                : `Package request approved by accountant (${packageName})`,
+            : wantsShared
+                ? `Shared package approved (${packageName}) with ${secondaryMember?.name || "partner"}`
+                : request.hasException
+                    ? `Package exception approved by accountant (${packageName})`
+                    : `Package request approved by accountant (${packageName})`,
         createdBy: reviewerId,
     });
 
@@ -260,6 +381,9 @@ const applyApprovedException = async (request, reviewerId) => {
         }
     }
 
+    if (secondaryMember) {
+        await secondaryMember.save();
+    }
     await member.save();
     return member;
 };
@@ -288,6 +412,8 @@ const createException = async (req, res) => {
             upgrade,
             paymentPlan: paymentPlanInput,
             locationId: bodyLocationId,
+            shareAsShared,
+            sharePartner,
         } = req.body;
 
         if (!memberId || !basePackageId) {
@@ -312,6 +438,22 @@ const createException = async (req, res) => {
         const basePkg = await Package.findById(basePackageId);
         if (!basePkg || !basePkg.isActive || basePkg.hasException) {
             return res.status(400).json({ message: "Base package not found or unavailable" });
+        }
+
+        const wantsShared = isEffectivelyShared({
+            catalogPackage: basePkg,
+            shareAsShared: Boolean(shareAsShared),
+        });
+        try {
+            assertSharedFeatureOrThrow(req.tenant, req.plan, wantsShared);
+        } catch (featureErr) {
+            return res.status(featureErr.statusCode || 403).json({
+                code: featureErr.code || "FEATURE_NOT_IN_PLAN",
+                message: featureErr.message,
+            });
+        }
+        if (wantsShared && !sharePartner?.mode) {
+            return res.status(400).json({ message: "A share partner is required for shared packages" });
         }
 
         const existing = await PackageExceptionRequest.findOne({
@@ -343,13 +485,15 @@ const createException = async (req, res) => {
         if (overlapError) {
             return res.status(400).json({ message: overlapError });
         }
-        const isException = Boolean(req.body.hasException);
+        const isException = Boolean(req.body.hasException) || (wantsShared && !basePkg.isShared);
         const proposerLabel = proposer?.name || req.user.role || "Sales";
         const notificationMessage = upgrading
             ? `${proposerLabel} requested an upgrade to ${packageName} for ${member.name}`
-            : isException
-                ? `${proposerLabel} added package ${packageName} with exception to member ${member.name}`
-                : `${proposerLabel} requested package ${packageName} for member ${member.name}`;
+            : wantsShared
+                ? `${proposerLabel} requested shared package ${packageName} for ${member.name}`
+                : isException
+                    ? `${proposerLabel} added package ${packageName} with exception to member ${member.name}`
+                    : `${proposerLabel} requested package ${packageName} for member ${member.name}`;
 
         const resolvedAccessType = (accessType ?? basePkg.accessType) === "sessions"
             ? "sessions"
@@ -466,6 +610,17 @@ const createException = async (req, res) => {
             reason: reason ?? null,
             locationId: deskLocationRaw || null,
             notificationMessage,
+            shareAsShared: wantsShared,
+            ...(wantsShared && sharePartner?.mode
+                ? {
+                    sharePartner: {
+                        mode: sharePartner.mode,
+                        systemId: sharePartner.systemId != null ? String(sharePartner.systemId) : null,
+                        name: sharePartner.name || null,
+                        phone: sharePartner.phone || null,
+                    },
+                }
+                : {}),
             // Sales/Receptionist may request deposit or installments; Owner/GM/Accountant approve.
             ...(storedPaymentPlan ? { paymentPlan: storedPaymentPlan } : {}),
         });
@@ -550,14 +705,20 @@ const updateExceptionStatus = async (req, res) => {
 
         if (status === "accepted") {
             try {
-                await applyApprovedException(request, req.user.id);
+                await applyApprovedException(request, req.user.id, {
+                    tenant: req.tenant,
+                    plan: req.plan,
+                });
             } catch (applyError) {
                 // Revert so the accountant can retry after the underlying issue is fixed
                 await PackageExceptionRequest.findByIdAndUpdate(request._id, {
                     $set: { status: "pending", reviewedBy: null, reviewNote: null },
                 });
-                if (applyError.statusCode === 400) {
-                    return res.status(400).json({ message: applyError.message });
+                if (applyError.statusCode === 400 || applyError.statusCode === 403 || applyError.statusCode === 404) {
+                    return res.status(applyError.statusCode).json({
+                        code: applyError.code,
+                        message: applyError.message,
+                    });
                 }
                 throw applyError;
             }

@@ -220,6 +220,40 @@ const adjustInstallmentSchema = z.object({
     reason: z.string().trim().max(500).nullable().optional(),
 });
 
+const sharePartnerSchema = z.object({
+    mode: z.enum(["existing", "new"]),
+    systemId: z.preprocess(
+        (v) => (v == null || v === "" ? undefined : String(v).trim()),
+        z.string().min(1).max(40).optional()
+    ),
+    name: z.string().trim().min(1).max(120).optional(),
+    phone: z.string().trim().min(1).max(40).optional(),
+}).superRefine((data, ctx) => {
+    if (data.mode === "existing" && !data.systemId) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Share partner system ID is required",
+            path: ["systemId"],
+        });
+    }
+    if (data.mode === "new") {
+        if (!data.name) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "Share partner name is required",
+                path: ["name"],
+            });
+        }
+        if (!data.phone) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "Share partner phone is required",
+                path: ["phone"],
+            });
+        }
+    }
+});
+
 const assignPackageSchema = z.object({
     packageId: objectId,
     name: z.string().trim().min(1).max(120),
@@ -242,6 +276,11 @@ const assignPackageSchema = z.object({
         z.boolean()
     ).optional(),
     paymentPlan: memberPaymentPlanInputSchema,
+    shareAsShared: z.preprocess(
+        (v) => v === true || v === "true" || v === 1 || v === "1",
+        z.boolean()
+    ).optional(),
+    sharePartner: sharePartnerSchema.optional(),
 }).superRefine((data, ctx) => {
     refinePackageAccessType(data, ctx);
     const plan = data.paymentPlan;
@@ -358,6 +397,11 @@ const createExceptionSchema = z.object({
         z.boolean()
     ).optional(),
     paymentPlan: memberPaymentPlanInputSchema,
+    shareAsShared: z.preprocess(
+        (v) => v === true || v === "true" || v === 1 || v === "1",
+        z.boolean()
+    ).optional(),
+    sharePartner: sharePartnerSchema.optional(),
 }).superRefine((data, ctx) => {
     if (data.accessType === "sessions") {
         refinePackageAccessType(data, ctx);
@@ -465,6 +509,10 @@ const packageFieldsSchema = z.object({
     invitationLimit: z.coerce.number().int().nonnegative().optional(),
     renewalDiscountPercent: z.coerce.number().min(0).max(100).optional(),
     description: z.string().trim().max(1000).nullable().optional(),
+    isShared: z.preprocess(
+        (v) => v === true || v === "true" || v === 1 || v === "1",
+        z.boolean()
+    ).optional(),
     includesOpenGym: z.boolean().optional(),
     opensAllClasses: z.boolean().optional(),
     opensClassIds: z.array(z.string().trim().min(1)).optional(),

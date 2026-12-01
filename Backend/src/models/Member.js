@@ -136,6 +136,7 @@ const packageSnapshotSchema = new mongoose.Schema({
     renewalDiscountPercent: { type: Number, default: 0, min: 0, max: 100 },
     description: { type: String, default: null },
     hasException: { type: Boolean, default: false },
+    isShared: { type: Boolean, default: false },
     free_pt_sessions: { type: Number, default: 0 },
     includesOpenGym: { type: Boolean, default: true },
     opensAllClasses: { type: Boolean, default: false },
@@ -341,6 +342,17 @@ const subscriptionSchema = new mongoose.Schema({
     sessionsUsed: { type: Number, default: 0, min: 0 },
     // Class attendances consumed from packageSnapshot.classCredits
     classCreditsUsed: { type: Number, default: 0, min: 0 },
+    // Dual-holder shared sale (pool lives on SharedPackageGroup)
+    sharedGroupId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "SharedPackageGroup",
+        default: null,
+    },
+    shareRole: {
+        type: String,
+        enum: ["primary", "secondary"],
+        default: undefined,
+    },
     // Package moved to someone else. The original sale stays; the fee is extra.
     transferredTo: { type: mongoose.Schema.Types.ObjectId, ref: "Member", default: null },
     transferredToName: { type: String, default: null, trim: true },

@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- shared package-form helpers are imported by pages from this module */
 import { useEffect, useState } from 'react';
-import { Input, Select, Textarea } from './ui';
+import { Input, Select, Textarea, Switch } from './ui';
 import { useTenant } from '../context/TenantContext';
 import { listLocations, getClasses, getClassCategories } from '../api/endpoints';
 import { useI18n } from '../i18n/useI18n';
@@ -41,6 +41,7 @@ export const EMPTY_PACKAGE_FORM = {
   invitationLimit: '0',
   renewalDiscountPercent: '0',
   description: '',
+  isShared: false,
   includesOpenGym: true,
   opensAllClasses: false,
   opensClassIds: [],
@@ -68,6 +69,7 @@ export function packageToForm(pkg) {
     invitationLimit: String(pkg.invitationLimit ?? 0),
     renewalDiscountPercent: String(pkg.renewalDiscountPercent ?? 0),
     description: pkg.description ?? '',
+    isShared: Boolean(pkg.isShared),
     includesOpenGym: opensAllClasses ? true : pkg.includesOpenGym !== false,
     opensAllClasses,
     opensClassIds: classIds,
@@ -165,6 +167,7 @@ export function packageFormToPayload(form) {
     invitationLimit: Number(form.invitationLimit),
     renewalDiscountPercent: Number(form.renewalDiscountPercent),
     description: form.description.trim() || null,
+    isShared: Boolean(form.isShared),
     includesOpenGym: opensAllClasses ? true : form.includesOpenGym !== false,
     opensAllClasses,
     opensClassIds,
@@ -198,11 +201,13 @@ export default function PackageForm({ form, onChange, errors }) {
   let activities = ACTIVITY_TYPES;
   let currency = 'EGP';
   let isGymClassesMode = false;
+  let canSharePackages = false;
   try {
     const tenantCtx = useTenant();
     if (tenantCtx?.enabledActivities?.length) activities = tenantCtx.enabledActivities;
     if (tenantCtx?.currency) currency = tenantCtx.currency;
     if (tenantCtx?.isGymClassesMode) isGymClassesMode = true;
+    if (tenantCtx?.hasFeature?.('shared_packages')) canSharePackages = true;
   } catch {
     // fallback if outside TenantProvider
   }
@@ -360,6 +365,17 @@ export default function PackageForm({ form, onChange, errors }) {
         onChange={e => set('description', e.target.value)}
         placeholder={t('Optional notes…')} rows={3}
       />
+
+      {canSharePackages && (
+        <div style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+          <Switch
+            label={t('Shared package (2 members)')}
+            checked={Boolean(form.isShared)}
+            onChange={(checked) => set('isShared', Boolean(checked))}
+            hint={t('Both holders stay active and share one pool of sessions, freeze days, and invitations.')}
+          />
+        </div>
+      )}
 
       {isGymClassesMode && (
         <div data-walkthrough="package-class-access" style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--border)' }}>

@@ -102,6 +102,22 @@ const packageExceptionRequestSchema = new mongoose.Schema({
 
     notificationMessage: { type: String, default: null },
 
+    // Force shared enrollment even when catalog package is not isShared
+    shareAsShared: {
+        type: Boolean,
+        default: false,
+    },
+    sharePartner: {
+        mode: {
+            type: String,
+            enum: ["existing", "new", null],
+            default: null,
+        },
+        systemId: { type: String, default: null, trim: true },
+        name: { type: String, default: null, trim: true },
+        phone: { type: String, default: null, trim: true },
+    },
+
     reviewedBy: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "User",
