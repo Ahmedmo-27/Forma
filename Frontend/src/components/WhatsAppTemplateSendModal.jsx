@@ -2,9 +2,12 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Btn, Modal, Select, Textarea, Input, Spinner } from './ui';
+import SendAsSalesRepModal from './SendAsSalesRepModal';
+import WhatsAppSendActions from './WhatsAppSendActions';
 import { getWhatsAppTemplates, getPackages, sendWhatsAppMessage } from '../api/endpoints';
 import { composeWhatsAppTemplateMessage, toWhatsAppUrl } from '../utils/whatsapp';
 import { useTenant } from '../context/TenantContext';
+import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/useI18n';
 import { useFormat } from '../i18n/useFormat';
 import { tr } from '../i18n/translate';
@@ -56,6 +59,8 @@ export default function WhatsAppTemplateSendModal({ open, onClose, phone, member
   const { t } = useI18n();
   const { fmtNumber } = useFormat();
   const { currency = 'EGP', countryCode = '20' } = useTenant() || {};
+  const { user } = useAuth();
+  const canSendAsSalesRep = user?.role === 'Sales Manager';
   const [loading, setLoading] = useState(false);
   const [templates, setTemplates] = useState([]);
   const [packages, setPackages] = useState([]);
@@ -68,6 +73,8 @@ export default function WhatsAppTemplateSendModal({ open, onClose, phone, member
   const [messageDirty, setMessageDirty] = useState(false);
   const [sending, setSending] = useState(false);
   const [needsConnect, setNeedsConnect] = useState(false);
+  const [sendAsOpen, setSendAsOpen] = useState(false);
+  const [sendAsRepName, setSendAsRepName] = useState(null);
 
   const buildMessage = useCallback((template, pkgs, pkgIds, percent, lang, name) => {
     if (!template) return '';
@@ -247,7 +254,7 @@ export default function WhatsAppTemplateSendModal({ open, onClose, phone, member
     }
   };
 
-  const handleSend = async () => {
+  const handleSend = async (sendAsUser = null) => {
     const trimmedMsg = message.trim();
     if (!trimmedMsg) {
       toast.error(t('Please write or choose a message first'));
@@ -272,8 +279,11 @@ export default function WhatsAppTemplateSendModal({ open, onClose, phone, member
       toast.error(t('This member’s phone number is not valid for WhatsApp'));
       return;
     }
+    const sendAsUserId = sendAsUser?.id || null;
     setSending(true);
     setNeedsConnect(false);
+    setSendAsRepName(sendAsUser?.name || null);
+    setSendAsOpen(false);
     try {
       await sendWhatsAppMessage({
         phone,
@@ -281,11 +291,19 @@ export default function WhatsAppTemplateSendModal({ open, onClose, phone, member
         memberId: memberId || null,
         memberName: memberName || null,
         templateId: templateId || null,
+        ...(sendAsUserId ? { sendAsUserId } : {}),
       });
       toast.success(t('WhatsApp message sent'));
       onClose();
     } catch (err) {
-      if (err?.normalized?.code === 'WHATSAPP_NOT_CONNECTED') setNeedsConnect(true);
+      if (err?.normalized?.code === 'WHATSAPP_NOT_CONNECTED') {
+        setNeedsConnect(true);
+        if (sendAsUserId) {
+          toast.error(t('{name}’s WhatsApp is not connected. Ask them to connect WhatsApp first.', {
+            name: sendAsUser?.name || t('That sales rep'),
+          }));
+        }
+      }
     } finally {
       setSending(false);
     }
@@ -295,6 +313,7 @@ export default function WhatsAppTemplateSendModal({ open, onClose, phone, member
   const showDiscountPercent = selectedTemplate?.type === 'discounts';
 
   return (
+    <>
     <Modal
       open={open}
       onClose={onClose}
@@ -305,14 +324,15 @@ export default function WhatsAppTemplateSendModal({ open, onClose, phone, member
         <Btn variant="outline" size="sm" onClick={handleCopy} disabled={!message.trim()}>
           {t('Copy text')}
         </Btn>
-        <Btn
-          variant="success"
-          size="sm"
-          onClick={handleSend}
+        <WhatsAppSendActions
+          canSendAsSalesRep={canSendAsSalesRep}
           disabled={loading || sending || !message.trim()}
-        >
-          {sending ? t('Sending…') : t('Send')}
-        </Btn>
+          sending={sending}
+          label={t('Send')}
+          sendingLabel={t('Sending…')}
+          onSendAsSelf={() => handleSend(null)}
+          onSendAsSalesRep={() => setSendAsOpen(true)}
+        />
       </>}
     >
       {loading ? (
@@ -330,7 +350,14 @@ export default function WhatsAppTemplateSendModal({ open, onClose, phone, member
           </div>
           {needsConnect && (
             <div style={tipBox}>
-              {t('Connect WhatsApp before sending.')} <Link to="/account/whatsapp" style={{ fontWeight: 700 }}>{t('Open Connect WhatsApp')}</Link>
+              {sendAsRepName
+                ? t('{name}’s WhatsApp is not connected. Ask them to connect WhatsApp first.', { name: sendAsRepName })
+                : (
+                  <>
+                    {t('Connect WhatsApp before sending.')}{' '}
+                    <Link to="/account/whatsapp" style={{ fontWeight: 700 }}>{t('Open Connect WhatsApp')}</Link>
+                  </>
+                )}
             </div>
           )}
 
@@ -501,6 +528,13 @@ export default function WhatsAppTemplateSendModal({ open, onClose, phone, member
         </div>
       )}
     </Modal>
+    <SendAsSalesRepModal
+      open={sendAsOpen}
+      onClose={() => setSendAsOpen(false)}
+      onConfirm={(rep) => handleSend(rep)}
+      confirming={sending}
+    />
+    </>
   );
 }
 

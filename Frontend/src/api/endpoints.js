@@ -222,6 +222,7 @@ export const updateInboxConversation = (id, data) => api.patch(`/inbox/conversat
 export const getInboxChannels = () => api.get('/inbox/channels');
 export const disconnectInboxChannel = (id) => api.delete(`/inbox/channels/${id}`);
 export const sendWhatsAppMessage = (data) => api.post('/whatsapp/messages', data, { timeout: 110000 });
+export const getWhatsAppSendAsUsers = () => api.get('/whatsapp/send-as-users');
 export const sendWhatsAppImage = (formData) => api.post('/whatsapp/messages/image', formData, {
   headers: { 'Content-Type': 'multipart/form-data' },
   timeout: 115000,

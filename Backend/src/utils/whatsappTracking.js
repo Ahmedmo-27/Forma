@@ -112,13 +112,25 @@ async function getDailySessionStatus({ tenantId, userId, timeZone }) {
         };
     }
 
+    const sessionOwnerId = String(userId);
     const [session, used] = await Promise.all([
         WhatsAppSession.findOne({ userId }).select("createdAt lastConnectedAt").lean(),
+        // Count own sends plus messages others sent through this user's WhatsApp session.
         AuditLog.countDocuments({
             tenantId,
-            actor: userId,
             action: { $in: WHATSAPP_AUDIT_ACTIONS },
             createdAt: { $gte: since },
+            $or: [
+                {
+                    actor: sessionOwnerId,
+                    $or: [
+                        { "meta.sentAsUserId": { $exists: false } },
+                        { "meta.sentAsUserId": null },
+                        { "meta.sentAsUserId": "" },
+                    ],
+                },
+                { "meta.sentAsUserId": sessionOwnerId },
+            ],
         }),
     ]);
     const { limit, warmupStage } = getDailySessionCap(session, new Date(nowMs));
@@ -132,9 +144,9 @@ async function getDailySessionStatus({ tenantId, userId, timeZone }) {
     return { dailyUsed: used, dailyLimit: limit, warmupStage };
 }
 
-async function assertDailySessionAllowance(req) {
+async function assertDailySessionAllowance(req, sessionUserId = null) {
     const tenantId = String(req.tenant?._id || req.user?.tenantId || "");
-    const userId = String(req.user?.id || "");
+    const userId = String(sessionUserId || req.user?.id || "");
     if (!tenantId || !userId) return;
     const timezone = req.tenant?.settings?.locale?.timezone || "Africa/Cairo";
     const status = await getDailySessionStatus({ tenantId, userId, timeZone: timezone });

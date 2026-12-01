@@ -2,6 +2,8 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Btn, Modal, Select, Textarea, Input, Spinner } from './ui';
+import SendAsSalesRepModal from './SendAsSalesRepModal';
+import WhatsAppSendActions from './WhatsAppSendActions';
 import {
   getWhatsAppTemplates, getPackages, sendWhatsAppMessage, createWhatsAppTemplate,
 } from '../api/endpoints';
@@ -124,6 +126,7 @@ export default function BulkWhatsAppSendModal({ open, onClose, members = [] }) {
   const { user } = useAuth();
   const canSaveTemplate = TEMPLATE_CREATE_ROLES.includes(user?.role)
     && hasAccess(user, 'whatsapp_templates');
+  const canSendAsSalesRep = user?.role === 'Sales Manager';
 
   const [mode, setMode] = useState('campaign'); // campaign | custom
   const [loading, setLoading] = useState(false);
@@ -145,6 +148,8 @@ export default function BulkWhatsAppSendModal({ open, onClose, members = [] }) {
   const [sending, setSending] = useState(false);
   const [progress, setProgress] = useState({ sent: 0, failed: 0, skipped: 0, total: 0 });
   const [needsConnect, setNeedsConnect] = useState(false);
+  const [sendAsOpen, setSendAsOpen] = useState(false);
+  const [sendAsRepName, setSendAsRepName] = useState(null);
   const customTextareaRef = useRef(null);
 
   const previewMember = members[0] || null;
@@ -405,7 +410,7 @@ export default function BulkWhatsAppSendModal({ open, onClose, members = [] }) {
     }
   };
 
-  const handleSend = async () => {
+  const handleSend = async (sendAsUser = null) => {
     if (!members.length) {
       toast.error(t('Select at least one member'));
       return;
@@ -431,8 +436,11 @@ export default function BulkWhatsAppSendModal({ open, onClose, members = [] }) {
       return;
     }
 
+    const sendAsUserId = sendAsUser?.id || null;
     setSending(true);
     setNeedsConnect(false);
+    setSendAsRepName(sendAsUser?.name || null);
+    setSendAsOpen(false);
     const total = members.length;
     let sent = 0;
     let failed = 0;
@@ -466,6 +474,7 @@ export default function BulkWhatsAppSendModal({ open, onClose, members = [] }) {
           memberId: member._id || null,
           memberName: member.name || null,
           templateId: mode === 'campaign' ? (templateId || null) : null,
+          ...(sendAsUserId ? { sendAsUserId } : {}),
         });
         sent += 1;
       } catch (err) {
@@ -498,7 +507,9 @@ export default function BulkWhatsAppSendModal({ open, onClose, members = [] }) {
       toast.success(t('Sent {sent}. Failed {failed}. Skipped {skipped}.', { sent, failed, skipped }));
     } else if (disconnected || failed > 0) {
       toast.error(disconnected
-        ? t('WhatsApp is not connected')
+        ? (sendAsUserId
+          ? t('{name}’s WhatsApp is not connected. Ask them to connect WhatsApp first.', { name: sendAsUser?.name || t('That sales rep') })
+          : t('WhatsApp is not connected'))
         : t('Could not send. Failed {failed}, skipped {skipped}.', { failed, skipped }));
     } else {
       toast.error(t('No members had a usable phone number'));
@@ -518,6 +529,7 @@ export default function BulkWhatsAppSendModal({ open, onClose, members = [] }) {
     && !/\{name\}/i.test(customMessage);
 
   return (
+    <>
     <Modal
       open={open}
       onClose={sending ? () => {} : onClose}
@@ -526,16 +538,15 @@ export default function BulkWhatsAppSendModal({ open, onClose, members = [] }) {
       footer={(
         <>
           <Btn variant="ghost" size="sm" onClick={onClose} disabled={sending}>{t('Cancel')}</Btn>
-          <Btn
-            variant="success"
-            size="sm"
-            onClick={handleSend}
+          <WhatsAppSendActions
+            canSendAsSalesRep={canSendAsSalesRep}
             disabled={loading || sending || !canSend || !members.length}
-          >
-            {sending
-              ? t('Sending… {done}/{total}', { done: progress.sent + progress.failed + progress.skipped, total: progress.total })
-              : t('Send to {count} Members', { count: sendableCount || members.length })}
-          </Btn>
+            sending={sending}
+            label={t('Send to {count} Members', { count: sendableCount || members.length })}
+            sendingLabel={t('Sending… {done}/{total}', { done: progress.sent + progress.failed + progress.skipped, total: progress.total })}
+            onSendAsSelf={() => handleSend(null)}
+            onSendAsSalesRep={() => setSendAsOpen(true)}
+          />
         </>
       )}
     >
@@ -570,8 +581,14 @@ export default function BulkWhatsAppSendModal({ open, onClose, members = [] }) {
 
           {needsConnect && (
             <div style={tipBox}>
-              {t('Connect WhatsApp before sending.')}{' '}
-              <Link to="/account/whatsapp" style={{ fontWeight: 700 }}>{t('Open Connect WhatsApp')}</Link>
+              {sendAsRepName
+                ? t('{name}’s WhatsApp is not connected. Ask them to connect WhatsApp first.', { name: sendAsRepName })
+                : (
+                  <>
+                    {t('Connect WhatsApp before sending.')}{' '}
+                    <Link to="/account/whatsapp" style={{ fontWeight: 700 }}>{t('Open Connect WhatsApp')}</Link>
+                  </>
+                )}
             </div>
           )}
 
@@ -888,5 +905,12 @@ export default function BulkWhatsAppSendModal({ open, onClose, members = [] }) {
         </div>
       )}
     </Modal>
+    <SendAsSalesRepModal
+      open={sendAsOpen}
+      onClose={() => setSendAsOpen(false)}
+      onConfirm={(rep) => handleSend(rep)}
+      confirming={sending}
+    />
+    </>
   );
 }

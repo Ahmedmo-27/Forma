@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { protect } = require("../middleware/authMiddleware");
+const { protect, authorizeRoles } = require("../middleware/authMiddleware");
 const { enforceSubscriptionStatus } = require("../middleware/tenantStatus");
 const { requireFeature } = require("../middleware/featureGating");
 const validate = require("../middleware/validate");
@@ -13,6 +13,7 @@ const {
     getSession,
     start,
     logout,
+    listSendAsUsers,
     sendMessage,
     sendImageMessage,
 } = require("../controllers/whatsappSessionController");
@@ -24,6 +25,7 @@ router.use(requireFeature("whatsapp"));
 router.get("/session", getSession);
 router.post("/session/start", start);
 router.post("/session/logout", logout);
+router.get("/send-as-users", authorizeRoles("Sales Manager"), listSendAsUsers);
 router.post("/messages", validate(sendWhatsAppMessageSchema), sendMessage);
 router.post(
     "/messages/image",

@@ -261,5 +261,32 @@ describe("WhatsApp Tracking & Monthly Logging Suite", () => {
                 expect(countSpy).toHaveBeenCalledTimes(1);
             });
         });
+
+        it("checks daily cap against an explicit session user (send-as)", async () => {
+            const tenantId = new mongoose.Types.ObjectId();
+            const managerId = new mongoose.Types.ObjectId();
+            const salesId = new mongoose.Types.ObjectId();
+            vi.spyOn(WhatsAppSession, "findOne").mockReturnValue({
+                select: () => ({
+                    lean: async () => ({ createdAt: new Date("2020-01-01T00:00:00.000Z") }),
+                }),
+            });
+            const countSpy = vi.spyOn(AuditLog, "countDocuments").mockResolvedValue(0);
+
+            const req = {
+                tenant: { _id: tenantId, settings: { locale: { timezone: "Africa/Cairo" } } },
+                user: { tenantId: String(tenantId), id: String(managerId) },
+            };
+
+            await runWithTenant({ tenantId: String(tenantId) }, async () => {
+                await expect(assertDailySessionAllowance(req, String(salesId))).resolves.not.toThrow();
+                expect(countSpy).toHaveBeenCalledWith(expect.objectContaining({
+                    tenantId: String(tenantId),
+                    $or: expect.arrayContaining([
+                        expect.objectContaining({ "meta.sentAsUserId": String(salesId) }),
+                    ]),
+                }));
+            });
+        });
     });
 });

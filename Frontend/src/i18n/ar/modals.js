@@ -71,6 +71,20 @@ const AR = {
   'PREVIEW': 'معاينة',
   'Sent {sent} · Failed {failed} · Skipped {skipped} of {total}': 'تم الإرسال {sent} · فشل {failed} · تم التخطي {skipped} من {total}',
 
+  // Send as sales rep
+  'Send as yourself': 'أرسل باسمك',
+  'Send as sales rep…': 'أرسل باسم مندوب مبيعات…',
+  'Send as sales rep': 'أرسل باسم مندوب مبيعات',
+  'Send as selected': 'أرسل بالاسم المحدد',
+  'Could not load sales reps': 'تعذر تحميل مندوبي المبيعات',
+  'No sales reps found in this gym.': 'لا يوجد مندوبو مبيعات في هذا النادي.',
+  'The recipient will see the selected sales rep’s WhatsApp number — not yours.': 'سيرى المستلم رقم واتساب مندوب المبيعات المحدد — وليس رقمك.',
+  'No linked WhatsApp number': 'لا يوجد رقم واتساب مرتبط',
+  'None of your sales reps have WhatsApp connected. Ask them to connect first.': 'لا يوجد لدى أي من مندوبي المبيعات واتساب متصل. اطلب منهم الربط أولًا.',
+  'Unnamed': 'بدون اسم',
+  'That sales rep': 'مندوب المبيعات',
+  '{name}’s WhatsApp is not connected. Ask them to connect WhatsApp first.': 'واتساب {name} غير متصل. اطلب منه ربط واتساب أولًا.',
+
   // WhatsApp template send (single member)
   'Message copied — you can paste it in WhatsApp': 'تم نسخ الرسالة — يمكنك لصقها في واتساب',
   'Could not copy the message': 'تعذر نسخ الرسالة',

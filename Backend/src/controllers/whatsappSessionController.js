@@ -1,4 +1,5 @@
-const AuditLog = require("../models/AuditLog");
+const User = require("../models/User");
+const WhatsAppSession = require("../models/WhatsAppSession");
 const WhatsAppTemplate = require("../models/WhatsAppTemplate");
 const { hasAccess, hasExplicitGrant } = require("../utils/accessControl");
 const { writeAudit } = require("../utils/audit");
@@ -45,6 +46,41 @@ function forward(error, next) {
     return next(error);
 }
 
+/**
+ * Optional send-as: Sales Manager may send through a Sales user's WhatsApp session.
+ * Returns { sessionUserId, sendAsUser } where sendAsUser is null when sending as self.
+ */
+async function resolveSendSession(req) {
+    const { tenantId, userId } = actor(req);
+    const sendAsUserId = req.body?.sendAsUserId;
+    if (!sendAsUserId) {
+        return { sessionUserId: userId, sendAsUser: null };
+    }
+
+    if (req.user.role !== "Sales Manager") {
+        throw new ForbiddenError("AUTH_FORBIDDEN", "Only Sales Managers can send WhatsApp as a sales rep");
+    }
+
+    const target = await User.findOne({
+        _id: sendAsUserId,
+        role: "Sales",
+        isBlocked: { $ne: true },
+    }).select("name role");
+
+    if (!target) {
+        throw new AppError(
+            "VALIDATION_FAILED",
+            "Selected sales rep was not found or is not available to send as.",
+            400
+        );
+    }
+
+    return {
+        sessionUserId: String(target._id),
+        sendAsUser: target,
+    };
+}
+
 const getSession = async (req, res, next) => {
     try {
         const status = await getSessionStatus(actor(req));
@@ -82,15 +118,57 @@ const logout = async (req, res, next) => {
     }
 };
 
+const listSendAsUsers = async (req, res, next) => {
+    try {
+        if (req.user.role !== "Sales Manager") {
+            throw new ForbiddenError("AUTH_FORBIDDEN", "Only Sales Managers can list send-as sales reps");
+        }
+
+        const salesUsers = await User.find({
+            role: "Sales",
+            isBlocked: { $ne: true },
+        })
+            .select("name")
+            .sort({ name: 1 })
+            .lean();
+
+        const userIds = salesUsers.map((u) => u._id);
+        const sessions = userIds.length
+            ? await WhatsAppSession.find({ userId: { $in: userIds } })
+                .select("userId status phone")
+                .lean()
+            : [];
+        const sessionByUser = new Map(sessions.map((s) => [String(s.userId), s]));
+
+        res.status(200).json({
+            users: salesUsers.map((u) => {
+                const session = sessionByUser.get(String(u._id));
+                return {
+                    id: String(u._id),
+                    name: u.name || "",
+                    phone: session?.phone || null,
+                    whatsappStatus: session?.status || "disconnected",
+                };
+            }),
+        });
+    } catch (error) {
+        forward(error, next);
+    }
+};
+
 const sendMessage = async (req, res, next) => {
     try {
         assertTemplateSendAllowed(req.user);
+        const { tenantId } = actor(req);
+        const { sessionUserId, sendAsUser } = await resolveSendSession(req);
+
         await assertMonthlyAllowance(req);
-        await assertDailySessionAllowance(req);
+        await assertDailySessionAllowance(req, sessionUserId);
+
         const { phone, text, memberId, memberName, templateId } = req.body;
-        await sendText({ ...actor(req), phone, text });
-        incrementCachedAllowance(req.user?.tenantId, req.user?.id);
-        invalidateTenantCache(req.user?.tenantId, "tenant");
+        await sendText({ tenantId, userId: sessionUserId, phone, text });
+        incrementCachedAllowance(tenantId, sessionUserId);
+        invalidateTenantCache(tenantId, "tenant");
 
         const template = templateId
             ? await WhatsAppTemplate.findById(templateId).select("name type")
@@ -106,6 +184,12 @@ const sendMessage = async (req, res, next) => {
                 templateId: template?._id?.toString() || templateId || null,
                 templateName: template?.name || null,
                 templateType: template?.type || null,
+                ...(sendAsUser
+                    ? {
+                        sentAsUserId: String(sendAsUser._id),
+                        sentAsName: sendAsUser.name || null,
+                    }
+                    : {}),
             },
             req,
         });
@@ -215,6 +299,9 @@ module.exports = {
     getSession,
     start,
     logout,
+    listSendAsUsers,
     sendMessage,
     sendImageMessage,
+    // Exported for unit tests
+    resolveSendSession,
 };

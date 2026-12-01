@@ -706,6 +706,7 @@ const sendWhatsAppMessageSchema = z.object({
     kind: z.string().trim().max(50).optional().nullable(),
     code: z.string().trim().max(100).optional().nullable(),
     templateId: nullableObjectId,
+    sendAsUserId: nullableObjectId,
 });
 
 const sendWhatsAppImageSchema = z.object({
