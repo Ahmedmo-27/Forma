@@ -23,7 +23,7 @@ import {
  * so gated APIs cannot fire Upgrade Required modals on navigation.
  */
 export default function FeatureGate({ feature, fallback, children }) {
-  const { plan, tenant, loading, hasFeature, refreshTenant, lockedFeatureCatalog, activeFeatureTrials } = useTenant();
+  const { tenant, loading, hasFeature, refreshTenant, lockedFeatureCatalog, activeFeatureTrials } = useTenant();
   const { user } = useAuth();
   const { t } = useI18n();
   const keys = featureKeys(feature);
