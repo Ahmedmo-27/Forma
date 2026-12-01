@@ -1,7 +1,10 @@
 import { Component } from "react";
 import { AlertTriangle, RefreshCw, Copy, Check, DownloadCloud } from "lucide-react";
 import { captureException } from "../../lib/monitoring";
+import { isChunkLoadError } from "../../lib/isChunkLoadError";
 import { useI18n } from "../../i18n/useI18n";
+
+export { isChunkLoadError };
 
 /** 1. Dynamic Vite chunk-loading error (a new version was deployed). */
 function ChunkErrorView({ onReload }) {
@@ -117,18 +120,14 @@ export class ErrorBoundary extends Component {
   }
 
   static getDerivedStateFromError(error) {
-    const isChunkError =
-      error?.message?.includes("Failed to fetch dynamically imported module") ||
-      error?.message?.includes("Importing a module script failed") ||
-      error?.name === "ChunkLoadError";
-
-    return { hasError: true, error, isChunkError };
+    return { hasError: true, error, isChunkError: isChunkLoadError(error) };
   }
 
   componentDidCatch(error, errorInfo) {
-    this.setState({ errorInfo });
+    const chunkError = isChunkLoadError(error);
+    this.setState({ errorInfo, isChunkError: chunkError });
     console.error(`[ErrorBoundary:${this.props.level || "app"}]`, error, errorInfo);
-    if (!this.state.isChunkError) {
+    if (!chunkError) {
       captureException(error, {
         tags: { boundary: this.props.level || "app" },
         extra: { componentStack: errorInfo?.componentStack },

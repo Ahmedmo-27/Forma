@@ -9,6 +9,20 @@ import { initMonitoring } from './lib/monitoring'
 
 initMonitoring()
 
+/** After a deploy, stale tabs can fail to preload hashed chunks. Reload once. */
+const CHUNK_RELOAD_KEY = 'forma:chunk-reload'
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault()
+  try {
+    if (sessionStorage.getItem(CHUNK_RELOAD_KEY) === '1') return
+    sessionStorage.setItem(CHUNK_RELOAD_KEY, '1')
+  } catch {
+    // Avoid reload loops when sessionStorage is unavailable.
+    return
+  }
+  window.location.reload()
+})
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <HelmetProvider>
