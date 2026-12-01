@@ -61,6 +61,9 @@ const auditLogSchema = new mongoose.Schema({
             "platform_user_updated",
             "platform_user_deleted",
             "plan_archived",
+            "tenant_type_created",
+            "tenant_type_updated",
+            "tenant_type_archived",
             "maintenance_mode_toggled",
             "tenant_purged",
             "tenant_billing_profile_updated",
@@ -97,7 +100,7 @@ const auditLogSchema = new mongoose.Schema({
     actorRole: { type: String, default: null },
     targetType: {
         type: String,
-        enum: ["member", "user", "package_exception", "upload", "tenant", "plan", "location", "sale", "product", "vendor", "other"],
+        enum: ["member", "user", "package_exception", "upload", "tenant", "plan", "tenant_type", "location", "sale", "product", "vendor", "other"],
         default: "other",
     },
     targetId: { type: String, default: null },
