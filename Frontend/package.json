@@ -38,6 +38,9 @@
     "react-router-dom": "^7.18.0",
     "three": "^0.187.0"
   },
+  "overrides": {
+    "cross-spawn": "^7.1.2"
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@sentry/vite-plugin": "^11.17.0",
