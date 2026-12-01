@@ -31,7 +31,7 @@ export function OnboardTenantModal({ isOpen, onClose, onSuccess }) {
     ownerUsername: "",
     typeKey: "gym",
     periodMonths: 3,
-    trialDays: 14,
+    trialDays: 0,
     customPrice: "",
     currency: "EGP",
     showcase: false,
@@ -49,7 +49,7 @@ export function OnboardTenantModal({ isOpen, onClose, onSuccess }) {
         ownerUsername: "",
         typeKey: "gym",
         periodMonths: 3,
-        trialDays: 14,
+        trialDays: 0,
         customPrice: "",
         currency: "EGP",
         showcase: false,
@@ -128,9 +128,9 @@ export function OnboardTenantModal({ isOpen, onClose, onSuccess }) {
       }
     }
 
-    const trial = Number(form.trialDays);
-    if (isNaN(trial) || !Number.isInteger(trial) || trial < 1 || trial > 365) {
-      setError("Trial duration must be a whole number of days between 1 and 365.");
+    const trial = form.trialDays === "" || form.trialDays == null ? 0 : Number(form.trialDays);
+    if (isNaN(trial) || !Number.isInteger(trial) || trial < 0 || trial > 365) {
+      setError("Trial duration must be a whole number of days between 0 and 365.");
       return;
     }
 
@@ -357,8 +357,10 @@ export function OnboardTenantModal({ isOpen, onClose, onSuccess }) {
           <Input
             label="Trial Period (Days)"
             type="number"
+            min="0"
             value={form.trialDays}
             onChange={(e) => setForm({ ...form, trialDays: e.target.value })}
+            helperText="Optional. 0 means no trial — billing period starts now."
           />
 
           <Input

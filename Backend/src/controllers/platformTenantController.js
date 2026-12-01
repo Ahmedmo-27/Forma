@@ -32,6 +32,7 @@ const { invalidateTenantCache } = require("../utils/cacheInvalidator");
 const logger = require("../utils/logger");
 const { writePlatformAudit } = require("../utils/audit");
 const { applyPastDue, clearDunning, refreshTenantCaches } = require("../services/billing/dunningService");
+const { activateBillingPeriod } = require("../services/billing/platformDepositService");
 const { resolveFairUseLimits } = require("../utils/fairUse");
 const { loadDunningSchedule } = require("../services/ownerMail");
 const { assessLimitChange, findOverages, overLimitResponse } = require("../services/planLimitService");
@@ -364,7 +365,7 @@ async function onboardTenant(req, res) {
             planKey,
             cycle = "monthly",
             intervalCount: rawIntervalCount = 1,
-            trialDays = 14,
+            trialDays = 0,
             isLifetime = false,
             amountPaid = 0,
             priceOverride: rawPriceOverride,
@@ -441,10 +442,11 @@ async function onboardTenant(req, res) {
         const normalizedEmail = normalizeEmail(ownerEmail);
         await assertEmailAvailable(normalizedEmail);
 
-        // Calculate trial or period dates
+        // Calculate trial or period dates (0 / omitted = no trial, start billing package now)
         const now = new Date();
+        const days = Math.max(0, Math.floor(Number(trialDays) || 0));
         let status = "trial";
-        let trialEndsAt = new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000);
+        let trialEndsAt = null;
         let currentPeriodEnd = null;
 
         const billing = {
@@ -454,6 +456,22 @@ async function onboardTenant(req, res) {
             priceOverride,
             lifetime: {},
         };
+
+        if (days > 0) {
+            trialEndsAt = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+        } else {
+            const activated = activateBillingPeriod(
+                { status: "active", billing, currentPeriodEnd: null },
+                {
+                    cycle: billing.cycle,
+                    intervalCount: billing.intervalCount,
+                    periodMonths,
+                    now,
+                }
+            );
+            status = activated.status;
+            currentPeriodEnd = activated.currentPeriodEnd;
+        }
 
         // Create Tenant
         const tenant = await Tenant.create({
