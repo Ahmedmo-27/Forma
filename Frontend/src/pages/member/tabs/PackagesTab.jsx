@@ -566,6 +566,19 @@ function PackagesContent({ member, user, onRefresh }) {
     },
     () => setShowTransferModal(false),
   );
+  useTourReveal(
+    'settle-payment-plan',
+    () => {
+      const openPlanSub = (member.subscriptions || []).find((s) => (
+        s
+        && ['active', 'pending', 'frozen'].includes(s.status)
+        && ['deposit', 'installments'].includes(s.paymentPlan?.mode)
+        && !['settled', 'waived', 'cancelled'].includes(s.paymentPlan?.status)
+      ));
+      if (openPlanSub) setSettlementSub(openPlanSub);
+    },
+    () => setSettlementSub(null),
+  );
 
   const isSalesManager = user?.role === 'Sales Manager';
   const isSales = user?.role === 'Sales';
@@ -859,14 +872,16 @@ function PackagesContent({ member, user, onRefresh }) {
               <Btn variant="outline" size="xs" onClick={() => { setPackageMode('upgrade'); setShowAddPackage(true); }}>{t('Upgrade')}</Btn>
             )}
             {canManagePaymentPlan && (
-              <Btn
-                variant="outline"
-                size="xs"
-                disabled={actionLoading}
-                onClick={() => setSettlementSub(activeSub)}
-              >
-                {activeSub.paymentPlan.mode === 'installments' ? t('Manage installments') : t('Settle payment plan')}
-              </Btn>
+              <span data-walkthrough="settle-payment-plan-btn">
+                <Btn
+                  variant="outline"
+                  size="xs"
+                  disabled={actionLoading}
+                  onClick={() => setSettlementSub(activeSub)}
+                >
+                  {activeSub.paymentPlan.mode === 'installments' ? t('Manage installments') : t('Settle payment plan')}
+                </Btn>
+              </span>
             )}
             {canAddPackage && !loadingPending && !member.isBlocked && (
               <span data-walkthrough="add-package-btn">

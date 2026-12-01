@@ -207,6 +207,7 @@ export const SCENARIO_FIND = {
   'member-profile': { kind: 'tab', tab: 'Members', extraDescription: 'Open any member from the list to see their profile.' },
   'member-personal': { kind: 'tab', tab: 'Members', extraDescription: 'Open a member, then use the Personal tab.' },
   'member-packages': { kind: 'tab', tab: 'Members', extraDescription: 'Open a member, then use the Packages tab.' },
+  'payment-plans': { kind: 'tab', tab: 'Members', extraDescription: 'Open a member with an open deposit or installment plan, then use Packages.' },
   'cancel-package': { kind: 'tab', tab: 'Members', extraDescription: 'Open a member Packages tab to cancel a plan.' },
   'transfer-package': { kind: 'tab', tab: 'Members', extraDescription: 'Open a member Packages tab to transfer a plan.' },
   'private-sessions': { kind: 'tab', tab: 'Members', extraDescription: 'Open a member, then use Private sessions when coaching is on.' },

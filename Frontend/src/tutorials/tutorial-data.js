@@ -95,6 +95,8 @@ export const FILTER_RESULTS_STATE = {
 };
 
 const PACKAGE_ACTOR_ROLES = ['Sales Manager', 'Owner', 'Accountant', 'General Manager'];
+const PACKAGE_REQUEST_ROLES = ['Sales', 'Sales Manager', 'Receptionist', 'Owner', 'Accountant', 'General Manager'];
+const PAYMENT_PLAN_MANAGE_ROLES = ['Owner', 'General Manager', 'Sales Manager', 'Accountant'];
 const ROLE_DEFAULT_ROLES = ['Owner', 'General Manager', 'Sales Manager'];
 const SALES_PROFILE_ROLES = ['Sales Manager', 'Owner', 'General Manager', 'Accountant'];
 const RECEPTION_PROFILE_ROLES = ['Sales Manager', 'Owner', 'General Manager'];
@@ -288,7 +290,7 @@ export const tutorialSections = [
         roles: CHECKIN_ROLES,
         access: 'check_in',
         feature: 'checkin',
-        keywords: ['check in', 'check-in', 'scanner', 'barcode', 'attendance', 'front desk'],
+        keywords: ['check in', 'check-in', 'scanner', 'barcode', 'attendance', 'front desk', 'deposit', 'installment', 'overdue'],
         steps: [
           step(
             'Choose a mode',
@@ -320,6 +322,12 @@ export const tutorialSections = [
           step(
             'Today’s arrivals',
             'Everyone who checked in today lands on this board, with the live count for the desk.',
+            'checkin-board',
+            '/checkin',
+          ),
+          step(
+            'Overdue payment plans',
+            'If a package deposit settle-by date or an installment due date has passed unpaid, check-in is blocked. The desk sees a localized message (error codes PACKAGE_DEPOSIT_OVERDUE / PACKAGE_INSTALLMENT_OVERDUE). Send the member to Owner, GM, Sales Manager, or Accountant to settle, extend, or terminate the plan on Packages.',
             'checkin-board',
             '/checkin',
           ),
@@ -1317,29 +1325,29 @@ export const tutorialSections = [
       {
         id: 'package-requests',
         title: 'Exception requests',
-        subtitle: 'Approve discounts, freezes, and other package exceptions',
+        subtitle: 'Approve discounts, freezes, deposits, installments, and other package exceptions',
         badge: 'Accounting',
         roles: ACCOUNTING_ROLES,
         access: 'package_approvals',
         feature: 'exception_approvals',
-        keywords: ['exceptions', 'discounts', 'freeze', 'approvals', 'package requests'],
+        keywords: ['exceptions', 'discounts', 'freeze', 'approvals', 'package requests', 'deposit', 'installments'],
         steps: [
           step(
             'Exception queue',
-            'Staff send non-standard prices and freezes here instead of applying them on their own.',
+            'Staff send non-standard prices, freezes, deposits, and installment plans here instead of applying them on their own. Sales and Receptionist request; Owner, GM, or Accountant approve.',
             'pkg-requests-header',
             '/accounting/package-requests',
           ),
           step(
             'Pending list',
-            'Pending rows are waiting for a yes or no. Approved and rejected history stays underneath so you can look back.',
+            'Pending rows are waiting for a yes or no. Each row shows payment mode (full, deposit, or installments) and the payment method collected now. Approved and rejected history stays underneath so you can look back.',
             'pkg-requests-pending',
             '/accounting/package-requests',
             '[data-walkthrough="pkg-requests-board"]',
           ),
           {
             title: 'Approve or reject',
-            description: 'Approve accepts the price and terms. Reject sends it back. When nothing is waiting, those buttons appear on the next request.',
+            description: 'Approve accepts the price, payment plan, and method. Reject sends it back. When nothing is waiting, those buttons appear on the next request.',
             target: 'pkg-request-actions',
             route: '/accounting/package-requests',
             reveal: 'package-request',
@@ -1394,7 +1402,7 @@ export const tutorialSections = [
           ),
           step(
             'Pick a report',
-            'Member reports cover guests and expired memberships. Platinum plans add executive, churn, forecast, cohort, attendance, and funnel reports.',
+            'Member reports cover guests and expired memberships. Extra analytics modules appear when they are enabled for this gym.',
             'reports-board',
             '/reports',
           ),
@@ -1562,7 +1570,7 @@ export const tutorialSections = [
           ),
           step(
             'Locations',
-            'Each gym starts with one location. Gold and Platinum plans can add branches here, up to the plan’s branch limit. The name and map link are what staff see when they pick a branch.',
+            'Each gym starts with one location. Multi-branch is available when enabled for this gym, up to its branch limit. The name and map link are what staff see when they pick a branch.',
             'settings-locations',
             '/owner/settings?tab=locations',
           ),
@@ -1649,7 +1657,7 @@ export const tutorialSections = [
         roles: PROFILE_ROLES,
         access: 'member_profile',
         feature: 'packages',
-        keywords: ['package', 'subscription', 'renew', 'upgrade', 'refund', 'cancel', 'transfer'],
+        keywords: ['package', 'subscription', 'renew', 'upgrade', 'refund', 'cancel', 'transfer', 'deposit', 'installments', 'payment method'],
         steps: [
           memberStep(
             'Packages tab',
@@ -1659,18 +1667,18 @@ export const tutorialSections = [
           ),
           memberStep(
             'Which action to use',
-            'Add Package starts or renews a membership. Upgrade replaces the current one with a different plan. Refund returns money and closes the last sale. Cancel package ends access immediately and keeps the money. Transfer moves the time left to another person and charges a fee. Sales managers request a package instead of setting a special price themselves.',
+            'Add Package starts or renews a membership. Upgrade replaces the current one with a different plan. Refund returns money and closes the last sale. Cancel package ends access immediately and keeps the money. Transfer moves the time left to another person and charges a fee. Settle payment plan / Manage installments opens when a deposit or installment balance is still open. Sales and Receptionist request a package; Owner, GM, and Accountant assign directly.',
             'package-actions',
             'packages',
           ),
           {
             ...memberStep(
               'Add or request',
-              'Add Package assigns it now. Request Package sends the terms to accounting first.',
+              'Add Package assigns it now (Owner, GM, Accountant). Request Package sends the terms—including deposit or installments—to accounting first (Sales, Receptionist, Sales Manager).',
               'add-package-btn',
               'packages',
             ),
-            roles: PACKAGE_ACTOR_ROLES,
+            roles: PACKAGE_REQUEST_ROLES,
           },
           {
             ...memberStep(
@@ -1679,8 +1687,52 @@ export const tutorialSections = [
               'add-package-form',
               'packages',
             ),
-            roles: PACKAGE_ACTOR_ROLES,
+            roles: PACKAGE_REQUEST_ROLES,
             reveal: 'add-package',
+          },
+          {
+            ...memberStep(
+              'Payment mode and method',
+              'Payment mode is Full, Deposit (settle later), or Installments. Price Paid is cash collected now and must be greater than zero for deposit and installments. Deposit needs a hard settle-by date—after that date unpaid balances block check-in. Installments use equal splits (~every 30 days) or a fixed day of month, with flexible % or amounts per row. Payment method is required on every mode: Visa, Cash, or Instapay/Bank Transfer.',
+              'add-package-form',
+              'packages',
+            ),
+            roles: PACKAGE_REQUEST_ROLES,
+            reveal: 'add-package',
+          },
+        ],
+      },
+      {
+        id: 'payment-plans',
+        title: 'Settle deposits and installments',
+        subtitle: 'Record payments, extend due dates, adjust amounts, or terminate an open payment plan',
+        badge: 'Members',
+        roles: PAYMENT_PLAN_MANAGE_ROLES,
+        access: 'member_profile',
+        feature: 'packages',
+        keywords: ['deposit', 'installments', 'settle', 'payment plan', 'extend', 'terminate', 'payment method'],
+        steps: [
+          memberStep(
+            'Open Packages',
+            'Owner, GM, Sales Manager, and Accountant manage open deposit and installment plans from the member Packages tab.',
+            'package-subtabs',
+            'packages',
+          ),
+          memberStep(
+            'Settle or manage',
+            'Settle payment plan appears for an open deposit. Manage installments appears for an installment schedule. The button only shows when a balance is still due.',
+            'settle-payment-plan-btn',
+            'packages',
+          ),
+          {
+            ...memberStep(
+              'Settlement actions',
+              'Record payment accepts more or less than the agreed amount (surplus rolls to the next installment). Always pick a payment method when cash is collected. Extend due date moves the hard stop and can unblock check-in. Edit agreed amount (installments only) changes the current row. Waive remainder settles without collecting the rest. Terminate ends the package and clears the payment block.',
+              'settle-payment-plan-form',
+              'packages',
+            ),
+            reveal: 'settle-payment-plan',
+            fallback: '[data-walkthrough="settle-payment-plan-btn"]',
           },
         ],
       },

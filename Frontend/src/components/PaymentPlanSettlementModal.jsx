@@ -218,6 +218,7 @@ export default function PaymentPlanSettlementModal({
         </div>
       )}
     >
+      <div data-walkthrough="settle-payment-plan-form">
       {(plan.status === 'overdue' || plan.restriction?.blockedForPayment) && (
         <Alert type="danger">
           {t('Package payment is overdue. Check-in is blocked until the remaining balance is settled.')}
@@ -403,6 +404,7 @@ export default function PaymentPlanSettlementModal({
           />
         </div>
       )}
+      </div>
     </Modal>
   );
 }
