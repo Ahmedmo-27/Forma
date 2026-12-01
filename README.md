@@ -34,10 +34,11 @@ npm run dev
 5. Bootstrap an empty database from `Backend`, in this order:
 
 ```bash
-npm run seed:plans
-npm run seed:prices
+npm run seed:tenant-types
 npm run seed:superadmin
 ```
+
+Optional: `npm run migrate:tenant-types` maps existing tenants from legacy plans to Gym/Academy types and archives Basic/Gold/Platinum. Legacy plan seeding (`npm run seed:plans`) is only needed when preserving old tier documents (`--include-legacy`).
 
 `seed:superadmin` creates the local platform operator defined in `Backend/src/scripts/seedSuperAdminUser.js`. Change that password before any shared environment. Sign in at `/platform/login`.
 
@@ -71,7 +72,7 @@ Staff of one gym share one WhatsApp inbox (`/inbox`, plan feature `inbox`). The 
 
 Backend env var (also in `Backend/.env.example`): `WHATSAPP_REPLY_GAP_MS`.
 
-Plans: `npm run seed:plans` adds `inbox` to Gold and Platinum. Plans already in a database keep their old feature list, so enable `inbox` on them in the platform console.
+Commercial catalog: Gym and Academy tenant types (`npm run seed:tenant-types`) carry 3/6/12-month prices and feature sets. The feature registry still syncs on API boot for entitlements; adjust types in **Tenant Types** in the platform console.
 
 ## Production
 

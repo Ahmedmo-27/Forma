@@ -20,8 +20,12 @@ const path = require("path");
 const dotenv = require("dotenv");
 
 dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+if (process.argv.includes("--prod")) {
+    dotenv.config({ path: path.resolve(__dirname, "../../../prod.env"), override: true });
+}
 
 const { seedTenantTypes } = require("./seedTenantTypes");
+const { retireLegacyPlans } = require("./retireLegacyPlans");
 const {
     getEffectiveFeatures,
     resolvePeriodMonths,
@@ -158,6 +162,12 @@ async function migrateToTenantTypes(options = {}) {
 
         await tenant.save();
         updated += 1;
+    }
+
+    if (!isDryRun) {
+        await retireLegacyPlans({ isDryRun: false });
+    } else {
+        await retireLegacyPlans({ isDryRun: true });
     }
 
     console.log(`\nDone. updated=${updated} skipped=${skipped}\n`);

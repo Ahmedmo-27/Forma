@@ -10,6 +10,9 @@ const path = require("path");
 const dotenv = require("dotenv");
 
 dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+if (process.argv.includes("--prod")) {
+    dotenv.config({ path: path.resolve(__dirname, "../../../prod.env"), override: true });
+}
 
 const { MODULE_KEYS, FEATURE_KEYS } = require("../config/featureRegistry");
 const { ACCESS_CATALOG } = require("../config/accessCatalog");

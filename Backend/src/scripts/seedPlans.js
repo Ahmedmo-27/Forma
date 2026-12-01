@@ -11,6 +11,12 @@ const path = require("path");
 const dotenv = require("dotenv");
 
 dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+if (process.argv.includes("--prod")) {
+    dotenv.config({ path: path.resolve(__dirname, "../../../prod.env"), override: true });
+}
+
+/** Legacy tier keys replaced by TenantType + period pricing (Gym / Academy). */
+const LEGACY_PLAN_KEYS = new Set(["basic", "gold", "platinum"]);
 
 const { MODULE_KEYS } = require("../config/featureRegistry");
 
@@ -124,20 +130,47 @@ const DEFAULT_PLANS = [
 
 async function seedPlans(options = {}) {
     const isDryRun = options.isDryRun || process.argv.includes("--dry-run");
+    const includeLegacy =
+        options.includeLegacy || process.argv.includes("--include-legacy");
     console.log(`\n=== Seeding Plans ${isDryRun ? "[DRY RUN]" : "[LIVE]"} ===\n`);
 
     const Plan = require("../models/Plan");
     const results = [];
 
     for (const planDef of DEFAULT_PLANS) {
+        const isLegacy = LEGACY_PLAN_KEYS.has(planDef.key);
+        if (isLegacy && !includeLegacy) {
+            const existing = await Plan.findOne({ key: planDef.key }).lean();
+            if (existing) {
+                console.log(
+                    `Plan [${planDef.key.toUpperCase()}]: skipped (legacy tier; use retireLegacyPlans or --include-legacy to upsert)`
+                );
+                results.push(existing);
+                continue;
+            }
+            console.log(
+                `Plan [${planDef.key.toUpperCase()}]: skipped (legacy tier not seeded by default; pass --include-legacy if needed)`
+            );
+            continue;
+        }
+
         console.log(`Plan [${planDef.key.toUpperCase()}]: ${planDef.name} (${planDef.priceMonthly} ${planDef.currency}/mo)`);
         console.log(`  Features: ${planDef.features.join(", ")}`);
         console.log(`  Allowed Roles: ${planDef.allowedRoles.join(", ")}`);
 
         if (!isDryRun) {
+            let payload = { ...planDef };
+            if (isLegacy) {
+                const existing = await Plan.findOne({ key: planDef.key }).lean();
+                if (existing?.visibility === "archived" || existing?.isActive === false) {
+                    delete payload.isActive;
+                    delete payload.visibility;
+                    delete payload.featured;
+                }
+            }
             const plan = await Plan.findOneAndUpdate(
                 { key: planDef.key },
-                { $set: planDef },
+                { $set: payload },
                 { new: true, upsert: true, setDefaultsOnInsert: true }
             );
             results.push(plan);
@@ -181,4 +214,9 @@ if (require.main === module) {
     });
 }
 
-module.exports = { seedPlans, backfillPlanDescriptions, DEFAULT_PLANS };
+module.exports = {
+    seedPlans,
+    backfillPlanDescriptions,
+    DEFAULT_PLANS,
+    LEGACY_PLAN_KEYS: [...LEGACY_PLAN_KEYS],
+};

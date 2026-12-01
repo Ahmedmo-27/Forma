@@ -3,7 +3,8 @@
  * defaultRoleAccess may contain accessCatalog feature keys or area keys.
  */
 
-const { FEATURE_AREA, AREA_SET, AREA_KEYS } = require("../config/roleAccess");
+const { FEATURE_AREA, AREA_KEYS } = require("../config/roleAccess");
+const AREA_SET = new Set(AREA_KEYS);
 
 function keysToAreas(keys) {
     const areas = new Set();

@@ -13,6 +13,7 @@ const dotenv = require("dotenv");
 dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 
 const Plan = require("../models/Plan");
+const { LEGACY_PLAN_KEYS } = require("./seedPlans");
 const PlanPrice = require("../models/PlanPrice");
 
 async function seedPlanPrices(options = {}) {
@@ -27,6 +28,14 @@ async function seedPlanPrices(options = {}) {
     const pricesToSeed = [];
 
     for (const plan of plans) {
+        if (plan.visibility === "archived" || plan.isActive === false) {
+            console.log(`Plan [${plan.key}]: skip prices (archived/inactive)`);
+            continue;
+        }
+        if (LEGACY_PLAN_KEYS.includes(plan.key)) {
+            console.log(`Plan [${plan.key}]: skip prices (legacy tier)`);
+            continue;
+        }
         pricesToSeed.push({
             planId: plan._id,
             planKey: plan.key,

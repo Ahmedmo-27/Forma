@@ -66,6 +66,7 @@ export default function PlansFeaturesPage() {
 
   const [archivePlanTarget, setArchivePlanTarget] = useState(null);
   const [archiving, setArchiving] = useState(false);
+  const [showArchivedLegacyPlans, setShowArchivedLegacyPlans] = useState(false);
 
   // Queries
   const {
@@ -95,6 +96,10 @@ export default function PlansFeaturesPage() {
   });
 
   const plans = plansData || [];
+  const activeCatalogPlans = plans.filter((p) => p.visibility !== "archived");
+  const catalogPlans = showArchivedLegacyPlans
+    ? plans
+    : activeCatalogPlans;
   const features = featuresData || [];
   // Group the matrix by module category so related pages sit together.
   const matrixFeatures = [...features].sort((a, b) => {
@@ -165,11 +170,20 @@ export default function PlansFeaturesPage() {
             </Badge>
           </div>
           <p className="text-xs text-[var(--platform-text-muted)] mt-1">
-            Author tiers, hard capacity limits, fair-use storage quotas, and feature flags.
+            Feature registry and legacy plan documents. Commercial Gym/Academy pricing lives under{" "}
+            <strong>Tenant Types</strong> (3/6/12-month periods).
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 flex-wrap justify-end">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowArchivedLegacyPlans((v) => !v)}
+          >
+            <Archive className="w-4 h-4 mr-1.5" />
+            {showArchivedLegacyPlans ? "Hide archived legacy" : "Show archived legacy"}
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -247,7 +261,7 @@ export default function PlansFeaturesPage() {
       <Tabs value={activeTab} onChange={setActiveTab}>
         <TabsList>
           <TabTrigger value="plans">
-            Subscription Plans ({plans.length})
+            Subscription Plans ({activeCatalogPlans.length})
           </TabTrigger>
           <TabTrigger value="matrix">
             Entitlements Matrix
@@ -264,17 +278,23 @@ export default function PlansFeaturesPage() {
             Tab 1: Subscription Plans
            ========================================================================= */}
         <TabContent value="plans" className="space-y-4 mt-4">
+          {!showArchivedLegacyPlans && plans.some((p) => p.visibility === "archived") && (
+            <Callout variant="info" title="Legacy tiers archived">
+              Basic, Gold, and Platinum are hidden by default. Use Tenant Types for Gym and Academy
+              catalog pricing. Toggle &quot;Show archived legacy&quot; to inspect grandfathered tiers.
+            </Callout>
+          )}
           {plansLoading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {[1, 2, 3].map((i) => (
                 <Skeleton key={i} className="h-64 rounded-xl" />
               ))}
             </div>
-          ) : plans.length === 0 ? (
+          ) : catalogPlans.length === 0 ? (
             <EmptyState
               icon={Package}
-              title="No subscription plans found"
-              description="Create your first commercial tier to begin provisioning gym subscribers."
+              title="No active subscription plans"
+              description="Commercial offerings use Tenant Types. Show archived legacy tiers or create a custom plan if needed."
               action={
                 <Button
                   size="sm"
@@ -287,7 +307,7 @@ export default function PlansFeaturesPage() {
             />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {plans.map((plan) => {
+              {catalogPlans.map((plan) => {
                 const isArchived = plan.visibility === "archived";
                 return (
                   <div
