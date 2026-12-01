@@ -25,6 +25,7 @@ import {
 import {
     getDropInPricing,
     recordOpenGymDropIn,
+    recordClassDropIn,
     listDropIns,
 } from "../controllers/dropInController";
 import { createPackage } from "../controllers/packageController";
@@ -50,15 +51,29 @@ function makeReqRes({ body = {}, query = {}, params = {}, role = "Owner" } = {})
     return { req, res };
 }
 
-function tenantLean(gymMode) {
+function tenantLean(gymMode, tenantTypeId = null) {
+    const doc = {
+        settings: { gymMode, locale: { timezone: "Africa/Cairo" } },
+        tenantTypeId,
+    };
     return {
         select: vi.fn().mockReturnValue({
-            lean: vi.fn().mockResolvedValue({
-                settings: { gymMode, locale: { timezone: "Africa/Cairo" } },
+            populate: vi.fn().mockReturnValue({
+                lean: vi.fn().mockResolvedValue(doc),
             }),
+            lean: vi.fn().mockResolvedValue(doc),
         }),
     };
 }
+
+const ACADEMY_TYPE = {
+    key: "academy",
+    behavior: { openGymDropIns: true, classDropIns: false, classesAndSchedule: false },
+};
+const GYM_TYPE = {
+    key: "gym",
+    behavior: { openGymDropIns: true, classDropIns: true, classesAndSchedule: true },
+};
 
 describe("Gym vs Gym + Classes separation", () => {
     beforeEach(() => {
@@ -133,20 +148,53 @@ describe("Gym vs Gym + Classes separation", () => {
             expect(oneOff.res.status).toHaveBeenCalledWith(403);
         });
 
-        it("blocks drop-in pricing, recording, and listing", async () => {
-            const pricing = makeReqRes();
-            await getDropInPricing(pricing.req, pricing.res);
-            expect(pricing.res.status).toHaveBeenCalledWith(403);
-
-            const record = makeReqRes({
-                body: { locationId: new mongoose.Types.ObjectId().toString(), guestName: "Walk-in" },
+        it("allows open-gym drop-ins but rejects class drop-ins for floor-only tenants", async () => {
+            const classDrop = makeReqRes({
+                body: { sessionId: new mongoose.Types.ObjectId().toString(), guestName: "Walk-in" },
             });
-            await recordOpenGymDropIn(record.req, record.res);
-            expect(record.res.status).toHaveBeenCalledWith(403);
+            await recordClassDropIn(classDrop.req, classDrop.res);
+            expect(classDrop.res.status).toHaveBeenCalledWith(403);
+            expect(classDrop.res.json).toHaveBeenCalledWith(expect.objectContaining({
+                code: "CLASS_DROPINS_DISABLED",
+            }));
 
-            const list = makeReqRes();
-            await listDropIns(list.req, list.res);
-            expect(list.res.status).toHaveBeenCalledWith(403);
+            // Open-gym gate must not return DROPINS/OPEN_GYM disabled.
+            const record = makeReqRes({
+                body: {
+                    locationId: new mongoose.Types.ObjectId().toString(),
+                    guestName: "Walk-in",
+                },
+            });
+            vi.spyOn(Location, "findById").mockResolvedValue(null);
+            await recordOpenGymDropIn(record.req, record.res);
+            const openPayload = record.res.json.mock.calls[0]?.[0] || {};
+            expect(openPayload.code).not.toBe("OPEN_GYM_DROPINS_DISABLED");
+            expect(openPayload.code).not.toBe("DROPINS_DISABLED");
+            expect(openPayload.code).not.toBe("CLASS_DROPINS_DISABLED");
+        });
+
+        it("academy type behavior allows open-gym and rejects class drop-ins", async () => {
+            vi.spyOn(Tenant, "findById").mockReturnValue(tenantLean("gym", ACADEMY_TYPE));
+
+            const classDrop = makeReqRes({
+                body: { sessionId: new mongoose.Types.ObjectId().toString(), guestName: "Walk-in" },
+            });
+            await recordClassDropIn(classDrop.req, classDrop.res);
+            expect(classDrop.res.status).toHaveBeenCalledWith(403);
+            expect(classDrop.res.json).toHaveBeenCalledWith(expect.objectContaining({
+                code: "CLASS_DROPINS_DISABLED",
+            }));
+
+            const open = makeReqRes({
+                body: {
+                    locationId: new mongoose.Types.ObjectId().toString(),
+                    guestName: "Walk-in",
+                },
+            });
+            await recordOpenGymDropIn(open.req, open.res);
+            const openPayload = open.res.json.mock.calls[0]?.[0] || {};
+            expect(openPayload.code).not.toBe("OPEN_GYM_DROPINS_DISABLED");
+            expect(openPayload.code).not.toBe("CLASS_DROPINS_DISABLED");
         });
 
         it("blocks explicit class check-in type", async () => {

@@ -1,13 +1,22 @@
 const crypto = require("crypto");
 const Tenant = require("../models/Tenant");
 const Plan = require("../models/Plan");
+const TenantType = require("../models/TenantType");
 const User = require("../models/User");
 const Member = require("../models/Member");
 const Location = require("../models/Location");
 const AuditLog = require("../models/AuditLog");
 const BillingEvent = require("../models/BillingEvent");
 const TenantNote = require("../models/TenantNote");
-const { getEffectiveFeatures, getEffectiveLimits, getEffectiveRoles } = require("../models/Tenant");
+const {
+    getEffectiveFeatures,
+    getEffectiveLimits,
+    getEffectiveRoles,
+    resolvePeriodMonths,
+    resolveAmountDue,
+} = require("../models/Tenant");
+const { applyDefaultRoleAccess } = require("../utils/tenantTypeAccess");
+const { legacyGymModeFromBehavior } = require("../utils/tenantTypeBehavior");
 const { runAsPlatform, runWithTenant } = require("../context/tenantContext");
 const storageService = require("../services/storageService");
 const { normalizeEmail, hashPassword } = require("../utils/passwordUtils");
@@ -123,6 +132,7 @@ async function getTenants(req, res) {
 
         const [tenants, total] = await Promise.all([
             Tenant.find(filter)
+                .populate("tenantTypeId", "key name prices limits fairUseCaps behavior")
                 .populate("planId", "key name priceMonthly priceYearly limits fairUseCaps")
                 .populate("ownerUserId", "name email")
                 .sort(sort)
@@ -139,19 +149,21 @@ async function getTenants(req, res) {
                     User.collection.countDocuments({ tenantId: t._id }),
                 ]);
 
+                const entitlement = t.tenantTypeId || t.planId;
                 const storageBytes = await getTenantStorageBytes(t._id);
-                const effectiveLimits = getEffectiveLimits(t, t.planId);
-                const storageLimitGb = resolveFairUseLimits(t, t.planId).storageGb;
+                const effectiveLimits = getEffectiveLimits(t, entitlement);
+                const storageLimitGb = resolveFairUseLimits(t, entitlement).storageGb;
+                const periodMonths = resolvePeriodMonths(t);
+                const amountDue = resolveAmountDue(t, t.tenantTypeId);
 
-                // Calculate MRR contribution
+                // Calculate MRR contribution from period price
                 let mrrContribution = 0;
-                if (t.status === "active") {
-                    if (t.billing?.cycle === "monthly") {
-                        mrrContribution = t.planId?.priceMonthly || 0;
-                    } else if (t.billing?.cycle === "yearly") {
-                        mrrContribution = Math.round(((t.planId?.priceYearly || 0) / 12) * 100) / 100;
-                    }
+                if (t.status === "active" && amountDue.amount > 0 && periodMonths > 0) {
+                    mrrContribution = Math.round((amountDue.amount / periodMonths) * 100) / 100;
                 }
+
+                const typeKey = t.tenantTypeId?.key || t.planId?.key || null;
+                const typeName = t.tenantTypeId?.name || t.planId?.name || null;
 
                 return {
                     id: t._id,
@@ -159,11 +171,19 @@ async function getTenants(req, res) {
                     slug: t.slug,
                     status: t.status,
                     cycle: t.billing?.cycle || "monthly",
+                    periodMonths,
                     plan: {
-                        id: t.planId?._id,
-                        key: t.planId?.key,
-                        name: t.planId?.name,
+                        id: entitlement?._id,
+                        key: typeKey,
+                        name: typeName,
                     },
+                    tenantType: t.tenantTypeId
+                        ? {
+                              id: t.tenantTypeId._id,
+                              key: t.tenantTypeId.key,
+                              name: t.tenantTypeId.name,
+                          }
+                        : null,
                     owner: t.ownerUserId
                         ? { id: t.ownerUserId._id, name: t.ownerUserId.name, email: t.ownerUserId.email }
                         : null,
@@ -181,7 +201,8 @@ async function getTenants(req, res) {
                     mrrContribution,
                     tags: t.tags || [],
                     purpose: t.purpose === "showcase" ? "showcase" : "customer",
-                    gymMode: t.settings?.gymMode === "gym_classes" ? "gym_classes" : "gym",
+                    gymMode: legacyGymModeFromBehavior(t.tenantTypeId?.behavior) ||
+                        (t.settings?.gymMode === "gym_classes" ? "gym_classes" : "gym"),
                     lastActivityAt: t.lastActivityAt || t.updatedAt,
                     createdAt: t.createdAt,
                 };
@@ -205,12 +226,14 @@ async function getTenants(req, res) {
 async function getTenantDetail(req, res) {
     try {
         const tenant = await Tenant.findById(req.params.id)
+            .populate("tenantTypeId")
             .populate("planId")
             .populate("ownerUserId", "name email mobile_number createdAt");
 
         if (!tenant) {
             return res.status(404).json({ message: "Tenant not found" });
         }
+        const entitlement = tenant.tenantTypeId || tenant.planId;
 
         const [
             memberCount,
@@ -237,13 +260,13 @@ async function getTenantDetail(req, res) {
         ]);
 
         const storageBytes = await getTenantStorageBytes(tenant._id);
-        const effectiveFeatures = getEffectiveFeatures(tenant, tenant.planId);
-        const effectiveRoles = getEffectiveRoles(tenant, tenant.planId);
-        const baseLimits = getEffectiveLimits(tenant, tenant.planId);
+        const effectiveFeatures = getEffectiveFeatures(tenant, entitlement);
+        const effectiveRoles = getEffectiveRoles(tenant, entitlement);
+        const baseLimits = getEffectiveLimits(tenant, entitlement);
 
         const effectiveLimits = {
             ...baseLimits,
-            ...resolveFairUseLimits(tenant, tenant.planId),
+            ...resolveFairUseLimits(tenant, entitlement),
         };
         const storageLimitGb = effectiveLimits.storageGb;
         const overLimits = findOverages(baseLimits, {
@@ -251,6 +274,8 @@ async function getTenantDetail(req, res) {
             staff: staffCount,
             branches: branchCount,
         });
+        const periodMonths = resolvePeriodMonths(tenant);
+        const amountDue = resolveAmountDue(tenant, tenant.tenantTypeId);
 
         res.json({
             tenant: {
@@ -259,8 +284,12 @@ async function getTenantDetail(req, res) {
                 slug: tenant.slug,
                 status: tenant.status,
                 purpose: tenant.purpose === "showcase" ? "showcase" : "customer",
-                gymMode: tenant.settings?.gymMode === "gym_classes" ? "gym_classes" : "gym",
-                plan: tenant.planId,
+                gymMode: legacyGymModeFromBehavior(tenant.tenantTypeId?.behavior) ||
+                    (tenant.settings?.gymMode === "gym_classes" ? "gym_classes" : "gym"),
+                plan: entitlement,
+                tenantType: tenant.tenantTypeId || null,
+                periodMonths,
+                amountDue,
                 owner: tenant.ownerUserId,
                 billing: tenant.billing,
                 featureOverrides: tenant.featureOverrides || { add: [], remove: [] },
@@ -329,12 +358,16 @@ async function onboardTenant(req, res) {
             ownerName,
             ownerEmail,
             ownerUsername,
-            planKey = "basic",
+            // New: typeKey + periodMonths. Legacy planKey/cycle still accepted briefly.
+            typeKey,
+            periodMonths: rawPeriodMonths,
+            planKey,
             cycle = "monthly",
             intervalCount: rawIntervalCount = 1,
             trialDays = 14,
             isLifetime = false,
             amountPaid = 0,
+            priceOverride: rawPriceOverride,
             tags = [],
             settings = {},
             purpose,
@@ -345,8 +378,6 @@ async function onboardTenant(req, res) {
         if (!name || !slug || !ownerName || !ownerEmail) {
             return res.status(400).json({ message: "name, slug, ownerName, and ownerEmail are required" });
         }
-
-        const intervalCount = Math.max(1, Math.floor(Number(rawIntervalCount) || 1));
 
         const normalizedSlug = slug.trim().toLowerCase();
         if (!/^[a-z0-9-]+$/.test(normalizedSlug)) {
@@ -367,11 +398,6 @@ async function onboardTenant(req, res) {
             return res.status(400).json({ message: `Slug '${normalizedSlug}' is already taken` });
         }
 
-        const plan = await Plan.findOne({ key: planKey });
-        if (!plan) {
-            return res.status(400).json({ message: `Plan '${planKey}' not found` });
-        }
-
         if (isLifetime || cycle === "lifetime") {
             return res.status(400).json({
                 code: "LIFETIME_DISABLED",
@@ -379,8 +405,37 @@ async function onboardTenant(req, res) {
             });
         }
 
-        if (!["monthly", "yearly"].includes(cycle)) {
-            return res.status(400).json({ message: "cycle must be monthly or yearly" });
+        const resolvedTypeKey = String(typeKey || planKey || "gym")
+            .trim()
+            .toLowerCase()
+            .replace(/^academies$/, "academy");
+
+        const tenantType = await TenantType.findOne({ key: resolvedTypeKey, isActive: true });
+        if (!tenantType) {
+            return res.status(400).json({ message: `Tenant type '${resolvedTypeKey}' not found` });
+        }
+
+        let periodMonths = Number(rawPeriodMonths);
+        if (![3, 6, 12].includes(periodMonths)) {
+            // Derive from legacy cycle/intervalCount when periodMonths omitted.
+            const intervalCount = Math.max(1, Math.floor(Number(rawIntervalCount) || 1));
+            if (cycle === "yearly") periodMonths = 12;
+            else if (intervalCount === 3 || intervalCount === 6 || intervalCount === 12) periodMonths = intervalCount;
+            else periodMonths = 3;
+        }
+
+        let priceOverride = null;
+        if (rawPriceOverride && rawPriceOverride.amount != null) {
+            const amount = Number(rawPriceOverride.amount);
+            if (!Number.isFinite(amount) || amount < 0) {
+                return res.status(400).json({ message: "priceOverride.amount must be a non-negative number" });
+            }
+            priceOverride = {
+                amount,
+                currency: BILLING_CURRENCY,
+                note: String(rawPriceOverride.note || "").slice(0, 500),
+                updatedAt: new Date(),
+            };
         }
 
         const normalizedEmail = normalizeEmail(ownerEmail);
@@ -393,8 +448,10 @@ async function onboardTenant(req, res) {
         let currentPeriodEnd = null;
 
         const billing = {
-            cycle,
-            intervalCount,
+            periodMonths,
+            cycle: periodMonths === 12 ? "yearly" : "monthly",
+            intervalCount: periodMonths === 12 ? 1 : periodMonths,
+            priceOverride,
             lifetime: {},
         };
 
@@ -403,7 +460,8 @@ async function onboardTenant(req, res) {
             name: name.trim(),
             slug: normalizedSlug,
             status,
-            planId: plan._id,
+            tenantTypeId: tenantType._id,
+            planId: null,
             trialEndsAt,
             currentPeriodEnd,
             billing,
@@ -419,9 +477,13 @@ async function onboardTenant(req, res) {
                     currency: BILLING_CURRENCY,
                     timezone: settings.locale?.timezone || "Africa/Cairo",
                 },
-                gymMode: settings.gymMode === "gym_classes" ? "gym_classes" : "gym",
+                // Legacy mirror for read-compat during rollout.
+                gymMode: legacyGymModeFromBehavior(tenantType.behavior),
             },
         });
+
+        applyDefaultRoleAccess(tenant, tenantType, { force: true });
+        await tenant.save();
 
         // Generate secure temporary random password for user creation
         const temporaryPassword = crypto.randomBytes(16).toString("hex") + "A1!";
@@ -512,7 +574,9 @@ async function onboardTenant(req, res) {
                     tenantName: tenant.name,
                     slug: tenant.slug,
                     ownerEmail: ownerUser.email,
-                    planKey: plan.key,
+                    typeKey: tenantType.key,
+                    planKey: tenantType.key,
+                    periodMonths: tenant.billing.periodMonths,
                     cycle: tenant.billing.cycle,
                     onboardedBy: req.platformUser.email,
                 },
@@ -532,7 +596,9 @@ async function onboardTenant(req, res) {
                 slug: tenant.slug,
                 status: tenant.status,
                 purpose: tenant.purpose === "showcase" ? "showcase" : "customer",
-                planKey: plan.key,
+                typeKey: tenantType.key,
+                planKey: tenantType.key,
+                periodMonths: tenant.billing.periodMonths,
                 cycle: tenant.billing.cycle,
             },
             owner: {
@@ -1108,6 +1174,70 @@ async function updateTenantGymMode(req, res) {
 }
 
 /**
+ * Update tenant billing period and/or per-tenant price override.
+ * PATCH /api/platform/tenants/:id/billing
+ * Body: { periodMonths?: 3|6|12, priceOverride?: { amount, note } | null }
+ */
+async function updateTenantBilling(req, res) {
+    try {
+        const tenant = await Tenant.findById(req.params.id).populate("tenantTypeId");
+        if (!tenant || tenant.isSoftDeleted) {
+            return res.status(404).json({ message: "Tenant not found" });
+        }
+        if (!tenant.billing) tenant.billing = {};
+
+        const { periodMonths: rawPeriod, priceOverride: rawOverride } = req.body || {};
+        if (rawPeriod !== undefined) {
+            const periodMonths = Number(rawPeriod);
+            if (![3, 6, 12].includes(periodMonths)) {
+                return res.status(400).json({ message: "periodMonths must be 3, 6, or 12" });
+            }
+            tenant.billing.periodMonths = periodMonths;
+            if (tenant.billing.cycle !== "lifetime") {
+                tenant.billing.cycle = periodMonths === 12 ? "yearly" : "monthly";
+                tenant.billing.intervalCount = periodMonths === 12 ? 1 : periodMonths;
+            }
+        }
+
+        if (rawOverride !== undefined) {
+            if (rawOverride === null) {
+                tenant.billing.priceOverride = null;
+            } else {
+                const amount = Number(rawOverride.amount);
+                if (!Number.isFinite(amount) || amount < 0) {
+                    return res.status(400).json({ message: "priceOverride.amount must be a non-negative number" });
+                }
+                tenant.billing.priceOverride = {
+                    amount,
+                    currency: BILLING_CURRENCY,
+                    note: String(rawOverride.note || "").slice(0, 500),
+                    updatedAt: new Date(),
+                };
+            }
+        }
+
+        tenant.markModified("billing");
+        await tenant.save();
+        invalidateTenantCache(tenant._id, "tenant");
+
+        const amountDue = resolveAmountDue(tenant, tenant.tenantTypeId);
+        res.json({
+            message: "Tenant billing updated",
+            billing: {
+                periodMonths: resolvePeriodMonths(tenant),
+                cycle: tenant.billing.cycle,
+                intervalCount: tenant.billing.intervalCount,
+                priceOverride: tenant.billing.priceOverride || null,
+                amountDue,
+            },
+        });
+    } catch (err) {
+        logger.error("platform", "updateTenantBilling error", { error: err.message });
+        res.status(500).json({ message: "Server error", error: err.message });
+    }
+}
+
+/**
  * Mark or unmark a tenant as a locked Forma showcase workspace.
  * PATCH /api/platform/tenants/:id/purpose
  * Body: { purpose: "showcase" | "customer" }
@@ -1175,6 +1305,7 @@ module.exports = {
     updateTenantName,
     updateTenantPurpose,
     updateTenantGymMode,
+    updateTenantBilling,
     updateTenantLifecycle,
     addTenantNote,
     deleteTenantNote,

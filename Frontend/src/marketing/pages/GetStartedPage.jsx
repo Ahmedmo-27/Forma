@@ -40,9 +40,9 @@ export default function GetStartedPage() {
     name: "",
     ownerName: "",
     ownerEmail: "",
-    planKey: params.get("plan") || "basic",
+    planKey: params.get("plan") || params.get("type") || "gym",
     cycle: params.get("cycle") || "monthly",
-    intervalCount: normalizeIntervalCount(params.get("intervalCount") || 1),
+    intervalCount: normalizeIntervalCount(params.get("intervalCount") || params.get("periodMonths") || 3),
   });
   const [result, setResult] = useState(null);
 
@@ -151,12 +151,16 @@ export default function GetStartedPage() {
   function onSubmit(e) {
     e.preventDefault();
     setResult(null);
+    const periodMonths =
+      form.cycle === "yearly" ? 12 : normalizeIntervalCount(form.intervalCount);
     mutation.mutate({
       name: form.name,
       slug: slugify(form.name),
       ownerName: form.ownerName,
       ownerEmail: form.ownerEmail,
+      typeKey: form.planKey,
       planKey: form.planKey,
+      periodMonths,
       cycle: form.cycle,
       intervalCount: normalizeIntervalCount(form.intervalCount),
     });
@@ -200,13 +204,18 @@ export default function GetStartedPage() {
                   <dd>{result.tenant?.slug}</dd>
                 </div>
                 <div>
-                  <dt>Plan</dt>
+                  <dt>Type</dt>
                   <dd>
-                    {result.tenant?.planKey} ·{" "}
-                    {formatDurationLabel(
-                      result.payment?.cycle,
-                      result.payment?.intervalCount || 1
-                    )}
+                    {result.tenant?.typeKey || result.tenant?.planKey} ·{" "}
+                    {(() => {
+                      const months = Number(result.payment?.periodMonths || result.tenant?.periodMonths);
+                      if (months === 12) return "1 year";
+                      if ([3, 6].includes(months)) return `${months} months`;
+                      return formatDurationLabel(
+                        result.payment?.cycle,
+                        result.payment?.intervalCount || 1
+                      );
+                    })()}
                   </dd>
                 </div>
                 <div>
@@ -306,14 +315,14 @@ export default function GetStartedPage() {
               ) : (
                 <>
                   <div className="marketing-field">
-                    <label htmlFor="plan-key">Plan</label>
+                    <label htmlFor="plan-key">Type</label>
                     <select
                       id="plan-key"
                       name="planKey"
                       value={form.planKey}
                       onChange={(e) => updateField("planKey", e.target.value)}
                     >
-                      {(planOptions.length ? planOptions : [{ key: "basic", name: "Basic" }]).map((p) => (
+                      {(planOptions.length ? planOptions : [{ key: "gym", name: "Gym" }, { key: "academy", name: "Academy" }]).map((p) => (
                         <option key={p.key} value={p.key}>
                           {p.name}
                         </option>

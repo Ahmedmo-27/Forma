@@ -2,7 +2,7 @@
 import { ErrorModal } from "./ErrorModal";
 import { useI18n } from "../../i18n/useI18n";
 
-export function UpgradeRequiredModal({ isOpen, onClose, error, onNavigateBilling }) {
+export function UpgradeRequiredModal({ isOpen, onClose, error }) {
   const { t } = useI18n();
   if (!isOpen) return null;
 
@@ -14,52 +14,24 @@ export function UpgradeRequiredModal({ isOpen, onClose, error, onNavigateBilling
   const feature = error?.details?.feature || error?.feature
     ? t(error.details?.feature || error.feature)
     : t("this feature");
-  const requiredPlan = error?.details?.requiredPlan || null;
-
-  // Check user role from localStorage
-  let isOwner = false;
-  let isImpersonation = false;
-  try {
-    const rawUser = localStorage.getItem("ff_user");
-    if (rawUser) {
-      const u = JSON.parse(rawUser);
-      isOwner = u.role === "Owner";
-      isImpersonation = Boolean(u.isImpersonation);
-    }
-  } catch (_) {}
 
   const title = isLimit
-    ? t("Plan Limit Reached")
+    ? t("Limit Reached")
     : isOutsidePlan
-      ? t("Outside current plan")
-      : t("Upgrade Required");
+      ? t("Feature not available")
+      : t("Not available");
   const message = isLimit
-    ? t("You have reached your current plan limit of {max} {limit} (currently using {current}). Upgrade your plan to expand your gym's capacity.", { max, limit: limitName, current })
+    ? t("You've reached the limit of {max} {limit} (currently using {current}). Remove unused records or contact platform support.", { max, limit: limitName, current })
     : isOutsidePlan
-      ? t("The {feature} feature is outside your current plan. You can keep working in other areas; ask your platform administrator if this gym needs it enabled.", { feature })
-      : requiredPlan
-        ? t("The {feature} feature is not included in your current subscription. Upgrade to the {plan} tier to unlock it.", { feature, plan: requiredPlan })
-        : t("The {feature} feature is not included in your current subscription.", { feature });
+      ? t("The {feature} feature is not available for your gym. Contact your platform administrator if you need it enabled.", { feature })
+      : t("This feature is not available for your gym. Contact your platform administrator if you need it enabled.");
 
-  const primaryAction = isOutsidePlan
-    ? {
-        label: t("View Plan & Usage"),
-        onClick: () => {
-          onClose();
-          window.location.href = "/owner/settings?tab=plan";
-        },
-      }
-    : {
-        label: isOwner && !isImpersonation ? t("Upgrade Plan") : t("Contact Gym Owner"),
-        onClick: () => {
-          onClose();
-          if (isOwner && !isImpersonation && onNavigateBilling) {
-            onNavigateBilling();
-          } else if (isOwner && !isImpersonation) {
-            window.location.href = "/owner/settings?tab=plan";
-          }
-        },
-      };
+  const primaryAction = {
+    label: t("Contact Support"),
+    onClick: () => {
+      onClose();
+    },
+  };
 
   return (
     <ErrorModal

@@ -27,7 +27,7 @@ import {
   apiUpdateTenantTags,
   apiUpdateTenantName,
   apiUpdateTenantPurpose,
-  apiUpdateTenantGymMode,
+  apiUpdateTenantBilling,
   apiListTenantStaff,
   apiPurgeTenant,
   apiCreateImpersonationSession,
@@ -134,9 +134,12 @@ export default function TenantDetailPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [overridesModalOpen, setOverridesModalOpen] = useState(false);
   const [purposeModalOpen, setPurposeModalOpen] = useState(false);
-  const [gymModeModalOpen, setGymModeModalOpen] = useState(false);
-  const [gymModeValue, setGymModeValue] = useState("gym");
-  const [gymModeSaving, setGymModeSaving] = useState(false);
+  const [billingModalOpen, setBillingModalOpen] = useState(false);
+  const [billingPeriod, setBillingPeriod] = useState(3);
+  const [billingOverrideAmount, setBillingOverrideAmount] = useState("");
+  const [billingOverrideNote, setBillingOverrideNote] = useState("");
+  const [billingClearOverride, setBillingClearOverride] = useState(false);
+  const [billingSaving, setBillingSaving] = useState(false);
   const [renameModalOpen, setRenameModalOpen] = useState(false);
   const [renameValue, setRenameValue] = useState("");
   const [renameSaving, setRenameSaving] = useState(false);
@@ -284,11 +287,15 @@ export default function TenantDetailPage() {
   };
 
   const isShowcase = tenant?.purpose === "showcase";
-  const gymMode = tenant?.gymMode === "gym_classes"
-    || tenant?.settings?.gymMode === "gym_classes"
-    ? "gym_classes"
-    : "gym";
-  const isGymClasses = gymMode === "gym_classes";
+  const typeName = tenant?.tenantType?.name || tenant?.plan?.name || "—";
+  const typeKey = tenant?.tenantType?.key || tenant?.plan?.key || null;
+  const periodMonths = [3, 6, 12].includes(Number(tenant?.periodMonths))
+    ? Number(tenant.periodMonths)
+    : (tenant?.billing?.periodMonths && [3, 6, 12].includes(Number(tenant.billing.periodMonths))
+      ? Number(tenant.billing.periodMonths)
+      : null);
+  const priceOverride = tenant?.billing?.priceOverride || null;
+  const amountDue = tenant?.amountDue?.amount;
 
   const openRenameModal = () => {
     setRenameValue(tenant?.name || "");
@@ -342,32 +349,47 @@ export default function TenantDetailPage() {
     }
   };
 
-  const openGymModeModal = () => {
-    setGymModeValue(gymMode);
-    setGymModeModalOpen(true);
+  const openBillingModal = () => {
+    setBillingPeriod(periodMonths || 3);
+    setBillingOverrideAmount(
+      priceOverride?.amount != null ? String(priceOverride.amount) : ""
+    );
+    setBillingOverrideNote(priceOverride?.note || "");
+    setBillingClearOverride(false);
+    setBillingModalOpen(true);
   };
 
-  const handleSaveGymMode = async (e) => {
+  const handleSaveBilling = async (e) => {
     e?.preventDefault?.();
-    const next = gymModeValue === "gym_classes" ? "gym_classes" : "gym";
-    if (next === gymMode) {
-      setGymModeModalOpen(false);
+    if (![3, 6, 12].includes(Number(billingPeriod))) {
+      platformToast.error("Period must be 3, 6, or 12 months");
       return;
     }
-    setGymModeSaving(true);
+    setBillingSaving(true);
     try {
-      await apiUpdateTenantGymMode(id, next);
-      platformToast.success(
-        next === "gym_classes"
-          ? "Set to Gym + Classes. Class catalog and package inclusions are available."
-          : "Set to Gym. Class catalog UI is hidden; existing class data is kept."
-      );
-      setGymModeModalOpen(false);
+      const body = { periodMonths: Number(billingPeriod) };
+      if (billingClearOverride) {
+        body.priceOverride = null;
+      } else if (billingOverrideAmount !== "") {
+        const amount = Number(billingOverrideAmount);
+        if (!Number.isFinite(amount) || amount < 0) {
+          platformToast.error("Override amount must be a non-negative number");
+          setBillingSaving(false);
+          return;
+        }
+        body.priceOverride = {
+          amount,
+          note: billingOverrideNote.trim() || undefined,
+        };
+      }
+      await apiUpdateTenantBilling(id, body);
+      platformToast.success("Billing period / override updated");
+      setBillingModalOpen(false);
       refetch();
     } catch (err) {
-      platformToast.error(err.message || "Failed to update gym type");
+      platformToast.error(err.message || "Failed to update billing");
     } finally {
-      setGymModeSaving(false);
+      setBillingSaving(false);
     }
   };
 
@@ -592,25 +614,39 @@ export default function TenantDetailPage() {
                   Showcase
                 </Badge>
               )}
+              <Badge variant="accent" size="sm">
+                {typeName}{typeKey ? ` (${typeKey})` : ""}
+              </Badge>
               <div className="inline-flex items-center gap-0.5">
-                <Badge variant={isGymClasses ? "accent" : "neutral"} size="sm">
-                  {isGymClasses ? "Gym + Classes" : "Gym"}
+                <Badge variant={isLifetime ? "success" : "neutral"} size="sm">
+                  {isLifetime
+                    ? "Lifetime"
+                    : periodMonths
+                      ? (periodMonths === 12 ? "1 year" : `${periodMonths} months`)
+                      : durationLabel}
                 </Badge>
-                {canWrite && (
+                {canWrite && !isLifetime && (
                   <Button
                     size="xs"
                     variant="ghost"
-                    onClick={openGymModeModal}
-                    aria-label="Edit gym type"
+                    onClick={openBillingModal}
+                    aria-label="Edit billing period and price override"
                     className="text-[var(--platform-text-muted)]"
                   >
                     <Pencil className="w-3.5 h-3.5" />
                   </Button>
                 )}
               </div>
-              <Badge variant={isLifetime ? "success" : "neutral"} size="sm">
-                {durationLabel}
-              </Badge>
+              {priceOverride?.amount != null && (
+                <Badge variant="warning" size="sm">
+                  Override {priceOverride.amount} EGP
+                </Badge>
+              )}
+              {amountDue != null && priceOverride?.amount == null && (
+                <Badge variant="neutral" size="sm">
+                  Due {amountDue} EGP
+                </Badge>
+              )}
             </div>
           </div>
 
@@ -772,13 +808,17 @@ export default function TenantDetailPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="p-4 rounded-[var(--platform-radius-lg)] border border-[var(--platform-border)] bg-[var(--platform-surface)] space-y-1">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--platform-text-muted)]">
-            Active Plan
+            Tenant type
           </div>
           <div className="text-base font-bold text-[var(--platform-text-primary)] capitalize">
-            {tenant.plan?.name || tenant.planId?.name || "Basic Tier"}
+            {tenant.tenantType?.name || tenant.plan?.name || tenant.planId?.name || "—"}
           </div>
           <div className="text-[11px] platform-mono text-[var(--platform-text-muted)]">
-            {isLifetime ? "Lifetime License" : `Renews ${formatDate(tenant.currentPeriodEnd)}`}
+            {isLifetime
+              ? "Lifetime License"
+              : tenant.periodMonths
+                ? `${tenant.periodMonths === 12 ? "1 year" : `${tenant.periodMonths} months`} · Renews ${formatDate(tenant.currentPeriodEnd)}`
+                : `Renews ${formatDate(tenant.currentPeriodEnd)}`}
           </div>
         </div>
 
@@ -912,7 +952,7 @@ export default function TenantDetailPage() {
                   </h3>
                   <div className="flex items-center gap-2 mt-0.5">
                     <span className="text-[11px] text-[var(--platform-text-muted)]">
-                      Tier: <strong>{tenant.plan?.name || tenant.planId?.name || "Basic"}</strong>
+                      Type: <strong>{tenant.tenantType?.name || tenant.plan?.name || tenant.planId?.name || "—"}</strong>
                     </span>
                     {(tenant.featureOverrides?.add?.length > 0 || tenant.roleOverrides?.add?.length > 0) && (
                       <Badge variant="accent" size="xs">
@@ -1352,41 +1392,60 @@ export default function TenantDetailPage() {
       />
 
       <Dialog
-        isOpen={gymModeModalOpen}
-        onClose={() => !gymModeSaving && setGymModeModalOpen(false)}
-        title="Edit gym type"
-        description="Choose whether this workspace is open-floor only, or also runs classes."
+        isOpen={billingModalOpen}
+        onClose={() => !billingSaving && setBillingModalOpen(false)}
+        title="Billing period & price override"
+        description="Type behavior comes from the tenant type. Change only the billable period or a per-tenant price override here."
         size="sm"
         footer={
           <>
-            <Button variant="ghost" disabled={gymModeSaving} onClick={() => setGymModeModalOpen(false)}>
+            <Button variant="ghost" disabled={billingSaving} onClick={() => setBillingModalOpen(false)}>
               Cancel
             </Button>
             <Button
               variant="primary"
-              loading={gymModeSaving}
-              disabled={gymModeSaving}
-              onClick={handleSaveGymMode}
+              loading={billingSaving}
+              disabled={billingSaving}
+              onClick={handleSaveBilling}
             >
-              Save type
+              Save billing
             </Button>
           </>
         }
       >
-        <form onSubmit={handleSaveGymMode} className="space-y-3">
+        <form onSubmit={handleSaveBilling} className="space-y-3">
           <Select
-            label="Gym type"
-            value={gymModeValue}
-            onChange={(e) => setGymModeValue(e.target.value === "gym_classes" ? "gym_classes" : "gym")}
+            label="Billing period"
+            value={String(billingPeriod)}
+            onChange={(e) => setBillingPeriod(Number(e.target.value))}
             options={[
-              { value: "gym", label: "Gym (open floor only)" },
-              { value: "gym_classes", label: "Gym + Classes" },
+              { value: "3", label: "3 months" },
+              { value: "6", label: "6 months" },
+              { value: "12", label: "1 year" },
             ]}
-            helperText={
-              gymModeValue === "gym_classes"
-                ? "Unlocks class catalog, package inclusions, and class check-in."
-                : "Hides Classes UI. Existing class data is kept if you switch back later."
-            }
+          />
+          <Input
+            label="Price override (EGP)"
+            type="number"
+            min="0"
+            step="0.01"
+            value={billingOverrideAmount}
+            onChange={(e) => setBillingOverrideAmount(e.target.value)}
+            placeholder="Leave blank to keep current / use type template"
+            disabled={billingClearOverride}
+          />
+          <Input
+            label="Override note"
+            value={billingOverrideNote}
+            onChange={(e) => setBillingOverrideNote(e.target.value)}
+            placeholder="Optional"
+            disabled={billingClearOverride || billingOverrideAmount === ""}
+          />
+          <Checkbox
+            label="Clear price override"
+            description="Charge the type template price for the selected period."
+            checked={billingClearOverride}
+            onCheckedChange={setBillingClearOverride}
           />
         </form>
       </Dialog>

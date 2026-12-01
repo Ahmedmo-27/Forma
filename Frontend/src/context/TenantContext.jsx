@@ -203,8 +203,19 @@ export function TenantProvider({ children }) {
     ? tenant.settings.enabledActivities
     : DEFAULT_ACTIVITIES;
 
-  const gymMode = tenant?.settings?.gymMode === 'gym_classes' ? 'gym_classes' : 'gym';
+  const typeBehavior = tenant?.tenantType?.behavior
+    || tenant?.tenantTypeId?.behavior
+    || null;
+  const gymMode = typeBehavior?.classesAndSchedule || typeBehavior?.classDropIns
+    ? 'gym_classes'
+    : (tenant?.settings?.gymMode === 'gym_classes' ? 'gym_classes' : 'gym');
   const isGymClassesMode = gymMode === 'gym_classes';
+  const allowsOpenGymDropIns = typeBehavior
+    ? Boolean(typeBehavior.openGymDropIns)
+    : isGymClassesMode || tenant?.settings?.gymMode === 'gym' || tenant?.tenantType?.key === 'academy';
+  const allowsClassDropIns = typeBehavior
+    ? Boolean(typeBehavior.classDropIns)
+    : isGymClassesMode;
 
   const currency = tenant?.settings?.locale?.currency || 'EGP';
   const countryCode = tenant?.settings?.locale?.countryCode || '20';
@@ -225,6 +236,9 @@ export function TenantProvider({ children }) {
     enabledActivities,
     gymMode,
     isGymClassesMode,
+    allowsOpenGymDropIns,
+    allowsClassDropIns,
+    tenantType: tenant?.tenantType || tenant?.tenantTypeId || null,
     currency,
     countryCode,
     timezone,

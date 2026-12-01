@@ -3,7 +3,10 @@ const ClassSession = require("../models/ClassSession");
 const Member = require("../models/Member");
 const Location = require("../models/Location");
 const Tenant = require("../models/Tenant");
-const { isGymClassesMode } = require("../utils/gymMode");
+const {
+    allowsOpenGymDropIns,
+    allowsClassDropIns,
+} = require("../utils/tenantTypeBehavior");
 const {
     getTenantDropInDefaults,
     resolveOpenGymDropInPrice,
@@ -14,13 +17,45 @@ const { publishLive } = require("../utils/liveEvents");
 const { findMemberByIdentifier } = require("../utils/memberLookup");
 const { cairoDayBounds } = require("../utils/revenueUtils");
 
-async function assertGymClasses(req) {
-    const tenant = await Tenant.findById(req.user.tenantId).select("settings.gymMode").lean();
-    if (!isGymClassesMode(tenant)) {
+async function loadTenantForDropIns(tenantId) {
+    return Tenant.findById(tenantId)
+        .select("settings.gymMode tenantTypeId")
+        .populate("tenantTypeId", "key behavior")
+        .lean();
+}
+
+async function assertOpenGymDropIns(req) {
+    const tenant = await loadTenantForDropIns(req.user.tenantId);
+    if (!allowsOpenGymDropIns(tenant)) {
         return {
             status: 403,
-            code: "GYM_CLASSES_DISABLED",
-            message: "Drop-ins are only available when this gym is set to Gym + Classes mode",
+            code: "OPEN_GYM_DROPINS_DISABLED",
+            message: "Open-gym drop-ins are not available for this gym type",
+        };
+    }
+    return null;
+}
+
+async function assertClassDropIns(req) {
+    const tenant = await loadTenantForDropIns(req.user.tenantId);
+    if (!allowsClassDropIns(tenant)) {
+        return {
+            status: 403,
+            code: "CLASS_DROPINS_DISABLED",
+            message: "Class drop-ins are not available for this gym type",
+        };
+    }
+    return null;
+}
+
+/** Pricing/list endpoints: allow if either open-gym or class drop-ins are enabled. */
+async function assertAnyDropIns(req) {
+    const tenant = await loadTenantForDropIns(req.user.tenantId);
+    if (!allowsOpenGymDropIns(tenant) && !allowsClassDropIns(tenant)) {
+        return {
+            status: 403,
+            code: "DROPINS_DISABLED",
+            message: "Drop-ins are not available for this gym type",
         };
     }
     return null;
@@ -33,7 +68,7 @@ function paymentMethodOrDefault(value) {
 
 const getDropInPricing = async (req, res) => {
     try {
-        const blocked = await assertGymClasses(req);
+        const blocked = await assertAnyDropIns(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const defaults = await getTenantDropInDefaults(req.user.tenantId);
@@ -77,7 +112,7 @@ const getDropInPricing = async (req, res) => {
 
 const updateDropInDefaults = async (req, res) => {
     try {
-        const blocked = await assertGymClasses(req);
+        const blocked = await assertAnyDropIns(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const tenant = await Tenant.findById(req.user.tenantId);
@@ -107,7 +142,7 @@ const updateDropInDefaults = async (req, res) => {
 
 const updateBranchOpenGymPrice = async (req, res) => {
     try {
-        const blocked = await assertGymClasses(req);
+        const blocked = await assertOpenGymDropIns(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const location = await Location.findById(req.params.locationId);
@@ -143,7 +178,7 @@ async function resolveMember(identifier) {
 
 const recordOpenGymDropIn = async (req, res) => {
     try {
-        const blocked = await assertGymClasses(req);
+        const blocked = await assertOpenGymDropIns(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const locationId = req.body.locationId || req.locationScope?.locationId;
@@ -222,7 +257,7 @@ const recordOpenGymDropIn = async (req, res) => {
 
 const recordClassDropIn = async (req, res) => {
     try {
-        const blocked = await assertGymClasses(req);
+        const blocked = await assertClassDropIns(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const sessionId = req.body.sessionId;
@@ -323,7 +358,7 @@ const recordClassDropIn = async (req, res) => {
 
 const listDropIns = async (req, res) => {
     try {
-        const blocked = await assertGymClasses(req);
+        const blocked = await assertAnyDropIns(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const filter = {};

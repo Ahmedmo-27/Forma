@@ -64,7 +64,7 @@ export default {
       },
       {
         title: "Pick a plan",
-        body: "Choose Basic, Gold, or Platinum. We open your gym workspace and owner invite.",
+        body: "Choose Gym or Academy and a 3, 6, or 12 month period. We open your gym workspace and owner invite.",
       },
       {
         title: "Wire transfer",
@@ -101,7 +101,7 @@ export default {
       },
       {
         title: "Analytics & BI",
-        body: "Executive analytics and business intelligence on Platinum for operators who need the full picture.",
+        body: "Executive analytics and business intelligence for operators who need the full picture.",
       },
       {
         title: "Multi-branch growth",
@@ -129,7 +129,7 @@ export default {
       },
       {
         title: "Plans that grow with you",
-        body: "Move from Basic to Gold to Platinum as members, staff, and branches grow — without duct-taping another stack.",
+        body: "Start on Gym or Academy and grow with period pricing as members, staff, and branches grow — without duct-taping another stack.",
       },
     ],
     compareTeaserHeading: "Built for gyms — not borrowed from an ERP template.",
@@ -161,7 +161,7 @@ export default {
     faq: [
       {
         q: "How does onboarding work?",
-        a: "Talk to sales about your branches and roles, pick Basic, Gold, or Platinum, then pay by bank transfer with the reference we issue. Once funds clear, your owner invite is active and your team can log in.",
+        a: "Talk to sales about your branches and roles, pick Gym or Academy with a billing period, then pay by bank transfer with the reference we issue. Once funds clear, your owner invite is active and your team can log in.",
       },
       {
         q: "How is Forma different from other gym systems?",
@@ -172,12 +172,12 @@ export default {
         a: "Forma is built for operators who prefer a guided launch and clear payment references — not a lonely self-serve funnel. Wire transfer keeps billing deliberate and tied to your workspace activation.",
       },
       {
-        q: "What is the difference between Basic, Gold, and Platinum?",
-        a: "Basic covers members, packages, check-in, and PT tracking for a single location. Gold adds sales CRM, WhatsApp follow-ups, accounting, and import tools. Platinum unlocks executive analytics and business intelligence for multi-location operators.",
+        q: "What is the difference between Gym and Academy?",
+        a: "Gym includes classes, schedule, and full staff roles. Academy focuses on floor operations with Owner, General Manager, and Sales — open-gym drop-ins only. Features and limits come from the tenant type; billing is by period (3, 6, or 12 months).",
       },
       {
         q: "Can Forma run more than one branch?",
-        a: "Yes. Plans scale with your footprint — from one branch on Basic up through Gold and Platinum for growing multi-location operators. Sales can help you choose the right ceiling for members and staff.",
+        a: "Yes. Types and limits scale with your footprint. Sales can help you choose Gym or Academy and the right ceilings for members and staff.",
       },
       {
         q: "Where do staff log in?",
@@ -220,7 +220,7 @@ export default {
       },
       {
         title: "Plans that grow with you",
-        body: "Move from Basic to Gold to Platinum as members, staff, and branches grow — without duct-taping another stack.",
+        body: "Start on Gym or Academy and grow with period pricing as members, staff, and branches grow — without duct-taping another stack.",
       },
     ],
     compareHeading: "Built for gyms — not borrowed from an ERP template.",
@@ -234,14 +234,14 @@ export default {
     compareAria: "Forma versus template ERP gym tools",
     compareFoot:
       "Choose a modern platform built for gyms — not a rebadged multi-industry ERP template.",
-    ctaHeading: "See plans, or talk to sales.",
+    ctaHeading: "See types and periods, or talk to sales.",
     ctaBody:
-      "Pick Basic, Gold, or Platinum — or email sales for a guided launch and bank-transfer activation.",
+      "Pick Gym or Academy with a 3, 6, or 12 month period — or email sales for a guided launch and bank-transfer activation.",
   },
   plans: {
-    title: "Forma plans & pricing (EGP) — Basic, Gold, Platinum",
+    title: "Forma types & pricing (EGP) — Gym, Academy, periods",
     description:
-      "Compare Forma Basic, Gold, and Platinum gym management plans in EGP — choose any available month or year duration. Sales-assisted onboarding with bank transfer in Egypt.",
+      "Compare Forma Gym and Academy in EGP — choose 3, 6, or 12 month periods. Sales-assisted onboarding with bank transfer in Egypt.",
     h1: "Plans that scale with your floor.",
     introBefore: "All prices in",
     introAfter: ". Prefer a guided rollout?",
@@ -309,12 +309,12 @@ export default {
         },
       ],
       ctaHeading: "Talk to sales or compare plans.",
-      ctaBody: "See Basic, Gold, and Platinum in EGP — or email sales for a rollout matched to your branches.",
+      ctaBody: "See Gym and Academy period prices in EGP — or email sales for a rollout matched to your branches.",
     },
     whatsapp: {
       title: "WhatsApp gym CRM & sales pipeline | Forma",
       description:
-        "Forma Gold adds a gym sales CRM with WhatsApp-ready follow-ups — shared pipeline, funnels, and targets so leads do not die in personal chats.",
+        "Forma sales CRM includes WhatsApp-ready follow-ups — shared pipeline, funnels, and targets so leads do not die in personal chats.",
       h1: "Gym CRM with WhatsApp-ready follow-ups.",
       intro:
         "When sales lives in personal WhatsApp threads, owners lose visibility and renewals slip. Forma puts the pipeline in one workspace — with follow-ups your team can actually run on the floor.",
@@ -335,45 +335,45 @@ export default {
       faq: [
         {
           q: "Which plan includes sales CRM?",
-          a: "Gold adds sales CRM, WhatsApp follow-ups, accounting, and import tools. Platinum adds executive analytics on top for multi-location operators.",
+          a: "Gym includes fuller staff roles, classes, and analytics modules as enabled on the type. Academy keeps a focused Owner / GM / Sales set with open-gym drop-ins.",
         },
         {
           q: "Can reception and sales share the same member truth?",
           a: "Yes. Forma is one workspace — reception, sales, coaches, and owners see role-aware views of the same gym data.",
         },
       ],
-      ctaHeading: "See Gold and Platinum plans.",
+      ctaHeading: "See Gym and Academy pricing.",
       ctaBody: "Compare capabilities in EGP, or contact sales to map CRM and WhatsApp workflows to your team.",
     },
     multiBranch: {
-      title: "Multi-branch gym software | Forma Platinum",
+      title: "Multi-branch gym software | Forma",
       description:
-        "Forma scales from one gym to multi-branch operations — member ceilings, staff roles, and Platinum analytics for operators who need the full picture.",
+        "Forma scales from one gym to multi-branch operations — member ceilings, staff roles, and analytics for operators who need the full picture.",
       h1: "Multi-branch gym software that stays coherent.",
       intro:
-        "Opening a second or third location should not mean three spreadsheets and three WhatsApp chaos modes. Forma plans scale ceilings for members, staff, and sites — with Platinum analytics when you need executive clarity.",
+        "Opening a second or third location should not mean three spreadsheets and three WhatsApp chaos modes. Forma types scale ceilings for members, staff, and sites — with analytics when you need executive clarity.",
       points: [
         {
           title: "Ceilings that match growth",
-          body: "Move from Basic to Gold to Platinum as members, staff, and branches grow — without duct-taping another stack.",
+          body: "Start on Gym or Academy and grow with period pricing as members, staff, and branches grow — without duct-taping another stack.",
         },
         {
           title: "Role-aware across the floor",
           body: "Reception, sales, coaches, and owners keep clear permissions whether you run one site or several.",
         },
         {
-          title: "Platinum visibility",
+          title: "Executive visibility",
           body: "Executive analytics and business intelligence for operators who need attendance, sales, and performance across locations.",
         },
       ],
       faq: [
         {
           q: "Can Forma run more than one branch?",
-          a: "Yes. Plans scale with your footprint — from one branch on Basic up through Gold and Platinum for growing multi-location operators.",
+          a: "Yes. Plans scale with your footprint — with Gym or Academy as members, staff, and branches grow.",
         },
         {
-          q: "What does Platinum add?",
-          a: "Platinum unlocks executive analytics and business intelligence for multi-location operators who need the full picture.",
+          q: "What does Gym add over Academy?",
+          a: "Gym unlocks classes, schedule, fuller staff roles, and richer modules for multi-location operators who need the full picture.",
         },
       ],
       ctaHeading: "Plan for the next location now.",
@@ -421,7 +421,7 @@ export default {
   faqPage: {
     title: "Forma FAQ — gym management software in Egypt",
     description:
-      "Answers on Forma onboarding, bank transfer in EGP, Basic Gold and Platinum, WhatsApp CRM, multi-branch gyms, staff login, and the web technology stack.",
+      "Answers on Forma onboarding, bank transfer in EGP, Gym and Academy types, WhatsApp CRM, multi-branch gyms, staff login, and the web technology stack.",
     h1: "Questions operators ask about Forma.",
     intro:
       "Straight answers on how Forma differs from template ERP gym tools, launch, payment, plans, staff login, and the technology the workspace runs on.",
@@ -544,7 +544,7 @@ export default {
           heading: "The service",
           paragraphs: [
             "Forma is gym management software for operators in Egypt. Sales helps you launch.",
-            "Plans are Basic, Gold, and Platinum, billed monthly or yearly in EGP. There is no card checkout on the public site.",
+            "Types are Gym and Academy, billed for 3, 6, or 12 month periods in EGP. There is no card checkout on the public site.",
           ],
         },
         {

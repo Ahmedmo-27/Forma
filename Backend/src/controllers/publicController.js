@@ -1,6 +1,8 @@
 const crypto = require("crypto");
 const Plan = require("../models/Plan");
 const PlanPrice = require("../models/PlanPrice");
+const TenantType = require("../models/TenantType");
+const { resolveTypePrice } = require("../models/TenantType");
 const Tenant = require("../models/Tenant");
 const User = require("../models/User");
 const AuditLog = require("../models/AuditLog");
@@ -16,6 +18,22 @@ const paymentAdapter = require("../services/billing/paymentAdapter");
 const { BILLING_CURRENCY } = require("../config/currency");
 const logger = require("../utils/logger");
 const publicSiteService = require("../services/publicSiteService");
+const { applyDefaultRoleAccess } = require("../utils/tenantTypeAccess");
+
+function periodToLegacyCycle(periodMonths) {
+    const months = Number(periodMonths);
+    if (months === 12) return { cycle: "yearly", intervalCount: 1 };
+    return { cycle: "monthly", intervalCount: months };
+}
+
+function resolveSignupPeriodMonths({ periodMonths, cycle, intervalCount }) {
+    const direct = Number(periodMonths);
+    if ([3, 6, 12].includes(direct)) return direct;
+    if (cycle === "yearly") return 12;
+    const count = Number(intervalCount);
+    if ([3, 6, 12].includes(count)) return count;
+    return null;
+}
 
 const RESERVED_SLUGS = new Set([
     "www",
@@ -67,14 +85,65 @@ async function getSiteConfig(req, res) {
 
 /**
  * GET /api/public/plans
- * Marketing-safe catalog of public active plans and their active prices.
+ * Marketing-safe catalog: tenant types × 3/6/12 period prices (Plan fallback during rollout).
  */
 async function listPublicPlans(_req, res) {
     try {
         const payload = await tenantContext.runAsPlatform(async () => {
-            const [plans, prices] = await Promise.all([
-                // Treat missing visibility as public (older seeded docs may omit the field).
-                // Exclude only explicitly hidden/archived plans.
+            const types = await TenantType.find({
+                isActive: true,
+                visibility: { $nin: ["hidden", "archived"] },
+            })
+                .select("key name description features limits fairUseCaps sortOrder featured prices behavior")
+                .sort({ sortOrder: 1, name: 1 })
+                .lean();
+
+            if (types.length > 0) {
+                const plans = types.map((t) => ({
+                    key: t.key,
+                    name: t.name,
+                    description: t.description || "",
+                    features: t.features || [],
+                    limits: t.limits || {},
+                    fairUseCaps: t.fairUseCaps || {},
+                    sortOrder: t.sortOrder ?? 0,
+                    featured: Boolean(t.featured),
+                    behavior: t.behavior || null,
+                }));
+
+                const prices = [];
+                for (const t of types) {
+                    for (const price of t.prices || []) {
+                        if (price.isActive === false) continue;
+                        const periodMonths = Number(price.periodMonths);
+                        if (![3, 6, 12].includes(periodMonths)) continue;
+                        const legacy = periodToLegacyCycle(periodMonths);
+                        prices.push({
+                            id: `${t._id}-${periodMonths}`,
+                            planKey: t.key,
+                            planName: t.name,
+                            typeKey: t.key,
+                            typeName: t.name,
+                            periodMonths,
+                            cycle: legacy.cycle,
+                            intervalCount: legacy.intervalCount,
+                            amount: price.amount,
+                            currency: BILLING_CURRENCY,
+                            validUntil: null,
+                        });
+                    }
+                }
+
+                return {
+                    currency: BILLING_CURRENCY,
+                    types: plans,
+                    plans,
+                    prices,
+                };
+            }
+
+            // Legacy Plan / PlanPrice fallback.
+            const [plans, planPrices] = await Promise.all([
                 Plan.find({
                     isActive: true,
                     visibility: { $nin: ["hidden", "archived"] },
@@ -90,7 +159,7 @@ async function listPublicPlans(_req, res) {
             const planIds = new Set(plans.map((p) => String(p._id)));
             const now = new Date();
 
-            const activePrices = prices
+            const activePrices = planPrices
                 .filter((p) => planIds.has(String(p.planId)))
                 .filter((p) => p.cycle !== "lifetime")
                 .filter((p) => {
@@ -101,11 +170,16 @@ async function listPublicPlans(_req, res) {
                 .map((p) => {
                     const plan = plans.find((pl) => String(pl._id) === String(p.planId));
                     const intervalCount = Number(p.intervalCount) >= 1 ? Number(p.intervalCount) : 1;
+                    const periodMonths =
+                        p.cycle === "yearly" ? 12 : ([3, 6, 12].includes(intervalCount) ? intervalCount : null);
 
                     return {
                         id: p._id,
                         planKey: plan?.key,
                         planName: plan?.name,
+                        typeKey: plan?.key,
+                        typeName: plan?.name,
+                        periodMonths,
                         cycle: p.cycle,
                         intervalCount,
                         amount: p.amount,
@@ -116,6 +190,7 @@ async function listPublicPlans(_req, res) {
 
             return {
                 currency: BILLING_CURRENCY,
+                types: [],
                 plans: plans.map((p) => ({
                     key: p.key,
                     name: p.name,
@@ -156,7 +231,9 @@ async function publicSignup(req, res) {
             slug,
             ownerName,
             ownerEmail,
-            planKey = "basic",
+            typeKey: rawTypeKey,
+            planKey: rawPlanKey = "gym",
+            periodMonths: rawPeriodMonths,
             cycle = "monthly",
             intervalCount: rawIntervalCount = 1,
             trialDays = 14,
@@ -166,14 +243,26 @@ async function publicSignup(req, res) {
             return res.status(400).json({ message: "name, slug, ownerName, and ownerEmail are required" });
         }
 
-        if (!["monthly", "yearly"].includes(cycle)) {
-            return res.status(400).json({ message: "cycle must be monthly or yearly" });
+        const typeKey = String(rawTypeKey || rawPlanKey || "gym")
+            .trim()
+            .toLowerCase()
+            .replace(/^academies$/, "academy")
+            .replace(/^basic$|^gold$|^platinum$/, "gym");
+
+        const periodMonths = resolveSignupPeriodMonths({
+            periodMonths: rawPeriodMonths,
+            cycle,
+            intervalCount: rawIntervalCount,
+        });
+        if (!periodMonths) {
+            return res.status(400).json({
+                message: "periodMonths must be 3, 6, or 12 (or provide a matching cycle/intervalCount)",
+            });
         }
 
-        const intervalCount = billingService.normalizeIntervalCount(rawIntervalCount);
-        if (Number(rawIntervalCount) < 1 || !Number.isFinite(Number(rawIntervalCount))) {
-            return res.status(400).json({ message: "intervalCount must be an integer >= 1" });
-        }
+        const legacy = periodToLegacyCycle(periodMonths);
+        const cycleResolved = legacy.cycle;
+        const intervalCount = legacy.intervalCount;
 
         const result = await tenantContext.runAsPlatform(async () => {
             const normalizedSlug = String(slug).trim().toLowerCase();
@@ -198,20 +287,61 @@ async function publicSignup(req, res) {
                 throw error;
             }
 
-            const { plan, planPrice } = await billingService.resolveActivePlanPrice(
-                planKey,
-                cycle,
-                intervalCount
-            );
-            if (plan.visibility === "archived" || !plan.isActive) {
-                const error = new Error(`Plan '${planKey}' is not available for signup`);
-                error.statusCode = 400;
-                throw error;
-            }
-            if (plan.visibility === "hidden") {
-                const error = new Error(`Plan '${planKey}' is not available for public signup`);
-                error.statusCode = 400;
-                throw error;
+            let tenantType = await TenantType.findOne({ key: typeKey, isActive: true });
+            let plan = null;
+            let planPrice = null;
+            let amount = 0;
+
+            if (tenantType) {
+                if (tenantType.visibility === "archived" || !tenantType.isActive) {
+                    const error = new Error(`Type '${typeKey}' is not available for signup`);
+                    error.statusCode = 400;
+                    throw error;
+                }
+                if (tenantType.visibility === "hidden") {
+                    const error = new Error(`Type '${typeKey}' is not available for public signup`);
+                    error.statusCode = 400;
+                    throw error;
+                }
+                const typePrice = resolveTypePrice(tenantType, periodMonths);
+                if (!typePrice) {
+                    const error = new Error(`No active price for '${typeKey}' / ${periodMonths} months`);
+                    error.statusCode = 404;
+                    error.code = "PRICE_NOT_FOUND";
+                    throw error;
+                }
+                amount = Number(typePrice.amount) || 0;
+                plan = {
+                    _id: tenantType._id,
+                    key: tenantType.key,
+                    name: tenantType.name,
+                };
+                planPrice = {
+                    amount,
+                    cycle: cycleResolved,
+                    intervalCount,
+                    periodMonths,
+                };
+            } else {
+                // Legacy Plan / PlanPrice path during rollout.
+                const resolved = await billingService.resolveActivePlanPrice(
+                    typeKey,
+                    cycleResolved,
+                    intervalCount
+                );
+                plan = resolved.plan;
+                planPrice = resolved.planPrice;
+                amount = planPrice.amount;
+                if (plan.visibility === "archived" || !plan.isActive) {
+                    const error = new Error(`Plan '${typeKey}' is not available for signup`);
+                    error.statusCode = 400;
+                    throw error;
+                }
+                if (plan.visibility === "hidden") {
+                    const error = new Error(`Plan '${typeKey}' is not available for public signup`);
+                    error.statusCode = 400;
+                    throw error;
+                }
             }
 
             const normalizedEmail = normalizeEmail(ownerEmail);
@@ -225,12 +355,14 @@ async function publicSignup(req, res) {
                 name: String(name).trim(),
                 slug: normalizedSlug,
                 status,
-                planId: plan._id,
+                tenantTypeId: tenantType?._id || undefined,
+                planId: tenantType ? undefined : plan._id,
                 trialEndsAt,
                 currentPeriodEnd: null,
                 billing: {
-                    cycle,
+                    cycle: cycleResolved,
                     intervalCount,
+                    periodMonths,
                     lifetime: {},
                 },
                 tags: ["public_signup"],
@@ -242,6 +374,11 @@ async function publicSignup(req, res) {
                     },
                 },
             });
+
+            if (tenantType) {
+                applyDefaultRoleAccess(tenant, tenantType, { force: true });
+                await tenant.save();
+            }
 
             const temporaryPassword = crypto.randomBytes(16).toString("hex") + "A1!";
             const passwordHash = await hashPassword(temporaryPassword);
@@ -311,7 +448,6 @@ async function publicSignup(req, res) {
                 logger.warn("public", "Owner invite email failed", { error: mailErr.message });
             }
 
-            const amount = planPrice.amount;
             const adapter = paymentAdapter.getPaymentAdapter("manual_transfer");
             const paymentSession = await adapter.initiatePayment({
                 tenant,
@@ -321,7 +457,9 @@ async function publicSignup(req, res) {
                 actorId: ownerUser._id,
                 metadata: {
                     source: "public_signup",
-                    cycle,
+                    typeKey: plan.key,
+                    periodMonths,
+                    cycle: cycleResolved,
                     intervalCount,
                 },
             });
@@ -330,8 +468,9 @@ async function publicSignup(req, res) {
                 tenantId: tenant._id,
                 paymentRef: paymentSession.paymentRef,
                 planKey: plan.key,
-                cycle,
+                cycle: cycleResolved,
                 intervalCount,
+                periodMonths,
                 amount,
                 currency: BILLING_CURRENCY,
                 status: "pending",
@@ -353,8 +492,10 @@ async function publicSignup(req, res) {
                         tenantName: tenant.name,
                         slug: tenant.slug,
                         ownerEmail: ownerUser.email,
+                        typeKey: plan.key,
                         planKey: plan.key,
-                        cycle,
+                        periodMonths,
+                        cycle: cycleResolved,
                     },
                 });
             } catch (auditErr) {
@@ -369,8 +510,10 @@ async function publicSignup(req, res) {
                     name: tenant.name,
                     slug: tenant.slug,
                     status: tenant.status,
+                    typeKey: plan.key,
                     planKey: plan.key,
-                    cycle,
+                    periodMonths,
+                    cycle: cycleResolved,
                     intervalCount,
                     trialEndsAt,
                 },
@@ -388,7 +531,8 @@ async function publicSignup(req, res) {
                     status: paymentSession.status,
                     amount: paymentSession.amount,
                     currency: paymentSession.currency,
-                    cycle,
+                    periodMonths,
+                    cycle: cycleResolved,
                     intervalCount,
                     instructions: paymentSession.instructions,
                 },

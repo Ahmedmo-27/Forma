@@ -36,6 +36,7 @@ const {
     updateTenantTags,
     bulkTenantActions,
     updateTenantGymMode,
+    updateTenantBilling,
 } = require("../controllers/platformTenantController");
 const {
     listTenantStaff,
@@ -192,6 +193,22 @@ router.post("/plans/:id/impact-preview", requirePlatformPermission(PERMISSIONS.P
 router.patch("/plans/:id", requirePlatformPermission(PERMISSIONS.PLANS_MANAGE), autoInvalidate(["plans", "tenants"], "platform"), updatePlan);
 router.post("/plans/:id/archive", requirePlatformPermission(PERMISSIONS.PLANS_MANAGE), autoInvalidate(["plans"], "platform"), archivePlan);
 
+// Tenant types (replaces plan tiers as the product model)
+const {
+    listTenantTypes,
+    getTenantType,
+    getAccessCatalog,
+    createTenantType,
+    updateTenantType,
+    archiveTenantType,
+} = require("../controllers/platformTenantTypeController");
+router.get("/tenant-types", requirePlatformPermission(PERMISSIONS.TENANTS_READ), cacheResponse({ ttlSeconds: 600, scope: "platform", tags: ["platform:plans"] }), listTenantTypes);
+router.get("/tenant-types/access-catalog", requirePlatformPermission(PERMISSIONS.TENANTS_READ), getAccessCatalog);
+router.get("/tenant-types/:id", requirePlatformPermission(PERMISSIONS.TENANTS_READ), getTenantType);
+router.post("/tenant-types", requirePlatformPermission(PERMISSIONS.PLANS_MANAGE), autoInvalidate(["plans", "tenants"], "platform"), createTenantType);
+router.patch("/tenant-types/:id", requirePlatformPermission(PERMISSIONS.PLANS_MANAGE), autoInvalidate(["plans", "tenants"], "platform"), updateTenantType);
+router.post("/tenant-types/:id/archive", requirePlatformPermission(PERMISSIONS.PLANS_MANAGE), autoInvalidate(["plans"], "platform"), archiveTenantType);
+
 // Pricing Tiers & Lifetime Seat Caps
 router.get("/prices", requirePlatformPermission(PERMISSIONS.TENANTS_READ), cacheResponse({ ttlSeconds: 600, scope: "platform", tags: ["platform:plans"] }), getPlanPrices);
 router.post("/prices", requirePlatformPermission(PERMISSIONS.PRICING_MANAGE), autoInvalidate(["plans"], "platform"), createPlanPrice);
@@ -225,6 +242,7 @@ router.patch("/tenants/:id/lifecycle", requirePlatformPermission(PERMISSIONS.TEN
 router.patch("/tenants/:id/name", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), autoInvalidate(["tenants"], "platform"), validate(updateTenantNameSchema), updateTenantName);
 router.patch("/tenants/:id/purpose", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), autoInvalidate(["tenants"], "platform"), updateTenantPurpose);
 router.patch("/tenants/:id/gym-mode", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), autoInvalidate(["tenants"], "platform"), updateTenantGymMode);
+router.patch("/tenants/:id/billing", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), autoInvalidate(["tenants"], "platform"), updateTenantBilling);
 router.post("/tenants/:id/notes", requirePlatformPermission(PERMISSIONS.TENANTS_NOTES), addTenantNote);
 router.delete("/tenants/:id/notes/:noteId", requirePlatformPermission(PERMISSIONS.TENANTS_NOTES), deleteTenantNote);
 router.patch("/tenants/:id/tags", requirePlatformPermission(PERMISSIONS.TENANTS_NOTES), updateTenantTags);

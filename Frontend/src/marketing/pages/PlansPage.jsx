@@ -34,19 +34,25 @@ function formatAmount(amount, currency = "EGP", locale = "en") {
 
 function matchPrice(prices, planKey, cycle, intervalCount) {
   const count = normalizeIntervalCount(intervalCount);
+  const months = cycle === "yearly" ? 12 : count;
   return (
     prices.find(
       (p) =>
-        p.planKey === planKey &&
+        (p.planKey === planKey || p.typeKey === planKey) &&
+        Number(p.periodMonths) === months &&
+        !p.isSoldOut
+    ) ||
+    prices.find(
+      (p) =>
+        (p.planKey === planKey || p.typeKey === planKey) &&
         p.cycle === cycle &&
         normalizeIntervalCount(p.intervalCount) === count &&
         !p.isSoldOut
     ) ||
     prices.find(
       (p) =>
-        p.planKey === planKey &&
-        p.cycle === cycle &&
-        normalizeIntervalCount(p.intervalCount) === count
+        (p.planKey === planKey || p.typeKey === planKey) &&
+        Number(p.periodMonths) === months
     )
   );
 }
@@ -286,7 +292,7 @@ export default function PlansPage() {
                     ) : (
                       <MagneticButton
                         className="marketing-btn marketing-btn-primary"
-                        to={`${path("/get-started")}?plan=${encodeURIComponent(plan.key)}&cycle=${encodeURIComponent(cycle)}&intervalCount=${encodeURIComponent(intervalCount)}`}
+                        to={`${path("/get-started")}?type=${encodeURIComponent(plan.key)}&plan=${encodeURIComponent(plan.key)}&periodMonths=${encodeURIComponent(cycle === "yearly" ? 12 : intervalCount)}&cycle=${encodeURIComponent(cycle)}&intervalCount=${encodeURIComponent(intervalCount)}`}
                       >
                         {p.getStarted}
                       </MagneticButton>

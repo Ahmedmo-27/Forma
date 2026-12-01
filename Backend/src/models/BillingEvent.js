@@ -27,10 +27,18 @@ const billingEventSchema = new mongoose.Schema(
                 "manual_grant",
             ],
         },
+        // Free-form type/plan key (gym, academy, legacy basic/gold/platinum, custom).
         planKey: {
             type: String,
             required: true,
-            enum: ["basic", "gold", "platinum"],
+            trim: true,
+            lowercase: true,
+        },
+        // Preferred period for new events; legacy cycle/intervalCount kept for history.
+        periodMonths: {
+            type: Number,
+            enum: [3, 6, 12, null],
+            default: null,
         },
         cycle: {
             type: String,

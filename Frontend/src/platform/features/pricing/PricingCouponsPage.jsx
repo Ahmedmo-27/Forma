@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  apiGetPlanPrices,
-  apiGetPlans,
-  apiTogglePlanPriceSales,
+  apiGetTenantTypes,
+  apiUpdateTenantType,
   apiGetCoupons,
 } from "../../lib/api/endpoints";
 import {
@@ -30,9 +29,28 @@ import {
   CheckCircle2,
   XCircle,
   Edit2,
-  Calendar,
 } from "lucide-react";
-import { formatCurrency, formatDate, formatDurationLabel } from "../../lib/utils/formatters";
+import { formatCurrency } from "../../lib/utils/formatters";
+
+function flattenTypePrices(types) {
+  const rows = [];
+  for (const type of types || []) {
+    for (const price of type.prices || []) {
+      rows.push({
+        id: `${type._id}-${price.periodMonths}`,
+        typeId: type._id,
+        typeKey: type.key,
+        typeName: type.name,
+        periodMonths: Number(price.periodMonths),
+        amount: price.amount,
+        currency: price.currency || "EGP",
+        isActive: price.isActive !== false,
+        type,
+      });
+    }
+  }
+  return rows.sort((a, b) => a.typeName.localeCompare(b.typeName) || a.periodMonths - b.periodMonths);
+}
 
 export default function PricingCouponsPage() {
   const [activeTab, setActiveTab] = useState("prices");
@@ -46,19 +64,12 @@ export default function PricingCouponsPage() {
 
   // Queries
   const {
-    data: pricesData,
+    data: typesData,
     isLoading: pricesLoading,
     refetch: refetchPrices,
   } = useQuery({
-    queryKey: ["platform", "prices"],
-    queryFn: () => apiGetPlanPrices().then((r) => r.data),
-  });
-
-  const {
-    data: plansData,
-  } = useQuery({
-    queryKey: ["platform", "plans"],
-    queryFn: () => apiGetPlans().then((r) => r.data),
+    queryKey: ["platform", "tenant-types"],
+    queryFn: () => apiGetTenantTypes().then((r) => r.data),
   });
 
   const {
@@ -70,8 +81,8 @@ export default function PricingCouponsPage() {
     queryFn: () => apiGetCoupons({ page: couponPage, limit: 15 }).then((r) => r.data),
   });
 
-  const prices = (pricesData || []).filter((p) => p.cycle !== "lifetime");
-  const plans = plansData || [];
+  const types = (typesData || []).filter((t) => t.visibility !== "archived");
+  const prices = flattenTypePrices(types);
   const coupons = Array.isArray(couponsData) ? couponsData : couponsData?.coupons || [];
   const couponsPagination = couponsData?.pagination || {
     total: coupons.length,
@@ -80,14 +91,30 @@ export default function PricingCouponsPage() {
     totalPages: 1,
   };
 
-  // Toggle Sales
-  const handleToggleSales = async (price) => {
+  const handleToggleSales = async (row) => {
     try {
-      const res = await apiTogglePlanPriceSales(price._id);
-      platformToast.success(res.data?.message || "Price sales status updated");
+      const nextPrices = [3, 6, 12].map((period) => {
+        const existing = (row.type.prices || []).find((p) => Number(p.periodMonths) === period);
+        if (period === row.periodMonths) {
+          return {
+            periodMonths: period,
+            amount: Number(existing?.amount) || Number(row.amount) || 0,
+            currency: "EGP",
+            isActive: !row.isActive,
+          };
+        }
+        return {
+          periodMonths: period,
+          amount: Number(existing?.amount) || 0,
+          currency: existing?.currency || "EGP",
+          isActive: existing?.isActive !== false,
+        };
+      });
+      await apiUpdateTenantType(row.typeId, { prices: nextPrices });
+      platformToast.success(row.isActive ? "Period price closed for sales" : "Period price opened for sales");
       refetchPrices();
     } catch (err) {
-      platformToast.error(err?.message || "Failed to toggle sales status");
+      platformToast.error(err?.response?.data?.message || err?.message || "Failed to toggle sales status");
     }
   };
 
@@ -98,14 +125,14 @@ export default function PricingCouponsPage() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-semibold tracking-tight text-[var(--platform-text-primary)]">
-              Pricing Matrices & Coupons
+              Type prices & coupons
             </h1>
             <Badge variant="neutral" size="sm" className="font-mono">
-              Live Commercial Rules
+              3 / 6 / 12 months
             </Badge>
           </div>
           <p className="text-xs text-[var(--platform-text-muted)] mt-1">
-            Manage EGP billing cadences and checkout promotions.
+            Template prices on tenant types (Gym, Academy, custom). Per-tenant overrides stay on the tenant.
           </p>
         </div>
 
@@ -128,7 +155,7 @@ export default function PricingCouponsPage() {
             }}
           >
             <Plus className="w-4 h-4 mr-1.5" />
-            New Price Tier
+            Edit type price
           </Button>
         </div>
       </div>
@@ -177,7 +204,7 @@ export default function PricingCouponsPage() {
       <Tabs value={activeTab} onChange={setActiveTab}>
         <TabsList>
           <TabTrigger value="prices">
-            Plan Price Tiers ({prices.length})
+            Type period prices ({prices.length})
           </TabTrigger>
           <TabTrigger value="coupons">
             Promotional Coupons ({couponsPagination.total || coupons.length})
@@ -195,15 +222,15 @@ export default function PricingCouponsPage() {
           ) : prices.length === 0 ? (
             <EmptyState
               icon={DollarSign}
-              title="No price matrices authored"
-              description="Define pricing for any month or year duration length."
+              title="No type prices yet"
+              description="Seed Gym and Academy types, or set 3/6/12 month template prices here."
               action={
                 <Button
                   size="sm"
                   variant="primary"
                   onClick={() => setPriceModalOpen(true)}
                 >
-                  Create Price Tier
+                  Edit type price
                 </Button>
               }
             />
@@ -212,39 +239,35 @@ export default function PricingCouponsPage() {
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-[var(--platform-border-subtle)] bg-[var(--platform-canvas)] text-[var(--platform-text-muted)] font-semibold uppercase tracking-wider text-[11px]">
-                    <th className="py-3 px-4">Plan</th>
-                    <th className="py-3 px-4">Duration</th>
+                    <th className="py-3 px-4">Tenant type</th>
+                    <th className="py-3 px-4">Period</th>
                     <th className="py-3 px-4">Amount</th>
-                    <th className="py-3 px-4">Validity</th>
                     <th className="py-3 px-4 text-center">Sales Status</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--platform-border-subtle)]">
                   {prices.map((p) => {
-                    const planName = p.planId?.name || "Unknown Plan";
-                    const planKey = p.planId?.key || "unknown";
-
                     return (
                       <tr
-                        key={p._id}
+                        key={p.id}
                         className="hover:bg-[var(--platform-surface-hover)] transition-colors"
                       >
                         <td className="py-3 px-4">
                           <div className="font-medium text-[var(--platform-text-primary)]">
-                            {planName}
+                            {p.typeName}
                           </div>
                           <div className="mt-0.5">
-                            <CopyChip text={planKey} />
+                            <CopyChip text={p.typeKey} />
                           </div>
                         </td>
 
                         <td className="py-3 px-4">
                           <Badge
-                            variant={p.cycle === "yearly" ? "success" : "neutral"}
+                            variant={p.periodMonths === 12 ? "success" : "neutral"}
                             size="xs"
                           >
-                            {formatDurationLabel(p.cycle, p.intervalCount)}
+                            {p.periodMonths === 12 ? "1 year" : `${p.periodMonths} months`}
                           </Badge>
                         </td>
 
@@ -252,27 +275,13 @@ export default function PricingCouponsPage() {
                           <span className="font-mono font-semibold text-sm text-[var(--platform-text-primary)]">
                             {formatCurrency(p.amount)}
                           </span>
-                          <span className="text-[11px] text-[var(--platform-text-muted)] block">
-                            / {formatDurationLabel(p.cycle, p.intervalCount)}
-                          </span>
-                        </td>
-
-                        <td className="py-3 px-4 text-[11px] text-[var(--platform-text-secondary)]">
-                          {p.validUntil ? (
-                            <span className="flex items-center gap-1 text-[var(--platform-warning)]">
-                              <Calendar className="w-3 h-3" />
-                              Expires {formatDate(p.validUntil)}
-                            </span>
-                          ) : (
-                            <span className="text-[var(--platform-text-muted)]">Perpetual</span>
-                          )}
                         </td>
 
                         <td className="py-3 px-4 text-center">
                           <button
                             type="button"
                             onClick={() => handleToggleSales(p)}
-                            aria-label={p.isActive ? "Close sales for pricing tier" : "Open sales for pricing tier"}
+                            aria-label={p.isActive ? "Close sales for period price" : "Open sales for period price"}
                             className={`inline-flex items-center gap-1 min-h-8 px-3 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
                               p.isActive
                                 ? "bg-[var(--platform-success-surface)] text-[var(--platform-success)] border border-[var(--platform-success-border)]"
@@ -452,14 +461,14 @@ export default function PricingCouponsPage() {
         open={priceModalOpen}
         onOpenChange={setPriceModalOpen}
         priceToEdit={priceToEdit}
-        availablePlans={plans}
+        availableTypes={types}
         onSaved={refetchPrices}
       />
 
       <CreateCouponModal
         open={couponModalOpen}
         onOpenChange={setCouponModalOpen}
-        availablePlans={plans}
+        availablePlans={types}
         onSaved={refetchCoupons}
       />
     </div>

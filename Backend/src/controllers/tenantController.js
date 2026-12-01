@@ -5,7 +5,13 @@ const storageService = require("../services/storageService");
 const Tenant = require("../models/Tenant");
 const Member = require("../models/Member");
 const User = require("../models/User");
-const { getEffectiveFeatures, getEffectiveLimits, getEffectiveRoles } = require("../models/Tenant");
+const {
+    getEffectiveFeatures,
+    getEffectiveLimits,
+    getEffectiveRoles,
+    resolvePeriodMonths,
+} = require("../models/Tenant");
+const { legacyGymModeFromBehavior, resolveTenantBehavior } = require("../utils/tenantTypeBehavior");
 const {
     AREAS,
     CHECKLIST_ROLES,
@@ -28,9 +34,14 @@ const { resolveFairUseLimits, DEFAULT_CAPS } = require("../utils/fairUse");
 const { activeFeatureTrials, buildLockedFeatureCatalog } = require("../services/featurePlanLookup");
 
 function sanitizeTenantResponse(tenant, plan, usage = {}) {
-    const effectiveFeatures = getEffectiveFeatures(tenant, plan);
-    const limits = getEffectiveLimits(tenant, plan);
+    const entitlement = (tenant?.tenantTypeId && Array.isArray(tenant.tenantTypeId.features))
+        ? tenant.tenantTypeId
+        : plan;
+    const effectiveFeatures = getEffectiveFeatures(tenant, entitlement);
+    const limits = getEffectiveLimits(tenant, entitlement);
     const trials = activeFeatureTrials(tenant);
+    const behavior = resolveTenantBehavior(tenant);
+    const periodMonths = resolvePeriodMonths(tenant);
 
     const isLifetime = tenant?.billing?.cycle === "lifetime";
     const lifetimeDetails = isLifetime && tenant?.billing?.lifetime ? {
@@ -47,8 +58,12 @@ function sanitizeTenantResponse(tenant, plan, usage = {}) {
 
     const resolvedLimits = {
         ...limits,
-        ...resolveFairUseLimits(tenant, plan),
+        ...resolveFairUseLimits(tenant, entitlement),
     };
+
+    const typeDoc = tenant?.tenantTypeId && Array.isArray(tenant.tenantTypeId.features)
+        ? tenant.tenantTypeId
+        : null;
 
     return {
         id: tenant._id,
@@ -64,6 +79,7 @@ function sanitizeTenantResponse(tenant, plan, usage = {}) {
             : null,
         billing: {
             cycle: tenant?.billing?.cycle || "monthly",
+            periodMonths,
             isLifetime,
             lifetime: lifetimeDetails,
             deposit: tenant?.billing?.deposit && tenant.billing.deposit.status
@@ -83,14 +99,22 @@ function sanitizeTenantResponse(tenant, plan, usage = {}) {
                 }
                 : null,
         },
-        plan: plan ? {
-            id: plan._id,
-            key: plan.key,
-            name: plan.name,
-            allowedRoles: plan.allowedRoles || [],
+        // Keep `plan` shape for older clients; prefer tenantType going forward.
+        plan: entitlement ? {
+            id: entitlement._id,
+            key: entitlement.key,
+            name: entitlement.name,
+            allowedRoles: entitlement.allowedRoles || [],
+        } : null,
+        tenantType: typeDoc ? {
+            id: typeDoc._id,
+            key: typeDoc.key,
+            name: typeDoc.name,
+            behavior,
+            allowedRoles: typeDoc.allowedRoles || [],
         } : null,
         effectiveFeatures,
-        effectiveRoles: getEffectiveRoles(tenant, plan),
+        effectiveRoles: getEffectiveRoles(tenant, entitlement),
         activeFeatureTrials: trials,
         featureVisibility: {
             showOutOfPlan: Array.isArray(tenant.featureVisibility?.showOutOfPlan)
@@ -118,7 +142,7 @@ function sanitizeTenantResponse(tenant, plan, usage = {}) {
             enabledActivities: tenant.settings?.enabledActivities || [
                 "gym", "crossfit", "box", "mma", "kickboxing", "calisthenics",
             ],
-            gymMode: tenant.settings?.gymMode === "gym_classes" ? "gym_classes" : "gym",
+            gymMode: legacyGymModeFromBehavior(behavior),
             defaultClassDropInPrice: Number(tenant.settings?.defaultClassDropInPrice) || 0,
             defaultOpenGymDropInPrice: Number(tenant.settings?.defaultOpenGymDropInPrice) || 0,
             whatsapp: {
@@ -162,17 +186,22 @@ const getMyTenant = async (req, res) => {
         }
 
         const tenant = await runAsPlatform(async () => {
-            return await Tenant.findById(tenantId).populate("planId");
+            const { populateEntitlement } = require("../utils/entitlementLoader");
+            return populateEntitlement(Tenant.findById(tenantId));
         });
 
         if (!tenant) {
             return res.status(404).json({ message: "Tenant not found" });
         }
 
-        // Make sure newly registered feature keys were backfilled onto plans before
+        // Make sure newly registered feature keys were backfilled onto types/plans before
         // we report this gym's effective features.
         await require("../services/featureSync").ensureSynced();
-        if (tenant.planId?._id && mongoose.connection.readyState === 1) {
+        if (tenant.tenantTypeId?._id && mongoose.connection.readyState === 1) {
+            const TenantType = require("../models/TenantType");
+            const freshType = await runAsPlatform(async () => TenantType.findById(tenant.tenantTypeId._id));
+            if (freshType) tenant.tenantTypeId = freshType;
+        } else if (tenant.planId?._id && mongoose.connection.readyState === 1) {
             const Plan = require("../models/Plan");
             const freshPlan = await runAsPlatform(async () => Plan.findById(tenant.planId._id));
             if (freshPlan) tenant.planId = freshPlan;
@@ -199,7 +228,8 @@ const getMyTenant = async (req, res) => {
             ? await Location.countDocuments({}).catch(() => 0)
             : 0;
 
-        const response = sanitizeTenantResponse(tenant, tenant.planId, {
+        const entitlement = tenant.tenantTypeId || tenant.planId;
+        const response = sanitizeTenantResponse(tenant, entitlement, {
             members: membersCount,
             staff: staffCount,
             branches: branchCount,

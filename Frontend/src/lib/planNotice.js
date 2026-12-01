@@ -1,4 +1,4 @@
-/** Plan prompts shown in the tenant app: overdue payment, trial ending, caps nearly used. */
+/** Subscription prompts shown in the tenant app: overdue payment, trial ending, caps nearly used. */
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WARN_RATIO = 0.8;
 const CAPS = [
@@ -15,7 +15,7 @@ export function dismissKey(tenantId, kind) {
   return `ff_plan_banner:${tenantId}:${kind}:${todayKey()}`;
 }
 
-/** The single most urgent plan message for this gym, or null. */
+/** The single most urgent subscription message for this gym, or null. */
 export function pickPlanNotice(tenant, now = new Date()) {
   if (!tenant || tenant.billing?.isLifetime) return null;
 
@@ -48,8 +48,8 @@ export function pickPlanNotice(tenant, now = new Date()) {
       tone: 'danger',
       text: graceEndsAt
         ? `Your subscription payment is overdue. The workspace will be suspended on ${graceEndsAt.toLocaleDateString()} unless payment is received.`
-        : 'Your subscription payment is overdue. Renew now to avoid suspension.',
-      cta: 'Renew plan',
+        : 'Your subscription payment is overdue. Contact Forma support to renew.',
+      cta: 'Contact support',
     };
   }
 
@@ -60,9 +60,9 @@ export function pickPlanNotice(tenant, now = new Date()) {
         kind: `trial_${daysLeft}`,
         tone: daysLeft <= 1 ? 'danger' : 'warning',
         text: daysLeft === 0
-          ? 'Your free trial ends today. Choose a plan to keep access to your members and data.'
-          : `Your free trial ends in ${daysLeft} day${daysLeft === 1 ? '' : 's'}. Choose a plan to keep access to your members and data.`,
-        cta: 'Choose a plan',
+          ? 'Your free trial ends today. Contact Forma support to renew and keep access to your members and data.'
+          : `Your free trial ends in ${daysLeft} day${daysLeft === 1 ? '' : 's'}. Contact Forma support to renew and keep access to your members and data.`,
+        cta: 'Contact support',
       };
     }
   }
@@ -83,22 +83,22 @@ export function pickPlanNotice(tenant, now = new Date()) {
     return {
       kind: `cap_over_${worst.key}`,
       tone: 'danger',
-      text: `You have ${worst.used} ${worst.noun} but your plan allows ${worst.max}. You can't add more until you remove ${worst.used - worst.max} or upgrade.`,
-      cta: 'Upgrade plan',
+      text: `You have ${worst.used} ${worst.noun} but your limit is ${worst.max}. Remove ${worst.used - worst.max} or contact platform support.`,
+      cta: 'Contact support',
     };
   }
   if (worst.ratio >= 1) {
     return {
       kind: `cap_full_${worst.key}`,
       tone: 'danger',
-      text: `You have used all ${worst.max} ${worst.noun} on your plan. Upgrade to add more.`,
-      cta: 'Upgrade plan',
+      text: `You've reached the limit of ${worst.max} ${worst.noun}. Remove unused records or contact platform support.`,
+      cta: 'Contact support',
     };
   }
   return {
     kind: `cap_near_${worst.key}_${worst.ratio >= 0.95 ? 95 : 80}`,
     tone: 'warning',
-    text: `You are using ${worst.used} of ${worst.max} ${worst.noun} on your plan (${Math.round(worst.ratio * 100)}%). Upgrade before you hit the limit.`,
-    cta: 'See plans',
+    text: `You are using ${worst.used} of ${worst.max} ${worst.noun} (${Math.round(worst.ratio * 100)}%). Contact platform support before you hit the limit.`,
+    cta: 'Contact support',
   };
 }

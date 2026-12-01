@@ -7,15 +7,21 @@ import { Select } from "../../ui/Select";
 import { Checkbox } from "../../ui/Checkbox";
 import { Callout } from "../../ui/Callout";
 import { CopyChip } from "../../ui/CopyChip";
-import { apiOnboardTenant, apiGetPlans } from "../../lib/api/endpoints";
+import { apiOnboardTenant, apiGetTenantTypes } from "../../lib/api/endpoints";
 import { platformToast } from "../../ui/Toast";
 import { isValidSlug, isValidEmail } from "../../lib/utils/validation";
 
+const PERIOD_OPTIONS = [
+  { value: "3", label: "3 months" },
+  { value: "6", label: "6 months" },
+  { value: "12", label: "1 year" },
+];
+
 export function OnboardTenantModal({ isOpen, onClose, onSuccess }) {
   const [loading, setLoading] = useState(false);
-  const [plans, setPlans] = useState([]);
+  const [types, setTypes] = useState([]);
   const [error, setError] = useState("");
-  const [credentials, setCredentials] = useState(null); // { tenant, owner, invite }
+  const [credentials, setCredentials] = useState(null);
 
   const [form, setForm] = useState({
     name: "",
@@ -23,14 +29,12 @@ export function OnboardTenantModal({ isOpen, onClose, onSuccess }) {
     ownerName: "",
     ownerEmail: "",
     ownerUsername: "",
-    planKey: "basic",
-    cycle: "monthly",
-    intervalCount: 1,
+    typeKey: "gym",
+    periodMonths: 3,
     trialDays: 14,
-    amountPaid: 0,
+    customPrice: "",
     currency: "EGP",
     showcase: false,
-    gymMode: "gym",
   });
 
   useEffect(() => {
@@ -43,24 +47,23 @@ export function OnboardTenantModal({ isOpen, onClose, onSuccess }) {
         ownerName: "",
         ownerEmail: "",
         ownerUsername: "",
-        planKey: "basic",
-        cycle: "monthly",
-        intervalCount: 1,
+        typeKey: "gym",
+        periodMonths: 3,
         trialDays: 14,
-        amountPaid: 0,
+        customPrice: "",
         currency: "EGP",
         showcase: false,
-        gymMode: "gym",
       });
 
-      apiGetPlans()
+      apiGetTenantTypes()
         .then((res) => {
-          const list = res.data || [];
-          setPlans(list);
-          // Plans are admin-defined, so don't assume "basic" exists.
-          setForm((prev) => (list.length && !list.some((p) => p.key === prev.planKey)
-            ? { ...prev, planKey: list[0].key }
-            : prev));
+          const list = (res.data || []).filter((t) => t.isActive !== false && t.visibility !== "archived");
+          setTypes(list);
+          setForm((prev) =>
+            list.length && !list.some((t) => t.key === prev.typeKey)
+              ? { ...prev, typeKey: list[0].key }
+              : prev
+          );
         })
         .catch(() => {});
     }
@@ -77,6 +80,11 @@ export function OnboardTenantModal({ isOpen, onClose, onSuccess }) {
       slug: prev.slug === "" || prev.slug === prev.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") ? slug : prev.slug,
     }));
   };
+
+  const selectedType = types.find((t) => t.key === form.typeKey);
+  const templatePrice = (selectedType?.prices || []).find(
+    (p) => Number(p.periodMonths) === Number(form.periodMonths) && p.isActive !== false
+  );
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -126,16 +134,20 @@ export function OnboardTenantModal({ isOpen, onClose, onSuccess }) {
       return;
     }
 
-    const paid = Number(form.amountPaid);
-    if (isNaN(paid) || paid < 0) {
-      setError("Amount paid must be a non-negative number.");
+    const periodMonths = Number(form.periodMonths);
+    if (![3, 6, 12].includes(periodMonths)) {
+      setError("Billing period must be 3, 6, or 12 months.");
       return;
     }
 
-    const intervalCount = Math.floor(Number(form.intervalCount));
-    if (!Number.isFinite(intervalCount) || intervalCount < 1) {
-      setError("Interval count must be a whole number of at least 1.");
-      return;
+    let priceOverride;
+    if (form.customPrice !== "" && form.customPrice != null) {
+      const amount = Number(form.customPrice);
+      if (!Number.isFinite(amount) || amount < 0) {
+        setError("Custom price must be a non-negative number.");
+        return;
+      }
+      priceOverride = { amount, note: "Set during onboard" };
     }
 
     setLoading(true);
@@ -143,19 +155,16 @@ export function OnboardTenantModal({ isOpen, onClose, onSuccess }) {
 
     try {
       const res = await apiOnboardTenant({
-        ...form,
         name: nameTrim,
         slug: slugTrim,
         ownerEmail: emailTrim,
         ownerName: form.ownerName.trim(),
         ownerUsername: ownerUsername || undefined,
+        typeKey: form.typeKey,
+        periodMonths,
         trialDays: trial,
-        amountPaid: paid,
-        intervalCount,
+        priceOverride,
         purpose: form.showcase ? "showcase" : "customer",
-        settings: {
-          gymMode: form.gymMode === "gym_classes" ? "gym_classes" : "gym",
-        },
       });
 
       platformToast.success(`Gym '${res.data.tenant.name}' successfully onboarded!`);
@@ -168,7 +177,6 @@ export function OnboardTenantModal({ isOpen, onClose, onSuccess }) {
     }
   };
 
-  // If successfully onboarded, display the operator credentials dialog
   if (credentials) {
     return (
       <Dialog
@@ -250,7 +258,7 @@ export function OnboardTenantModal({ isOpen, onClose, onSuccess }) {
       isOpen={isOpen}
       onClose={onClose}
       title="Onboard New Gym Tenant"
-      description="Create a new gym organization with its initial administrator and subscription tier."
+      description="Create a new gym organization with its initial administrator, tenant type, and billing period."
       size="md"
       footer={
         <>
@@ -321,54 +329,50 @@ export function OnboardTenantModal({ isOpen, onClose, onSuccess }) {
           helperText="Optional. Leave blank to auto-generate from the owner name."
         />
 
-        <Select
-          label="Gym type"
-          value={form.gymMode}
-          onChange={(e) => setForm({
-            ...form,
-            gymMode: e.target.value === "gym_classes" ? "gym_classes" : "gym",
-          })}
-          options={[
-            { value: "gym", label: "Gym (open floor only)" },
-            { value: "gym_classes", label: "Gym + Classes" },
-          ]}
-          helperText="Gym + Classes unlocks the class catalog and package inclusions."
-        />
-
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Select
-            label="Plan"
-            value={form.planKey}
-            onChange={(e) => setForm({ ...form, planKey: e.target.value })}
-            options={plans.map((p) => ({ value: p.key, label: p.name }))}
+            label="Tenant type"
+            value={form.typeKey}
+            onChange={(e) => setForm({ ...form, typeKey: e.target.value })}
+            options={
+              types.length
+                ? types.map((t) => ({ value: t.key, label: t.name }))
+                : [
+                    { value: "gym", label: "Gym" },
+                    { value: "academy", label: "Academy" },
+                  ]
+            }
+            helperText="Gym includes classes; Academy is open-gym drop-ins with Owner/GM/Sales."
           />
 
+          <Select
+            label="Billing period"
+            value={String(form.periodMonths)}
+            onChange={(e) => setForm({ ...form, periodMonths: Number(e.target.value) })}
+            options={PERIOD_OPTIONS}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Input
             label="Trial Period (Days)"
             type="number"
             value={form.trialDays}
             onChange={(e) => setForm({ ...form, trialDays: e.target.value })}
           />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Select
-            label="Duration Unit"
-            value={form.cycle}
-            onChange={(e) => setForm({ ...form, cycle: e.target.value })}
-            options={[
-              { value: "monthly", label: "Months" },
-              { value: "yearly", label: "Years" },
-            ]}
-          />
 
           <Input
-            label="Interval Count"
+            label="Custom price (optional)"
             type="number"
-            min="1"
-            step="1"
-            value={form.intervalCount}
-            onChange={(e) => setForm({ ...form, intervalCount: e.target.value })}
+            min="0"
+            placeholder={templatePrice ? String(templatePrice.amount) : "Type template"}
+            value={form.customPrice}
+            onChange={(e) => setForm({ ...form, customPrice: e.target.value })}
+            helperText={
+              templatePrice
+                ? `Template: ${templatePrice.amount} ${templatePrice.currency || "EGP"} for ${form.periodMonths}m`
+                : "Leave blank to use the type template price"
+            }
           />
         </div>
 

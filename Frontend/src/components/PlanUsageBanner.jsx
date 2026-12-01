@@ -43,10 +43,10 @@ function localizeNotice(notice, tenant, t, fmtDate, fmtNumber) {
   }
   if (kind.startsWith('trial_')) {
     const days = Number(kind.slice('trial_'.length));
-    if (days === 0) return t('Your free trial ends today. Choose a plan to keep access to your members and data.');
-    if (days === 1) return t('Your free trial ends in 1 day. Choose a plan to keep access to your members and data.');
-    if (days === 2) return t('Your free trial ends in 2 days. Choose a plan to keep access to your members and data.');
-    return t('Your free trial ends in {count} days. Choose a plan to keep access to your members and data.', { count: fmtNumber(days) });
+    if (days === 0) return t('Your free trial ends today. Contact Forma support to renew and keep access to your members and data.');
+    if (days === 1) return t('Your free trial ends in 1 day. Contact Forma support to renew and keep access to your members and data.');
+    if (days === 2) return t('Your free trial ends in 2 days. Contact Forma support to renew and keep access to your members and data.');
+    return t('Your free trial ends in {count} days. Contact Forma support to renew and keep access to your members and data.', { count: fmtNumber(days) });
   }
   const match = /^cap_(over|full|near)_([a-z]+)/.exec(kind);
   if (match && CAP_NOUNS[match[2]]) {
@@ -56,14 +56,14 @@ function localizeNotice(notice, tenant, t, fmtDate, fmtNumber) {
     const used = Number(tenant?.usage?.[key]) || 0;
     const noun = t(CAP_NOUNS[key]);
     if (match[1] === 'over') {
-      return t('You have {used} {noun} but your plan allows {max}. You can\'t add more until you remove {extra} or upgrade.', {
+      return t('You have {used} {noun} but your limit is {max}. Remove {extra} or contact platform support.', {
         used: fmtNumber(used), noun, max: fmtNumber(max), extra: fmtNumber(used - max),
       });
     }
     if (match[1] === 'full') {
-      return t('You have used all {max} {noun} on your plan. Upgrade to add more.', { max: fmtNumber(max), noun });
+      return t("You've reached the limit of {max} {noun}. Remove unused records or contact platform support.", { max: fmtNumber(max), noun });
     }
-    return t('You are using {used} of {max} {noun} on your plan ({percent}%). Upgrade before you hit the limit.', {
+    return t('You are using {used} of {max} {noun} ({percent}%). Contact platform support before you hit the limit.', {
       used: fmtNumber(used), max: fmtNumber(max), noun, percent: fmtNumber(Math.round((used / max) * 100)),
     });
   }

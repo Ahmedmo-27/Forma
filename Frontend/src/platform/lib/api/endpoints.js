@@ -81,6 +81,9 @@ export const apiUpdateTenantPurpose = (id, purpose, signal) =>
 export const apiUpdateTenantGymMode = (id, gymMode, signal) =>
   platformClient.patch(`/tenants/${id}/gym-mode`, { gymMode }, { signal });
 
+export const apiUpdateTenantBilling = (id, data, signal) =>
+  platformClient.patch(`/tenants/${id}/billing`, data, { signal });
+
 export const apiUpdateTenantLifecycle = (id, data, signal) =>
   platformClient.patch(`/tenants/${id}/lifecycle`, data, { signal });
 
@@ -128,6 +131,27 @@ export const apiGetPlanImpactPreview = (id, data, signal) =>
 
 export const apiArchivePlan = (id, data, signal) =>
   platformClient.post(`/plans/${id}/archive`, data, { signal });
+
+// ==========================================
+// 4b. Tenant Types (replaces plan tiers)
+// ==========================================
+export const apiGetTenantTypes = (signal) =>
+  platformClient.get("/tenant-types", { signal });
+
+export const apiGetTenantType = (id, signal) =>
+  platformClient.get(`/tenant-types/${id}`, { signal });
+
+export const apiGetTenantTypeAccessCatalog = (signal) =>
+  platformClient.get("/tenant-types/access-catalog", { signal });
+
+export const apiCreateTenantType = (data, signal) =>
+  platformClient.post("/tenant-types", data, { signal });
+
+export const apiUpdateTenantType = (id, data, signal) =>
+  platformClient.patch(`/tenant-types/${id}`, data, { signal });
+
+export const apiArchiveTenantType = (id, data, signal) =>
+  platformClient.post(`/tenant-types/${id}/archive`, data || {}, { signal });
 
 // ==========================================
 // 5. Pricing & Promotions

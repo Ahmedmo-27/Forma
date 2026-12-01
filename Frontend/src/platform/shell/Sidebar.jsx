@@ -69,6 +69,7 @@ function SidebarFrame({ collapsed, showMobileClose, onToggleCollapse, onCloseMob
       items: [
         { label: "Gyms & Tenants", path: "/platform/tenants", icon: Building2, permitted: canReadTenants },
         { label: "At-risk Gyms", path: "/platform/at-risk", icon: AlertTriangle, permitted: canViewAnalytics },
+        { label: "Tenant Types", path: "/platform/tenant-types", icon: Package, permitted: canManagePlans },
         { label: "Plans & Features", path: "/platform/plans-features", icon: Package, permitted: canManagePlans },
         { label: "Pricing & Coupons", path: "/platform/pricing-coupons", icon: Tags, permitted: canManagePricing },
       ],

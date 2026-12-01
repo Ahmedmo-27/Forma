@@ -74,12 +74,6 @@ const TENANT_STATUS_LABELS = {
   cancelled: tr('Cancelled'),
 };
 
-const BILLING_CYCLE_LABELS = {
-  monthly: tr('Monthly'),
-  yearly: tr('Yearly'),
-  lifetime: tr('Lifetime'),
-};
-
 function hasCap(max) {
   return max != null && Number(max) > 0;
 }
@@ -117,7 +111,18 @@ export default function TenantSettings() {
   const { t } = useI18n();
   const { fmtNumber, fmtDate } = useFormat();
   usePageTitle(t('Gym Settings'));
-  const { tenant, refreshTenant, applyTenant, applyBranding, hasFeature, loading: tenantLoading } = useTenant();
+  const {
+    tenant,
+    refreshTenant,
+    applyTenant,
+    applyBranding,
+    hasFeature,
+    loading: tenantLoading,
+    isGymClassesMode,
+    allowsOpenGymDropIns,
+    allowsClassDropIns,
+    tenantType,
+  } = useTenant();
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const settingsTab = searchParams.get('tab');
@@ -146,7 +151,6 @@ export default function TenantSettings() {
   const [packageTransferFee, setPackageTransferFee] = useState('0');
   const [activities, setActivities] = useState(KNOWN_ACTIVITIES);
   const [customActivity, setCustomActivity] = useState('');
-  const [gymMode, setGymMode] = useState('gym');
   const [defaultClassDropInPrice, setDefaultClassDropInPrice] = useState('0');
   const [defaultOpenGymDropInPrice, setDefaultOpenGymDropInPrice] = useState('0');
 
@@ -182,7 +186,6 @@ export default function TenantSettings() {
       if (tenant.settings.enabledActivities?.length > 0) {
         setActivities(tenant.settings.enabledActivities);
       }
-      setGymMode(tenant.settings.gymMode === 'gym_classes' ? 'gym_classes' : 'gym');
       setDefaultClassDropInPrice(String(tenant.settings.defaultClassDropInPrice ?? 0));
       setDefaultOpenGymDropInPrice(String(tenant.settings.defaultOpenGymDropInPrice ?? 0));
     }
@@ -386,7 +389,6 @@ export default function TenantSettings() {
         },
         packageTransferFee: transferFee,
         enabledActivities: activities,
-        gymMode,
         defaultClassDropInPrice: Number(defaultClassDropInPrice) || 0,
         defaultOpenGymDropInPrice: Number(defaultOpenGymDropInPrice) || 0,
         settings: {
@@ -402,7 +404,6 @@ export default function TenantSettings() {
           },
           packageTransferFee: transferFee,
           enabledActivities: activities,
-          gymMode,
           defaultClassDropInPrice: Number(defaultClassDropInPrice) || 0,
           defaultOpenGymDropInPrice: Number(defaultOpenGymDropInPrice) || 0,
         },
@@ -492,7 +493,6 @@ export default function TenantSettings() {
   const logoFile = logoKey ? String(logoKey).split(/[/\\]/).pop() : null;
   const logoUrl = logoFile ? `${apiOrigin}/uploads/${encodeURIComponent(logoFile)}` : '/forma-favicon.png';
 
-  const plan = tenant?.plan;
   const usage = tenant?.usage || {};
   const limits = tenant?.limits || tenant?.effectiveLimits || {};
 
@@ -573,7 +573,7 @@ export default function TenantSettings() {
                         : tabItem.badge === 'qr'
                           ? t('QR Code Pending')
                           : tabItem.badge === 'outside'
-                            ? t('Outside current plan')
+                            ? t('Feature not available')
                             : t('Not Linked')
                     }
                   />
@@ -995,42 +995,38 @@ export default function TenantSettings() {
               </div>
             </Card>
 
-            <Card>
-              <CardHeader
-                title={t('Gym type')}
-                sub={t('Gym is open-floor memberships only. Gym + Classes unlocks a class catalog, package inclusions, and class attendance at check-in.')}
-              />
-              <div style={{ marginTop: 16, maxWidth: 420 }}>
-                <Select
-                  label={t('Facility mode')}
-                  value={gymMode}
-                  onChange={(e) => setGymMode(e.target.value === 'gym_classes' ? 'gym_classes' : 'gym')}
-                >
-                  <option value="gym">{t('Gym')}</option>
-                  <option value="gym_classes">{t('Gym + Classes')}</option>
-                </Select>
-              </div>
-              {gymMode === 'gym_classes' && (
+            {(allowsOpenGymDropIns || allowsClassDropIns || isGymClassesMode) && (
+              <Card>
+                <CardHeader
+                  title={t('Drop-in defaults')}
+                  sub={t('Default day-use prices for your facility type ({type}). Contact platform support to change type.', {
+                    type: tenantType?.name || (isGymClassesMode ? t('Gym') : t('Academy')),
+                  })}
+                />
                 <div style={{ marginTop: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, maxWidth: 560 }}>
-                  <Input
-                    label={t('Default open gym / day-use ({currency})', { currency })}
-                    type="number"
-                    min="0"
-                    value={defaultOpenGymDropInPrice}
-                    onChange={(e) => setDefaultOpenGymDropInPrice(e.target.value)}
-                    hint={t('Used when a branch has no override')}
-                  />
-                  <Input
-                    label={t('Default class drop-in ({currency})', { currency })}
-                    type="number"
-                    min="0"
-                    value={defaultClassDropInPrice}
-                    onChange={(e) => setDefaultClassDropInPrice(e.target.value)}
-                    hint={t('Used when a class has no override')}
-                  />
+                  {allowsOpenGymDropIns && (
+                    <Input
+                      label={t('Default open gym / day-use ({currency})', { currency })}
+                      type="number"
+                      min="0"
+                      value={defaultOpenGymDropInPrice}
+                      onChange={(e) => setDefaultOpenGymDropInPrice(e.target.value)}
+                      hint={t('Used when a branch has no override')}
+                    />
+                  )}
+                  {allowsClassDropIns && (
+                    <Input
+                      label={t('Default class drop-in ({currency})', { currency })}
+                      type="number"
+                      min="0"
+                      value={defaultClassDropInPrice}
+                      onChange={(e) => setDefaultClassDropInPrice(e.target.value)}
+                      hint={t('Used when a class has no override')}
+                    />
+                  )}
                 </div>
-              )}
-            </Card>
+              </Card>
+            )}
 
             <Card>
               <CardHeader title={t('Enabled Activity Offerings')} sub={t('Define which workout and class types are available when configuring packages')} />
@@ -1104,7 +1100,7 @@ export default function TenantSettings() {
                     i
                   </div>
                   <h3 style={{ fontSize: 17, fontWeight: 700, color: 'var(--t1)', margin: '0 0 8px' }}>
-                    {t('WhatsApp is outside your current plan')}
+                    {t('WhatsApp is not available for your gym')}
                   </h3>
                   <p style={{ fontSize: 14, color: 'var(--t3)', maxWidth: 480, margin: '0 auto 16px', lineHeight: 1.5 }}>
                     {t('This feature is not included in your gym’s plan. You can keep customizing other settings. Ask your platform administrator to add WhatsApp if you need it.')}
@@ -1122,7 +1118,13 @@ export default function TenantSettings() {
                       color: 'var(--t2, #4B5563)',
                     }}
                   >
-                    {t('Current Tier:')} <span style={{ color: 'var(--navy)' }}>{plan?.name || t('Standard')}</span>
+                    {t('Billing period:')} <span style={{ color: 'var(--navy)' }}>{
+                      tenant?.billing?.periodMonths === 12
+                        ? t('1 year')
+                        : tenant?.billing?.periodMonths
+                          ? t('{n} months', { n: tenant.billing.periodMonths })
+                          : (tenant?.billing?.cycle === 'yearly' ? t('1 year') : t('Contact support'))
+                    }</span>
                   </div>
                   <div style={{ marginTop: 18 }}>
                     <Btn variant="outline" size="sm" onClick={() => setActiveTab('plan')}>
@@ -1387,7 +1389,7 @@ export default function TenantSettings() {
                   }} />
                 </div>
                 <div style={{ marginTop: 8, fontSize: 12, color: '#6B7280' }}>
-                  {t('Quotas reset at the start of each calendar month based on your gym’s current plan ({plan}).', { plan: plan?.name || t('Standard') })}
+                  {t('Quotas reset at the start of each calendar month.')}
                 </div>
               </div>
             </Card>
@@ -1414,8 +1416,13 @@ export default function TenantSettings() {
                     </h3>
                   </div>
                   <p style={{ margin: '4px 0 0', fontSize: 13, color: '#6B7280' }}>
-                    {t('Current Plan:')} <strong>{plan?.name || t('Standard Plan')}</strong>
-                    {' • '}{t('Billing Cycle: {cycle}', { cycle: tenant?.billing?.cycle ? (BILLING_CYCLE_LABELS[tenant.billing.cycle] ? t(BILLING_CYCLE_LABELS[tenant.billing.cycle]) : tenant.billing.cycle) : t('Monthly') })}
+                    {t('Billing period:')} <strong>{
+                      tenant?.billing?.periodMonths === 12
+                        ? t('1 year')
+                        : tenant?.billing?.periodMonths
+                          ? t('{n} months', { n: tenant.billing.periodMonths })
+                          : (tenant?.billing?.cycle === 'yearly' ? t('1 year') : t('Contact support'))
+                    }</strong>
                   </p>
                 </div>
               </div>
@@ -1428,9 +1435,15 @@ export default function TenantSettings() {
                   </div>
                 </div>
                 <div style={{ padding: 16, background: '#F9FAFB', borderRadius: 10, border: '1px solid #E5E7EB' }}>
-                  <div style={{ fontSize: 12, color: '#6B7280', fontWeight: 600 }}>{t('PLAN TIER')}</div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--navy)', textTransform: 'capitalize', marginTop: 4 }}>
-                    {plan?.key || '—'}
+                  <div style={{ fontSize: 12, color: '#6B7280', fontWeight: 600 }}>{t('BILLING PERIOD')}</div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--navy)', marginTop: 4 }}>
+                    {
+                      tenant?.billing?.periodMonths === 12
+                        ? t('1 year')
+                        : tenant?.billing?.periodMonths
+                          ? t('{n} months', { n: tenant.billing.periodMonths })
+                          : (tenant?.billing?.cycle === 'yearly' ? t('1 year') : '—')
+                    }
                   </div>
                 </div>
                 <div style={{ padding: 16, background: '#F9FAFB', borderRadius: 10, border: '1px solid #E5E7EB' }}>
@@ -1456,7 +1469,7 @@ export default function TenantSettings() {
                   max={limits.storageGb}
                   unit=" GB"
                   color="#0284C7"
-                  overMessage={t('Capacity limit exceeded. Please contact platform support or upgrade your plan.')}
+                  overMessage={t('Capacity limit exceeded. Contact platform support.')}
                 />
                 <QuotaMeter
                   label={t('WhatsApp Messages (Monthly)')}
@@ -1468,7 +1481,7 @@ export default function TenantSettings() {
             </Card>
 
             <Card>
-              <CardHeader title={t('Active Features Matrix')} sub={t('Features unlocked by your plan and overrides')} />
+              <CardHeader title={t('Active Features Matrix')} sub={t('Features available for your gym')} />
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 16 }}>
                 {tenant?.effectiveFeatures?.map(feat => (
                   <span

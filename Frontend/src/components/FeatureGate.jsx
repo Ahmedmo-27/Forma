@@ -18,7 +18,7 @@ import {
 
 /**
  * Renders children when the gym has the feature (or any of a list).
- * Otherwise shows a locked-module page with plan upsell + trial request.
+ * Otherwise shows a locked-module page with neutral messaging + trial request.
  * Children never mount while the plan is unknown or the feature is off,
  * so gated APIs cannot fire Upgrade Required modals on navigation.
  */
@@ -105,7 +105,6 @@ export default function FeatureGate({ feature, fallback, children }) {
     return fallback;
   }
 
-  const planName = catalogRow?.availableOnPlan?.name;
   const displayName = catalogRow?.name || featureLabel;
 
   async function submitRequest(e) {
@@ -184,21 +183,13 @@ export default function FeatureGate({ feature, fallback, children }) {
           i
         </div>
         <h3 style={{ fontSize: 18, fontWeight: 700, color: '#111827', marginBottom: 8 }}>
-          {t('Outside current plan')}
+          {t('Feature not available')}
         </h3>
         <p style={{ fontSize: 14, color: '#6B7280', maxWidth: 480, margin: '0 auto 12px', lineHeight: 1.5 }}>
-          {t('“{feature}” is not included in your gym’s plan.', { feature: displayName })}
+          {t('“{feature}” is not available for your gym. Contact your platform administrator if you need it enabled.', { feature: displayName })}
         </p>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginBottom: 20 }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 14px', borderRadius: 20, background: '#F3F4F6', fontSize: 12, fontWeight: 600, color: '#4B5563' }}>
-            {t('Current Tier:')} <span style={{ color: 'var(--navy)' }}>{plan?.name || t('Standard')}</span>
-          </div>
-          {planName ? (
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 14px', borderRadius: 20, background: 'rgba(37, 99, 235, 0.08)', fontSize: 12, fontWeight: 600, color: '#1D4ED8' }}>
-              {t('Available on')} {planName}
-            </div>
-          ) : null}
           {activeTrial?.endsAt ? (
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 14px', borderRadius: 20, background: '#FEF3C7', fontSize: 12, fontWeight: 600, color: '#92400E' }}>
               {t('Previous trial ended')} {formatTrialEndsAt(activeTrial.endsAt)}

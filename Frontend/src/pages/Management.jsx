@@ -75,7 +75,7 @@ export default function Management() {
   usePageTitle(t('Management'));
   const { user } = useAuth();
 
-  const { hasFeature, isGymClassesMode } = useTenant();
+  const { hasFeature, isGymClassesMode, allowsOpenGymDropIns, allowsClassDropIns } = useTenant();
 
   // Each card needs the person's access key AND the gym's plan feature for its page.
   const allow = (key, to) => hasAccess(user, key) && routeFeatureAllowed(hasFeature, to);
@@ -86,8 +86,8 @@ export default function Management() {
     classes: isGymClassesMode && allow('packages', '/sales/classes'),
     classCategories: isGymClassesMode && allow('packages', '/sales/class-categories'),
     schedule: isGymClassesMode && allow('packages', '/sales/schedule'),
-    dropInPricing: isGymClassesMode && allow('packages', '/sales/drop-in-pricing'),
-    dropIns: isGymClassesMode && allow(['check_in', 'packages'], '/sales/drop-ins'),
+    dropInPricing: (allowsOpenGymDropIns || allowsClassDropIns) && allow('packages', '/sales/drop-in-pricing'),
+    dropIns: (allowsOpenGymDropIns || allowsClassDropIns) && allow(['check_in', 'packages'], '/sales/drop-ins'),
     whatsapp: allow('whatsapp_templates', whatsappTo),
     salesTeam: allow('sales_team', '/sales/team'),
     staff: allow('staff', '/sales/staff'),

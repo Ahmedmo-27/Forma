@@ -27,6 +27,12 @@ const manualPaymentSchema = new mongoose.Schema(
             min: 1,
             default: 1,
         },
+        // Preferred billable period for type-based pricing (3|6|12).
+        periodMonths: {
+            type: Number,
+            enum: [3, 6, 12, null],
+            default: null,
+        },
         amount: {
             type: Number,
             required: true,

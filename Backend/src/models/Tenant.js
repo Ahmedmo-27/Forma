@@ -92,8 +92,25 @@ const tenantDepositSchema = new mongoose.Schema(
     { _id: false }
 );
 
+const priceOverrideSchema = new mongoose.Schema(
+    {
+        amount: { type: Number, min: 0, required: true },
+        currency: { type: String, default: "EGP", uppercase: true, trim: true },
+        note: { type: String, default: "", maxlength: 500 },
+        updatedAt: { type: Date, default: Date.now },
+    },
+    { _id: false }
+);
+
 const tenantBillingSchema = new mongoose.Schema(
     {
+        // Preferred billable period: 3 | 6 | 12. Legacy cycle/intervalCount kept for reads.
+        periodMonths: {
+            type: Number,
+            enum: [3, 6, 12, null],
+            default: null,
+            index: true,
+        },
         cycle: {
             type: String,
             enum: ["monthly", "yearly", "lifetime"],
@@ -104,6 +121,11 @@ const tenantBillingSchema = new mongoose.Schema(
             type: Number,
             min: 1,
             default: 1,
+        },
+        // Per-tenant charge override; does not mutate TenantType.prices.
+        priceOverride: {
+            type: priceOverrideSchema,
+            default: null,
         },
         lifetime: {
             type: lifetimeBillingSchema,
@@ -155,15 +177,15 @@ const tenantSettingsSchema = new mongoose.Schema(
             type: [String],
             default: ["gym", "crossfit", "box", "mma", "kickboxing", "calisthenics"],
         },
-        // Facility mode: floor-only gym, or gym that also sells class packages.
+        // Legacy facility mode. Prefer TenantType.behavior; kept for read-compat during rollout.
         gymMode: {
             type: String,
-            enum: ["gym", "gym_classes"],
+            enum: ["gym", "gym_classes", "academy", "academies"],
             default: "gym",
         },
         whatsapp: { type: whatsappSettingsSchema, default: () => ({}) },
         // Reserved for per-feature tuning (options inside a module). It never turns a
-        // module on or off: access to modules comes only from plan features plus
+        // module on or off: access to modules comes only from type/plan features plus
         // featureOverrides, which super admin controls (see config/featureRegistry).
         featureConfig: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
         packageTransferFee: { type: Number, default: 0, min: 0 },
@@ -209,10 +231,19 @@ const tenantSchema = new mongoose.Schema(
             default: "customer",
             index: true,
         },
+        // Soft-deprecated: prefer tenantTypeId. Kept optional for rollout / legacy reads.
         planId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Plan",
-            required: true,
+            required: false,
+            default: null,
+        },
+        tenantTypeId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "TenantType",
+            required: false,
+            default: null,
+            index: true,
         },
         featureOverrides: {
             add: [{ type: String }],
@@ -393,16 +424,32 @@ tenantSchema.methods.getDecryptedWhatsApp = function () {
 };
 
 /**
+ * Entitlement base document: prefer populated TenantType, else legacy Plan.
+ * Callers historically pass `plan`; either shape works (features / allowedRoles / limits).
+ */
+function resolveEntitlementBase(tenant, planOrType) {
+    if (planOrType && Array.isArray(planOrType.features)) return planOrType;
+    if (tenant?.tenantTypeId && Array.isArray(tenant.tenantTypeId.features)) {
+        return tenant.tenantTypeId;
+    }
+    if (tenant?.planId && Array.isArray(tenant.planId.features)) {
+        return tenant.planId;
+    }
+    return planOrType || null;
+}
+
+/**
  * Returns effective features:
  * - If tenant has lifetime cycle and entitlementPolicy is 'snapshot' and has featureSnapshot:
  *   baseFeatures = featureSnapshot
- * - Else: baseFeatures = plan.features
+ * - Else: baseFeatures = tenantType.features (or legacy plan.features)
  * - Then apply: + overrides.add - overrides.remove
  * - Then + active featureTrials (endsAt > now)
  * - Then rollout filter
  */
-function getEffectiveFeatures(tenant, plan, now = new Date()) {
-    let baseFeaturesList = plan?.features || [];
+function getEffectiveFeatures(tenant, planOrType, now = new Date()) {
+    const base = resolveEntitlementBase(tenant, planOrType);
+    let baseFeaturesList = base?.features || [];
     if (
         tenant?.billing?.cycle === "lifetime" &&
         tenant?.billing?.lifetime?.entitlementPolicy === "snapshot" &&
@@ -432,10 +479,11 @@ function getEffectiveFeatures(tenant, plan, now = new Date()) {
 }
 
 /**
- * Returns effective allowed roles applying roleOverrides over plan.allowedRoles
+ * Returns effective allowed roles applying roleOverrides over type/plan.allowedRoles
  */
-function getEffectiveRoles(tenant, plan) {
-    const baseRoles = new Set(plan?.allowedRoles || []);
+function getEffectiveRoles(tenant, planOrType) {
+    const base = resolveEntitlementBase(tenant, planOrType);
+    const baseRoles = new Set(base?.allowedRoles || []);
     const add = tenant?.roleOverrides?.add || [];
     const remove = new Set(tenant?.roleOverrides?.remove || []);
 
@@ -446,16 +494,73 @@ function getEffectiveRoles(tenant, plan) {
 }
 
 /**
- * Returns effective limits applying limitOverrides over plan.limits
+ * Returns effective limits applying limitOverrides over type/plan.limits
  */
-function getEffectiveLimits(tenant, plan) {
-    const planLimits = plan?.limits || { maxMembers: 500, maxStaff: 10, maxBranches: 1 };
+function getEffectiveLimits(tenant, planOrType) {
+    const base = resolveEntitlementBase(tenant, planOrType);
+    const planLimits = base?.limits || { maxMembers: 500, maxStaff: 10, maxBranches: 1 };
     const overrides = tenant?.limitOverrides || {};
 
     return {
         maxMembers: overrides.maxMembers != null ? overrides.maxMembers : planLimits.maxMembers,
         maxStaff: overrides.maxStaff != null ? overrides.maxStaff : planLimits.maxStaff,
         maxBranches: overrides.maxBranches != null ? overrides.maxBranches : planLimits.maxBranches,
+    };
+}
+
+/**
+ * Billable period months for a tenant (3|6|12), derived from periodMonths or legacy cycle.
+ */
+function resolvePeriodMonths(tenant) {
+    const explicit = Number(tenant?.billing?.periodMonths);
+    if (explicit === 3 || explicit === 6 || explicit === 12) return explicit;
+    const cycle = tenant?.billing?.cycle;
+    const count = Math.max(1, Math.floor(Number(tenant?.billing?.intervalCount) || 1));
+    if (cycle === "yearly") {
+        const months = count * 12;
+        if (months === 3 || months === 6 || months === 12) return months;
+        if (months < 6) return 3;
+        if (months < 12) return 6;
+        return 12;
+    }
+    if (cycle === "monthly") {
+        if (count === 3 || count === 6 || count === 12) return count;
+        if (count <= 3) return 3;
+        if (count <= 6) return 6;
+        return 12;
+    }
+    return 12;
+}
+
+/**
+ * Charge amount = priceOverride ?? type template price for period.
+ */
+function resolveAmountDue(tenant, tenantType) {
+    const override = tenant?.billing?.priceOverride;
+    if (override && override.amount != null && Number.isFinite(Number(override.amount))) {
+        return {
+            amount: Number(override.amount),
+            currency: (override.currency || "EGP").toUpperCase(),
+            source: "override",
+            periodMonths: resolvePeriodMonths(tenant),
+        };
+    }
+    const period = resolvePeriodMonths(tenant);
+    const { resolveTypePrice } = require("./TenantType");
+    const price = resolveTypePrice(tenantType || tenant?.tenantTypeId, period);
+    if (price) {
+        return {
+            amount: Number(price.amount),
+            currency: (price.currency || "EGP").toUpperCase(),
+            source: "type",
+            periodMonths: period,
+        };
+    }
+    return {
+        amount: 0,
+        currency: "EGP",
+        source: "missing",
+        periodMonths: period,
     };
 }
 
@@ -467,3 +572,6 @@ try {
 module.exports.getEffectiveFeatures = getEffectiveFeatures;
 module.exports.getEffectiveRoles = getEffectiveRoles;
 module.exports.getEffectiveLimits = getEffectiveLimits;
+module.exports.resolveEntitlementBase = resolveEntitlementBase;
+module.exports.resolvePeriodMonths = resolvePeriodMonths;
+module.exports.resolveAmountDue = resolveAmountDue;

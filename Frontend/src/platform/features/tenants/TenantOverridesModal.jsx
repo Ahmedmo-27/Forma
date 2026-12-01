@@ -193,7 +193,7 @@ export default function TenantOverridesModal({
     (overrideMaxStaff ? 1 : 0) +
     (overrideMaxBranches ? 1 : 0);
 
-  const planName = tenant?.plan?.name || tenant?.planId?.name || "Basic Plan";
+  const planName = tenant?.tenantType?.name || tenant?.plan?.name || tenant?.planId?.name || "—";
 
   const footer = (
     <div className="flex flex-col sm:flex-row items-center justify-between gap-3 w-full">
@@ -240,7 +240,7 @@ export default function TenantOverridesModal({
       <form onSubmit={handleSaveOverrides} className="space-y-5 max-h-[72vh] overflow-y-auto pr-1">
         {error && <Callout variant="danger">{error}</Callout>}
 
-        {/* Current Tier Overview Strip */}
+        {/* Current type overview */}
         <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-lg bg-[var(--platform-surface-raised)] border border-[var(--platform-border-subtle)] text-xs">
           <div className="flex items-center gap-2">
             <span className="text-[var(--platform-text-muted)]">Base Subscription Tier:</span>
@@ -267,7 +267,7 @@ export default function TenantOverridesModal({
             Audit Reason for Override <span className="text-[var(--platform-danger)]">*</span>
           </label>
           <Input
-            placeholder="e.g. VIP client promo: granted WhatsApp integration and Sales rep role on Basic tier"
+            placeholder="e.g. VIP client promo: granted WhatsApp integration and Sales rep role"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             required

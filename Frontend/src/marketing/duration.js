@@ -31,44 +31,55 @@ export function periodMonths(cycle, intervalCount = 1) {
 export function buildDurationOptions(prices = []) {
   const map = new Map();
   for (const p of prices) {
-    if (!p?.cycle || p.cycle === "lifetime") continue;
-    const intervalCount = normalizeIntervalCount(p.intervalCount);
-    const id = durationKey(p.cycle, intervalCount);
+    if (p?.cycle === "lifetime") continue;
+    const months =
+      [3, 6, 12].includes(Number(p.periodMonths))
+        ? Number(p.periodMonths)
+        : periodMonths(p.cycle, p.intervalCount);
+    if (!months || ![3, 6, 12].includes(months)) continue;
+    const cycle = months === 12 ? "yearly" : "monthly";
+    const intervalCount = months === 12 ? 1 : months;
+    const id = durationKey(cycle, intervalCount);
     if (map.has(id)) continue;
     map.set(id, {
       id,
-      cycle: p.cycle,
+      cycle,
       intervalCount,
-      label: formatDurationLabel(p.cycle, intervalCount),
-      months: periodMonths(p.cycle, intervalCount),
+      periodMonths: months,
+      label: months === 12 ? "1 year" : `${months} months`,
+      months,
     });
   }
   return Array.from(map.values()).sort((a, b) => a.months - b.months);
 }
 
 /**
- * Savings % vs equivalent 1-month price × months for a selected duration.
+ * Savings % vs 3-month price prorated for longer periods (no monthly SKU).
  */
 export function durationSavingsPercent(prices, planKey, cycle, intervalCount) {
-  const months = periodMonths(cycle, intervalCount);
-  if (!months || months <= 1) return null;
+  const months =
+    [3, 6, 12].includes(Number(intervalCount)) && cycle === "monthly"
+      ? Number(intervalCount)
+      : periodMonths(cycle, intervalCount);
+  if (!months || months <= 3) return null;
 
-  const monthly = prices.find(
+  const baseline = prices.find(
     (p) =>
-      p.planKey === planKey &&
-      p.cycle === "monthly" &&
-      normalizeIntervalCount(p.intervalCount) === 1 &&
+      (p.planKey === planKey || p.typeKey === planKey) &&
+      (Number(p.periodMonths) === 3 ||
+        (p.cycle === "monthly" && normalizeIntervalCount(p.intervalCount) === 3)) &&
       !p.isSoldOut
   );
   const selected = prices.find(
     (p) =>
-      p.planKey === planKey &&
-      p.cycle === cycle &&
-      normalizeIntervalCount(p.intervalCount) === normalizeIntervalCount(intervalCount) &&
+      (p.planKey === planKey || p.typeKey === planKey) &&
+      (Number(p.periodMonths) === months ||
+        (p.cycle === cycle &&
+          normalizeIntervalCount(p.intervalCount) === normalizeIntervalCount(intervalCount))) &&
       !p.isSoldOut
   );
-  if (!monthly?.amount || !selected?.amount) return null;
-  const full = monthly.amount * months;
+  if (!baseline?.amount || !selected?.amount) return null;
+  const full = (baseline.amount / 3) * months;
   if (full <= selected.amount) return null;
   return Math.round((1 - selected.amount / full) * 100);
 }

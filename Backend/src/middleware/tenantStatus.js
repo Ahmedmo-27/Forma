@@ -18,9 +18,10 @@ async function enforceSubscriptionStatus(req, res, next) {
         }
 
         if (!req.tenant) {
-            const tenant = await runAsPlatform(async () => {
-                return await Tenant.findById(tenantId).populate("planId");
-            });
+            const { populateEntitlement, attachEntitlementToReq } = require("../utils/entitlementLoader");
+            const tenant = await runAsPlatform(async () =>
+                populateEntitlement(Tenant.findById(tenantId))
+            );
             if (!tenant) {
                 const message = "Gym subscription not found.";
                 return res.status(404).json({
@@ -34,8 +35,7 @@ async function enforceSubscriptionStatus(req, res, next) {
                     message,
                 });
             }
-            req.tenant = tenant;
-            req.plan = tenant.planId;
+            attachEntitlementToReq(req, tenant);
         }
 
         const tenant = req.tenant;
@@ -65,7 +65,7 @@ async function enforceSubscriptionStatus(req, res, next) {
         }
 
         if (tenant.status === "trial" && tenant.trialEndsAt && new Date(tenant.trialEndsAt) < now) {
-            const message = "Your trial period has ended. Please choose a subscription plan to continue.";
+            const message = "Your trial has ended. Contact Forma support to renew your subscription.";
             return res.status(403).json({
                 error: {
                     code: "TRIAL_EXPIRED",
@@ -108,19 +108,19 @@ async function enforceSubscriptionStatus(req, res, next) {
 async function enforceMemberLimit(req, res, next) {
     try {
         if (!req.tenant) {
-            const tenant = await runAsPlatform(async () => {
-                return await Tenant.findById(req.user.tenantId).populate("planId");
-            });
+            const { populateEntitlement, attachEntitlementToReq } = require("../utils/entitlementLoader");
+            const tenant = await runAsPlatform(async () =>
+                populateEntitlement(Tenant.findById(req.user.tenantId))
+            );
             if (!tenant) return next();
-            req.tenant = tenant;
-            req.plan = tenant.planId;
+            attachEntitlementToReq(req, tenant);
         }
 
         const limits = getEffectiveLimits(req.tenant, req.plan);
         if (limits.maxMembers != null) {
             const currentCount = await Member.countDocuments();
             if (currentCount >= limits.maxMembers) {
-                const message = `You have reached your plan limit of ${limits.maxMembers} members. Upgrade your plan to add more.`;
+                const message = `You've reached the limit of ${limits.maxMembers} members. Remove unused records or contact platform support.`;
                 return res.status(403).json({
                     error: {
                         code: "PLAN_LIMIT_REACHED",
@@ -153,12 +153,12 @@ async function enforceMemberLimit(req, res, next) {
 async function enforceStaffLimit(req, res, next) {
     try {
         if (!req.tenant) {
-            const tenant = await runAsPlatform(async () => {
-                return await Tenant.findById(req.user.tenantId).populate("planId");
-            });
+            const { populateEntitlement, attachEntitlementToReq } = require("../utils/entitlementLoader");
+            const tenant = await runAsPlatform(async () =>
+                populateEntitlement(Tenant.findById(req.user.tenantId))
+            );
             if (!tenant) return next();
-            req.tenant = tenant;
-            req.plan = tenant.planId;
+            attachEntitlementToReq(req, tenant);
         }
 
         if (respondIfRoleNotInPlan(req, res, req.body?.role)) return;
@@ -168,7 +168,7 @@ async function enforceStaffLimit(req, res, next) {
         if (limits.maxStaff != null) {
             const currentCount = await User.countDocuments();
             if (currentCount >= limits.maxStaff) {
-                const message = `You have reached your plan limit of ${limits.maxStaff} staff members. Upgrade your plan to invite more staff.`;
+                const message = `You've reached the limit of ${limits.maxStaff} staff members. Remove unused accounts or contact platform support.`;
                 return res.status(403).json({
                     error: {
                         code: "PLAN_LIMIT_REACHED",
@@ -205,7 +205,7 @@ function respondIfRoleNotInPlan(req, res, requestedRole) {
         return false;
     }
 
-    const message = `The '${requestedRole}' role is not permitted under your current ${req.plan?.name || "subscription"} plan.`;
+    const message = `The '${requestedRole}' role is not available for your gym. Contact your platform administrator if you need it enabled.`;
     res.status(403).json({
         error: {
             code: "ROLE_NOT_IN_PLAN",

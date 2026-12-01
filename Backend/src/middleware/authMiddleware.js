@@ -35,10 +35,17 @@ function staffRestrictionSnapshot(user) {
 }
 
 function attachPlanFeatures(req) {
-    const plan = req.plan && Array.isArray(req.plan.features)
-        ? req.plan
-        : (req.tenant?.planId && Array.isArray(req.tenant.planId.features) ? req.tenant.planId : null);
-    req.planFeatures = req.tenant && plan ? getEffectiveFeatures(req.tenant, plan) : null;
+    const { entitlementFromTenant } = require("../utils/entitlementLoader");
+    const base =
+        (req.plan && Array.isArray(req.plan.features) ? req.plan : null) ||
+        entitlementFromTenant(req.tenant) ||
+        (req.tenant?.planId && Array.isArray(req.tenant.planId.features) ? req.tenant.planId : null);
+    req.plan = base;
+    req.tenantType =
+        req.tenant?.tenantTypeId && Array.isArray(req.tenant.tenantTypeId.features)
+            ? req.tenant.tenantTypeId
+            : req.tenantType || null;
+    req.planFeatures = req.tenant && base ? getEffectiveFeatures(req.tenant, base) : null;
 }
 
 /**
@@ -197,16 +204,15 @@ const protect = async (req, res, next) => {
             const tenant = await runAsPlatform(async () => {
                 const found = Tenant.findById(tenantId);
                 if (found && typeof found.populate === "function") {
-                    return found.populate("planId");
+                    const { populateEntitlement } = require("../utils/entitlementLoader");
+                    return populateEntitlement(found);
                 }
                 return found;
             });
 
             if (tenant) {
-                req.tenant = tenant;
-                req.plan = tenant.planId && Array.isArray(tenant.planId.features)
-                    ? tenant.planId
-                    : null;
+                const { attachEntitlementToReq } = require("../utils/entitlementLoader");
+                attachEntitlementToReq(req, tenant);
                 attachPlanFeatures(req);
                 {
                     const { tenantLoginDeniedPayload } = require("../utils/tenantLoginGate");

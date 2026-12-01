@@ -7,7 +7,7 @@ import {
   Callout,
   platformToast,
 } from "../../ui";
-import { apiRecordManualPayment, apiGetTenants, apiGetPlans } from "../../lib/api/endpoints";
+import { apiRecordManualPayment, apiGetTenants, apiGetTenantTypes } from "../../lib/api/endpoints";
 import { useQuery } from "@tanstack/react-query";
 
 const KIND_OPTIONS = [
@@ -22,13 +22,18 @@ const METHOD_OPTIONS = [
   { value: "instapay_bank_transfer", label: "Instapay/Bank Transfer" },
 ];
 
+const PERIOD_OPTIONS = [
+  { value: "3", label: "3 months" },
+  { value: "6", label: "6 months" },
+  { value: "12", label: "1 year" },
+];
+
 export default function RecordPaymentModal({ open, onOpenChange, onRecorded, presetTenantId = "" }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [tenantId, setTenantId] = useState("");
-  const [planKey, setPlanKey] = useState("basic");
-  const [cycle, setCycle] = useState("monthly");
-  const [intervalCount, setIntervalCount] = useState(1);
+  const [typeKey, setTypeKey] = useState("gym");
+  const [periodMonths, setPeriodMonths] = useState(3);
   const [paymentKind, setPaymentKind] = useState("deposit");
   const [method, setMethod] = useState("instapay_bank_transfer");
   const [inputMode, setInputMode] = useState("amount");
@@ -41,20 +46,43 @@ export default function RecordPaymentModal({ open, onOpenChange, onRecorded, pre
     queryFn: () => apiGetTenants({ limit: 100 }).then((r) => r.data?.tenants || []),
     enabled: open,
   });
-  const { data: plansData } = useQuery({
-    queryKey: ["platform", "plans-select"],
-    queryFn: () => apiGetPlans().then((r) => r.data || []),
+  const { data: typesData } = useQuery({
+    queryKey: ["platform", "tenant-types-select"],
+    queryFn: () => apiGetTenantTypes().then((r) => r.data || []),
     enabled: open,
   });
 
   const tenants = useMemo(() => tenantsData || [], [tenantsData]);
-  const plans = useMemo(() => (Array.isArray(plansData) ? plansData : []), [plansData]);
+  const types = useMemo(
+    () => (Array.isArray(typesData) ? typesData : []).filter((t) => t.isActive !== false && t.visibility !== "archived"),
+    [typesData]
+  );
+
+  const selectedTenant = useMemo(
+    () => tenants.find((t) => String(t._id || t.id) === String(tenantId)),
+    [tenants, tenantId]
+  );
+  const selectedType = useMemo(
+    () => types.find((t) => t.key === typeKey),
+    [types, typeKey]
+  );
+
+  const templateAmount = useMemo(() => {
+    const prices = selectedType?.prices || [];
+    const match = prices.find((p) => Number(p.periodMonths) === Number(periodMonths) && p.isActive !== false);
+    return match?.amount ?? null;
+  }, [selectedType, periodMonths]);
+
+  const overrideAmount = selectedTenant?.tenantType?.key === typeKey || selectedTenant?.plan?.key === typeKey
+    ? selectedTenant?.billing?.priceOverride?.amount
+    : null;
+  // List API may not include billing.priceOverride; amountDue from detail is better when present.
+  const suggestedAmount = overrideAmount ?? selectedTenant?.amountDue?.amount ?? templateAmount;
 
   useEffect(() => {
     if (!open) return;
     setTenantId(presetTenantId || "");
-    setCycle("monthly");
-    setIntervalCount(1);
+    setPeriodMonths(3);
     setPaymentKind("deposit");
     setMethod("instapay_bank_transfer");
     setInputMode("amount");
@@ -62,9 +90,28 @@ export default function RecordPaymentModal({ open, onOpenChange, onRecorded, pre
     setPercent("");
     setNotes("");
     setError(null);
-    setPlanKey(plans[0]?.key || "basic");
+    setTypeKey(types[0]?.key || "gym");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, presetTenantId]);
+
+  useEffect(() => {
+    if (!selectedTenant) return;
+    const tenantTypeKey = selectedTenant.tenantType?.key || selectedTenant.plan?.key;
+    if (tenantTypeKey && types.some((t) => t.key === tenantTypeKey)) {
+      setTypeKey(tenantTypeKey);
+    }
+    if ([3, 6, 12].includes(Number(selectedTenant.periodMonths))) {
+      setPeriodMonths(Number(selectedTenant.periodMonths));
+    }
+  }, [selectedTenant, types]);
+
+  useEffect(() => {
+    if (suggestedAmount != null && amount === "") {
+      setAmount(String(suggestedAmount));
+    }
+    // only when tenant/type/period changes suggestion
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggestedAmount, tenantId, typeKey, periodMonths]);
 
   const handleSubmit = async (e) => {
     e?.preventDefault?.();
@@ -74,6 +121,10 @@ export default function RecordPaymentModal({ open, onOpenChange, onRecorded, pre
     }
     if (!method) {
       setError("Select a payment method");
+      return;
+    }
+    if (![3, 6, 12].includes(Number(periodMonths))) {
+      setError("Billing period must be 3, 6, or 12 months");
       return;
     }
     if (paymentKind === "deposit" && inputMode === "percent") {
@@ -93,9 +144,9 @@ export default function RecordPaymentModal({ open, onOpenChange, onRecorded, pre
     try {
       const body = {
         tenantId,
-        planKey,
-        cycle,
-        intervalCount: Number(intervalCount) || 1,
+        typeKey,
+        planKey: typeKey,
+        periodMonths: Number(periodMonths),
         paymentKind,
         method,
         notes: notes.trim() || undefined,
@@ -132,15 +183,15 @@ export default function RecordPaymentModal({ open, onOpenChange, onRecorded, pre
       isOpen={open}
       onClose={() => onOpenChange(false)}
       title="Record manual payment"
-      description="Create a deposit, settlement, or full-period payment proof. Confirm in the inbox to apply it."
+      description="Create a deposit, settlement, or full-period payment proof for a tenant type and billing period."
       footer={footer}
       size="md"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && <Callout variant="danger">{error}</Callout>}
         <Callout variant="info">
-          Deposits do not start the subscription period until the remaining balance is settled.
-          Zero deposit is not allowed.
+          Amount defaults to the tenant price override when set, otherwise the type template for the period.
+          Deposits do not start the subscription until the remaining balance is settled.
         </Callout>
 
         <div>
@@ -160,11 +211,11 @@ export default function RecordPaymentModal({ open, onOpenChange, onRecorded, pre
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--platform-text-muted)] mb-1.5">
-              Plan
+              Tenant type
             </label>
-            <Select value={planKey} onChange={(e) => setPlanKey(e.target.value)}>
-              {plans.map((p) => (
-                <option key={p.key} value={p.key}>{p.name || p.key}</option>
+            <Select value={typeKey} onChange={(e) => setTypeKey(e.target.value)}>
+              {types.map((t) => (
+                <option key={t.key} value={t.key}>{t.name || t.key}</option>
               ))}
             </Select>
           </div>
@@ -180,27 +231,21 @@ export default function RecordPaymentModal({ open, onOpenChange, onRecorded, pre
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--platform-text-muted)] mb-1.5">
-              Cycle
-            </label>
-            <Select value={cycle} onChange={(e) => setCycle(e.target.value)}>
-              <option value="monthly">Monthly</option>
-              <option value="yearly">Yearly</option>
-            </Select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--platform-text-muted)] mb-1.5">
-              Interval count
-            </label>
-            <Input
-              type="number"
-              min="1"
-              value={intervalCount}
-              onChange={(e) => setIntervalCount(e.target.value)}
-            />
-          </div>
+        <div>
+          <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--platform-text-muted)] mb-1.5">
+            Billing period
+          </label>
+          <Select value={String(periodMonths)} onChange={(e) => setPeriodMonths(Number(e.target.value))}>
+            {PERIOD_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </Select>
+          {suggestedAmount != null && (
+            <p className="mt-1 text-[11px] text-[var(--platform-text-muted)]">
+              Suggested: {suggestedAmount} EGP
+              {overrideAmount != null ? " (tenant override)" : " (type template)"}
+            </p>
+          )}
         </div>
 
         {paymentKind === "deposit" && (
@@ -219,7 +264,7 @@ export default function RecordPaymentModal({ open, onOpenChange, onRecorded, pre
               variant={inputMode === "percent" ? "primary" : "outline"}
               onClick={() => setInputMode("percent")}
             >
-              Percent of plan
+              Percent of type price
             </Button>
           </div>
         )}
@@ -227,7 +272,7 @@ export default function RecordPaymentModal({ open, onOpenChange, onRecorded, pre
         {paymentKind === "deposit" && inputMode === "percent" ? (
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--platform-text-muted)] mb-1.5">
-              Percent of plan price
+              Percent of period price
             </label>
             <Input
               type="number"

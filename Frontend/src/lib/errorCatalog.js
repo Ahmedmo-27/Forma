@@ -96,10 +96,10 @@ export const ERROR_MESSAGES = {
   },
   TRIAL_EXPIRED: {
     title: tr("Trial Period Ended"),
-    message: tr("Your free trial has ended. Select a subscription plan to continue managing your gym."),
+    message: tr("Your free trial has ended. Contact Forma support to renew your subscription."),
     severity: "warning",
     presentation: "modal",
-    primaryAction: { label: tr("View Plans"), action: "billing" },
+    primaryAction: { label: tr("Contact Support"), action: "support" },
   },
   MAINTENANCE_MODE: {
     title: tr("Scheduled Maintenance"),
@@ -109,23 +109,23 @@ export const ERROR_MESSAGES = {
     primaryAction: { label: tr("Refresh"), action: "reload" },
   },
   FEATURE_NOT_IN_PLAN: {
-    title: tr("Outside current plan"),
-    message: tr("The '{feature}' feature is not included in your current subscription plan. Upgrade to {requiredPlan} to unlock it."),
+    title: tr("Feature not available"),
+    message: tr("This feature is not available for your gym. Contact your platform administrator if you need it enabled."),
     severity: "info",
     // FeatureGate / route guards own this UX — never pop a global upgrade modal.
     presentation: "silent",
   },
   PLAN_LIMIT_REACHED: {
-    title: tr("Plan Limit Reached"),
-    message: tr("You have reached your plan limit of {max} {limit}. Upgrade your subscription to add more."),
+    title: tr("Limit Reached"),
+    message: tr("You've reached the limit of {max} {limit}. Remove unused records or contact platform support."),
     severity: "warning",
     presentation: "modal",
-    primaryAction: { label: tr("Increase Limit"), action: "upgrade" },
+    primaryAction: { label: tr("Contact Support"), action: "support" },
     secondaryAction: { label: tr("Cancel"), action: "dismiss" },
   },
   ROLE_NOT_IN_PLAN: {
     title: tr("Role Not Permitted"),
-    message: tr("The '{role}' staff role is not available under your current plan tier."),
+    message: tr("The '{role}' staff role is not available for your gym."),
     severity: "info",
     presentation: "silent",
   },
@@ -155,10 +155,10 @@ export const ERROR_MESSAGES = {
   },
   BILLING_SEATS_SOLD_OUT: {
     title: tr("Offer Sold Out"),
-    message: tr("This subscription option is no longer available. Please choose a monthly or yearly plan."),
+    message: tr("This subscription option is no longer available. Contact Forma support for alternatives."),
     severity: "warning",
     presentation: "modal",
-    primaryAction: { label: tr("Choose Another Plan"), action: "plans" },
+    primaryAction: { label: tr("Contact Support"), action: "support" },
   },
   BILLING_COUPON_INVALID: {
     title: tr("Coupon Not Applied"),

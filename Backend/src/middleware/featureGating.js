@@ -10,7 +10,8 @@ function isPopulatedPlan(plan) {
 
 async function loadTenantWithPlan(tenantId) {
     return runAsPlatform(async () => {
-        return Tenant.findById(tenantId).populate("planId");
+        const { populateEntitlement } = require("../utils/entitlementLoader");
+        return populateEntitlement(Tenant.findById(tenantId));
     });
 }
 
@@ -56,13 +57,13 @@ function requireFeature(featureKey) {
                     });
                 }
 
-                req.tenant = tenant;
-                req.plan = isPopulatedPlan(tenant.planId) ? tenant.planId : null;
+                const { attachEntitlementToReq } = require("../utils/entitlementLoader");
+                attachEntitlementToReq(req, tenant);
             }
 
             const effectiveFeatures = getEffectiveFeatures(req.tenant, req.plan);
             if (!effectiveFeatures.includes(featureKey)) {
-                const message = `The '${featureKey}' feature is not enabled for your gym's current subscription plan. Please upgrade to access this feature.`;
+                const message = `This feature is not available for your gym. Contact your platform administrator if you need it enabled.`;
                 return res.status(403).json({
                     error: {
                         code: "FEATURE_NOT_IN_PLAN",

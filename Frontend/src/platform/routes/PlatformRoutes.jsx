@@ -11,6 +11,7 @@ import DashboardPage from "../features/dashboard/DashboardPage";
 import TenantsListPage from "../features/tenants/TenantsListPage";
 import TenantDetailPage from "../features/tenants/TenantDetailPage";
 import PlansFeaturesPage from "../features/plans/PlansFeaturesPage";
+import TenantTypesPage from "../features/tenantTypes/TenantTypesPage";
 import PricingCouponsPage from "../features/pricing/PricingCouponsPage";
 import PaymentsInvoicesPage from "../features/billing/PaymentsInvoicesPage";
 import LedgerPage from "../features/billing/LedgerPage";
@@ -68,6 +69,7 @@ export default function PlatformConsoleApp() {
                 <Route path="tenants" element={<TenantsListPage />} />
                 <Route path="tenants/:id" element={<TenantDetailPage />} />
                 <Route path="plans-features" element={<PlansFeaturesPage />} />
+                <Route path="tenant-types" element={<TenantTypesPage />} />
                 <Route path="pricing-coupons" element={<PricingCouponsPage />} />
                 <Route path="payments-invoices" element={<PaymentsInvoicesPage />} />
                 <Route path="feature-trials" element={<FeatureTrialsPage />} />

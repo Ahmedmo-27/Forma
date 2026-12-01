@@ -253,10 +253,14 @@ const AR = {
   'Track your active usage against subscription allocations': 'تابع استخدامك الفعلي مقارنة بحدود اشتراكك',
   'Staff Users': 'حسابات الموظفين',
   'Storage Capacity': 'سعة التخزين',
-  'Capacity limit exceeded. Please contact platform support or upgrade your plan.': 'تم تجاوز حد السعة. يرجى التواصل مع دعم المنصة أو ترقية باقتك.',
+  'Capacity limit exceeded. Contact platform support.': 'تم تجاوز حد السعة. تواصل مع دعم المنصة.',
   'WhatsApp Messages (Monthly)': 'رسائل واتساب (شهريًا)',
   'Active Features Matrix': 'الميزات المفعّلة',
   'Features unlocked by your plan and overrides': 'الميزات المتاحة بباقتك والاستثناءات الإضافية',
+  'Features available for your gym': 'الميزات المتاحة لجيمك',
+  'Drop-in defaults': 'أسعار الزيارة الافتراضية',
+  'Default day-use prices for your facility type ({type}). Contact platform support to change type.': 'أسعار الاستخدام اليومي الافتراضية لنوع منشأتك ({type}). تواصل مع دعم المنصة لتغيير النوع.',
+  '{n} months': '{n} أشهر',
 };
 
 export default AR;

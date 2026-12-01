@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import mongoose from "mongoose";
 import Plan from "../models/Plan";
 import PlanPrice from "../models/PlanPrice";
+import TenantType from "../models/TenantType";
 import Tenant from "../models/Tenant";
 import User from "../models/User";
 import PlatformUser from "../models/PlatformUser";
@@ -33,41 +34,30 @@ describe("Public plans + signup", () => {
         };
     }
 
-    it("lists only public active plans with active prices", async () => {
-        const planId = new mongoose.Types.ObjectId();
-        const leanPlans = vi.fn().mockResolvedValue([
+    it("lists public tenant types with period prices", async () => {
+        const typeId = new mongoose.Types.ObjectId();
+        const leanTypes = vi.fn().mockResolvedValue([
             {
-                _id: planId,
-                key: "basic",
-                name: "Basic",
-                description: "Starter",
+                _id: typeId,
+                key: "gym",
+                name: "Gym",
+                description: "Full gym",
                 features: ["members"],
                 limits: { maxMembers: 500 },
                 fairUseCaps: {},
                 sortOrder: 1,
-            },
-        ]);
-        const leanPrices = vi.fn().mockResolvedValue([
-            {
-                _id: new mongoose.Types.ObjectId(),
-                planId,
-                cycle: "monthly",
-                intervalCount: 3,
-                amount: 4000,
-                validFrom: new Date(Date.now() - 1000),
-                validUntil: null,
-                maxLifetimeSeats: null,
-                soldLifetimeSeats: 0,
+                featured: true,
+                prices: [
+                    { periodMonths: 3, amount: 4000, isActive: true },
+                    { periodMonths: 12, amount: 12000, isActive: true },
+                ],
             },
         ]);
 
-        vi.spyOn(Plan, "find").mockReturnValue({
+        vi.spyOn(TenantType, "find").mockReturnValue({
             select: vi.fn().mockReturnValue({
-                sort: vi.fn().mockReturnValue({ lean: leanPlans }),
+                sort: vi.fn().mockReturnValue({ lean: leanTypes }),
             }),
-        });
-        vi.spyOn(PlanPrice, "find").mockReturnValue({
-            select: vi.fn().mockReturnValue({ lean: leanPrices }),
         });
 
         const res = mockRes();
@@ -76,15 +66,24 @@ describe("Public plans + signup", () => {
         expect(res.json).toHaveBeenCalledWith(
             expect.objectContaining({
                 currency: "EGP",
-                plans: [expect.objectContaining({ key: "basic", name: "Basic" })],
-                prices: [
+                plans: [expect.objectContaining({ key: "gym", name: "Gym" })],
+                prices: expect.arrayContaining([
                     expect.objectContaining({
-                        planKey: "basic",
+                        planKey: "gym",
+                        typeKey: "gym",
+                        periodMonths: 3,
                         cycle: "monthly",
                         intervalCount: 3,
                         amount: 4000,
                     }),
-                ],
+                    expect.objectContaining({
+                        planKey: "gym",
+                        periodMonths: 12,
+                        cycle: "yearly",
+                        intervalCount: 1,
+                        amount: 12000,
+                    }),
+                ]),
             })
         );
     });
@@ -98,8 +97,8 @@ describe("Public plans + signup", () => {
                     slug: "www",
                     ownerName: "Owner",
                     ownerEmail: "owner@example.com",
-                    planKey: "basic",
-                    cycle: "monthly",
+                    typeKey: "gym",
+                    periodMonths: 3,
                 },
             },
             res
@@ -120,8 +119,8 @@ describe("Public plans + signup", () => {
                     slug: "incomplete-gym",
                     ownerName: "Owner",
                     // ownerEmail missing
-                    planKey: "basic",
-                    cycle: "monthly",
+                    typeKey: "gym",
+                    periodMonths: 3,
                 },
             },
             res
@@ -131,25 +130,21 @@ describe("Public plans + signup", () => {
     });
 
     it("creates tenant, manual payment, and audit with tenantId", async () => {
-        const planId = new mongoose.Types.ObjectId();
+        const typeId = new mongoose.Types.ObjectId();
         const tenantId = new mongoose.Types.ObjectId();
         const ownerId = new mongoose.Types.ObjectId();
-        const plan = {
-            _id: planId,
-            key: "basic",
-            name: "Basic",
+        const tenantType = {
+            _id: typeId,
+            key: "gym",
+            name: "Gym",
             isActive: true,
             visibility: "public",
-        };
-        const planPrice = {
-            _id: new mongoose.Types.ObjectId(),
-            amount: 1500,
-            maxLifetimeSeats: null,
-            soldLifetimeSeats: 0,
+            prices: [{ periodMonths: 3, amount: 1500, isActive: true }],
+            defaultRoleAccess: {},
+            toObject() { return this; },
         };
 
-        vi.spyOn(Plan, "findOne").mockResolvedValue(plan);
-        vi.spyOn(PlanPrice, "findOne").mockResolvedValue(planPrice);
+        vi.spyOn(TenantType, "findOne").mockResolvedValue(tenantType);
         vi.spyOn(Tenant, "findOne").mockResolvedValue(null);
         vi.spyOn(User, "findOne").mockResolvedValue(null);
         vi.spyOn(PlatformUser, "findOne").mockResolvedValue(null);
@@ -158,6 +153,7 @@ describe("Public plans + signup", () => {
             name: "Nile Fitness",
             slug: "nile-fitness",
             status: "trial",
+            markModified: vi.fn(),
             save: vi.fn().mockResolvedValue(true),
         });
         vi.spyOn(User, "create").mockResolvedValue({
@@ -194,8 +190,8 @@ describe("Public plans + signup", () => {
                     slug: "nile-fitness",
                     ownerName: "Owner",
                     ownerEmail: "owner@nile.com",
-                    planKey: "basic",
-                    cycle: "monthly",
+                    typeKey: "gym",
+                    periodMonths: 3,
                     trialDays: 14,
                 },
             },
@@ -206,9 +202,10 @@ describe("Public plans + signup", () => {
         expect(ManualPayment.create).toHaveBeenCalledWith(
             expect.objectContaining({
                 tenantId,
-                planKey: "basic",
+                planKey: "gym",
                 cycle: "monthly",
-                intervalCount: 1,
+                intervalCount: 3,
+                periodMonths: 3,
                 amount: 1500,
                 status: "pending",
                 paymentRef: expect.stringMatching(/^MANUAL-/),
@@ -222,7 +219,7 @@ describe("Public plans + signup", () => {
         );
         expect(res.json).toHaveBeenCalledWith(
             expect.objectContaining({
-                tenant: expect.objectContaining({ slug: "nile-fitness" }),
+                tenant: expect.objectContaining({ slug: "nile-fitness", typeKey: "gym", periodMonths: 3 }),
                 payment: expect.objectContaining({
                     paymentRef: expect.stringMatching(/^MANUAL-/),
                     instructions: expect.objectContaining({
@@ -233,28 +230,22 @@ describe("Public plans + signup", () => {
         );
     }, 15000);
 
-    it("resolves a multi-month price and persists intervalCount on signup", async () => {
-        const planId = new mongoose.Types.ObjectId();
+    it("resolves a multi-month price and persists periodMonths on signup", async () => {
+        const typeId = new mongoose.Types.ObjectId();
         const tenantId = new mongoose.Types.ObjectId();
         const ownerId = new mongoose.Types.ObjectId();
-        const plan = {
-            _id: planId,
-            key: "gold",
-            name: "Gold",
+        const tenantType = {
+            _id: typeId,
+            key: "academy",
+            name: "Academy",
             isActive: true,
             visibility: "public",
-        };
-        const planPrice = {
-            _id: new mongoose.Types.ObjectId(),
-            amount: 4000,
-            intervalCount: 3,
-            cycle: "monthly",
-            maxLifetimeSeats: null,
-            soldLifetimeSeats: 0,
+            prices: [{ periodMonths: 6, amount: 4000, isActive: true }],
+            defaultRoleAccess: {},
+            toObject() { return this; },
         };
 
-        vi.spyOn(Plan, "findOne").mockResolvedValue(plan);
-        vi.spyOn(PlanPrice, "findOne").mockResolvedValue(planPrice);
+        vi.spyOn(TenantType, "findOne").mockResolvedValue(tenantType);
         vi.spyOn(Tenant, "findOne").mockResolvedValue(null);
         vi.spyOn(User, "findOne").mockResolvedValue(null);
         vi.spyOn(PlatformUser, "findOne").mockResolvedValue(null);
@@ -263,6 +254,7 @@ describe("Public plans + signup", () => {
             name: "Quarter Gym",
             slug: "quarter-gym",
             status: "trial",
+            markModified: vi.fn(),
             save: vi.fn().mockResolvedValue(true),
         });
         vi.spyOn(User, "create").mockResolvedValue({
@@ -294,37 +286,41 @@ describe("Public plans + signup", () => {
                     slug: "quarter-gym",
                     ownerName: "Owner",
                     ownerEmail: "owner@quarter.com",
-                    planKey: "gold",
-                    cycle: "monthly",
-                    intervalCount: 3,
+                    typeKey: "academy",
+                    periodMonths: 6,
                 },
             },
             res
         );
 
-        expect(PlanPrice.findOne).toHaveBeenCalledWith(
-            expect.objectContaining({
-                planId,
-                cycle: "monthly",
-                isActive: true,
-            })
-        );
         expect(Tenant.create).toHaveBeenCalledWith(
             expect.objectContaining({
-                billing: expect.objectContaining({ cycle: "monthly", intervalCount: 3 }),
+                tenantTypeId: typeId,
+                billing: expect.objectContaining({
+                    cycle: "monthly",
+                    intervalCount: 6,
+                    periodMonths: 6,
+                }),
             })
         );
         expect(ManualPayment.create).toHaveBeenCalledWith(
             expect.objectContaining({
+                planKey: "academy",
                 cycle: "monthly",
-                intervalCount: 3,
+                intervalCount: 6,
+                periodMonths: 6,
                 amount: 4000,
             })
         );
         expect(res.status).toHaveBeenCalledWith(201);
         expect(res.json).toHaveBeenCalledWith(
             expect.objectContaining({
-                payment: expect.objectContaining({ cycle: "monthly", intervalCount: 3, amount: 4000 }),
+                payment: expect.objectContaining({
+                    periodMonths: 6,
+                    cycle: "monthly",
+                    intervalCount: 6,
+                    amount: 4000,
+                }),
             })
         );
     }, 15000);

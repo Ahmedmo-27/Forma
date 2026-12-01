@@ -326,7 +326,9 @@ async function recordManualPayment(req, res) {
         try {
             const {
                 tenantId,
-                planKey,
+                typeKey: rawTypeKey,
+                planKey: rawPlanKey,
+                periodMonths: rawPeriodMonths,
                 cycle = "monthly",
                 intervalCount: rawIntervalCount,
                 amount,
@@ -337,8 +339,12 @@ async function recordManualPayment(req, res) {
                 paymentRef: customRef,
             } = req.body || {};
 
-            if (!tenantId || !planKey) {
-                return res.status(400).json({ message: "tenantId and planKey are required" });
+            const typeOrPlanKey = String(rawTypeKey || rawPlanKey || "")
+                .trim()
+                .toLowerCase()
+                .replace(/^academies$/, "academy");
+            if (!tenantId || !typeOrPlanKey) {
+                return res.status(400).json({ message: "tenantId and typeKey (or planKey) are required" });
             }
 
             let paymentMethod;
@@ -352,7 +358,7 @@ async function recordManualPayment(req, res) {
             }
 
             const paymentKind = normalizePaymentKind(rawKind);
-            const tenant = await Tenant.findById(tenantId);
+            const tenant = await Tenant.findById(tenantId).populate("tenantTypeId");
             if (!tenant) return res.status(404).json({ message: "Tenant not found" });
 
             if (cycle === "lifetime") {
@@ -362,9 +368,61 @@ async function recordManualPayment(req, res) {
                 });
             }
 
-            const intervalCount = billingService.normalizeIntervalCount(rawIntervalCount);
-            const planPriceDoc = await billingService.resolveActivePlanPrice(planKey, cycle, intervalCount);
-            const planPriceAmount = Number(planPriceDoc.amount) || 0;
+            const { resolvePeriodMonths, resolveAmountDue } = require("../models/Tenant");
+            const TenantType = require("../models/TenantType");
+            const { resolveTypePrice } = require("../models/TenantType");
+
+            let periodMonths = Number(rawPeriodMonths);
+            if (![3, 6, 12].includes(periodMonths)) {
+                // Derive from legacy cycle/interval or tenant billing.
+                const intervalCount = billingService.normalizeIntervalCount(rawIntervalCount);
+                if (cycle === "yearly") periodMonths = 12;
+                else if (intervalCount === 3 || intervalCount === 6 || intervalCount === 12) periodMonths = intervalCount;
+                else periodMonths = resolvePeriodMonths(tenant);
+            }
+
+            const tenantType =
+                (await TenantType.findOne({ key: typeOrPlanKey, isActive: true })) ||
+                (tenant.tenantTypeId?.key === typeOrPlanKey ? tenant.tenantTypeId : null);
+
+            // Prefer per-tenant override when paying for this tenant's own type/period.
+            let planPriceAmount = 0;
+            if (tenantType) {
+                const due = resolveAmountDue(
+                    {
+                        ...tenant.toObject?.() || tenant,
+                        billing: {
+                            ...(tenant.billing?.toObject?.() || tenant.billing || {}),
+                            periodMonths,
+                        },
+                    },
+                    tenantType
+                );
+                // Only honor override when recording against the tenant's assigned type.
+                const sameType =
+                    !tenant.tenantTypeId ||
+                    String(tenant.tenantTypeId._id || tenant.tenantTypeId) === String(tenantType._id);
+                if (sameType && due.source === "override") {
+                    planPriceAmount = due.amount;
+                } else {
+                    const template = resolveTypePrice(tenantType, periodMonths);
+                    planPriceAmount = Number(template?.amount) || 0;
+                }
+            } else {
+                // Legacy PlanPrice fallback during rollout.
+                const intervalCount = periodMonths === 12 ? 1 : periodMonths;
+                const legacyCycle = periodMonths === 12 ? "yearly" : "monthly";
+                const planPriceDoc = await billingService.resolveActivePlanPrice(
+                    typeOrPlanKey,
+                    legacyCycle,
+                    intervalCount
+                );
+                planPriceAmount = Number(planPriceDoc.amount) || 0;
+            }
+
+            const planKey = typeOrPlanKey;
+            const intervalCount = periodMonths === 12 ? 1 : periodMonths;
+            const resolvedCycle = periodMonths === 12 ? "yearly" : "monthly";
 
             let resolvedAmount = amount != null && amount !== "" ? Number(amount) : null;
             let resolvedPercent = percentOfPlan != null && percentOfPlan !== "" ? Number(percentOfPlan) : null;
@@ -412,8 +470,9 @@ async function recordManualPayment(req, res) {
                 tenantId: tenant._id,
                 paymentRef,
                 planKey,
-                cycle,
+                cycle: resolvedCycle,
                 intervalCount,
+                periodMonths,
                 amount: resolvedAmount,
                 currency: BILLING_CURRENCY,
                 status: "pending",
@@ -429,6 +488,8 @@ async function recordManualPayment(req, res) {
                 message: "Manual payment recorded. Confirm to apply it.",
                 payment,
                 planPrice: planPriceAmount,
+                periodMonths,
+                typeKey: planKey,
                 remainingDeposit: platformDeposit.remainingDue(tenant),
             });
         } catch (err) {

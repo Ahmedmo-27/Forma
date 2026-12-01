@@ -200,7 +200,7 @@ export default function TenantsListPage() {
         return (
           <div className="space-y-1">
             <div className="font-medium text-[var(--platform-text-primary)] capitalize">
-              {t.plan?.name || "Basic Tier"}
+              {t.tenantType?.name || t.plan?.name || "—"}
             </div>
             <div className="flex items-center gap-1.5 flex-wrap">
               <Badge variant={isLifetime ? "success" : "neutral"} size="sm">

@@ -1,15 +1,27 @@
-/** Tenant facility mode: floor-only gym vs gym that also runs classes. */
+/**
+ * Legacy gymMode helpers — prefer tenantTypeBehavior going forward.
+ * Kept so existing callers keep working during TenantType rollout.
+ */
+
+const {
+    isGymClassesMode,
+    allowsClassesAndSchedule,
+    allowsClassDropIns,
+    allowsOpenGymDropIns,
+    resolveTenantBehavior,
+    legacyGymModeFromBehavior,
+    LEGACY_GYM,
+    LEGACY_GYM_CLASSES,
+} = require("./tenantTypeBehavior");
+
+/** @deprecated Use type keys gym | academy. Legacy enum values only. */
 const GYM_MODES = ["gym", "gym_classes"];
 const DEFAULT_GYM_MODE = "gym";
 
 function normalizeGymMode(value) {
     const key = String(value ?? "").trim().toLowerCase();
+    if (key === "academy" || key === "academies") return DEFAULT_GYM_MODE;
     return GYM_MODES.includes(key) ? key : DEFAULT_GYM_MODE;
-}
-
-function isGymClassesMode(tenantOrSettings) {
-    const settings = tenantOrSettings?.settings || tenantOrSettings || {};
-    return normalizeGymMode(settings.gymMode) === "gym_classes";
 }
 
 module.exports = {
@@ -17,4 +29,12 @@ module.exports = {
     DEFAULT_GYM_MODE,
     normalizeGymMode,
     isGymClassesMode,
+    // New aliases for gradual migration of callers
+    allowsClassesAndSchedule,
+    allowsClassDropIns,
+    allowsOpenGymDropIns,
+    resolveTenantBehavior,
+    legacyGymModeFromBehavior,
+    LEGACY_GYM,
+    LEGACY_GYM_CLASSES,
 };

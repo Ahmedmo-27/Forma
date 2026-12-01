@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import mongoose from "mongoose";
 import Tenant from "../models/Tenant";
 import Plan from "../models/Plan";
+import TenantType from "../models/TenantType";
 import User from "../models/User";
 import PlatformUser from "../models/PlatformUser";
 import Member from "../models/Member";
@@ -93,17 +94,20 @@ describe("Phase 2: Platform Subscriber (Tenant) Management", () => {
         });
 
         it("successfully onboards tenant, creates owner with one-time invite link and audits action", async () => {
-            const mockPlan = {
+            const mockType = {
                 _id: new mongoose.Types.ObjectId(),
-                key: "basic",
-                name: "Basic Plan",
+                key: "gym",
+                name: "Gym",
+                defaultRoleAccess: {},
+                toObject() { return this; },
             };
             const mockTenant = {
                 _id: new mongoose.Types.ObjectId(),
                 name: "Cairo Crossfit",
                 slug: "cairo-crossfit",
                 status: "trial",
-                billing: { cycle: "monthly" },
+                billing: { cycle: "yearly", periodMonths: 12 },
+                markModified: vi.fn(),
                 save: vi.fn().mockResolvedValue(true),
             };
             const mockOwner = {
@@ -113,7 +117,7 @@ describe("Phase 2: Platform Subscriber (Tenant) Management", () => {
             };
 
             vi.spyOn(Tenant, "findOne").mockResolvedValue(null);
-            vi.spyOn(Plan, "findOne").mockResolvedValue(mockPlan);
+            vi.spyOn(TenantType, "findOne").mockResolvedValue(mockType);
             vi.spyOn(User, "findOne").mockResolvedValue(null);
             vi.spyOn(PlatformUser, "findOne").mockResolvedValue(null);
             vi.spyOn(Tenant, "create").mockResolvedValue(mockTenant);
@@ -129,7 +133,8 @@ describe("Phase 2: Platform Subscriber (Tenant) Management", () => {
                     slug: "cairo-crossfit",
                     ownerName: "Ahmed Coach",
                     ownerEmail: "ahmed@crossfit.com",
-                    planKey: "basic",
+                    typeKey: "gym",
+                    periodMonths: 12,
                 },
                 platformUser: adminUser,
             };
@@ -172,17 +177,20 @@ describe("Phase 2: Platform Subscriber (Tenant) Management", () => {
         });
 
         it("still returns 201 + invite when AuditLog.create fails (QA F01)", async () => {
-            const mockPlan = {
+            const mockType = {
                 _id: new mongoose.Types.ObjectId(),
-                key: "gold",
-                name: "Gold Plan",
+                key: "academy",
+                name: "Academy",
+                defaultRoleAccess: {},
+                toObject() { return this; },
             };
             const mockTenant = {
                 _id: new mongoose.Types.ObjectId(),
                 name: "Audit Fail Gym",
                 slug: "audit-fail-gym",
                 status: "trial",
-                billing: { cycle: "monthly" },
+                billing: { cycle: "yearly", periodMonths: 12 },
+                markModified: vi.fn(),
                 save: vi.fn().mockResolvedValue(true),
             };
             const mockOwner = {
@@ -192,7 +200,7 @@ describe("Phase 2: Platform Subscriber (Tenant) Management", () => {
             };
 
             vi.spyOn(Tenant, "findOne").mockResolvedValue(null);
-            vi.spyOn(Plan, "findOne").mockResolvedValue(mockPlan);
+            vi.spyOn(TenantType, "findOne").mockResolvedValue(mockType);
             vi.spyOn(User, "findOne").mockResolvedValue(null);
             vi.spyOn(PlatformUser, "findOne").mockResolvedValue(null);
             vi.spyOn(Tenant, "create").mockResolvedValue(mockTenant);
@@ -210,7 +218,8 @@ describe("Phase 2: Platform Subscriber (Tenant) Management", () => {
                     slug: "audit-fail-gym",
                     ownerName: "Owner",
                     ownerEmail: "owner@auditfail.com",
-                    planKey: "gold",
+                    typeKey: "academy",
+                    periodMonths: 12,
                 },
                 platformUser: adminUser,
             };
