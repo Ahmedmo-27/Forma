@@ -5,6 +5,7 @@ import { getPackages, getSalesUsers, getMemberPendingException, createPackageExc
 import CatalogPackageForm, { EMPTY_PACKAGE_FORM, validatePackageForm, packageFormToPayload } from '../../../components/PackageForm';
 import PackageAcceptModal from '../../../components/accounting/PackageAcceptModal';
 import PaymentPlanSettlementModal from '../../../components/PaymentPlanSettlementModal';
+import DatePicker from '../../../components/DatePicker';
 import { PAYMENT_METHODS, paymentMethodLabel } from '../../../lib/paymentMethods';
 import { useTenant } from '../../../context/TenantContext';
 import { useLocationScope, ALL_LOCATIONS } from '../../../context/LocationContext';
@@ -1370,9 +1371,8 @@ function PackageFormFields({ form, set, readOnly, makeException, allEditable, lo
         </Select>
       )}
       {form.paymentMode === 'deposit' && !readOnly && set && (
-        <Input
+        <DatePicker
           label={t('Settle by')}
-          type="date"
           value={form.settleBy || ''}
           onChange={(e) => set('settleBy', e.target.value)}
           hint={t('Hard stop on this date — check-in blocks if unpaid. Zero deposit is not allowed.')}

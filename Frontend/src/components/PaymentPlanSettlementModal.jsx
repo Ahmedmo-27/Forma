@@ -51,8 +51,9 @@ export default function PaymentPlanSettlementModal({
   onSuccess,
 }) {
   const { t } = useI18n();
-  const { money, fmtDate } = useFormat();
+  const { fmtNumber, fmtDate } = useFormat();
   const { currency = 'EGP' } = useTenant() || {};
+  const money = (n) => `${currency} ${fmtNumber(n)}`;
   const plan = subscription?.paymentPlan;
   const mode = plan?.mode;
   const isInstallments = mode === 'installments';
