@@ -64,7 +64,8 @@ export default function GlobalSearch() {
   const [activeField, setActiveField] = useState('phone'); // 'phone' or 'id'
   const [searching, setSearching]   = useState(false);
 
-  const canAdd = ['Receptionist', 'Owner', 'Sales', 'Sales Manager'].includes(user?.role);
+  // Keep in sync with POST /members allowRoles("members", …) — GM gets in via members area.
+  const canAdd = ['Receptionist', 'Owner', 'General Manager', 'Sales', 'Sales Manager'].includes(user?.role);
 
   const rawQuery = (activeField === 'phone' ? phoneQuery : idQuery).trim();
   const debouncedQuery = useDebounce(rawQuery, 250);
@@ -93,7 +94,7 @@ export default function GlobalSearch() {
     const cacheKey = `${locationVersion}|${field}|${q.toLowerCase()}`;
     if (_lastQueryKey === cacheKey && _lastQueryResults) {
       setResults(_lastQueryResults);
-      setOpen(_lastQueryResults.length > 0 || canAdd);
+      setOpen(true);
       setCursor(-1);
       setSearching(false);
       return;
@@ -112,13 +113,13 @@ export default function GlobalSearch() {
         const members = (res.data.members ?? []).slice(0, 8);
         cacheQuery(cacheKey, members);
         setResults(members);
-        setOpen(members.length > 0 || canAdd);
+        setOpen(true);
         setCursor(-1);
       })
       .catch((err) => {
         if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || gen !== reqGenRef.current) return;
         setResults([]);
-        setOpen(canAdd);
+        setOpen(true);
         setCursor(-1);
       })
       .finally(() => {
@@ -126,7 +127,7 @@ export default function GlobalSearch() {
       });
 
     return () => controller.abort();
-  }, [debouncedQuery, activeField, locationVersion, canAdd]);
+  }, [debouncedQuery, activeField, locationVersion]);
 
   // Re-run current query when someone is added elsewhere
   useEffect(() => {
@@ -147,7 +148,7 @@ export default function GlobalSearch() {
             const members = (res.data.members ?? []).slice(0, 8);
             cacheQuery(`${locationVersion}|${activeField}|${rawQuery.toLowerCase()}`, members);
             setResults(members);
-            setOpen(members.length > 0 || canAdd);
+            setOpen(true);
             setCursor(-1);
           })
           .catch((err) => {
@@ -160,7 +161,7 @@ export default function GlobalSearch() {
     };
     window.addEventListener('members-changed', refresh);
     return () => window.removeEventListener('members-changed', refresh);
-  }, [activeField, rawQuery, locationVersion, canAdd]);
+  }, [activeField, rawQuery, locationVersion]);
 
   // Close on outside click
   useEffect(() => {

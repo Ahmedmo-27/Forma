@@ -49,6 +49,21 @@ describe("General Manager", () => {
         expect(usersRoute).toContain('allowRoles("change_role", "Owner", "General Manager", "Sales Manager")');
     });
 
+    it("is on the navbar search and member profile route allow-lists", () => {
+        const members = readSource("routes", "membersRoutes.js");
+        expect(members).toContain(
+            'allowAnyFeature(["member_profile", "retail_pos"], "Receptionist", "Owner", "General Manager", "Sales", "Sales Manager", "Accountant", "Coach", "Head Coach", "Retail")'
+        );
+        expect(members).toContain(
+            'allowRoles("member_profile", "Receptionist", "Owner", "General Manager", "Sales", "Sales Manager", "Coach", "Head Coach", "Accountant")'
+        );
+        expectAllowed(
+            "member_profile",
+            ["Receptionist", "Owner", "General Manager", "Sales", "Sales Manager", "Coach", "Head Coach", "Accountant"],
+            manager()
+        );
+    });
+
     it("cannot change gym settings", () => {
         const settings = TENANT_GUARDS.find((guard) => guard.path === "/owner/settings");
         expect(settings.roles).toEqual(["Owner"]);

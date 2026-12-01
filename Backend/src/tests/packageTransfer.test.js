@@ -27,6 +27,10 @@ describe("package transfer", () => {
     it("rejects a recipient who already has a member id", async () => {
         const donorId = new mongoose.Types.ObjectId();
         const recipientId = new mongoose.Types.ObjectId();
+        const start = new Date();
+        start.setUTCMonth(start.getUTCMonth() - 1);
+        const end = new Date();
+        end.setUTCMonth(end.getUTCMonth() + 6);
         const donor = {
             _id: donorId,
             name: "Donor",
@@ -34,8 +38,8 @@ describe("package transfer", () => {
             status: "active",
             isMember: true,
             subscriptions: [{
-                startDate: new Date("2026-01-01T00:00:00.000Z"),
-                endDate: new Date("2026-12-01T00:00:00.000Z"),
+                startDate: start,
+                endDate: end,
                 pricePaid: 3000,
                 packageSnapshot: { name: "Gold" },
             }],
@@ -75,8 +79,10 @@ describe("package transfer", () => {
         const donorId = new mongoose.Types.ObjectId();
         const recipientId = new mongoose.Types.ObjectId();
         const packageId = new mongoose.Types.ObjectId();
-        const start = new Date("2026-01-01T00:00:00.000Z");
-        const end = new Date("2026-12-01T00:00:00.000Z");
+        const start = new Date();
+        start.setUTCMonth(start.getUTCMonth() - 1);
+        const end = new Date();
+        end.setUTCMonth(end.getUTCMonth() + 6);
         const target = {
             package: packageId,
             packageSnapshot: { name: "Gold", duration: "1 year", price: 3000 },

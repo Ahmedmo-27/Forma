@@ -81,7 +81,7 @@ router.use(locationScopeOptional);
 
 // ── Routes ────────────────────────────────────────────────────────────────────
 
-router.post("/", allowRoles("members", "Receptionist", "Owner", "Sales Manager", "Sales"), enforceMemberLimit, validate(createMemberSchema), autoInvalidate(["members", "revenue", "contracts"]), createMember);
+router.post("/", allowRoles("members", "Receptionist", "Owner", "General Manager", "Sales Manager", "Sales"), enforceMemberLimit, validate(createMemberSchema), autoInvalidate(["members", "revenue", "contracts"]), createMember);
 router.post("/bulk-import", allowRoles("import_members", "Sales Manager", "Owner"), requireFeature("excel_import"), enforceMemberLimit, uploadSpreadsheet, bulkImportMembers);
 router.get("/bulk-import/:jobId", allowRoles("import_members", "Sales Manager", "Owner"), requireFeature("excel_import"), getMemberImportJob);
 
@@ -107,7 +107,7 @@ router.get("/", protect, cacheResponse({ ttlSeconds: 60, tags: ["members"] }), (
 });
 
 // All members (for global search — all authenticated staff)
-router.get("/all", protect, allowAnyFeature(["member_profile", "retail_pos"], "Receptionist", "Owner", "Sales", "Sales Manager", "Accountant", "Coach", "Head Coach", "Retail"), cacheResponse({ ttlSeconds: 60, tags: ["members"] }), getAllMembers);
+router.get("/all", protect, allowAnyFeature(["member_profile", "retail_pos"], "Receptionist", "Owner", "General Manager", "Sales", "Sales Manager", "Accountant", "Coach", "Head Coach", "Retail"), cacheResponse({ ttlSeconds: 60, tags: ["members"] }), getAllMembers);
 
 router.get("/all-notes", protect, allowRoles("comments", "Sales", "Sales Manager", "Owner", "Head Coach"), cacheResponse({ ttlSeconds: 60, tags: ["members"] }), getAllNotes);
 router.get("/live", allowRoles("check_in", "Receptionist", "Owner", "Sales", "Sales Manager"), liveStream);
@@ -117,7 +117,7 @@ router.get("/today-checkins", protect, allowAnyFeature(
 ), cacheResponse({ ttlSeconds: 5, tags: ["checkins"] }), getTodayCheckIns);
 router.get("/today-coach-transfers", protect, allowRoles("my_transfers", "Coach", "Head Coach"), requireFeature("coaching"), cacheResponse({ ttlSeconds: 60, tags: ["coach-transfers"] }), getTodayCoachTransfers);
 
-router.get("/:memberId", protect, allowRoles("member_profile", "Receptionist", "Owner", "Sales", "Sales Manager", "Coach", "Head Coach", "Accountant"), cacheResponse({ ttlSeconds: 120, tags: ["members"] }), getMemberProfile);
+router.get("/:memberId", protect, allowRoles("member_profile", "Receptionist", "Owner", "General Manager", "Sales", "Sales Manager", "Coach", "Head Coach", "Accountant"), cacheResponse({ ttlSeconds: 120, tags: ["members"] }), getMemberProfile);
 
 router.get("/:memberId/subscriptions/:subscriptionId/signature", allowRoles("member_profile", "Receptionist", "Owner", "Sales", "Sales Manager", "Accountant", "General Manager"), getContractSignature);
 router.post("/:memberId/subscriptions/:subscriptionId/signature", allowRoles("member_profile", "Receptionist", "Owner", "Sales", "Sales Manager", "Accountant", "General Manager"), autoInvalidate(["members", "contracts"]), signContract);
