@@ -16,20 +16,43 @@ const {
 const BREVO_URL = "https://api.brevo.com/v3/smtp/email";
 const LOGO_NAME = "forma-logo.png";
 const LOGO_CID = `cid:${LOGO_NAME}`;
-const LOGO_PATH = path.resolve(__dirname, "../../../Frontend/public/forma-favicon.png");
+// Prefer Backend-bundled asset (API deploy has no Frontend/). Fall back to monorepo
+// path for local runs, then soft-skip the logo so a missing file never blocks mail.
+const LOGO_CANDIDATES = [
+    path.resolve(__dirname, "../assets/forma-logo.png"),
+    path.resolve(__dirname, "../../../Frontend/public/forma-favicon.png"),
+];
 const BREVO_TIMEOUT_MS = Number(process.env.BREVO_TIMEOUT_MS) || 15000;
 const BREVO_FAIL_THRESHOLD = Number(process.env.BREVO_FAIL_THRESHOLD) || 5;
 const BREVO_COOLDOWN_MS = Number(process.env.BREVO_COOLDOWN_MS) || 60000;
 
 let logoContent;
+let logoMissingLogged = false;
 let consecutiveFailures = 0;
 let degradedUntil = 0;
 
 function logoAttachment() {
-    if (!logoContent) {
-        logoContent = fs.readFileSync(LOGO_PATH).toString("base64");
+    if (logoContent === null) return null;
+    if (logoContent) {
+        return { name: LOGO_NAME, content: logoContent };
     }
-    return { name: LOGO_NAME, content: logoContent };
+    for (const candidate of LOGO_CANDIDATES) {
+        try {
+            if (!fs.existsSync(candidate)) continue;
+            logoContent = fs.readFileSync(candidate).toString("base64");
+            return { name: LOGO_NAME, content: logoContent };
+        } catch {
+            // try next candidate
+        }
+    }
+    logoContent = null;
+    if (!logoMissingLogged) {
+        logoMissingLogged = true;
+        logger.warn("mail", "Email logo file missing; sending without logo attachment", {
+            tried: LOGO_CANDIDATES,
+        });
+    }
+    return null;
 }
 
 function parseAddress(raw) {
@@ -108,7 +131,11 @@ async function sendMail({ to, subject, text, html, from }) {
                 subject,
                 htmlContent: html,
                 textContent: text,
-                ...(html && html.includes(LOGO_CID) ? { attachment: [logoAttachment()] } : {}),
+                ...(() => {
+                    if (!html || !html.includes(LOGO_CID)) return {};
+                    const logo = logoAttachment();
+                    return logo ? { attachment: [logo] } : {};
+                })(),
             }),
             signal: AbortSignal.timeout(BREVO_TIMEOUT_MS),
         });
