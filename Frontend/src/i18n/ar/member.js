@@ -499,6 +499,8 @@ const AR = {
   'This catalog package is shared by default.': 'هذه الباقة من الكتالوج مشتركة افتراضيًا.',
   'Both holders stay active and share one pool of sessions, freeze days, and invitations.':
     'يبقى كلا العضوين نشطين ويتشاركان رصيدًا واحدًا من الجلسات وأيام التجميد والدعوات.',
+  'Enable the Shared Packages feature for this gym to use dual-holder packages.':
+    'فعّل ميزة الباقات المشتركة لهذا الجيم لاستخدام الباقات المشتركة لعضوين.',
   'Share partner system ID': 'معرّف نظام شريك المشاركة',
   'Share partner name': 'اسم شريك المشاركة',
   'Share partner phone': 'هاتف شريك المشاركة',
