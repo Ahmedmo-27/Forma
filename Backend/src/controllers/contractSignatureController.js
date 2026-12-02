@@ -43,7 +43,7 @@ async function loadContract(req) {
     const forbidden = forbidIfOutOfLocationScope(req, member);
     if (forbidden) return { status: forbidden.status, message: forbidden.message, code: forbidden.code };
 
-    await member.populate("subscriptions.package", "name duration activityType price");
+    await member.populate("subscriptions.package", "name duration activityType categoryId price");
     const ref = String(req.params.subscriptionId);
     const sub = (member.subscriptions || []).find(
         (s) => String(s._id) === ref || (s.subscriptionId != null && String(s.subscriptionId) === ref)

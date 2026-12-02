@@ -29,7 +29,7 @@ import { Check, LayoutDashboard, Package, Plus, RefreshCw, Users } from 'lucide-
 import { tr } from '../../i18n/translate';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
-const KNOWN_ACTIVITIES = ['gym', 'crossfit', 'box', 'mma', 'kickboxing', 'calisthenics'];
+const KNOWN_ACTIVITIES = ['gym', 'classes'];
 
 const DEFAULT_PALETTE = {
   navbar: '#142843',
@@ -59,11 +59,7 @@ const SETTINGS_TABS = ['branding', 'locale', 'whatsapp', 'locations', 'billing',
 
 const ACTIVITY_LABELS = {
   gym: tr('Gym'),
-  crossfit: tr('Crossfit'),
-  box: tr('Box'),
-  mma: tr('MMA'),
-  kickboxing: tr('Kickboxing'),
-  calisthenics: tr('Calisthenics'),
+  classes: tr('Classes'),
 };
 
 const TENANT_STATUS_LABELS = {
@@ -150,7 +146,6 @@ export default function TenantSettings() {
   const [language, setLanguage] = useState('en');
   const [packageTransferFee, setPackageTransferFee] = useState('0');
   const [activities, setActivities] = useState(KNOWN_ACTIVITIES);
-  const [customActivity, setCustomActivity] = useState('');
   const [defaultClassDropInPrice, setDefaultClassDropInPrice] = useState('0');
   const [defaultOpenGymDropInPrice, setDefaultOpenGymDropInPrice] = useState('0');
 
@@ -184,7 +179,12 @@ export default function TenantSettings() {
       }
       setPackageTransferFee(String(tenant.settings.packageTransferFee ?? 0));
       if (tenant.settings.enabledActivities?.length > 0) {
-        setActivities(tenant.settings.enabledActivities);
+        const next = tenant.settings.enabledActivities.filter((a) => KNOWN_ACTIVITIES.includes(a));
+        const hadSpecialty = tenant.settings.enabledActivities.some(
+          (a) => !KNOWN_ACTIVITIES.includes(a) && a !== 'gym'
+        );
+        if (hadSpecialty && !next.includes('classes')) next.push('classes');
+        setActivities(next.length ? next : KNOWN_ACTIVITIES);
       }
       setDefaultClassDropInPrice(String(tenant.settings.defaultClassDropInPrice ?? 0));
       setDefaultOpenGymDropInPrice(String(tenant.settings.defaultOpenGymDropInPrice ?? 0));
@@ -466,17 +466,6 @@ export default function TenantSettings() {
     } else {
       setActivities([...activities, act]);
     }
-  };
-
-  const addCustomActivity = () => {
-    const trimmed = customActivity.trim().toLowerCase();
-    if (!trimmed) return;
-    if (activities.includes(trimmed)) {
-      toast.error(t('Activity already exists'));
-      return;
-    }
-    setActivities([...activities, trimmed]);
-    setCustomActivity('');
   };
 
   if (tenantLoading && !tenant) {
@@ -1029,9 +1018,12 @@ export default function TenantSettings() {
             )}
 
             <Card>
-              <CardHeader title={t('Enabled Activity Offerings')} sub={t('Define which workout and class types are available when configuring packages')} />
+              <CardHeader
+                title={t('Enabled Activity Offerings')}
+                sub={t('Choose gym and/or classes packages. Class categories are managed under Manage Class Categories.')}
+              />
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 16 }}>
-                {Array.from(new Set([...KNOWN_ACTIVITIES, ...activities])).map(act => {
+                {KNOWN_ACTIVITIES.map(act => {
                   const active = activities.includes(act);
                   return (
                     <button
@@ -1058,17 +1050,6 @@ export default function TenantSettings() {
                     </button>
                   );
                 })}
-              </div>
-
-              <div style={{ display: 'flex', gap: 10, marginTop: 16, maxWidth: 360 }}>
-                <Input
-                  value={customActivity}
-                  onChange={e => setCustomActivity(e.target.value)}
-                  placeholder={t('Add custom activity (e.g. Pilates)')}
-                />
-                <Btn variant="outline" type="button" onClick={addCustomActivity}>
-                  {t('Add')}
-                </Btn>
               </div>
             </Card>
           </div>

@@ -140,7 +140,7 @@ function sanitizeTenantResponse(tenant, plan, usage = {}) {
                 currency: tenant.settings?.locale?.currency || BILLING_CURRENCY,
             },
             enabledActivities: tenant.settings?.enabledActivities || [
-                "gym", "crossfit", "box", "mma", "kickboxing", "calisthenics",
+                "gym", "classes",
             ],
             gymMode: legacyGymModeFromBehavior(behavior),
             defaultClassDropInPrice: Number(tenant.settings?.defaultClassDropInPrice) || 0,

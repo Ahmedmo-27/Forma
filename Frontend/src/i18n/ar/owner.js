@@ -266,6 +266,7 @@ const AR = {
   'Drop-in defaults': 'أسعار الزيارة الافتراضية',
   'Default day-use prices for your facility type ({type}). Contact platform support to change type.': 'أسعار الاستخدام اليومي الافتراضية لنوع منشأتك ({type}). تواصل مع دعم المنصة لتغيير النوع.',
   '{n} months': '{n} أشهر',
+  'Choose gym and/or classes packages. Class categories are managed under Manage Class Categories.': 'اختر باقات الجيم و/أو الحصص. تتم إدارة فئات الحصص من صفحة إدارة فئات الحصص.',
 };
 
 export default AR;

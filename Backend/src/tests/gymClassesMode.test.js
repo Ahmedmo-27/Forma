@@ -102,17 +102,28 @@ describe("Gym vs Gym + Classes separation", () => {
             }));
         });
 
-        it("blocks class categories", async () => {
+        it("allows reading class categories for package pickers while blocking category creation", async () => {
+            vi.spyOn(ClassCategory, "countDocuments").mockResolvedValue(0);
+            vi.spyOn(ClassCategory, "find").mockReturnValue({
+                sort: vi.fn().mockReturnValue({
+                    skip: vi.fn().mockReturnValue({
+                        limit: vi.fn().mockReturnValue({
+                            lean: vi.fn().mockResolvedValue([]),
+                        }),
+                    }),
+                }),
+            });
+
             const list = makeReqRes();
             await getAllCategories(list.req, list.res);
-            expect(list.res.status).toHaveBeenCalledWith(403);
-            expect(list.res.json).toHaveBeenCalledWith(expect.objectContaining({
-                code: "GYM_CLASSES_DISABLED",
-            }));
+            expect(list.res.status).toHaveBeenCalledWith(200);
 
             const create = makeReqRes({ body: { name: "Studio" } });
             await createCategory(create.req, create.res);
             expect(create.res.status).toHaveBeenCalledWith(403);
+            expect(create.res.json).toHaveBeenCalledWith(expect.objectContaining({
+                code: "GYM_CLASSES_DISABLED",
+            }));
         });
 
         it("blocks schedule list/create", async () => {

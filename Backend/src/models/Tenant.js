@@ -175,7 +175,7 @@ const tenantSettingsSchema = new mongoose.Schema(
         locale: { type: localeSchema, default: () => ({}) },
         enabledActivities: {
             type: [String],
-            default: ["gym", "crossfit", "box", "mma", "kickboxing", "calisthenics"],
+            default: ["gym", "classes"],
         },
         // Legacy facility mode. Prefer TenantType.behavior; kept for read-compat during rollout.
         gymMode: {

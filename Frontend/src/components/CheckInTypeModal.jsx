@@ -5,6 +5,7 @@ import { useFormat } from '../i18n/useFormat';
 
 const ACTIVITY_ICONS = {
   gym: DoorOpen,
+  classes: CalendarDays,
   crossfit: Flame,
   box: Target,
   mma: Swords,

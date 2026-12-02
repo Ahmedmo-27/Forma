@@ -109,8 +109,8 @@ const createCategory = async (req, res) => {
 
 const getAllCategories = async (req, res) => {
     try {
-        const blocked = await assertGymClassesTenant(req);
-        if (blocked) return res.status(blocked.status).json(blocked);
+        // Readable for package product-line category pickers even outside Gym + Classes mode.
+        // Create/update/delete remain gated via assertGymClassesTenant.
 
         const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 100 });
         const includeInactive = req.query.includeInactive === "true" || req.query.includeInactive === "1";

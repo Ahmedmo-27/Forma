@@ -9,7 +9,7 @@ const { isForfeitedCancellation } = require("../utils/subscriptionUtils");
 
 const FINANCE_ROLES = ["Accountant", "Owner", "General Manager", "Sales Manager"];
 
-const PACKAGE_FIELDS = "name duration activityType price freezeLimitDays invitationLimit renewalDiscountPercent hasException description";
+const PACKAGE_FIELDS = "name duration activityType categoryId price freezeLimitDays invitationLimit renewalDiscountPercent hasException description";
 
 const userRefId = (ref) => ref?._id?.toString?.() ?? ref?.toString?.() ?? null;
 

@@ -7,7 +7,7 @@ import { subscribeSessionResume } from '../lib/sessionResume';
 
 const TenantContext = createContext(null);
 
-const DEFAULT_ACTIVITIES = ['gym', 'crossfit', 'box', 'mma', 'kickboxing', 'calisthenics'];
+const DEFAULT_ACTIVITIES = ['gym', 'classes'];
 const FORMA_PALETTE = {
   navbar: '#142843',
   primary: '#142843',
@@ -199,9 +199,15 @@ export function TenantProvider({ children }) {
     return Array.isArray(tenant.effectiveFeatures) && tenant.effectiveFeatures.includes(featureKey);
   }, [tenant]);
 
-  const enabledActivities = tenant?.settings?.enabledActivities?.length > 0
-    ? tenant.settings.enabledActivities
-    : DEFAULT_ACTIVITIES;
+  const enabledActivities = (() => {
+    const raw = tenant?.settings?.enabledActivities?.length > 0
+      ? tenant.settings.enabledActivities
+      : DEFAULT_ACTIVITIES;
+    const known = raw.filter((a) => a === 'gym' || a === 'classes');
+    const hadSpecialty = raw.some((a) => a !== 'gym' && a !== 'classes');
+    if (hadSpecialty && !known.includes('classes')) known.push('classes');
+    return known.length ? known : DEFAULT_ACTIVITIES;
+  })();
 
   const typeBehavior = tenant?.tenantType?.behavior
     || tenant?.tenantTypeId?.behavior
