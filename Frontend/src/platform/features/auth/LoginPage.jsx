@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Eye, EyeOff, Lock, Mail, Shield } from "lucide-react";
+import { Lock, Mail, Shield } from "lucide-react";
 import { usePlatformAuth } from "../../lib/auth/AuthContext";
 import { apiLogin } from "../../lib/api/endpoints";
 import { Button } from "../../ui/Button";
 import { Input } from "../../ui/Input";
+import { PasswordInput } from "../../ui/PasswordInput";
 import { Callout } from "../../ui/Callout";
 import { platformToast } from "../../ui/Toast";
 import { isValidEmail } from "../../lib/utils/validation";
@@ -19,7 +20,6 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [emailError, setEmailError] = useState("");
@@ -105,10 +105,9 @@ export default function LoginPage() {
             disabled={loading}
           />
 
-          <Input
+          <PasswordInput
             ref={passwordRef}
             label="Master Password"
-            type={showPassword ? "text" : "password"}
             required
             autoComplete="current-password"
             leftIcon={Lock}
@@ -120,16 +119,6 @@ export default function LoginPage() {
               if (passwordError) setPasswordError("");
             }}
             disabled={loading}
-            rightElement={
-              <button
-                type="button"
-                onClick={() => setShowPassword((p) => !p)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] text-[var(--platform-text-muted)] hover:text-[var(--platform-text-primary)] rounded cursor-pointer transition-colors"
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            }
           />
 
           <Button

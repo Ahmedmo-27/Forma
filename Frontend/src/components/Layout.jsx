@@ -29,7 +29,7 @@ import { bottomNavFor, visibleNavItems } from '../lib/tenantNav';
 import { navWalkthroughId } from '../tutorials/tutorial-find';
 import { routeFeatureAllowed } from '../lib/canSeeRoute';
 import HelpButton from './tutorials/HelpButton';
-import { MenuSelect } from './ui';
+import { MenuSelect, PasswordInput } from './ui';
 import LanguageSwitch from './LanguageSwitch';
 import { useI18n } from '../i18n/useI18n';
 import UsernameField, { validateUsernameClient } from './UsernameField';
@@ -1008,35 +1008,35 @@ export default function Layout({ children }) {
                   {t('Change Password')} <span style={{ fontWeight: 400, textTransform: 'none', letterSpacing: 0 }}>{t('(optional)')}</span>
                 </p>
 
-                {/* Current Password */}
-                <div style={{ marginBottom: 12 }}>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--t3)', marginBottom: 6 }}>{t('Current Password')}</label>
-                  <input type="password" value={profileForm.currentPassword} onChange={e => setProfileForm(f => ({ ...f, currentPassword: e.target.value }))} placeholder={t('Enter current password')}
-                    style={{ width: '100%', padding: '10px 13px', fontSize: 13, border: `1px solid ${profileErrors.currentPassword ? 'var(--red-bd)' : 'var(--border)'}`, borderRadius: 8, outline: 'none', background: 'var(--card)', color: 'var(--t1)', boxSizing: 'border-box', fontFamily: 'inherit' }}
-                    onFocus={e => { e.target.style.borderColor = 'var(--navy)'; e.target.style.boxShadow = '0 0 0 3px color-mix(in srgb, var(--navy) 10%, transparent)'; }}
-                    onBlur={e => { e.target.style.borderColor = profileErrors.currentPassword ? 'var(--red-bd)' : 'var(--border)'; e.target.style.boxShadow = 'none'; }} />
-                  {profileErrors.currentPassword && <p style={{ fontSize: 11, color: 'var(--red)', marginTop: 4 }}>{profileErrors.currentPassword}</p>}
-                </div>
+                <PasswordInput
+                  label={t('Current Password')}
+                  value={profileForm.currentPassword}
+                  onChange={e => setProfileForm(f => ({ ...f, currentPassword: e.target.value }))}
+                  placeholder={t('Enter current password')}
+                  error={profileErrors.currentPassword}
+                  autoComplete="current-password"
+                  fieldStyle={{ marginBottom: 12 }}
+                />
 
-                {/* New Password */}
-                <div style={{ marginBottom: 12 }}>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--t3)', marginBottom: 6 }}>{t('New Password')}</label>
-                  <input type="password" value={profileForm.newPassword} onChange={e => setProfileForm(f => ({ ...f, newPassword: e.target.value }))} placeholder={t(PASSWORD_REQUIREMENTS_HINT)}
-                    style={{ width: '100%', padding: '10px 13px', fontSize: 13, border: `1px solid ${profileErrors.newPassword ? 'var(--red-bd)' : 'var(--border)'}`, borderRadius: 8, outline: 'none', background: 'var(--card)', color: 'var(--t1)', boxSizing: 'border-box', fontFamily: 'inherit' }}
-                    onFocus={e => { e.target.style.borderColor = 'var(--navy)'; e.target.style.boxShadow = '0 0 0 3px color-mix(in srgb, var(--navy) 10%, transparent)'; }}
-                    onBlur={e => { e.target.style.borderColor = profileErrors.newPassword ? 'var(--red-bd)' : 'var(--border)'; e.target.style.boxShadow = 'none'; }} />
-                  {profileErrors.newPassword && <p style={{ fontSize: 11, color: 'var(--red)', marginTop: 4 }}>{profileErrors.newPassword}</p>}
-                </div>
+                <PasswordInput
+                  label={t('New Password')}
+                  value={profileForm.newPassword}
+                  onChange={e => setProfileForm(f => ({ ...f, newPassword: e.target.value }))}
+                  placeholder={t(PASSWORD_REQUIREMENTS_HINT)}
+                  error={profileErrors.newPassword}
+                  autoComplete="new-password"
+                  fieldStyle={{ marginBottom: 12 }}
+                />
 
-                {/* Confirm Password */}
-                <div style={{ marginBottom: 24 }}>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--t3)', marginBottom: 6 }}>{t('Confirm New Password')}</label>
-                  <input type="password" value={profileForm.confirmPassword} onChange={e => setProfileForm(f => ({ ...f, confirmPassword: e.target.value }))} placeholder={t('Repeat new password')}
-                    style={{ width: '100%', padding: '10px 13px', fontSize: 13, border: `1px solid ${profileErrors.confirmPassword ? 'var(--red-bd)' : 'var(--border)'}`, borderRadius: 8, outline: 'none', background: 'var(--card)', color: 'var(--t1)', boxSizing: 'border-box', fontFamily: 'inherit' }}
-                    onFocus={e => { e.target.style.borderColor = 'var(--navy)'; e.target.style.boxShadow = '0 0 0 3px color-mix(in srgb, var(--navy) 10%, transparent)'; }}
-                    onBlur={e => { e.target.style.borderColor = profileErrors.confirmPassword ? 'var(--red-bd)' : 'var(--border)'; e.target.style.boxShadow = 'none'; }} />
-                  {profileErrors.confirmPassword && <p style={{ fontSize: 11, color: 'var(--red)', marginTop: 4 }}>{profileErrors.confirmPassword}</p>}
-                </div>
+                <PasswordInput
+                  label={t('Confirm New Password')}
+                  value={profileForm.confirmPassword}
+                  onChange={e => setProfileForm(f => ({ ...f, confirmPassword: e.target.value }))}
+                  placeholder={t('Repeat new password')}
+                  error={profileErrors.confirmPassword}
+                  autoComplete="new-password"
+                  fieldStyle={{ marginBottom: 24 }}
+                />
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                   <button type="button" onClick={() => setEditProfile(false)} disabled={profileSaving}

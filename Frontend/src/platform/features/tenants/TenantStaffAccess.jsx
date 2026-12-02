@@ -17,6 +17,7 @@ import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { Dialog } from "../../ui/Dialog";
 import { Input } from "../../ui/Input";
+import { PasswordInput } from "../../ui/PasswordInput";
 import { Select } from "../../ui/Select";
 import { platformToast } from "../../ui/Toast";
 import { ConfirmDialog } from "../../shell/ConfirmDialog";
@@ -746,9 +747,8 @@ export default function TenantStaffAccess({ tenantId }) {
                   disabled={!canWrite || savingProfile || selected?.isPrimaryOwner}
                   helperText={selected?.isPrimaryOwner ? "Primary owner role is locked. Transfer ownership first." : undefined}
                 />
-                <Input
+                <PasswordInput
                   label="New password"
-                  type="password"
                   value={profile.password}
                   onChange={(event) => setProfileField("password", event.target.value)}
                   disabled={!canWrite || savingProfile}
@@ -938,9 +938,8 @@ export default function TenantStaffAccess({ tenantId }) {
               options={CREATABLE_ROLE_OPTIONS}
               disabled={creating}
             />
-            <Input
+            <PasswordInput
               label="Password"
-              type="password"
               value={createForm.password}
               onChange={(e) => setCreateField("password", e.target.value)}
               helperText={`Leave blank to email an invite. ${PASSWORD_REQUIREMENTS_HINT}.`}

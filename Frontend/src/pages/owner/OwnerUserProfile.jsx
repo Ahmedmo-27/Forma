@@ -5,7 +5,7 @@ import usePageTitle from '../../hooks/usePageTitle';
 import Layout from '../../components/Layout';
 import {
   PageHeader, Card, Spinner, Avatar, Badge,
-  EmptyState, Table, fmtDate, Btn, Skeleton, Modal,
+  EmptyState, Table, fmtDate, Btn, Skeleton, Modal, PasswordInput,
 } from '../../components/ui';
 import { getUserById, getSalesProfile, getCoachProfile, resetUserPassword, resendStaffInvite } from '../../api/endpoints';
 import UserAreaAccess from '../../components/UserAreaAccess';
@@ -412,22 +412,21 @@ export default function OwnerUserProfile() {
         <p style={{ fontSize: 13, color: 'var(--t3)', marginBottom: 16, lineHeight: 1.6 }}>
           {t('Set a new password for {name}. Current sessions are signed out, and they will need this password to sign in again.', { name: profile?.user?.name ?? '' })}
         </p>
-        <div style={{ marginBottom: 14 }}>
-          <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--t3)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.3px' }}>{t('New Password')}</label>
-          <input type="password" value={newPwd} onChange={e => setNewPwd(e.target.value)} placeholder={t(PASSWORD_REQUIREMENTS_HINT)}
-            style={{ width: '100%', padding: '10px 13px', fontSize: 13, border: '1px solid var(--border)', borderRadius: 8, outline: 'none', background: 'var(--card)', color: 'var(--t1)', boxSizing: 'border-box', fontFamily: 'inherit' }}
-            onFocus={e => { e.target.style.borderColor = 'var(--navy)'; e.target.style.boxShadow = '0 0 0 3px color-mix(in srgb, var(--navy) 10%, transparent)'; }}
-            onBlur={e  => { e.target.style.borderColor = 'var(--border)'; e.target.style.boxShadow = 'none'; }}
-          />
-        </div>
-        <div>
-          <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--t3)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.3px' }}>{t('Confirm Password')}</label>
-          <input type="password" value={confirmPwd} onChange={e => setConfirmPwd(e.target.value)} placeholder={t('Repeat new password')}
-            style={{ width: '100%', padding: '10px 13px', fontSize: 13, border: '1px solid var(--border)', borderRadius: 8, outline: 'none', background: 'var(--card)', color: 'var(--t1)', boxSizing: 'border-box', fontFamily: 'inherit' }}
-            onFocus={e => { e.target.style.borderColor = 'var(--navy)'; e.target.style.boxShadow = '0 0 0 3px color-mix(in srgb, var(--navy) 10%, transparent)'; }}
-            onBlur={e  => { e.target.style.borderColor = 'var(--border)'; e.target.style.boxShadow = 'none'; }}
-          />
-        </div>
+        <PasswordInput
+          label={t('New Password')}
+          value={newPwd}
+          onChange={e => setNewPwd(e.target.value)}
+          placeholder={t(PASSWORD_REQUIREMENTS_HINT)}
+          autoComplete="new-password"
+        />
+        <PasswordInput
+          label={t('Confirm Password')}
+          value={confirmPwd}
+          onChange={e => setConfirmPwd(e.target.value)}
+          placeholder={t('Repeat new password')}
+          autoComplete="new-password"
+          fieldStyle={{ marginBottom: 0 }}
+        />
       </Modal>
     </Layout>
   );

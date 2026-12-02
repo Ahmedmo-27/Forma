@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import usePageTitle from '../../hooks/usePageTitle';
 import Layout from '../../components/Layout';
-import { PageHeader, Card, Input, Select, Btn, Spinner } from '../../components/ui';
+import { PageHeader, Card, Input, PasswordInput, Select, Btn, Spinner } from '../../components/ui';
 import LocationAccessEditor from '../../components/LocationAccessEditor';
 import StaffIdentityRequestModal from '../../components/StaffIdentityRequestModal';
 import { createStaffUser, createStaffIdentityRequest, listLocations } from '../../api/endpoints';
@@ -284,13 +284,13 @@ export default function ManageStaff() {
               placeholder={t('e.g. 01012345678')}
               dir="ltr"
             />
-            <Input
+            <PasswordInput
               label={t('Password')}
-              type="password"
               value={form.password}
               onChange={(e) => set('password', e.target.value)}
               error={errors.password}
               hint={t('Leave blank to email an invite so they set their own password.')}
+              autoComplete="new-password"
             />
             <Select
               label={t('Role *')}

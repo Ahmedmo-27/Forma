@@ -3,7 +3,7 @@
 
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, Children, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Inbox, Search, X } from 'lucide-react';
+import { Eye, EyeOff, Inbox, Search, X } from 'lucide-react';
 import { fetchProtectedUploadBlobUrl } from '../api/axios';
 import { useI18n } from '../i18n/useI18n';
 import { readStoredLanguage, translate, tr } from '../i18n/translate';
@@ -347,6 +347,51 @@ export function Input({ label, error, hint, fieldStyle, ...props }) {
         onFocus={e => { e.target.style.borderColor = 'var(--navy)'; e.target.style.boxShadow = '0 0 0 3px color-mix(in srgb, var(--navy) 10%, transparent)'; }}
         onBlur={e  => { e.target.style.borderColor = error ? 'var(--red-bd)' : 'var(--border)'; e.target.style.boxShadow = 'none'; }}
       />
+    </Field>
+  );
+}
+
+export function PasswordInput({ label, error, hint, fieldStyle, style, ...props }) {
+  const { t } = useI18n();
+  const [visible, setVisible] = useState(false);
+  return (
+    <Field label={label} error={error} hint={hint} style={fieldStyle}>
+      <div style={{ position: 'relative' }}>
+        <input
+          {...props}
+          type={visible ? 'text' : 'password'}
+          style={{
+            ...inputBase(error),
+            paddingInlineEnd: 44,
+            ...style,
+          }}
+          onFocus={e => { e.target.style.borderColor = 'var(--navy)'; e.target.style.boxShadow = '0 0 0 3px color-mix(in srgb, var(--navy) 10%, transparent)'; }}
+          onBlur={e  => { e.target.style.borderColor = error ? 'var(--red-bd)' : 'var(--border)'; e.target.style.boxShadow = 'none'; }}
+        />
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={t(visible ? 'Hide password' : 'Show password')}
+          style={{
+            position: 'absolute',
+            insetInlineEnd: 2,
+            top: '50%',
+            transform: 'translateY(-50%)',
+            background: 'none',
+            border: 'none',
+            cursor: 'pointer',
+            color: 'var(--t4)',
+            width: 44,
+            height: 44,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 0,
+          }}
+        >
+          {visible ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
+        </button>
+      </div>
     </Field>
   );
 }

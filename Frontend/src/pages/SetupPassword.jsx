@@ -1,10 +1,39 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Eye, EyeOff } from 'lucide-react';
 import { setupPassword } from '../api/endpoints';
 import usePageTitle from '../hooks/usePageTitle';
 import { Spinner } from '../components/ui';
 import { useI18n } from '../i18n/useI18n';
 import { getPasswordStrengthError, PASSWORD_REQUIREMENTS_HINT } from '../lib/validation';
+
+function AuthPasswordField({ label, value, onChange, placeholder, autoComplete }) {
+  const { t } = useI18n();
+  const [visible, setVisible] = useState(false);
+  return (
+    <label style={labelStyle}>
+      {label}
+      <div style={{ position: 'relative' }}>
+        <input
+          type={visible ? 'text' : 'password'}
+          value={value}
+          onChange={onChange}
+          autoComplete={autoComplete}
+          placeholder={placeholder}
+          style={{ ...inputStyle, paddingInlineEnd: 44 }}
+        />
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={t(visible ? 'Hide password' : 'Show password')}
+          style={toggleStyle}
+        >
+          {visible ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
+        </button>
+      </div>
+    </label>
+  );
+}
 
 export default function SetupPassword() {
   const { t } = useI18n();
@@ -52,27 +81,19 @@ export default function SetupPassword() {
     >
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {error && <p style={{ margin: 0, fontSize: 13, color: '#DC2626' }}>{error}</p>}
-        <label style={labelStyle}>
-          {t('New password')}
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="new-password"
-            placeholder={t(PASSWORD_REQUIREMENTS_HINT)}
-            style={inputStyle}
-          />
-        </label>
-        <label style={labelStyle}>
-          {t('Confirm password')}
-          <input
-            type="password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            autoComplete="new-password"
-            style={inputStyle}
-          />
-        </label>
+        <AuthPasswordField
+          label={t('New password')}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="new-password"
+          placeholder={t(PASSWORD_REQUIREMENTS_HINT)}
+        />
+        <AuthPasswordField
+          label={t('Confirm password')}
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+          autoComplete="new-password"
+        />
         <button type="submit" disabled={loading} style={buttonStyle(loading)}>
           {loading ? <Spinner size="sm" /> : t('Save password')}
         </button>
@@ -114,12 +135,30 @@ export function AuthCard({ title, subtitle, children }) {
 
 const labelStyle = { display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600, color: '#374151' };
 const inputStyle = {
+  width: '100%',
   height: 44,
   borderRadius: 10,
   border: '1px solid #E6DCC8',
   background: '#FFFFFF',
   padding: '0 12px',
   fontSize: 14,
+  boxSizing: 'border-box',
+};
+const toggleStyle = {
+  position: 'absolute',
+  insetInlineEnd: 2,
+  top: '50%',
+  transform: 'translateY(-50%)',
+  background: 'none',
+  border: 'none',
+  cursor: 'pointer',
+  color: '#9CA3AF',
+  width: 44,
+  height: 44,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: 0,
 };
 function buttonStyle(loading) {
   return {

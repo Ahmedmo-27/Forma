@@ -3,6 +3,7 @@ import {
   Dialog,
   Button,
   Input,
+  PasswordInput,
   Select,
   Callout,
   platformToast,
@@ -144,11 +145,11 @@ export default function CreatePlatformUserModal({ open, onOpenChange, onSaved })
             <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--platform-text-muted)] mb-1.5">
               Temporary Password <span className="text-[var(--platform-danger)]">*</span>
             </label>
-            <Input
-              type="password"
+            <PasswordInput
               placeholder={PASSWORD_REQUIREMENTS_HINT}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
               required
             />
           </div>

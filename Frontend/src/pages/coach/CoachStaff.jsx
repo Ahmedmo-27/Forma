@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import usePageTitle from '../../hooks/usePageTitle';
 import Layout from '../../components/Layout';
-import { PageHeader, Card, Input, Btn, Spinner } from '../../components/ui';
+import { PageHeader, Card, Input, PasswordInput, Btn, Spinner } from '../../components/ui';
 import LocationAccessEditor from '../../components/LocationAccessEditor';
 import StaffIdentityRequestModal from '../../components/StaffIdentityRequestModal';
 import { createStaffUser, createStaffIdentityRequest, listLocations } from '../../api/endpoints';
@@ -253,13 +253,13 @@ export default function CoachStaff() {
               error={errors.mobile_number}
               placeholder={t('e.g. 01012345678')}
             />
-            <Input
+            <PasswordInput
               label={t('Password')}
-              type="password"
               value={form.password}
               onChange={e => set('password', e.target.value)}
               error={errors.password}
               hint={t('Leave blank to email an invite so they set their own password.')}
+              autoComplete="new-password"
             />
 
             {canSetLocations && (
