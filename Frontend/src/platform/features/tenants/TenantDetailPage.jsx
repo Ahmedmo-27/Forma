@@ -928,12 +928,14 @@ export default function TenantDetailPage() {
                   max={effectiveLimits.maxStaff > 0 ? effectiveLimits.maxStaff : null}
                   unit="staff"
                 />
-                <UsageMeter
-                  label="Branches"
-                  current={branchCount}
-                  max={effectiveLimits.maxBranches > 0 ? effectiveLimits.maxBranches : null}
-                  unit="branches"
-                />
+                {branchCount > 1 && (
+                  <UsageMeter
+                    label="Branches"
+                    current={branchCount}
+                    max={effectiveLimits.maxBranches > 0 ? effectiveLimits.maxBranches : null}
+                    unit="branches"
+                  />
+                )}
                 <UsageMeter
                   label="Disk Storage Consumption"
                   current={Math.round(((usage.storageBytes || 0) / (1024 * 1024 * 1024)) * 10) / 10}

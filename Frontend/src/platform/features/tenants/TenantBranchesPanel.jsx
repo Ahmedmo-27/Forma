@@ -139,14 +139,16 @@ export default function TenantBranchesPanel({ tenantId }) {
               {!quota.multiBranchesEnabled && " Multi-branch is off on this gym’s plan."}
             </p>
           </div>
-          <div className="w-full max-w-xs">
-            <UsageMeter
-              label="Branch quota"
-              current={usageCurrent}
-              max={usageMax}
-              unit="branches"
-            />
-          </div>
+          {usageCurrent > 1 && (
+            <div className="w-full max-w-xs">
+              <UsageMeter
+                label="Branch quota"
+                current={usageCurrent}
+                max={usageMax}
+                unit="branches"
+              />
+            </div>
+          )}
         </div>
 
         {locationsQuery.isLoading && (

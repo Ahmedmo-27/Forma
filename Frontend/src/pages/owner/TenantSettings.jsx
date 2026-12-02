@@ -1462,7 +1462,9 @@ export default function TenantSettings() {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 20, marginTop: 16 }}>
                 <QuotaMeter label={t('Active Members')} used={usage.members} max={limits.maxMembers} color="var(--navy)" />
                 <QuotaMeter label={t('Staff Users')} used={usage.staff} max={limits.maxStaff} color="var(--navy-2)" />
-                <QuotaMeter label={t('Branches')} used={usage.branches} max={limits.maxBranches} color="#7C3AED" />
+                {(usage.branches || 0) > 1 && (
+                  <QuotaMeter label={t('Branches')} used={usage.branches} max={limits.maxBranches} color="#7C3AED" />
+                )}
                 <QuotaMeter
                   label={t('Storage Capacity')}
                   used={usage.storageGb}

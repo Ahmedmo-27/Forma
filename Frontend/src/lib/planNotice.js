@@ -74,6 +74,9 @@ export function pickPlanNotice(tenant, now = new Date()) {
     const max = Number(limits[cap.limit]);
     const used = Number(usage[cap.key]) || 0;
     if (!Number.isFinite(max) || max <= 0) continue;
+    // Every gym starts with one location. Don't treat the default single
+    // branch as "at the branch cap" until they actually add more.
+    if (cap.key === 'branches' && used <= 1) continue;
     const ratio = used / max;
     if (ratio >= WARN_RATIO && (!worst || ratio > worst.ratio)) worst = { ...cap, used, max, ratio };
   }

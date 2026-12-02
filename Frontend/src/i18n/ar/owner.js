@@ -61,6 +61,7 @@ const AR = {
   'Location deleted': 'تم حذف الفرع',
   'Delete failed': 'تعذر الحذف',
   'Locations / Branches': 'الفروع',
+  'Manage gym branches.': 'إدارة فروع الجيم.',
   'Manage gym branches. Quota: {count} / {max}': 'إدارة فروع الجيم. الحد المسموح: {count} / {max}',
   'Multi-branch is not enabled for your gym. You can keep one Main location.': 'تعدد الفروع غير مفعّل لجيمك. يمكنك الاحتفاظ بفرع رئيسي واحد.',
   'No locations yet. Create your Main branch below.': 'لا توجد فروع بعد. أنشئ الفرع الرئيسي بالأسفل.',

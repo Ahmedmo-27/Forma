@@ -113,7 +113,9 @@ export default function LocationsSettingsPanel() {
           title={t('Locations / Branches')}
           sub={
             multi
-              ? t('Manage gym branches. Quota: {count} / {max}', { count: branchCount, max: maxBranches })
+              ? (branchCount > 1
+                ? t('Manage gym branches. Quota: {count} / {max}', { count: branchCount, max: maxBranches })
+                : t('Manage gym branches.'))
               : t('Multi-branch is not enabled for your gym. You can keep one Main location.')
           }
         />
