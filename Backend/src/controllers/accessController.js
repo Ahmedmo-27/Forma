@@ -195,9 +195,11 @@ async function getTenantWithPlan(req) {
     if (!tenant && req.user?.tenantId) {
         tenant = await runAsPlatform(async () => populateEntitlement(Tenant.findById(req.user.tenantId)));
     } else if (tenant && !entitlementFromTenant(tenant)) {
-        tenant = await runAsPlatform(async () =>
-            populateEntitlement(Tenant.findById(tenant._id || tenant.id))
-        );
+        // Only reload when we have a real id — stub tenants in unit tests have neither.
+        const id = tenant._id || tenant.id;
+        if (id) {
+            tenant = await runAsPlatform(async () => populateEntitlement(Tenant.findById(id)));
+        }
     }
     return tenant;
 }
