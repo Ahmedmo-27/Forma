@@ -71,7 +71,7 @@ function isTransferredAway(sub) {
     return Boolean(sub?.transferredTo);
 }
 
-/** Activity category frozen on the sale, falling back to a populated package or gym. */
+/** Activity type frozen on the sale, falling back to a populated package or gym. */
 function subscriptionActivityType(sub) {
     if (!sub) return "gym";
     const fromSnapshot = sub.packageSnapshot?.activityType;
@@ -81,26 +81,62 @@ function subscriptionActivityType(sub) {
     return "gym";
 }
 
-function matchesActivityType(sub, activityType) {
+/** Product-line category id (ClassCategory) for classes packages; null for gym. */
+function subscriptionCategoryId(sub) {
+    if (!sub) return null;
+    const fromSnapshot = sub.packageSnapshot?.categoryId;
+    if (fromSnapshot != null && fromSnapshot !== "") {
+        return String(fromSnapshot._id || fromSnapshot);
+    }
+    const pkg = sub.package;
+    if (pkg && typeof pkg === "object" && pkg.categoryId != null && pkg.categoryId !== "") {
+        return String(pkg.categoryId._id || pkg.categoryId);
+    }
+    return null;
+}
+
+function normalizeCategoryId(categoryId) {
+    if (categoryId == null || categoryId === "") return null;
+    return String(categoryId._id || categoryId);
+}
+
+/**
+ * Match a subscription to a product line (activityType + categoryId).
+ * When activityType is null/empty, all lines match. categoryId is only compared when
+ * the target activityType is "classes" (or when both sides have a category).
+ */
+function matchesActivityLine(sub, activityType = null, categoryId = null) {
     if (activityType == null || activityType === "") return true;
-    return subscriptionActivityType(sub) === activityType;
+    if (subscriptionActivityType(sub) !== activityType) return false;
+    if (activityType === "classes") {
+        const want = normalizeCategoryId(categoryId);
+        const have = subscriptionCategoryId(sub);
+        if (want == null) return true; // filter by classes broadly
+        return have === want;
+    }
+    return true;
+}
+
+/** @deprecated Prefer matchesActivityLine */
+function matchesActivityType(sub, activityType) {
+    return matchesActivityLine(sub, activityType, null);
 }
 
 /**
  * Package that should drive access limits and the profile.
  * Prefer the row that covers now. Otherwise the latest row that was not refunded or cancelled.
  */
-function currentPackageSubscription(subscriptions, now = new Date(), activityType = null) {
-    return findActiveSubscription(subscriptions, now, activityType)
-        || latestOpenSubscription(subscriptions, activityType);
+function currentPackageSubscription(subscriptions, now = new Date(), activityType = null, categoryId = null) {
+    return findActiveSubscription(subscriptions, now, activityType, categoryId)
+        || latestOpenSubscription(subscriptions, activityType, categoryId);
 }
 
-/** Latest subscription that is still a real package (optionally within one activity category). */
-function latestOpenSubscription(subscriptions, activityType = null) {
+/** Latest subscription that is still a real package (optionally within one activity line). */
+function latestOpenSubscription(subscriptions, activityType = null, categoryId = null) {
     const list = subscriptions || [];
     for (let i = list.length - 1; i >= 0; i -= 1) {
         if (!isClosedSubscription(list[i])) {
-            if (!matchesActivityType(list[i], activityType)) continue;
+            if (!matchesActivityLine(list[i], activityType, categoryId)) continue;
             return list[i];
         }
     }
@@ -111,16 +147,16 @@ function latestOpenSubscription(subscriptions, activityType = null) {
  * Find the latest subscription that is currently active (start <= now < end).
  * Refunded, cancelled, and completed rows are skipped, even when their end date is still in the future.
  * Session packages also require remaining sessions.
- * When activityType is set, only that category is considered — members may hold one active
- * package per category at a time.
+ * When activityType (+ optional categoryId) is set, only that product line is considered —
+ * members may hold one active package per line at a time.
  */
-function findActiveSubscription(subscriptions, now = new Date(), activityType = null) {
+function findActiveSubscription(subscriptions, now = new Date(), activityType = null, categoryId = null) {
     const list = subscriptions || [];
     for (let i = list.length - 1; i >= 0; i -= 1) {
         const sub = list[i];
         lazyExpireSubscription(sub, now);
         if (!sub?.startDate || !sub?.endDate || isClosedSubscription(sub)) continue;
-        if (!matchesActivityType(sub, activityType)) continue;
+        if (!matchesActivityLine(sub, activityType, categoryId)) continue;
         if (!hasCheckInQuota(sub)) continue;
         const start = new Date(sub.startDate);
         const end = new Date(sub.endDate);
@@ -158,33 +194,46 @@ function onOrAfterCalendarDay(candidate, minimum) {
 
 /**
  * Reject when a proposed package start overlaps an existing active subscription
- * in the same activity category. Different categories may run concurrently.
+ * in the same activity line (activityType + categoryId). Different lines may run concurrently.
  */
-function validateNoOverlappingSubscription(subscriptions, proposedStart, now = new Date(), activityType = null) {
-    const activeSub = findActiveSubscription(subscriptions, now, activityType);
+function validateNoOverlappingSubscription(
+    subscriptions,
+    proposedStart,
+    now = new Date(),
+    activityType = null,
+    categoryId = null
+) {
+    const activeSub = findActiveSubscription(subscriptions, now, activityType, categoryId);
     if (!activeSub) return null;
 
     const activeEnd = new Date(activeSub.endDate);
     if (!onOrAfterCalendarDay(proposedStart, activeEnd)) {
-        const category = activityType || subscriptionActivityType(activeSub);
-        return `Member has an active ${category} subscription until ${activeEnd.toISOString().slice(0, 10)}. New package must start on or after that date.`;
+        const line = activityType || subscriptionActivityType(activeSub);
+        return `Member has an active ${line} subscription until ${activeEnd.toISOString().slice(0, 10)}. New package must start on or after that date.`;
     }
 
     return null;
 }
 
 /**
- * Choose the start of the next package within the same activity category.
+ * Choose the start of the next package within the same activity line.
  * A refunded or cancelled subscription does not hold the calendar.
  * An upgrade starts now and leaves the previous row untouched.
- * Active packages in other categories do not block or shift this start.
+ * Active packages in other lines do not block or shift this start.
  */
-function resolveNextPackageStart({ subscriptions, startDate, upgrade = false, now = new Date(), activityType = null } = {}) {
+function resolveNextPackageStart({
+    subscriptions,
+    startDate,
+    upgrade = false,
+    now = new Date(),
+    activityType = null,
+    categoryId = null,
+} = {}) {
     if (upgrade) {
         return { start: new Date(now), error: null };
     }
 
-    const currentSub = latestOpenSubscription(subscriptions, activityType);
+    const currentSub = latestOpenSubscription(subscriptions, activityType, categoryId);
     const currentEndDate = currentSub?.endDate ? new Date(currentSub.endDate) : null;
 
     if (startDate) {
@@ -227,6 +276,10 @@ module.exports = {
     isForfeitedCancellation,
     isTransferredAway,
     latestOpenSubscription,
+    subscriptionActivityType,
+    subscriptionCategoryId,
+    matchesActivityLine,
+    matchesActivityType,
     resolveNextPackageStart,
     closeRefundedSubscription,
     subscriptionActivityType,

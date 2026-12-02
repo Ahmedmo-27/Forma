@@ -5,6 +5,7 @@ import { useFormat } from '../../i18n/useFormat';
 import { formatPaymentMethods, isOpenPaymentPlan } from '../../lib/paymentMethods';
 import { packageDurationLabel } from '../../lib/packageDuration';
 import { tr } from '../../i18n/translate';
+import { formatPromotionLine, promotionsToForm } from '../PackagePromotionsEditor';
 
 const PLAN_STATUS_LABEL = {
   active: tr('active'),
@@ -58,6 +59,11 @@ export default function PackageTermsGrid({ data, title, showEndDate = false }) {
   const pkg = snap ?? data.package ?? data;
   const name = data.name ?? pkg?.name;
   const activityType = data.activityType ?? pkg?.activityType;
+  const categoryId = data.categoryId ?? pkg?.categoryId;
+  const categoryName = categoryId?.name || data.categoryName || null;
+  const activityLabel = activityType === 'classes' && categoryName
+    ? `${t('classes')} · ${categoryName}`
+    : (activityType ? t(activityType) : activityType);
   const duration = data.duration ?? pkg?.duration;
   const accessType = data.accessType ?? pkg?.accessType;
   const sessionLimit = data.sessionLimit ?? pkg?.sessionLimit;
@@ -102,7 +108,7 @@ export default function PackageTermsGrid({ data, title, showEndDate = false }) {
       }}>
         <DetailRow label={t('Package Name')} value={name} />
         {basePackageName && <DetailRow label={t('Based On')} value={basePackageName} />}
-        <DetailRow label={t('Activity')} value={activityType ? t(activityType) : activityType} />
+        <DetailRow label={t('Activity')} value={activityLabel} />
         <DetailRow label={t('Duration')} value={packageDurationLabel(t, duration)} />
         <DetailRow
           label={t('Access Type')}
@@ -137,6 +143,24 @@ export default function PackageTermsGrid({ data, title, showEndDate = false }) {
           <strong style={{ color: 'var(--t3)' }}>{t('Description:')}</strong> {data.description ?? pkg?.description}
         </p>
       )}
+      {(() => {
+        const promotions = promotionsToForm(data.promotions ?? pkg?.promotions);
+        if (!promotions.length) return null;
+        return (
+          <div style={{ marginTop: 12 }}>
+            <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--t4)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 6 }}>
+              {t('Promotions')}
+            </p>
+            <ul style={{ margin: 0, paddingInlineStart: 18, fontSize: 13, color: 'var(--t1)', lineHeight: 1.5 }}>
+              {promotions.map((line, index) => (
+                <li key={`${line.type}-${line.refId || ''}-${index}`}>
+                  {formatPromotionLine(line, t)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })()}
     </div>
   );
 }

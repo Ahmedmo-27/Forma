@@ -28,6 +28,12 @@ const {
     enrollSharedOnMembers,
 } = require("../utils/sharedPackageUtils");
 const { calcEndDate } = require("../utils/packageDuration");
+const { normalizePromotions, promotionsDiffer } = require("../utils/packagePromotions");
+const {
+    fulfillPackagePromotions,
+    enrichPromotionNames,
+    assertPromotionRefsValid,
+} = require("../utils/packagePromotionFulfillment");
 
 const generateSystemId = async () => nextSystemId();
 
@@ -63,12 +69,14 @@ const buildExceptionPackage = async (
     userId,
     freePtSessions = 0,
     isShared = false,
-    sharedMemberCount = 2
+    sharedMemberCount = 2,
+    promotions = []
 ) => {
     const accessType = request.accessType === "sessions" ? "sessions" : "unlimited";
     return Package.create({
         name: request.name,
         activityType: request.activityType,
+        categoryId: request.activityType === "classes" ? (request.categoryId || null) : null,
         duration: request.duration,
         accessType,
         sessionLimit: accessType === "sessions" ? Math.max(0, Number(request.sessionLimit) || 0) : 0,
@@ -79,6 +87,7 @@ const buildExceptionPackage = async (
         description: request.description,
         isShared: Boolean(isShared),
         sharedMemberCount: isShared ? Math.min(10, Math.max(2, Number(sharedMemberCount) || 2)) : 2,
+        promotions: normalizePromotions(promotions),
         isActive: true,
         hasException: true,
         basedOn: request.basePackage,
@@ -94,6 +103,9 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
 
     const basePkg = await Package.findById(request.basePackage);
     const freePtSessions = basePkg?.free_pt_sessions || 0;
+    const resolvedPromotions = normalizePromotions(
+        request.promotions?.length ? request.promotions : (basePkg?.promotions || [])
+    );
     const wantsShared = isEffectivelyShared({
         catalogPackage: basePkg,
         shareAsShared: Boolean(request.shareAsShared),
@@ -114,11 +126,22 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
             request.proposedBy,
             freePtSessions,
             wantsShared,
-            sharedMemberCount
+            sharedMemberCount,
+            resolvedPromotions
         );
         packageId = exceptionPkg._id;
         packageName = exceptionPkg.name;
-        snapshotSource = exceptionPkg;
+        snapshotSource = {
+            ...(typeof exceptionPkg.toObject === "function" ? exceptionPkg.toObject() : exceptionPkg),
+            promotions: resolvedPromotions,
+            includesOpenGym: basePkg?.includesOpenGym,
+            opensAllClasses: basePkg?.opensAllClasses,
+            opensClassIds: basePkg?.opensClassIds,
+            opensCategoryIds: basePkg?.opensCategoryIds,
+            classCredits: basePkg?.classCredits,
+            locationScope: basePkg?.locationScope,
+            eligibleLocationIds: basePkg?.eligibleLocationIds,
+        };
     } else {
         packageId = request.basePackage;
         packageName = basePkg?.name ?? request.name;
@@ -126,9 +149,13 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
         const accessType = request.accessType === "sessions"
             ? "sessions"
             : (basePkg?.accessType === "sessions" ? "sessions" : "unlimited");
+        const snapActivityType = request.activityType || basePkg?.activityType || "gym";
         snapshotSource = {
             name: request.name,
-            activityType: request.activityType,
+            activityType: snapActivityType,
+            categoryId: snapActivityType === "classes"
+                ? (request.categoryId || basePkg?.categoryId || null)
+                : null,
             duration: request.duration,
             accessType,
             sessionLimit: accessType === "sessions"
@@ -150,18 +177,23 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
             classCredits: basePkg?.classCredits,
             locationScope: basePkg?.locationScope,
             eligibleLocationIds: basePkg?.eligibleLocationIds,
+            promotions: resolvedPromotions,
         };
     }
 
     const upgrading = Boolean(request.isUpgrade);
     const now = new Date();
     const assignActivityType = request.activityType || basePkg?.activityType || "gym";
+    const assignCategoryId = assignActivityType === "classes"
+        ? (request.categoryId || basePkg?.categoryId || null)
+        : null;
     const resolvedStart = resolveNextPackageStart({
         subscriptions: member.subscriptions,
         startDate: upgrading ? now : request.startDate,
         upgrade: upgrading,
         now,
         activityType: assignActivityType,
+        categoryId: assignCategoryId,
     });
     if (resolvedStart.error) {
         const error = new Error(resolvedStart.error);
@@ -170,7 +202,13 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
     }
     const overlapError = upgrading
         ? null
-        : validateNoOverlappingSubscription(member.subscriptions, resolvedStart.start, now, assignActivityType);
+        : validateNoOverlappingSubscription(
+            member.subscriptions,
+            resolvedStart.start,
+            now,
+            assignActivityType,
+            assignCategoryId
+        );
     if (overlapError) {
         const error = new Error(overlapError);
         error.statusCode = 400;
@@ -271,7 +309,8 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
                     partnerResult.partner.subscriptions,
                     startDate,
                     now,
-                    assignActivityType
+                    assignActivityType,
+                    assignCategoryId
                 );
             if (secondaryOverlap) {
                 const error = new Error(
@@ -359,6 +398,19 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
         member.PT_sessions = (member.PT_sessions || 0) + freePtSessions;
     }
 
+    const primarySub = member.subscriptions?.[member.subscriptions.length - 1];
+    if (primarySub && resolvedPromotions.length) {
+        await fulfillPackagePromotions({
+            member,
+            primarySubscription: primarySub,
+            promotions: resolvedPromotions,
+            actorId: reviewerId,
+            locationId: request.locationId || null,
+            startDate,
+            note: `Package promotion · ${packageName}`,
+        });
+    }
+
     const deskLocationId = request.locationId || null;
     if (deskLocationId) {
         const linkResult = linkMemberToDeskLocation(member, deskLocationId);
@@ -424,6 +476,7 @@ const createException = async (req, res) => {
             basePackageId,
             name,
             activityType,
+            categoryId,
             duration,
             accessType,
             sessionLimit,
@@ -443,6 +496,7 @@ const createException = async (req, res) => {
             shareAsShared,
             sharePartner,
             sharePartners,
+            promotions: rawPromotions,
         } = req.body;
 
         if (!memberId || !basePackageId) {
@@ -505,23 +559,45 @@ const createException = async (req, res) => {
         const now = new Date();
         const upgrading = Boolean(upgrade);
         const assignActivityType = activityType ?? basePkg.activityType ?? "gym";
+        const assignCategoryId = assignActivityType === "classes"
+            ? (categoryId ?? basePkg.categoryId ?? null)
+            : null;
+        if (assignActivityType === "classes" && !assignCategoryId) {
+            return res.status(400).json({ message: "Category is required when activity type is classes" });
+        }
         const resolvedStart = resolveNextPackageStart({
             subscriptions: member.subscriptions,
             startDate: upgrading ? now : startDate,
             upgrade: upgrading,
             now,
             activityType: assignActivityType,
+            categoryId: assignCategoryId,
         });
         if (resolvedStart.error) {
             return res.status(400).json({ message: resolvedStart.error });
         }
         const overlapError = upgrading
             ? null
-            : validateNoOverlappingSubscription(member.subscriptions, resolvedStart.start, now, assignActivityType);
+            : validateNoOverlappingSubscription(
+                member.subscriptions,
+                resolvedStart.start,
+                now,
+                assignActivityType,
+                assignCategoryId
+            );
         if (overlapError) {
             return res.status(400).json({ message: overlapError });
         }
-        const isException = Boolean(req.body.hasException) || (wantsShared && !basePkg.isShared);
+        const promotionsInput = rawPromotions !== undefined ? rawPromotions : basePkg.promotions;
+        const promotionsRefError = await assertPromotionRefsValid(promotionsInput);
+        if (promotionsRefError) {
+            return res.status(400).json({ message: promotionsRefError });
+        }
+        const resolvedPromotions = await enrichPromotionNames(promotionsInput);
+        const promoException = promotionsDiffer(basePkg.promotions, resolvedPromotions);
+        const isException = Boolean(req.body.hasException)
+            || (wantsShared && !basePkg.isShared)
+            || promoException;
         const proposerLabel = proposer?.name || req.user.role || "Sales";
         const notificationMessage = upgrading
             ? `${proposerLabel} requested an upgrade to ${packageName} for ${member.name}`
@@ -629,7 +705,8 @@ const createException = async (req, res) => {
             proposedBy: req.user.id,
             hasException: isException,
             name: name ?? basePkg.name,
-            activityType: activityType ?? basePkg.activityType,
+            activityType: assignActivityType,
+            categoryId: assignCategoryId,
             duration: duration ?? basePkg.duration,
             accessType: resolvedAccessType,
             sessionLimit: resolvedSessionLimit,
@@ -638,6 +715,7 @@ const createException = async (req, res) => {
             invitationLimit: invitationLimit ?? basePkg.invitationLimit,
             renewalDiscountPercent: renewalDiscountPercent ?? basePkg.renewalDiscountPercent,
             description: description ?? basePkg.description,
+            promotions: resolvedPromotions,
             pricePaid: pricePaid ?? price ?? basePkg.price,
             discountPercent: discountPercent ?? 0,
             startDate: resolvedStart.start,
@@ -817,7 +895,7 @@ const getExceptions = async (req, res) => {
             PackageExceptionRequest.countDocuments(filter),
             PackageExceptionRequest.find(filter)
                 .populate("member", "name systemId memberId status locationId")
-                .populate("basePackage", "name duration price activityType")
+                .populate("basePackage", "name duration price activityType categoryId")
                 .populate("proposedBy", "name email")
                 .populate("reviewedBy", "name")
                 .sort({ createdAt: -1 })

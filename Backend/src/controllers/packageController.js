@@ -12,6 +12,10 @@ const {
     packageListLocationFilter,
 } = require("../utils/packageLocationEligibility");
 const { tenantHasSharedPackages } = require("../utils/sharedPackageUtils");
+const {
+    enrichPromotionNames,
+    assertPromotionRefsValid,
+} = require("../utils/packagePromotionFulfillment");
 
 async function assertLocationsExist(ids) {
     if (!ids.length) return null;
@@ -38,6 +42,22 @@ async function assertCategoriesExist(ids) {
         return "One or more selected class categories were not found";
     }
     return null;
+}
+
+/** Resolve product-line categoryId for gym|classes packages. */
+async function resolvePackageCategoryId(activityType, categoryId) {
+    const type = activityType === "classes" ? "classes" : "gym";
+    if (type !== "classes") {
+        return { activityType: type, categoryId: null };
+    }
+    if (!categoryId) {
+        return { error: "Category is required when activity type is classes" };
+    }
+    const found = await ClassCategory.findOne({ _id: categoryId, isActive: true }).select("_id").lean();
+    if (!found) {
+        return { error: "Selected category was not found" };
+    }
+    return { activityType: type, categoryId: found._id };
 }
 
 async function resolvePackageInclusions(req, body) {
@@ -68,6 +88,7 @@ const createPackage = async (req, res) => {
         const {
             name,
             activityType,
+            categoryId,
             duration,
             accessType,
             sessionLimit,
@@ -80,6 +101,7 @@ const createPackage = async (req, res) => {
             eligibleLocationIds,
             isShared,
             sharedMemberCount,
+            promotions: rawPromotions,
         } = req.body;
 
         if (!name?.trim() || price == null) {
@@ -115,9 +137,17 @@ const createPackage = async (req, res) => {
         const inclusions = await resolvePackageInclusions(req, req.body);
         if (inclusions.error) return res.status(400).json({ message: inclusions.error });
 
+        const category = await resolvePackageCategoryId(activityType || "gym", categoryId);
+        if (category.error) return res.status(400).json({ message: category.error });
+
+        const promotionsError = await assertPromotionRefsValid(rawPromotions);
+        if (promotionsError) return res.status(400).json({ message: promotionsError });
+        const promotions = await enrichPromotionNames(rawPromotions);
+
         const pkg = await Package.create({
             name: name.trim(),
-            activityType: activityType || "gym",
+            activityType: category.activityType,
+            categoryId: category.categoryId,
             duration,
             accessType: resolvedAccessType,
             sessionLimit: resolvedSessionLimit,
@@ -135,6 +165,7 @@ const createPackage = async (req, res) => {
             eligibleLocationIds: eligibility.eligibleLocationIds,
             isShared: wantsShared,
             sharedMemberCount: resolvedSharedCount,
+            promotions,
             isActive: true,
             hasException: false,
             createdBy: req.user.id,
@@ -160,6 +191,7 @@ const getAllPackages = async (req, res) => {
             Package.countDocuments(filter),
             Package.find(filter)
                 .populate("eligibleLocationIds", "name locationId")
+                .populate("categoryId", "name")
                 .populate("opensClassIds", "name categoryId")
                 .populate("opensCategoryIds", "name")
                 .sort({ createdAt: -1 })
@@ -199,6 +231,32 @@ const updatePackage = async (req, res) => {
         const update = {};
         for (const key of PACKAGE_UPDATE_FIELDS) {
             if (req.body[key] !== undefined) update[key] = req.body[key];
+        }
+
+        if (req.body.activityType !== undefined || req.body.categoryId !== undefined) {
+            const nextType = req.body.activityType !== undefined
+                ? req.body.activityType
+                : undefined;
+            // When only categoryId is patched, resolve against existing package type below after load.
+            if (nextType !== undefined) {
+                const category = await resolvePackageCategoryId(nextType, req.body.categoryId);
+                if (category.error) return res.status(400).json({ message: category.error });
+                update.activityType = category.activityType;
+                update.categoryId = category.categoryId;
+            } else if (req.body.categoryId !== undefined) {
+                const existing = await Package.findById(req.params.id).select("activityType").lean();
+                if (!existing) return res.status(404).json({ message: "Package not found" });
+                const category = await resolvePackageCategoryId(existing.activityType, req.body.categoryId);
+                if (category.error) return res.status(400).json({ message: category.error });
+                update.activityType = category.activityType;
+                update.categoryId = category.categoryId;
+            }
+        }
+
+        if (req.body.promotions !== undefined) {
+            const promotionsError = await assertPromotionRefsValid(req.body.promotions);
+            if (promotionsError) return res.status(400).json({ message: promotionsError });
+            update.promotions = await enrichPromotionNames(req.body.promotions);
         }
 
         if (update.isShared !== undefined) {
@@ -274,6 +332,7 @@ const updatePackage = async (req, res) => {
             { returnDocument: "after", runValidators: true }
         )
             .populate("eligibleLocationIds", "name locationId")
+            .populate("categoryId", "name")
             .populate("opensClassIds", "name categoryId")
             .populate("opensCategoryIds", "name");
         if (!pkg) return res.status(404).json({ message: "Package not found" });

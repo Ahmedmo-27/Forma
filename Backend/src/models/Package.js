@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const tenantPlugin = require("../plugins/tenantPlugin");
+const { packagePromotionSchema } = require("./packagePromotionSchema");
 
 const packageSchema = new mongoose.Schema({
     name: {
@@ -11,6 +12,13 @@ const packageSchema = new mongoose.Schema({
     activityType: {
         type: String,
         default: "gym"
+    },
+
+    // Product-line category when activityType is "classes" (ref ClassCategory). Null for gym.
+    categoryId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "ClassCategory",
+        default: null,
     },
 
     duration: {
@@ -152,6 +160,12 @@ const packageSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: "Location",
     }],
+
+    // Gift lines included with this catalog package (auto-fulfilled on assign).
+    promotions: {
+        type: [packagePromotionSchema],
+        default: [],
+    },
 
 },
     { timestamps: true }

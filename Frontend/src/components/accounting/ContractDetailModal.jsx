@@ -5,12 +5,11 @@ import { Modal, Btn, Badge, CAIRO_ZONE, Input, Select, Spinner, Alert, toLocalDa
 import SalesManagerSection from './SalesManagerSection';
 import PackageTermsGrid from './PackageTermsGrid';
 import PaymentPlanSettlementModal from '../PaymentPlanSettlementModal';
-import { getSalesUsers, updateMemberSubscription } from '../../api/endpoints';
+import { getSalesUsers, getClassCategories, updateMemberSubscription } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
-import { tr } from '../../i18n/translate';
 import { formatPaymentMethods, isOpenPaymentPlan, paymentMethodLabel } from '../../lib/paymentMethods';
 import {
   MAX_DURATION_MONTHS,
@@ -19,7 +18,7 @@ import {
   isValidPackageDuration,
 } from '../../lib/packageDuration';
 
-const ACTIVITY_TYPES = [tr('gym'), tr('crossfit'), tr('box'), tr('mma'), tr('kickboxing'), tr('calisthenics')];
+const ACTIVITY_TYPES = ['gym', 'classes'];
 const EDIT_ROLES = new Set(['Owner', 'General Manager', 'Sales Manager']);
 const SETTLE_ROLES = new Set(['Owner', 'General Manager', 'Sales Manager', 'Accountant']);
 
@@ -41,9 +40,13 @@ function sourceLabel(t, source) {
 function formFromContract(contract) {
   const pkg = contract?.packageSnapshot ?? contract?.package ?? {};
   const salesId = contract?.salesManager?._id ?? contract?.salesManager ?? '';
+  const activityType = pkg.activityType === 'classes' ? 'classes' : 'gym';
   return {
     name: pkg.name ?? '',
-    activityType: pkg.activityType ?? 'gym',
+    activityType,
+    categoryId: activityType === 'classes'
+      ? String(pkg.categoryId?._id || pkg.categoryId || '')
+      : '',
     duration: pkg.duration ?? '1 month',
     price: String(pkg.price ?? ''),
     freezeLimitDays: String(pkg.freezeLimitDays ?? 0),
@@ -67,6 +70,7 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
   const [form, setForm] = useState(() => formFromContract(contract));
   const [saving, setSaving] = useState(false);
   const [salesUsers, setSalesUsers] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [settleOpen, setSettleOpen] = useState(false);
 
   useEffect(() => {
@@ -89,6 +93,13 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
       .catch(() => {
         if (!cancelled) setSalesUsers([]);
       });
+    getClassCategories({ limit: 200 })
+      .then((res) => {
+        if (!cancelled) setCategories(res.data?.categories ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setCategories([]);
+      });
     return () => { cancelled = true; };
   }, [open, editing]);
 
@@ -109,6 +120,10 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
     const value = e.target.value;
     setForm((prev) => {
       const next = { ...prev, [key]: value };
+      if (key === 'activityType') {
+        next.activityType = value === 'classes' ? 'classes' : 'gym';
+        if (next.activityType !== 'classes') next.categoryId = '';
+      }
       if (key === 'price' || key === 'discountPercent') {
         const price = Number(key === 'price' ? value : next.price) || 0;
         const discount = Math.min(100, Math.max(0, Number(key === 'discountPercent' ? value : next.discountPercent) || 0));
@@ -148,9 +163,15 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
       reason: form.reason?.trim() || undefined,
     };
     if (!termsLocked) {
+      const activityType = form.activityType === 'classes' ? 'classes' : 'gym';
+      if (activityType === 'classes' && !form.categoryId) {
+        toast.error(t('Category is required when activity type is classes'));
+        return;
+      }
       Object.assign(payload, {
         name: form.name.trim(),
-        activityType: form.activityType,
+        activityType,
+        categoryId: activityType === 'classes' ? form.categoryId : null,
         duration: formatPackageDuration(durationToMonths(form.duration)),
         price: Number(form.price) || 0,
         freezeLimitDays: Number(form.freezeLimitDays) || 0,
@@ -337,6 +358,20 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
               <Select label={t('Activity')} value={form.activityType} onChange={set('activityType')} disabled={termsLocked} readOnly={termsLocked}>
                 {ACTIVITY_TYPES.map((a) => <option key={a} value={a}>{t(a)}</option>)}
               </Select>
+              {form.activityType === 'classes' && (
+                <Select
+                  label={t('Category')}
+                  value={form.categoryId || ''}
+                  onChange={set('categoryId')}
+                  disabled={termsLocked}
+                  readOnly={termsLocked}
+                >
+                  <option value="">{t('Select category')}</option>
+                  {categories.filter((c) => c.isActive !== false).map((cat) => (
+                    <option key={cat._id} value={cat._id}>{cat.name}</option>
+                  ))}
+                </Select>
+              )}
               <Input
                 label={t('Duration (months)')}
                 type="number"

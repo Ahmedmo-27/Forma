@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const tenantPlugin = require("../plugins/tenantPlugin");
+const { packagePromotionSchema } = require("./packagePromotionSchema");
 
 const noteSchema = new mongoose.Schema({
     text: {
@@ -119,6 +120,11 @@ const packageSnapshotSchema = new mongoose.Schema({
         type: String,
         default: "gym"
     },
+    categoryId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "ClassCategory",
+        default: null,
+    },
     duration: {
         type: String,
         required: true,
@@ -146,6 +152,10 @@ const packageSnapshotSchema = new mongoose.Schema({
     classCredits: { type: Number, default: 0, min: 0 },
     locationScope: { type: String, enum: ["all", "branches"], default: "all" },
     eligibleLocationIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Location" }],
+    promotions: {
+        type: [packagePromotionSchema],
+        default: [],
+    },
 }, { _id: false });
 
 /**
@@ -367,6 +377,15 @@ const subscriptionSchema = new mongoose.Schema({
     paymentPlan: {
         type: paymentPlanSchema,
         default: undefined,
+    },
+    // Gift subscription created from another package's promotion
+    giftedFromSubscriptionId: {
+        type: Number,
+        default: null,
+    },
+    promotionFulfillment: {
+        saleIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Sale" }],
+        giftedSubscriptionIds: [{ type: Number }],
     },
 }, { timestamps: true });
 

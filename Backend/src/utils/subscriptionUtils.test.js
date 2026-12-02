@@ -51,18 +51,19 @@ describe("subscriptionUtils", () => {
         expect(message).toBeNull();
     });
 
-    it("allows a concurrent package from a different activity category", () => {
+    it("allows a concurrent package from a different activity line", () => {
         const gym = sub();
         const message = validateNoOverlappingSubscription(
             [gym],
             new Date("2026-07-14"),
             now,
-            "crossfit"
+            "classes",
+            "cat-crossfit"
         );
         expect(message).toBeNull();
     });
 
-    it("still blocks a concurrent package in the same activity category", () => {
+    it("still blocks a concurrent package in the same activity line", () => {
         const gym = sub();
         const message = validateNoOverlappingSubscription(
             [gym],
@@ -73,14 +74,40 @@ describe("subscriptionUtils", () => {
         expect(message).toMatch(/active gym subscription/i);
     });
 
-    it("lists every currently covering subscription across categories", () => {
+    it("lists every currently covering subscription across activity lines", () => {
         const gym = sub();
-        const crossfit = sub({
-            packageSnapshot: { activityType: "crossfit", name: "CF", duration: "1 month", price: 800 },
+        const classes = sub({
+            packageSnapshot: {
+                activityType: "classes",
+                categoryId: "cat-crossfit",
+                name: "CF",
+                duration: "1 month",
+                price: 800,
+            },
         });
-        const active = findActiveSubscriptions([gym, crossfit], now);
+        const active = findActiveSubscriptions([gym, classes], now);
         expect(active).toHaveLength(2);
-        expect(findActiveSubscription([gym, crossfit], now, "crossfit")).toBe(crossfit);
+        expect(findActiveSubscription([gym, classes], now, "classes", "cat-crossfit")).toBe(classes);
+    });
+
+    it("allows concurrent classes packages in different categories", () => {
+        const crossfit = sub({
+            packageSnapshot: {
+                activityType: "classes",
+                categoryId: "cat-crossfit",
+                name: "CF",
+                duration: "1 month",
+                price: 800,
+            },
+        });
+        const message = validateNoOverlappingSubscription(
+            [crossfit],
+            new Date("2026-07-14"),
+            now,
+            "classes",
+            "cat-box"
+        );
+        expect(message).toBeNull();
     });
 
     it("starts an upgrade today and leaves the open package unchanged", () => {
@@ -98,15 +125,21 @@ describe("subscriptionUtils", () => {
         expect(open.pricePaid).toBe(1500);
     });
 
-    it("defaults next start from the same category only", () => {
+    it("defaults next start from the same activity line only", () => {
         const gym = sub({ endDate: new Date("2026-08-01"), pricePaid: 1000 });
-        const crossfit = sub({
+        const classes = sub({
             endDate: new Date("2026-09-01"),
             pricePaid: 800,
-            packageSnapshot: { activityType: "crossfit", name: "CF", duration: "1 month", price: 800 },
+            packageSnapshot: {
+                activityType: "classes",
+                categoryId: "cat-crossfit",
+                name: "CF",
+                duration: "1 month",
+                price: 800,
+            },
         });
         const result = resolveNextPackageStart({
-            subscriptions: [gym, crossfit],
+            subscriptions: [gym, classes],
             now,
             activityType: "gym",
         });
@@ -115,13 +148,14 @@ describe("subscriptionUtils", () => {
         expect(result.start).toEqual(new Date("2026-08-01"));
     });
 
-    it("lets a different category start today while another category is active", () => {
+    it("lets a different activity line start today while another line is active", () => {
         const gym = sub({ pricePaid: 1000 });
         const result = resolveNextPackageStart({
             subscriptions: [gym],
             startDate: "2026-07-13",
             now,
-            activityType: "crossfit",
+            activityType: "classes",
+            categoryId: "cat-crossfit",
         });
 
         expect(result.error).toBeNull();

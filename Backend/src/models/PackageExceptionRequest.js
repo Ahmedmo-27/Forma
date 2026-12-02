@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const tenantPlugin = require("../plugins/tenantPlugin");
+const { packagePromotionSchema } = require("./packagePromotionSchema");
 
 const packageExceptionRequestSchema = new mongoose.Schema({
     member: {
@@ -33,6 +34,11 @@ const packageExceptionRequestSchema = new mongoose.Schema({
         type: String,
         required: true
     },
+    categoryId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "ClassCategory",
+        default: null,
+    },
     duration: {
         type: String,
         // Free-form "N month(s)"; legacy "1 year" still accepted.
@@ -49,6 +55,12 @@ const packageExceptionRequestSchema = new mongoose.Schema({
     invitationLimit: { type: Number, default: 0 },
     renewalDiscountPercent: { type: Number, default: 0, min: 0, max: 100 },
     description: { type: String, default: null },
+
+    // Final gift list for this sale (catalog defaults + any assign-time extras)
+    promotions: {
+        type: [packagePromotionSchema],
+        default: [],
+    },
 
     // Subscription terms
     pricePaid: { type: Number, required: true },

@@ -142,6 +142,12 @@ const Tenant = require("../models/Tenant");
 const Class = require("../models/Class");
 const { setPackageTransferFee } = require("../utils/packageTransferFee");
 const { buildPackageSnapshot, resolveSubscriptionPackage } = require("../utils/packageSnapshot");
+const { normalizePromotions, promotionsDiffer } = require("../utils/packagePromotions");
+const {
+    fulfillPackagePromotions,
+    enrichPromotionNames,
+    assertPromotionRefsValid,
+} = require("../utils/packagePromotionFulfillment");
 const { generateBarcode } = require("../utils/barcodeHelper");
 const { publishLive } = require("../utils/liveEvents");
 const logger = require("../utils/logger");
@@ -407,7 +413,7 @@ const hydrateMemberRefs = async (member, { userlogLimit = null, summary = false 
         userIds.size ? User.find({ _id: { $in: [...userIds] } }).select("name email role").lean() : [],
         packageIds.size
             ? Package.find({ _id: { $in: [...packageIds] } })
-                .select("name duration activityType price freezeLimitDays invitationLimit renewalDiscountPercent hasException")
+                .select("name duration activityType categoryId price freezeLimitDays invitationLimit renewalDiscountPercent hasException")
                 .lean()
             : [],
         locationRef
@@ -757,7 +763,7 @@ const getAllMembers = async (req, res) => {
                 Member.countDocuments(filter),
                 Member.find(filter)
                     .select(MEMBER_SEARCH_SELECT)
-                    .populate("subscriptions.package", "name duration activityType")
+                    .populate("subscriptions.package", "name duration activityType categoryId")
                     .populate("assignedSales", "name role")
                     .populate("current_couch", "name role")
                     .sort(sortObj)
@@ -779,7 +785,7 @@ const getAllMembers = async (req, res) => {
             Member.countDocuments(filter),
             Member.find(filter)
                 .select(MEMBER_LIST_SELECT)
-                .populate("subscriptions.package", "name duration activityType")
+                .populate("subscriptions.package", "name duration activityType categoryId")
                 .populate("subscriptions.salesManager", "name role")
                 .populate("createdBy", "name")
                 .populate("assignedSales", "name role")
@@ -1643,7 +1649,7 @@ const salesMemberQuery = () =>
     Member.find()
         .populate("assignedSales", "name email")
         .populate("current_couch", "name email")
-        .populate("subscriptions.package", "name price duration activityType");
+        .populate("subscriptions.package", "name price duration activityType categoryId");
 
 const getMembers = async (req, res) => {
     try {
@@ -1655,7 +1661,7 @@ const getMembers = async (req, res) => {
             const members = await Member.find(coachFilter)
                 .select(MEMBER_LIST_SELECT)
                 .populate("current_couch", "name email")
-                .populate("subscriptions.package", "name price duration activityType");
+                .populate("subscriptions.package", "name price duration activityType categoryId");
 
             const formatted = members.map((member) =>
                 formatCoachMember(member.toObject(), req.user.id, req.user.role)
@@ -1695,7 +1701,7 @@ const getMembers = async (req, res) => {
                 .select(MEMBER_LIST_SELECT)
                 .populate("assignedSales", "name email role")
                 .populate("current_couch", "name role")
-                .populate("subscriptions.package", "name price duration activityType")
+                .populate("subscriptions.package", "name price duration activityType categoryId")
                 .populate("subscriptions.salesManager", "name role")
                 .sort(memberListSort(req.query))
                 .skip(skip)
@@ -2412,19 +2418,27 @@ const getAllNotes = async (req, res) => {
     }
 };
 
+const sameCategoryId = (a, b) => {
+    const left = a == null || a === "" ? null : String(a._id || a);
+    const right = b == null || b === "" ? null : String(b._id || b);
+    return left === right;
+};
+
 const packageTermsDiffer = (basePkg, terms) => {
     const num = (v, def = 0) => (v != null && v !== "" ? Number(v) : def);
     const accessType = (v) => (v === "sessions" ? "sessions" : "unlimited");
     return (
         terms.name !== basePkg.name ||
         terms.activityType !== basePkg.activityType ||
+        !sameCategoryId(terms.categoryId, basePkg.categoryId) ||
         terms.duration !== basePkg.duration ||
         accessType(terms.accessType) !== accessType(basePkg.accessType) ||
         num(terms.sessionLimit) !== num(basePkg.sessionLimit) ||
         num(terms.price) !== basePkg.price ||
         num(terms.freezeLimitDays) !== (basePkg.freezeLimitDays ?? 0) ||
         num(terms.invitationLimit) !== (basePkg.invitationLimit ?? 0) ||
-        num(terms.renewalDiscountPercent) !== (basePkg.renewalDiscountPercent ?? 0)
+        num(terms.renewalDiscountPercent) !== (basePkg.renewalDiscountPercent ?? 0) ||
+        promotionsDiffer(basePkg.promotions, terms.promotions)
     );
 };
 
@@ -2435,6 +2449,7 @@ const assignPackage = async (req, res) => {
             packageId,
             name,
             activityType,
+            categoryId,
             duration,
             accessType,
             sessionLimit,
@@ -2452,6 +2467,7 @@ const assignPackage = async (req, res) => {
             shareAsShared,
             sharePartner,
             sharePartners,
+            promotions: rawPromotions,
         } = req.body;
 
         if (!packageId) {
@@ -2557,9 +2573,25 @@ const assignPackage = async (req, res) => {
             return res.status(400).json({ message: "Session limit must be at least 1 for session packages" });
         }
 
+        const promotionsInput = rawPromotions !== undefined ? rawPromotions : basePkg.promotions;
+        const promotionsRefError = await assertPromotionRefsValid(promotionsInput);
+        if (promotionsRefError) {
+            return res.status(400).json({ message: promotionsRefError });
+        }
+        const resolvedPromotions = await enrichPromotionNames(promotionsInput);
+
+        const assignActivityType = activityType ?? basePkg.activityType ?? "gym";
+        const assignCategoryId = assignActivityType === "classes"
+            ? (categoryId ?? basePkg.categoryId ?? null)
+            : null;
+        if (assignActivityType === "classes" && !assignCategoryId) {
+            return res.status(400).json({ message: "Category is required when activity type is classes" });
+        }
+
         const terms = {
             name: name.trim(),
-            activityType: activityType ?? basePkg.activityType,
+            activityType: assignActivityType,
+            categoryId: assignCategoryId,
             duration,
             accessType: resolvedAccessType,
             sessionLimit: resolvedSessionLimit,
@@ -2569,6 +2601,7 @@ const assignPackage = async (req, res) => {
             renewalDiscountPercent: Number(renewalDiscountPercent) || 0,
             isShared: wantsShared,
             sharedMemberCount: wantsShared ? sharedMemberCount : 2,
+            promotions: resolvedPromotions,
         };
 
         const {
@@ -2628,12 +2661,14 @@ const assignPackage = async (req, res) => {
             opensClassIds: basePkg.opensClassIds,
             opensCategoryIds: basePkg.opensCategoryIds,
             classCredits: basePkg.classCredits,
+            promotions: resolvedPromotions,
         };
 
         if (packageTermsDiffer(basePkg, terms) || (wantsShared && !basePkg.isShared)) {
             const exceptionPkg = await Package.create({
                 name: terms.name,
                 activityType: terms.activityType,
+                categoryId: terms.categoryId,
                 duration: terms.duration,
                 accessType: terms.accessType,
                 sessionLimit: terms.sessionLimit,
@@ -2645,6 +2680,7 @@ const assignPackage = async (req, res) => {
                 eligibleLocationIds: basePkg.eligibleLocationIds || [],
                 isShared: wantsShared,
                 sharedMemberCount: wantsShared ? sharedMemberCount : 2,
+                promotions: resolvedPromotions,
                 isActive: true,
                 hasException: true,
                 basedOn: basePkg._id,
@@ -2653,12 +2689,14 @@ const assignPackage = async (req, res) => {
             });
             packageToAssign = exceptionPkg._id;
             packageName = exceptionPkg.name;
-            snapshotSource = exceptionPkg;
+            snapshotSource = {
+                ...(typeof exceptionPkg.toObject === "function" ? exceptionPkg.toObject() : exceptionPkg),
+                promotions: resolvedPromotions,
+            };
         }
 
         const now = new Date();
         const upgrading = Boolean(upgrade);
-        const assignActivityType = terms.activityType || "gym";
 
         const resolvedStart = resolveNextPackageStart({
             subscriptions: member.subscriptions,
@@ -2666,6 +2704,7 @@ const assignPackage = async (req, res) => {
             upgrade: upgrading,
             now,
             activityType: assignActivityType,
+            categoryId: assignCategoryId,
         });
         if (resolvedStart.error) {
             return res.status(400).json({ message: resolvedStart.error });
@@ -2696,7 +2735,13 @@ const assignPackage = async (req, res) => {
 
         const overlapError = upgrading
             ? null
-            : validateNoOverlappingSubscription(member.subscriptions, start, now, assignActivityType);
+            : validateNoOverlappingSubscription(
+                member.subscriptions,
+                start,
+                now,
+                assignActivityType,
+                assignCategoryId
+            );
         if (overlapError) {
             return res.status(400).json({ message: overlapError });
         }
@@ -2768,7 +2813,8 @@ const assignPackage = async (req, res) => {
                         secondaryMember.subscriptions,
                         start,
                         now,
-                        assignActivityType
+                        assignActivityType,
+                        assignCategoryId
                     );
                 if (secondaryOverlap) {
                     return res.status(400).json({
@@ -2909,6 +2955,26 @@ const assignPackage = async (req, res) => {
             member.PT_sessions_expDate = ptExpDate;
         }
 
+        const primarySub = member.subscriptions?.[member.subscriptions.length - 1];
+        if (primarySub && resolvedPromotions.length) {
+            try {
+                await fulfillPackagePromotions({
+                    member,
+                    primarySubscription: primarySub,
+                    promotions: resolvedPromotions,
+                    actorId: req.user.id,
+                    locationId: deskLocationRaw,
+                    startDate: start,
+                    note: `Package promotion · ${packageName}`,
+                });
+            } catch (promoErr) {
+                return res.status(promoErr.statusCode || 400).json({
+                    code: promoErr.code,
+                    message: promoErr.message,
+                });
+            }
+        }
+
         for (const secondaryMember of secondaryMembers) {
             await secondaryMember.save();
         }
@@ -2968,6 +3034,7 @@ const updateSubscription = async (req, res) => {
         const {
             name,
             activityType,
+            categoryId,
             duration,
             accessType,
             sessionLimit,
@@ -3004,7 +3071,7 @@ const updateSubscription = async (req, res) => {
         }
 
         const termPatchRequested = [
-            name, activityType, duration, accessType, sessionLimit, price, freezeLimitDays, invitationLimit,
+            name, activityType, categoryId, duration, accessType, sessionLimit, price, freezeLimitDays, invitationLimit,
             renewalDiscountPercent, description, pricePaid, discountPercent, startDate, endDate,
         ].some((value) => value !== undefined);
 
@@ -3057,9 +3124,20 @@ const updateSubscription = async (req, res) => {
                 });
             }
 
+            const nextActivityType = activityType !== undefined
+                ? activityType
+                : (currentTerms.activityType || "gym");
+            const nextCategoryId = nextActivityType === "classes"
+                ? (categoryId !== undefined ? categoryId : (currentTerms.categoryId || null))
+                : null;
+            if (nextActivityType === "classes" && !nextCategoryId) {
+                return res.status(400).json({ message: "Category is required when activity type is classes" });
+            }
+
             const termsChanged = packageTermsDiffer(currentTerms, {
                 name: name !== undefined ? String(name).trim() : currentTerms.name,
-                activityType: activityType !== undefined ? activityType : (currentTerms.activityType || "gym"),
+                activityType: nextActivityType,
+                categoryId: nextCategoryId,
                 duration: duration !== undefined ? duration : currentTerms.duration,
                 accessType: nextAccessType,
                 sessionLimit: nextSessionLimit,
@@ -3078,7 +3156,8 @@ const updateSubscription = async (req, res) => {
             nextSnapshot = buildPackageSnapshot({
                 ...currentTerms,
                 name: name !== undefined ? String(name).trim() : currentTerms.name,
-                activityType: activityType !== undefined ? activityType : (currentTerms.activityType || "gym"),
+                activityType: nextActivityType,
+                categoryId: nextCategoryId,
                 duration: duration !== undefined ? duration : currentTerms.duration,
                 accessType: nextAccessType,
                 sessionLimit: nextSessionLimit,

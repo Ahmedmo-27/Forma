@@ -25,22 +25,21 @@ import { packageDurationLabel } from '../../lib/packageDuration';
 const PAGE_SIZE = 15;
 
 const ACTIVITY_COLOR = {
-  gym:          { bg: '#eff6ff', color: '#2563eb', border: '#bfdbfe' },
-  crossfit:     { bg: '#fff7ed', color: '#ea580c', border: '#fed7aa' },
-  box:          { bg: '#fdf4ff', color: '#9333ea', border: '#e9d5ff' },
-  mma:          { bg: '#fff1f2', color: '#e11d48', border: '#fecdd3' },
-  kickboxing:   { bg: '#f0fdf4', color: '#16a34a', border: '#bbf7d0' },
-  calisthenics: { bg: '#f0f9ff', color: '#0284c7', border: '#bae6fd' },
+  gym:     { bg: '#eff6ff', color: '#2563eb', border: '#bfdbfe' },
+  classes: { bg: '#fff7ed', color: '#ea580c', border: '#fed7aa' },
 };
-function ActivityBadge({ type }) {
+function ActivityBadge({ type, categoryName }) {
   const { t } = useI18n();
   const c = ACTIVITY_COLOR[type] ?? { bg: 'var(--slate-bg)', color: 'var(--slate)', border: 'var(--slate-bd)' };
+  const label = type === 'classes' && categoryName
+    ? `${t('classes')} · ${categoryName}`
+    : t(type);
   return (
     <span style={{
       display: 'inline-block', padding: '2px 8px', borderRadius: 4,
       fontSize: 11, fontWeight: 600, letterSpacing: '0.3px', textTransform: 'capitalize',
       background: c.bg, color: c.color, border: `1px solid ${c.border}`,
-    }}>{t(type)}</span>
+    }}>{label}</span>
   );
 }
 
@@ -211,7 +210,12 @@ export default function ManagePackages() {
                     </div>
                   )}
                 </td>
-                <td style={{ padding: '11px 14px' }}><ActivityBadge type={pkg.activityType} /></td>
+                <td style={{ padding: '11px 14px' }}>
+                  <ActivityBadge
+                    type={pkg.activityType === 'classes' ? 'classes' : 'gym'}
+                    categoryName={pkg.categoryId?.name}
+                  />
+                </td>
                 <td style={{ padding: '11px 14px', color: 'var(--t2)', fontSize: 13 }}>{packageDurationLabel(t, pkg.duration)}</td>
                 <td style={{ padding: '11px 14px', color: 'var(--t2)', fontSize: 13 }}>
                   {pkg.accessType === 'sessions'
@@ -281,7 +285,12 @@ export default function ManagePackages() {
           </Btn>
         </>}
       >
-        <PackageForm form={editForm} onChange={setEditForm} errors={editErrors} />
+        <PackageForm
+          form={editForm}
+          onChange={setEditForm}
+          errors={editErrors}
+          packageId={editTarget?._id ? String(editTarget._id) : null}
+        />
       </Modal>
 
       {/* Delete confirm */}

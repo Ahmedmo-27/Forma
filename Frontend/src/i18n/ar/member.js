@@ -539,6 +539,12 @@ const AR = {
   'Share partner name': 'اسم شريك المشاركة',
   'Share partner phone': 'هاتف شريك المشاركة',
   'S100': 'S100',
+  'Promotional gifts included with this request.': 'الهدايا الترويجية المشمولة في هذا الطلب.',
+  'Catalog gifts are included. Extra gifts create an exception package.': 'هدايا الباقة الأساسية مشمولة. إضافة هدايا إضافية يُنشئ باقة استثنائية.',
+  'Extra gifts beyond the package promotions will be recorded as an exception.': 'سيتم تسجيل الهدايا الإضافية التي تتجاوز عروض الباقة كاستثناء.',
+  'Extra promotional gifts beyond the catalog package are flagged as an exception.': 'الهدايا الترويجية الإضافية التي تتجاوز الباقة الأساسية تُميَّز كاستثناء.',
+  'Catalog gifts are included. Add more to request an exception.': 'هدايا الباقة الأساسية مشمولة. أضف المزيد لطلب استثناء.',
+  'Extra gifts beyond the package promotions require Owner, GM, or Accountant approval.': 'تتطلب الهدايا الإضافية التي تتجاوز عروض الباقة موافقة المالك أو المدير العام أو المحاسب.',
 };
 
 export default AR;

@@ -1,8 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { Card, CardHeader, Badge, Table, EmptyState, Btn, Modal, Input, Textarea, Select, Spinner, ConfirmDialog, Switch, Alert, toLocalDateString } from '../../../components/ui';
-import { getPackages, getSalesUsers, getMemberPendingException, createPackageException, updatePackageExceptionStatus, assignPackage, updateMemberSubscription, createPackage, addPTSessions, refundMember, refundPTSessions, cancelMemberPackage, transferMemberPackage } from '../../../api/endpoints';
+import { getPackages, getClassCategories, getSalesUsers, getMemberPendingException, createPackageException, updatePackageExceptionStatus, assignPackage, updateMemberSubscription, createPackage, addPTSessions, refundMember, refundPTSessions, cancelMemberPackage, transferMemberPackage } from '../../../api/endpoints';
 import CatalogPackageForm, { EMPTY_PACKAGE_FORM, validatePackageForm, packageFormToPayload } from '../../../components/PackageForm';
+import PackagePromotionsEditor, {
+  promotionsToForm,
+  promotionsFormToPayload,
+  promotionsDiffer,
+} from '../../../components/PackagePromotionsEditor';
 import PackageAcceptModal from '../../../components/accounting/PackageAcceptModal';
 import PaymentPlanSettlementModal from '../../../components/PaymentPlanSettlementModal';
 import DatePicker from '../../../components/DatePicker';
@@ -28,7 +33,7 @@ import {
 } from '../../../lib/packageDuration';
 
 // Raw values are sent to the API; only the displayed label is translated (`t(value)`).
-const ACTIVITY_TYPES = [tr('gym'), tr('crossfit'), tr('box'), tr('mma'), tr('kickboxing'), tr('calisthenics')];
+const ACTIVITY_TYPES = ['gym', 'classes'];
 const PLAN_STATUS_LABEL = {
   active: tr('active'),
   overdue: tr('overdue'),
@@ -54,7 +59,7 @@ function emptySharePartnerSlot() {
 }
 
 const EMPTY_FORM = {
-  basePackageId: '', name: '', activityType: 'gym', duration: '1 month',
+  basePackageId: '', name: '', activityType: 'gym', categoryId: '', duration: '1 month',
   accessType: 'unlimited', sessionLimit: '',
   price: '', freezeLimitDays: '0', invitationLimit: '0', renewalDiscountPercent: '0',
   description: '', pricePaid: '', discountPercent: '0', startDate: '', endDate: '', reason: '',
@@ -66,6 +71,7 @@ const EMPTY_FORM = {
   ],
   shareAsShared: false,
   sharePartners: [emptySharePartnerSlot()],
+  promotions: [],
 };
 
 function resolveFormSharedMemberCount(catalogPkg, shareAsShared) {
@@ -344,11 +350,36 @@ function subscriptionActivityType(sub) {
   return sub?.packageSnapshot?.activityType || sub?.package?.activityType || 'gym';
 }
 
-/** Next start defaults from the open package in the same activity category only. */
-function defaultPackageStart(member, activityType = 'gym') {
-  const open = [...(member.subscriptions || [])].reverse().find(
-    (sub) => !isClosedSubscription(sub) && subscriptionActivityType(sub) === activityType
-  );
+function subscriptionCategoryId(sub) {
+  const raw = sub?.packageSnapshot?.categoryId ?? sub?.package?.categoryId ?? null;
+  if (raw == null || raw === '') return null;
+  return String(raw._id || raw);
+}
+
+function sameCategoryId(a, b) {
+  const left = a == null || a === '' ? null : String(a._id || a);
+  const right = b == null || b === '' ? null : String(b._id || b);
+  return left === right;
+}
+
+function packageActivityLabel(t, pkg) {
+  if (!pkg) return '—';
+  const type = pkg.activityType || 'gym';
+  if (type !== 'classes') return t(type);
+  const catName = pkg.categoryId?.name || pkg.categoryName;
+  return catName ? `${t('classes')} · ${catName}` : t('classes');
+}
+
+/** Next start defaults from the open package in the same activity line only. */
+function defaultPackageStart(member, activityType = 'gym', categoryId = null) {
+  const open = [...(member.subscriptions || [])].reverse().find((sub) => {
+    if (isClosedSubscription(sub)) return false;
+    if (subscriptionActivityType(sub) !== activityType) return false;
+    if (activityType === 'classes') {
+      return sameCategoryId(subscriptionCategoryId(sub), categoryId);
+    }
+    return true;
+  });
   if (!open?.endDate) return '';
   const currentEnd = new Date(open.endDate);
   return currentEnd > new Date() ? toLocalDateString(currentEnd) : '';
@@ -888,7 +919,7 @@ function PackagesContent({ member, user, onRefresh }) {
     const progress = sessionProgress(sub);
     const rows = [
       { label: t('Package'),          value: pkg.name },
-      { label: t('Activity'),         value: pkg.activityType ? t(pkg.activityType) : pkg.activityType },
+      { label: t('Activity'),         value: packageActivityLabel(t, pkg) },
       { label: t('Duration'),         value: packageDurationLabel(t, pkg.duration) },
       { label: t('Access Type'),      value: pkg.accessType === 'sessions' ? t('Session-based') : t('Unlimited check-ins') },
       { label: t('Created At'),       value: fmtDateTime(sub.createdAt) },
@@ -1005,6 +1036,11 @@ function PackagesContent({ member, user, onRefresh }) {
               : t("This package request is waiting for Owner, GM, or Accountant approval before it is added to this member's profile.")}
           </div>
           <PackageFormFields form={requestToForm(pending)} readOnly makeException={!!pending.hasException} />
+          <PackagePromotionsEditor
+            value={promotionsToForm(pending.promotions)}
+            readOnly
+            hint={t('Promotional gifts included with this request.')}
+          />
           {pending.reason && (
             <div style={{ marginTop: 12, fontSize: 12, color: 'var(--t2)', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6, padding: '8px 12px' }}>
               <span style={{ fontWeight: 700, color: 'var(--t4)', textTransform: 'uppercase', fontSize: 10, letterSpacing: '0.4px' }}>{t('Reason:')} </span>
@@ -1084,7 +1120,7 @@ function PackagesContent({ member, user, onRefresh }) {
                     {activeSubs.length > 1 && (
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                         <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--t1)' }}>
-                          {subPkg?.activityType ? t(subPkg.activityType) : t('Package')}
+                          {subPkg ? packageActivityLabel(t, subPkg) : t('Package')}
                           {subPkg?.name ? ` · ${subPkg.name}` : ''}
                         </div>
                         <div style={{ display: 'flex', gap: 6 }}>
@@ -1150,7 +1186,7 @@ function PackagesContent({ member, user, onRefresh }) {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 1, background: 'var(--border)', border: '1px solid var(--border)', borderRadius: 6, overflow: 'hidden' }}>
             {[
               { label: t('Package'),  value: upcomingPkg.name },
-              { label: t('Activity'), value: upcomingPkg.activityType ? t(upcomingPkg.activityType) : upcomingPkg.activityType },
+              { label: t('Activity'), value: packageActivityLabel(t, upcomingPkg) },
               { label: t('Duration'), value: packageDurationLabel(t, upcomingPkg.duration) },
               { label: t('Starts'),   value: fmtDate(upcomingSub.startDate) },
               { label: t('Expires'),  value: fmtDate(upcomingSub.endDate) },
@@ -1178,7 +1214,7 @@ function PackagesContent({ member, user, onRefresh }) {
               <tr key={s._id ?? i} className="tbl-row" style={{ borderBottom: '1px solid var(--border)', background: isRefunded || isCancelled || isTransferred ? 'var(--red-bg)' : 'transparent' }}>
                 <td style={{ padding: '10px 14px', fontSize: 11, color: 'var(--t4)', fontFamily: 'monospace' }}>{s.subscriptionId ?? '—'}</td>
                 <td style={{ padding: '10px 14px', fontSize: 13, fontWeight: 600, color: 'var(--t1)' }}>{purchasedPkg(s)?.name ?? '—'}</td>
-                <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t3)' }}>{purchasedPkg(s)?.activityType ? t(purchasedPkg(s).activityType) : '—'}</td>
+                <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t3)' }}>{packageActivityLabel(t, purchasedPkg(s))}</td>
                 <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>{packageDurationLabel(t, purchasedPkg(s)?.duration)}</td>
                 <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>{fmtDateTime(s.createdAt)}</td>
                 <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>{fmtDate(s.startDate)}</td>
@@ -1462,7 +1498,10 @@ function requestToForm(request) {
     ...EMPTY_FORM,
     basePackageId: request.basePackage?._id ?? '',
     name: request.name ?? '',
-    activityType: request.activityType ?? 'gym',
+    activityType: request.activityType === 'classes' ? 'classes' : 'gym',
+    categoryId: request.activityType === 'classes'
+      ? String(request.categoryId?._id || request.categoryId || '')
+      : '',
     duration: request.duration ?? '1 month',
     accessType,
     sessionLimit: accessType === 'sessions' ? String(request.sessionLimit ?? '') : '',
@@ -1484,17 +1523,19 @@ function requestToForm(request) {
     installmentDayOfMonth: String(plan?.installmentScheduleMeta?.dayOfMonth || 1),
     installmentCount: String(installmentRows.length),
     installmentRows,
+    promotions: promotionsToForm(request.promotions),
   };
 }
 
 const PACKAGE_TERM_KEYS = new Set([
-  'name', 'activityType', 'duration', 'accessType', 'sessionLimit', 'price',
+  'name', 'activityType', 'categoryId', 'duration', 'accessType', 'sessionLimit', 'price',
   'freezeLimitDays', 'invitationLimit', 'renewalDiscountPercent',
 ]);
 
 function PackageFormFields({ form, set, readOnly, makeException, allEditable, lockStartDate, showEndDate = false, endDateOptional = false, showReason = false }) {
   const { t } = useI18n();
   const { currency = 'EGP' } = useTenant() || {};
+  const [categories, setCategories] = useState([]);
   const fieldDisabled = (key) => {
     if (readOnly) return true;
     if (allEditable) return false;
@@ -1502,12 +1543,48 @@ function PackageFormFields({ form, set, readOnly, makeException, allEditable, lo
     return false;
   };
 
+  useEffect(() => {
+    let cancelled = false;
+    getClassCategories({ limit: 200 })
+      .then((res) => {
+        if (!cancelled) setCategories(res.data?.categories || []);
+      })
+      .catch(() => {
+        if (!cancelled) setCategories([]);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
   return (
     <div className="grid-2">
       <Input label={t('Package Name')} value={form.name} onChange={e => set?.('name', e.target.value)} disabled={fieldDisabled('name')} readOnly={readOnly} />
-      <Select label={t('Activity')} value={form.activityType} onChange={e => set?.('activityType', e.target.value)} disabled={fieldDisabled('activityType')} readOnly={readOnly}>
+      <Select
+        label={t('Activity')}
+        value={form.activityType}
+        onChange={(e) => {
+          const activityType = e.target.value === 'classes' ? 'classes' : 'gym';
+          set?.('activityType', activityType);
+          if (activityType !== 'classes') set?.('categoryId', '');
+        }}
+        disabled={fieldDisabled('activityType')}
+        readOnly={readOnly}
+      >
         {ACTIVITY_TYPES.map(a => <option key={a} value={a}>{t(a)}</option>)}
       </Select>
+      {form.activityType === 'classes' && (
+        <Select
+          label={t('Category')}
+          value={form.categoryId || ''}
+          onChange={(e) => set?.('categoryId', e.target.value)}
+          disabled={fieldDisabled('categoryId')}
+          readOnly={readOnly}
+        >
+          <option value="">{t('Select category')}</option>
+          {categories.filter((c) => c.isActive !== false).map((cat) => (
+            <option key={cat._id} value={cat._id}>{cat.name}</option>
+          ))}
+        </Select>
+      )}
       <Input
         label={t('Duration (months)')}
         type="number"
@@ -1725,7 +1802,10 @@ function subscriptionToEditForm(subscription) {
   return {
     ...EMPTY_FORM,
     name: pkg.name ?? '',
-    activityType: pkg.activityType ?? 'gym',
+    activityType: pkg.activityType === 'classes' ? 'classes' : 'gym',
+    categoryId: pkg.activityType === 'classes'
+      ? String(pkg.categoryId?._id || pkg.categoryId || '')
+      : '',
     duration: pkg.duration ?? '1 month',
     accessType,
     sessionLimit: accessType === 'sessions' ? String(pkg.sessionLimit ?? '') : '',
@@ -1803,9 +1883,15 @@ function EditPackageModal({ open, onClose, member, subscription, onSuccess }) {
           return;
         }
       }
+      const activityType = form.activityType === 'classes' ? 'classes' : 'gym';
+      if (activityType === 'classes' && !form.categoryId) {
+        toast.error(t('Category is required when activity type is classes'));
+        return;
+      }
       await updateMemberSubscription(member.systemId ?? member._id, subscriptionKey, {
         name: form.name.trim(),
-        activityType: form.activityType,
+        activityType,
+        categoryId: activityType === 'classes' ? form.categoryId : null,
         duration: formatPackageDuration(durationToMonths(form.duration)),
         accessType,
         sessionLimit: accessType === 'sessions' ? Number(form.sessionLimit) : 0,
@@ -1919,8 +2005,15 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       const discount = Math.min(100, Math.max(0, Number(k === 'discountPercent' ? v : updated.discountPercent) || 0));
       updated.pricePaid = String(Math.round(price * (1 - discount / 100)));
     }
-    if (!upgrade && k === 'activityType') {
-      updated.startDate = defaultPackageStart(member, v) || '';
+    if (!upgrade && (k === 'activityType' || k === 'categoryId')) {
+      const activityType = k === 'activityType'
+        ? (v === 'classes' ? 'classes' : 'gym')
+        : (updated.activityType === 'classes' ? 'classes' : 'gym');
+      const categoryId = activityType === 'classes'
+        ? (k === 'categoryId' ? v : updated.categoryId)
+        : null;
+      if (k === 'activityType' && activityType !== 'classes') updated.categoryId = '';
+      updated.startDate = defaultPackageStart(member, activityType, categoryId) || '';
     }
     return updated;
   });
@@ -1930,13 +2023,20 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
     if (!pkg) { set('basePackageId', id); return; }
     const discount = Math.min(100, Math.max(0, Number(form.discountPercent) || 0));
     const computedPricePaid = String(Math.round(pkg.price * (1 - discount / 100)));
-    const categoryStart = upgrade ? null : defaultPackageStart(member, pkg.activityType || 'gym');
+    const activityType = pkg.activityType === 'classes' ? 'classes' : 'gym';
+    const categoryId = activityType === 'classes'
+      ? String(pkg.categoryId?._id || pkg.categoryId || '')
+      : '';
+    const categoryStart = upgrade
+      ? null
+      : defaultPackageStart(member, activityType, categoryId || null);
     const accessType = pkg.accessType === 'sessions' ? 'sessions' : 'unlimited';
     setForm(f => ({
       ...f,
       basePackageId: id,
       name: pkg.name,
-      activityType: pkg.activityType,
+      activityType,
+      categoryId,
       duration: pkg.duration,
       accessType,
       sessionLimit: accessType === 'sessions' ? String(pkg.sessionLimit ?? '') : '',
@@ -1952,6 +2052,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         f.sharePartners,
         Math.max(1, resolveFormSharedMemberCount(pkg, Boolean(pkg.isShared)) - 1)
       ),
+      promotions: promotionsToForm(pkg.promotions),
       ...(upgrade ? {} : { startDate: categoryStart || '' }),
     }));
   };
@@ -1970,13 +2071,20 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       setCreateErrors({});
       await loadPackages();
       if (pkg?._id) {
-        const categoryStart = upgrade ? null : defaultPackageStart(member, pkg.activityType || 'gym');
+        const activityType = pkg.activityType === 'classes' ? 'classes' : 'gym';
+        const categoryId = activityType === 'classes'
+          ? String(pkg.categoryId?._id || pkg.categoryId || '')
+          : '';
+        const categoryStart = upgrade
+          ? null
+          : defaultPackageStart(member, activityType, categoryId || null);
         const accessType = pkg.accessType === 'sessions' ? 'sessions' : 'unlimited';
         setForm(f => ({
           ...f,
           basePackageId: pkg._id,
           name: pkg.name,
-          activityType: pkg.activityType,
+          activityType,
+          categoryId,
           duration: pkg.duration,
           accessType,
           sessionLimit: accessType === 'sessions' ? String(pkg.sessionLimit ?? '') : '',
@@ -1992,6 +2100,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
             f.sharePartners,
             Math.max(1, resolveFormSharedMemberCount(pkg, Boolean(pkg.isShared)) - 1)
           ),
+          promotions: promotionsToForm(pkg.promotions),
           ...(upgrade ? {} : { startDate: categoryStart || '' }),
         }));
       }
@@ -2001,6 +2110,10 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       setCreatingPackage(false);
     }
   };
+
+  const catalogPromotions = promotionsToForm(selectedCatalogPkg?.promotions);
+  const promoIsException = promotionsDiffer(form.promotions, catalogPromotions);
+  const effectiveMakeException = makeException || promoIsException;
 
   const handleSalesManagerSubmit = async () => {
     if (!form.basePackageId) { toast.error(t('Select a package.')); return; }
@@ -2031,7 +2144,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       toast.error(t('Invalid start date.'));
       return;
     }
-    if (makeException && !form.reason?.trim()) {
+    if (effectiveMakeException && !form.reason?.trim()) {
       toast.error(t('Please enter a reason for the exception.'));
       return;
     }
@@ -2042,6 +2155,11 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         toast.error(t('Session limit must be at least 1'));
         return;
       }
+    }
+    const activityType = form.activityType === 'classes' ? 'classes' : 'gym';
+    if (activityType === 'classes' && !form.categoryId) {
+      toast.error(t('Category is required when activity type is classes'));
+      return;
     }
     if (form.endDate) {
       if (isNaN(Date.parse(form.endDate))) {
@@ -2066,9 +2184,10 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       const res = await createPackageException({
         memberId: String(member.systemId ?? member._id),
         basePackageId: form.basePackageId,
-        hasException: makeException,
+        hasException: effectiveMakeException,
         name: form.name.trim(),
-        activityType: form.activityType,
+        activityType,
+        categoryId: activityType === 'classes' ? form.categoryId : null,
         duration: formatPackageDuration(durationToMonths(form.duration)),
         accessType,
         sessionLimit: accessType === 'sessions' ? Number(form.sessionLimit) : 0,
@@ -2077,6 +2196,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         invitationLimit: Number(form.invitationLimit) || 0,
         renewalDiscountPercent: Number(form.renewalDiscountPercent) || 0,
         description: form.description || null,
+        promotions: promotionsFormToPayload(form.promotions),
         pricePaid: Number(form.pricePaid),
         discountPercent: Number(form.discountPercent) || 0,
         startDate: upgrade ? toLocalDateString(new Date()) : (form.startDate || undefined),
@@ -2139,6 +2259,11 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         return;
       }
     }
+    const activityType = form.activityType === 'classes' ? 'classes' : 'gym';
+    if (activityType === 'classes' && !form.categoryId) {
+      toast.error(t('Category is required when activity type is classes'));
+      return;
+    }
     if (form.endDate) {
       if (isNaN(Date.parse(form.endDate))) {
         toast.error(t('Invalid end date.'));
@@ -2162,7 +2287,8 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       await assignPackage(member.systemId ?? member._id, {
         packageId: form.basePackageId,
         name: form.name.trim(),
-        activityType: form.activityType,
+        activityType,
+        categoryId: activityType === 'classes' ? form.categoryId : null,
         duration: formatPackageDuration(durationToMonths(form.duration)),
         accessType,
         sessionLimit: accessType === 'sessions' ? Number(form.sessionLimit) : 0,
@@ -2170,6 +2296,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         freezeLimitDays: Number(form.freezeLimitDays) || 0,
         invitationLimit: Number(form.invitationLimit) || 0,
         renewalDiscountPercent: Number(form.renewalDiscountPercent) || 0,
+        promotions: promotionsFormToPayload(form.promotions),
         pricePaid: Number(form.pricePaid),
         discountPercent: Number(form.discountPercent) || 0,
         startDate: upgrade ? toLocalDateString(new Date()) : (form.startDate || undefined),
@@ -2209,6 +2336,11 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
           {pending.hasException ? ` · ${t('Exception terms')}` : ` · ${t('Standard catalog request')}`}
         </div>
         <PackageFormFields form={requestToForm(pending)} readOnly makeException={!!pending.hasException} />
+        <PackagePromotionsEditor
+          value={promotionsToForm(pending.promotions)}
+          readOnly
+          hint={t('Promotional gifts included with this request.')}
+        />
         {pending.reason && (
           <div style={{ marginTop: 12, fontSize: 12, color: 'var(--t2)' }}>
             <strong>{t('Reason:')}</strong> {pending.reason}
@@ -2286,6 +2418,18 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
               </div>
             )}
             <PackageFormFields form={form} set={set} allEditable lockStartDate={upgrade} showEndDate endDateOptional />
+            <PackagePromotionsEditor
+              value={form.promotions || []}
+              onChange={(promotions) => setForm((f) => ({ ...f, promotions }))}
+              excludePackageId={form.basePackageId}
+              locationId={deskLocationId}
+              hint={t('Catalog gifts are included. Extra gifts create an exception package.')}
+            />
+            {promoIsException && (
+              <Alert type="info">
+                {t('Extra gifts beyond the package promotions will be recorded as an exception.')}
+              </Alert>
+            )}
           </div>
         )}
         </div>
@@ -2340,10 +2484,19 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
           <div style={{ padding: '12px 14px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8 }}>
             <Switch
               label={t('Make Exception')}
-              hint={makeException ? t('Fields are editable. Custom terms will be flagged as an exception.') : t('Standard package terms — still requires Owner, GM, or Accountant approval.')}
-              checked={makeException}
-              onChange={setMakeException}
-              disabled={!!pending}
+              hint={
+                promoIsException
+                  ? t('Extra promotional gifts beyond the catalog package are flagged as an exception.')
+                  : (makeException
+                    ? t('Fields are editable. Custom terms will be flagged as an exception.')
+                    : t('Standard package terms — still requires Owner, GM, or Accountant approval.'))
+              }
+              checked={effectiveMakeException}
+              onChange={(checked) => {
+                if (!checked && promoIsException) return;
+                setMakeException(checked);
+              }}
+              disabled={!!pending || promoIsException}
             />
           </div>
           {canSharePackages && (
@@ -2378,7 +2531,19 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
               )}
             </div>
           )}
-          <PackageFormFields form={form} set={set} readOnly={false} makeException={makeException} lockStartDate={upgrade} showEndDate endDateOptional />
+          <PackageFormFields form={form} set={set} readOnly={false} makeException={effectiveMakeException} lockStartDate={upgrade} showEndDate endDateOptional />
+          <PackagePromotionsEditor
+            value={form.promotions || []}
+            onChange={(promotions) => setForm((f) => ({ ...f, promotions }))}
+            excludePackageId={form.basePackageId}
+            locationId={deskLocationId}
+            hint={t('Catalog gifts are included. Add more to request an exception.')}
+          />
+          {promoIsException && (
+            <Alert type="warning">
+              {t('Extra gifts beyond the package promotions require Owner, GM, or Accountant approval.')}
+            </Alert>
+          )}
         </div>
       )}
       </div>

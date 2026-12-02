@@ -297,6 +297,21 @@ const AR = {
   'This staff member': 'هذا الموظف',
   'another gym': 'جيم آخر',
   'this gym': 'هذا الجيم',
+  'Promotions': 'العروض الترويجية',
+  'Each promotional gift needs a quantity of at least 1': 'يجب أن تكون كمية كل هدية ترويجية 1 على الأقل',
+  'Select a package or product for each gift line': 'اختر باقة أو منتجًا لكل سطر هدية',
+  'Gift package': 'باقة هدية',
+  'Retail product': 'منتج بيع',
+  'Freeze days': 'أيام تجميد',
+  'Guest invitations': 'دعوات ضيوف',
+  'Class credits': 'رصيد حصص',
+  'Gifts included with this package. Fulfilled automatically when assigned.': 'هدايا مشمولة مع هذه الباقة. تُنفَّذ تلقائيًا عند الإسناد.',
+  'No promotional gifts yet.': 'لا توجد هدايا ترويجية بعد.',
+  'Select product…': 'اختر منتجًا…',
+  'Select a branch first…': 'اختر فرعًا أولًا…',
+  'Select package…': 'اختر باقة…',
+  'Qty': 'الكمية',
+  'Add promotional gift': 'إضافة هدية ترويجية',
 };
 
 export default AR;

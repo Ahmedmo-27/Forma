@@ -3,9 +3,12 @@
  * cannot rewrite what a member paid for.
  */
 
+const { snapshotPromotions } = require("./packagePromotions");
+
 const SNAPSHOT_FIELDS = [
     "name",
     "activityType",
+    "categoryId",
     "duration",
     "accessType",
     "sessionLimit",
@@ -25,6 +28,7 @@ const SNAPSHOT_FIELDS = [
     "classCredits",
     "locationScope",
     "eligibleLocationIds",
+    "promotions",
 ];
 
 /**
@@ -61,9 +65,15 @@ function buildPackageSnapshot(source) {
             ? Math.max(0, Number(plain.classCredits) || 0)
             : 0);
 
+    const activityType = plain.activityType ?? "gym";
+    const categoryId = activityType === "classes"
+        ? (plain.categoryId?._id || plain.categoryId || null)
+        : null;
+
     return {
         name: plain.name,
-        activityType: plain.activityType ?? "gym",
+        activityType,
+        categoryId,
         duration: plain.duration,
         accessType,
         sessionLimit,
@@ -86,6 +96,7 @@ function buildPackageSnapshot(source) {
         classCredits,
         locationScope,
         eligibleLocationIds: locationScope === "branches" ? eligibleLocationIds : [],
+        promotions: snapshotPromotions(plain.promotions),
     };
 }
 

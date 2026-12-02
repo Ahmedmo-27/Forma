@@ -20,6 +20,7 @@ describe("packageSnapshot", () => {
         expect(snap).toEqual({
             name: "Gym 3M",
             activityType: "gym",
+            categoryId: null,
             duration: "3 months",
             accessType: "unlimited",
             sessionLimit: 0,
@@ -39,8 +40,28 @@ describe("packageSnapshot", () => {
             classCredits: 0,
             locationScope: "all",
             eligibleLocationIds: [],
+            promotions: [],
         });
         expect(snap).not.toHaveProperty("_id");
+    });
+
+    it("freezes promotions gift lines", () => {
+        const snap = buildPackageSnapshot({
+            ...catalogPkg,
+            promotions: [
+                { type: "freeze_days", quantity: 2, name: "Freeze days" },
+                { type: "package", refId: "507f1f77bcf86cd799439011", quantity: 1, name: "Gift month" },
+            ],
+        });
+        expect(snap.promotions).toEqual([
+            { type: "freeze_days", refId: null, quantity: 2, name: "Freeze days" },
+            {
+                type: "package",
+                refId: "507f1f77bcf86cd799439011",
+                quantity: 1,
+                name: "Gift month",
+            },
+        ]);
     });
 
     it("freezes Gym + Classes inclusions including all-access", () => {

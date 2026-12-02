@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Input, Select, Textarea, Switch } from './ui';
 import { useTenant } from '../context/TenantContext';
+import { useLocationScope, ALL_LOCATIONS } from '../context/LocationContext';
 import { listLocations, getClasses, getClassCategories } from '../api/endpoints';
 import { useI18n } from '../i18n/useI18n';
 import { tr } from '../i18n/translate';
@@ -11,8 +12,12 @@ import {
   formatPackageDuration,
   isValidPackageDuration,
 } from '../lib/packageDuration';
+import PackagePromotionsEditor, {
+  promotionsToForm,
+  promotionsFormToPayload,
+} from './PackagePromotionsEditor';
 
-export const ACTIVITY_TYPES = ['gym', 'crossfit', 'box', 'mma', 'kickboxing', 'calisthenics'];
+export const ACTIVITY_TYPES = ['gym', 'classes'];
 /** @deprecated Prefer free-form months via formatPackageDuration — kept for older imports. */
 export const DURATIONS = ['1 month', '3 months', '6 months', '1 year'];
 export const ACCESS_TYPES = ['unlimited', 'sessions'];
@@ -20,11 +25,7 @@ export const ACCESS_TYPES = ['unlimited', 'sessions'];
 // Display labels for the option values above (the values themselves are sent to the API).
 const ACTIVITY_LABELS = {
   gym: tr('gym'),
-  crossfit: tr('crossfit'),
-  box: tr('box'),
-  mma: tr('mma'),
-  kickboxing: tr('kickboxing'),
-  calisthenics: tr('calisthenics'),
+  classes: tr('classes'),
 };
 const ACCESS_TYPE_LABELS = {
   unlimited: tr('Unlimited check-ins'),
@@ -34,6 +35,7 @@ const ACCESS_TYPE_LABELS = {
 export const EMPTY_PACKAGE_FORM = {
   name: '',
   activityType: 'gym',
+  categoryId: '',
   duration: '1 month',
   accessType: 'unlimited',
   sessionLimit: '',
@@ -51,6 +53,7 @@ export const EMPTY_PACKAGE_FORM = {
   classCredits: '',
   locationScope: 'all',
   eligibleLocationIds: [],
+  promotions: [],
 };
 
 export function packageToForm(pkg) {
@@ -60,9 +63,13 @@ export function packageToForm(pkg) {
   const categoryIds = opensAllClasses ? [] : (pkg?.opensCategoryIds || []).map((cat) => String(cat?._id || cat));
   const accessType = pkg.accessType === 'sessions' ? 'sessions' : 'unlimited';
   const hasPool = classIds.length > 0 || categoryIds.length > 0;
+  const activityType = pkg.activityType === 'classes' ? 'classes' : 'gym';
   return {
     name: pkg.name || '',
-    activityType: pkg.activityType || 'gym',
+    activityType,
+    categoryId: activityType === 'classes'
+      ? String(pkg.categoryId?._id || pkg.categoryId || '')
+      : '',
     duration: pkg.duration || '1 month',
     accessType,
     sessionLimit: accessType === 'sessions' ? String(pkg.sessionLimit ?? '') : '',
@@ -80,6 +87,7 @@ export function packageToForm(pkg) {
     classCredits: opensAllClasses ? '' : (hasPool ? String(pkg.classCredits ?? '') : ''),
     locationScope: pkg.locationScope === 'branches' ? 'branches' : 'all',
     eligibleLocationIds: ids,
+    promotions: promotionsToForm(pkg.promotions),
   };
 }
 
@@ -145,6 +153,10 @@ export function validatePackageForm(form) {
     e.duration = tr('Enter a valid duration in months');
   }
 
+  if (form.activityType === 'classes' && !form.categoryId) {
+    e.categoryId = tr('Category is required when activity type is classes');
+  }
+
   if (form.accessType === 'sessions') {
     const sessions = Number(form.sessionLimit);
     if (form.sessionLimit === '' || form.sessionLimit == null || isNaN(sessions) || !Number.isInteger(sessions) || sessions < 1) {
@@ -167,6 +179,20 @@ export function validatePackageForm(form) {
     }
   }
 
+  const promotions = form.promotions || [];
+  for (let i = 0; i < promotions.length; i += 1) {
+    const line = promotions[i];
+    const qty = Number(line.quantity);
+    if (line.quantity === '' || line.quantity == null || isNaN(qty) || !Number.isInteger(qty) || qty < 1) {
+      e.promotions = tr('Each promotional gift needs a quantity of at least 1');
+      break;
+    }
+    if ((line.type === 'package' || line.type === 'product') && !line.refId) {
+      e.promotions = tr('Select a package or product for each gift line');
+      break;
+    }
+  }
+
   return e;
 }
 
@@ -177,9 +203,11 @@ export function packageFormToPayload(form) {
   const opensClassIds = opensAllClasses ? [] : (form.opensClassIds || []);
   const opensCategoryIds = opensAllClasses ? [] : (form.opensCategoryIds || []);
   const hasPool = opensClassIds.length > 0 || opensCategoryIds.length > 0;
+  const activityType = form.activityType === 'classes' ? 'classes' : 'gym';
   return {
     name: form.name.trim(),
-    activityType: form.activityType,
+    activityType,
+    categoryId: activityType === 'classes' ? (form.categoryId || null) : null,
     duration: formatPackageDuration(durationToMonths(form.duration)) || form.duration,
     accessType,
     sessionLimit: accessType === 'sessions' ? Number(form.sessionLimit) : 0,
@@ -199,6 +227,7 @@ export function packageFormToPayload(form) {
     classCredits: opensAllClasses ? 0 : (hasPool ? Number(form.classCredits) : 0),
     locationScope,
     eligibleLocationIds: locationScope === 'branches' ? (form.eligibleLocationIds || []) : [],
+    promotions: promotionsFormToPayload(form.promotions),
   };
 }
 
@@ -214,8 +243,12 @@ export function packageEligibilityLabel(pkg, t = (text) => text) {
   return `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
 }
 
-export default function PackageForm({ form, onChange, errors }) {
+export default function PackageForm({ form, onChange, errors, packageId = null }) {
   const { t } = useI18n();
+  const { selectedLocationId } = useLocationScope();
+  const productLocationId = selectedLocationId && selectedLocationId !== ALL_LOCATIONS
+    ? selectedLocationId
+    : null;
   const set = (k, v) => onChange({ ...form, [k]: v });
   // Validation messages arrive as English source strings; server messages pass through untouched.
   const err = (key) => (errors?.[key] ? t(errors[key]) : errors?.[key]);
@@ -228,7 +261,10 @@ export default function PackageForm({ form, onChange, errors }) {
   let canSharePackages = false;
   try {
     const tenantCtx = useTenant();
-    if (tenantCtx?.enabledActivities?.length) activities = tenantCtx.enabledActivities;
+    if (tenantCtx?.enabledActivities?.length) {
+      activities = tenantCtx.enabledActivities.filter((a) => ACTIVITY_TYPES.includes(a));
+      if (!activities.length) activities = ACTIVITY_TYPES;
+    }
     if (tenantCtx?.currency) currency = tenantCtx.currency;
     if (tenantCtx?.isGymClassesMode) isGymClassesMode = true;
     if (tenantCtx?.hasFeature?.('shared_packages')) canSharePackages = true;
@@ -249,26 +285,29 @@ export default function PackageForm({ form, onChange, errors }) {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    getClassCategories({ limit: 200 })
+      .then((catRes) => {
+        if (!cancelled) setCategories(catRes.data?.categories || []);
+      })
+      .catch(() => {
+        if (!cancelled) setCategories([]);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
     if (!isGymClassesMode) {
       setClasses([]);
-      setCategories([]);
       return undefined;
     }
     let cancelled = false;
-    Promise.all([
-      getClasses({ limit: 200 }),
-      getClassCategories({ limit: 200 }),
-    ])
-      .then(([clsRes, catRes]) => {
-        if (cancelled) return;
-        setClasses(clsRes.data?.classes || []);
-        setCategories(catRes.data?.categories || []);
+    getClasses({ limit: 200 })
+      .then((clsRes) => {
+        if (!cancelled) setClasses(clsRes.data?.classes || []);
       })
       .catch(() => {
-        if (!cancelled) {
-          setClasses([]);
-          setCategories([]);
-        }
+        if (!cancelled) setClasses([]);
       });
     return () => { cancelled = true; };
   }, [isGymClassesMode]);
@@ -321,7 +360,18 @@ export default function PackageForm({ form, onChange, errors }) {
         onChange={e => set('name', e.target.value)} placeholder={t('e.g. Gold Membership')}
       />
       <div className="grid-2">
-        <Select label={t('Activity Type')} value={form.activityType} onChange={e => set('activityType', e.target.value)}>
+        <Select
+          label={t('Activity Type')}
+          value={form.activityType}
+          onChange={(e) => {
+            const activityType = e.target.value === 'classes' ? 'classes' : 'gym';
+            onChange({
+              ...form,
+              activityType,
+              categoryId: activityType === 'classes' ? (form.categoryId || '') : '',
+            });
+          }}
+        >
           {activities.map(a => <option key={a} value={a}>{t(ACTIVITY_LABELS[a] ?? a)}</option>)}
         </Select>
         <Input
@@ -345,6 +395,19 @@ export default function PackageForm({ form, onChange, errors }) {
           hint={t('Any whole number of months (e.g. 1, 2, 5, 12)')}
         />
       </div>
+      {form.activityType === 'classes' && (
+        <Select
+          label={t('Category *')}
+          value={form.categoryId || ''}
+          error={err('categoryId')}
+          onChange={(e) => set('categoryId', e.target.value)}
+        >
+          <option value="">{t('Select category')}</option>
+          {categories.filter((c) => c.isActive !== false).map((cat) => (
+            <option key={cat._id} value={cat._id}>{cat.name}</option>
+          ))}
+        </Select>
+      )}
       <div className="grid-2">
         <Select
           label={isGymClassesMode ? t('Open gym access type') : t('Access Type')}
@@ -406,6 +469,16 @@ export default function PackageForm({ form, onChange, errors }) {
         onChange={e => set('description', e.target.value)}
         placeholder={t('Optional notes…')} rows={3}
       />
+
+      <PackagePromotionsEditor
+        value={form.promotions || []}
+        onChange={(promotions) => onChange({ ...form, promotions })}
+        excludePackageId={packageId}
+        locationId={productLocationId}
+      />
+      {err('promotions') && (
+        <p style={{ fontSize: 12, color: 'var(--red)', margin: '4px 0 0' }}>{err('promotions')}</p>
+      )}
 
       <div style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
         <Switch

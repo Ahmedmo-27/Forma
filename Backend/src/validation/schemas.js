@@ -32,6 +32,40 @@ const emptyToNull = (v) => {
 };
 const nullableObjectId = z.preprocess(emptyToNull, objectId.nullable().optional());
 
+const PROMOTION_TYPE_ENUM = [
+    "package",
+    "product",
+    "freeze_days",
+    "invitations",
+    "pt_sessions",
+    "class_credits",
+];
+const REF_REQUIRED_PROMOTION_TYPES = new Set(["package", "product"]);
+
+const packagePromotionLineSchema = z.object({
+    type: z.enum(PROMOTION_TYPE_ENUM),
+    refId: z.preprocess(emptyToNull, objectId.nullable().optional()),
+    quantity: z.coerce.number().int().min(1).default(1),
+    name: z.string().trim().max(160).optional().default(""),
+}).superRefine((line, ctx) => {
+    if (REF_REQUIRED_PROMOTION_TYPES.has(line.type) && !line.refId) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `${line.type} promotions require refId`,
+            path: ["refId"],
+        });
+    }
+    if (!REF_REQUIRED_PROMOTION_TYPES.has(line.type) && line.refId) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `${line.type} promotions must not include refId`,
+            path: ["refId"],
+        });
+    }
+});
+
+const packagePromotionsSchema = z.array(packagePromotionLineSchema).max(50).optional();
+
 /** Accept systemId/memberId as number or string (frontend often sends numeric systemId). */
 const memberIdInput = z.preprocess(
     (v) => (typeof v === "number" && Number.isFinite(v) ? String(v) : v),
@@ -46,9 +80,28 @@ const plainText = (maxLen) =>
         .transform(sanitizePlainText)
         .refine((val) => val.length >= 1, "Text is required");
 
-const activityType = z.enum([
-    "gym", "crossfit", "box", "mma", "kickboxing", "calisthenics",
-]);
+const activityType = z.enum(["gym", "classes"]);
+
+/** Product-line category required when activityType is classes; cleared for gym. */
+function refineActivityCategory(data, ctx) {
+    if (data.activityType === "classes") {
+        if (!data.categoryId) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: "Category is required when activity type is classes",
+                path: ["categoryId"],
+            });
+        }
+    } else if (data.activityType === "gym" && data.categoryId != null && data.categoryId !== "") {
+        // Allow clients to omit; strip is handled in controllers. Reject only if gym + categoryId set incorrectly.
+        // Prefer forcing null at the API boundary by treating non-null as invalid for gym.
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Category must be empty when activity type is gym",
+            path: ["categoryId"],
+        });
+    }
+}
 /** Any whole number of months (1–120), including legacy "1 year". */
 const duration = z
     .string()
@@ -277,6 +330,7 @@ const assignPackageSchema = z.object({
     packageId: objectId,
     name: z.string().trim().min(1).max(120),
     activityType: activityType.optional(),
+    categoryId: nullableObjectId,
     duration,
     accessType: accessType.optional(),
     sessionLimit: z.coerce.number().int().nonnegative().optional(),
@@ -301,8 +355,12 @@ const assignPackageSchema = z.object({
     ).optional(),
     sharePartner: sharePartnerSchema.optional(),
     sharePartners: z.array(sharePartnerSchema).min(1).max(9).optional(),
+    promotions: packagePromotionsSchema,
 }).superRefine((data, ctx) => {
     refinePackageAccessType(data, ctx);
+    if (data.activityType != null) {
+        refineActivityCategory(data, ctx);
+    }
     const plan = data.paymentPlan;
     const mode = plan?.mode || "full";
     if (!plan?.method) {
@@ -364,6 +422,7 @@ const manualPaymentKindSchema = z.object({
 const updateSubscriptionSchema = z.object({
     name: z.string().trim().min(1).max(120).optional(),
     activityType: activityType.optional(),
+    categoryId: nullableObjectId,
     duration: duration.optional(),
     accessType: accessType.optional(),
     sessionLimit: z.coerce.number().int().nonnegative().optional(),
@@ -387,6 +446,9 @@ const updateSubscriptionSchema = z.object({
     if (data.accessType === "sessions") {
         refinePackageAccessType(data, ctx);
     }
+    if (data.activityType != null) {
+        refineActivityCategory(data, ctx);
+    }
 });
 
 const createExceptionSchema = z.object({
@@ -398,6 +460,7 @@ const createExceptionSchema = z.object({
     ).optional(),
     name: z.string().trim().min(1).max(120).optional(),
     activityType: activityType.optional(),
+    categoryId: nullableObjectId,
     duration: duration.optional(),
     accessType: accessType.optional(),
     sessionLimit: z.coerce.number().int().nonnegative().optional(),
@@ -423,9 +486,13 @@ const createExceptionSchema = z.object({
     ).optional(),
     sharePartner: sharePartnerSchema.optional(),
     sharePartners: z.array(sharePartnerSchema).min(1).max(9).optional(),
+    promotions: packagePromotionsSchema,
 }).superRefine((data, ctx) => {
     if (data.accessType === "sessions") {
         refinePackageAccessType(data, ctx);
+    }
+    if (data.activityType != null) {
+        refineActivityCategory(data, ctx);
     }
     const plan = data.paymentPlan;
     const mode = plan?.mode || "full";
@@ -526,6 +593,7 @@ const createStaffSchema = z.object({
 const packageFieldsSchema = z.object({
     name: z.string().trim().min(1).max(120),
     activityType,
+    categoryId: nullableObjectId,
     duration,
     accessType: accessType.optional(),
     sessionLimit: z.coerce.number().int().nonnegative().optional(),
@@ -546,6 +614,7 @@ const packageFieldsSchema = z.object({
     classCredits: z.coerce.number().int().nonnegative().optional(),
     locationScope: z.enum(["all", "branches"]).optional(),
     eligibleLocationIds: z.array(z.string().trim().min(1)).optional(),
+    promotions: packagePromotionsSchema,
 });
 
 function refinePackageLocationScope(data, ctx) {
@@ -585,7 +654,8 @@ function refinePackageClassInclusions(data, ctx) {
 const createPackageSchema = packageFieldsSchema
     .superRefine(refinePackageLocationScope)
     .superRefine(refinePackageAccessType)
-    .superRefine(refinePackageClassInclusions);
+    .superRefine(refinePackageClassInclusions)
+    .superRefine(refineActivityCategory);
 
 const updatePackageSchema = packageFieldsSchema.partial().extend({
     isActive: z.boolean().optional(),
@@ -596,7 +666,11 @@ const updatePackageSchema = packageFieldsSchema.partial().extend({
             ctx,
         );
     }
-}).superRefine(refinePackageClassInclusions);
+}).superRefine(refinePackageClassInclusions).superRefine((data, ctx) => {
+    if (data.activityType != null) {
+        refineActivityCategory(data, ctx);
+    }
+});
 
 const classFieldsSchema = z.object({
     name: z.string().trim().min(1).max(120),

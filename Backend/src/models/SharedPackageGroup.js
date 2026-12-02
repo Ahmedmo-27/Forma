@@ -1,11 +1,17 @@
 const mongoose = require("mongoose");
 const tenantPlugin = require("../plugins/tenantPlugin");
+const { packagePromotionSchema } = require("./packagePromotionSchema");
 
 /** Mirrors Member.packageSnapshot — frozen terms for the shared sale. */
 const groupPackageSnapshotSchema = new mongoose.Schema(
     {
         name: { type: String, required: true },
         activityType: { type: String, default: "gym" },
+        categoryId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "ClassCategory",
+            default: null,
+        },
         duration: {
             type: String,
             required: true,
@@ -33,6 +39,10 @@ const groupPackageSnapshotSchema = new mongoose.Schema(
         classCredits: { type: Number, default: 0, min: 0 },
         locationScope: { type: String, enum: ["all", "branches"], default: "all" },
         eligibleLocationIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Location" }],
+        promotions: {
+            type: [packagePromotionSchema],
+            default: [],
+        },
     },
     { _id: false }
 );
