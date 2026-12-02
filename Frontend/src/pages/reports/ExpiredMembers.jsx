@@ -5,6 +5,7 @@ import { PageHeader, Card, Btn, Spinner, EmptyState, Pagination, Avatar, toLocal
 import usePageTitle from '../../hooks/usePageTitle';
 import { getAllMembers, getSalesUsers, getCoachTeam, getPackages } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
+import { useTenant } from '../../context/TenantContext';
 import { Calendar } from 'lucide-react';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
@@ -58,6 +59,7 @@ export default function ExpiredMembers() {
   usePageTitle(t('Members'));
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { hasFeature } = useTenant();
 
   // ── filters ───────────────────────────────────────────────────────────────
   const [fromDate,    setFromDate]    = useState(MONTH_START);
@@ -124,13 +126,17 @@ export default function ExpiredMembers() {
         .then(r => setSalesUsers(r.data.salesUsers ?? []))
         .catch(() => {});
     }
-    getCoachTeam()
-      .then(r => setCoaches((r.data.team ?? []).filter(u => ['Coach', 'Head Coach'].includes(u.role))))
-      .catch(() => {});
+    if (hasFeature('coaching')) {
+      getCoachTeam()
+        .then(r => setCoaches((r.data.team ?? []).filter(u => ['Coach', 'Head Coach'].includes(u.role))))
+        .catch(() => {});
+    } else {
+      setCoaches([]);
+    }
     getPackages({ limit: 200 })
       .then(r => setPackages(r.data.packages ?? []))
       .catch(() => {});
-  }, [user]);
+  }, [user, hasFeature]);
 
   // ── search ────────────────────────────────────────────────────────────────
   const handleSearch = useCallback(async () => {

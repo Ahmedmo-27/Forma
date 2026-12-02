@@ -107,12 +107,13 @@ export default function OwnerDashboard() {
 
   const load = useCallback(async (attempt = 0) => {
     const date = selectedDateRef.current;
+    const coachingEnabled = hasFeature('coaching');
     setLoading(true);
     try {
       const results = await Promise.allSettled([
         getAllMembers({ limit: 10000 }),
         getSalesTeam(),
-        getCoachTeam(),
+        coachingEnabled ? getCoachTeam() : Promise.resolve({ data: { team: [] } }),
         getReceptionistTeam(),
         getRequests(),
         getTodayCheckIns({ from: date, to: date }),
@@ -143,7 +144,7 @@ export default function OwnerDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, hasFeature]);
 
   useLocationEffect(() => { load(); }, [load]);
 

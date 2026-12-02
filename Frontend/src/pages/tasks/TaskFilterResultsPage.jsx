@@ -159,14 +159,19 @@ function TaskFilterResults({ filters }) {
         setSalesManager(primaryByRole(users, 'Sales Manager'));
       })
       .catch(() => {});
-    getCoachTeam()
-      .then((res) => {
-        const team = res.data.team ?? [];
-        setCoaches(team.filter((p) => p.role === 'Coach'));
-        setHeadCoach(primaryByRole(team, 'Head Coach'));
-      })
-      .catch(() => {});
-  }, []);
+    if (hasFeature('coaching')) {
+      getCoachTeam()
+        .then((res) => {
+          const team = res.data.team ?? [];
+          setCoaches(team.filter((p) => p.role === 'Coach'));
+          setHeadCoach(primaryByRole(team, 'Head Coach'));
+        })
+        .catch(() => {});
+    } else {
+      setCoaches([]);
+      setHeadCoach(null);
+    }
+  }, [hasFeature]);
 
   // ── Load all members (server-side filters + full page walk) ──
   const fetchMembers = useCallback(async () => {

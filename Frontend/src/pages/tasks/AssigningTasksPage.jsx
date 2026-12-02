@@ -195,17 +195,22 @@ export default function AssigningTasksPage() {
   useLocationEffect(() => {
     fetchOverview();
     getSalesUsers().then((res) => setSalesUsers(res.data.salesUsers ?? [])).catch(() => {});
-    getCoachTeam()
-      .then((res) => {
-        const team = res.data.team ?? [];
-        setCoaches(team.filter((person) => person.role === 'Coach'));
-        setHeadCoach(primaryByRole(team, 'Head Coach'));
-      })
-      .catch(() => {});
+    if (hasFeature('coaching')) {
+      getCoachTeam()
+        .then((res) => {
+          const team = res.data.team ?? [];
+          setCoaches(team.filter((person) => person.role === 'Coach'));
+          setHeadCoach(primaryByRole(team, 'Head Coach'));
+        })
+        .catch(() => {});
+    } else {
+      setCoaches([]);
+      setHeadCoach(null);
+    }
     getPackages({ limit: 100 })
       .then((res) => setAllPackages(res.data.packages ?? []))
       .catch(() => {});
-  }, [fetchOverview]);
+  }, [fetchOverview, hasFeature]);
 
   const fetchCreatedTasks = useCallback(async () => {
     setLoadingCreatedTasks(true);

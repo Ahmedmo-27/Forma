@@ -5,6 +5,7 @@ import { PageHeader, Card, Btn, Spinner, EmptyState, Pagination, Avatar, toLocal
 import usePageTitle from '../../hooks/usePageTitle';
 import { getAllMembers, getSalesUsers, getCoachTeam } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
+import { useTenant } from '../../context/TenantContext';
 import { Users } from 'lucide-react';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
@@ -51,6 +52,7 @@ export default function GuestMembers() {
   usePageTitle(t('Guest Members Report'));
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { hasFeature } = useTenant();
 
   // ── filter state ──────────────────────────────────────────────────────────
   const [salesMan,     setSalesMan]     = useState('All');
@@ -108,13 +110,17 @@ export default function GuestMembers() {
         .then(r => setSalesUsers(r.data.salesUsers ?? []))
         .catch(() => {});
     }
-    getCoachTeam()
-      .then(r => {
-        const coaches = (r.data.team ?? []).filter(u => ['Coach', 'Head Coach'].includes(u.role));
-        setCoaches(coaches);
-      })
-      .catch(() => {});
-  }, [user]);
+    if (hasFeature('coaching')) {
+      getCoachTeam()
+        .then(r => {
+          const coaches = (r.data.team ?? []).filter(u => ['Coach', 'Head Coach'].includes(u.role));
+          setCoaches(coaches);
+        })
+        .catch(() => {});
+    } else {
+      setCoaches([]);
+    }
+  }, [user, hasFeature]);
 
   // ── search ────────────────────────────────────────────────────────────────
   const handleSearch = useCallback(async () => {

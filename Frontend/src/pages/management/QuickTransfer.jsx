@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
+import { useTenant } from '../../context/TenantContext';
 import usePageTitle from '../../hooks/usePageTitle';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, Btn, Spinner, Select } from '../../components/ui';
@@ -43,6 +44,7 @@ export default function QuickTransfer() {
   usePageTitle(t('Quick Transfer'));
   const navigate = useNavigate();
   const { user: _user } = useAuth();
+  const { hasFeature } = useTenant();
 
   const [salesUsers, setSalesUsers] = useState([]);
   const [coaches, setCoaches] = useState([]);
@@ -59,12 +61,14 @@ export default function QuickTransfer() {
     setLoadingStaff(true);
     Promise.all([
       getSalesUsers().then((r) => r.data.salesUsers ?? []).catch(() => []),
-      getCoachTeam().then((r) => (r.data.team ?? []).filter((p) => ['Coach', 'Head Coach'].includes(p.role))).catch(() => []),
+      hasFeature('coaching')
+        ? getCoachTeam().then((r) => (r.data.team ?? []).filter((p) => ['Coach', 'Head Coach'].includes(p.role))).catch(() => [])
+        : Promise.resolve([]),
     ]).then(([sales, coachList]) => {
       setSalesUsers(sales);
       setCoaches(coachList);
     }).finally(() => setLoadingStaff(false));
-  }, []);
+  }, [hasFeature]);
 
   const allStaff = [
     ...salesUsers.filter((u) => u.role === 'Sales').map((u) => ({ ...u, _group: 'Sales Representatives' })),

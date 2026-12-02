@@ -73,9 +73,10 @@ function dateKey(date) {
 
 export default function ClassSchedule() {
   const { t, lang, isRtl } = useI18n();
-  const { isGymClassesMode, timezone } = useTenant();
+  const { isGymClassesMode, timezone, hasFeature } = useTenant();
   const { selectedLocationId } = useLocationScope();
   usePageTitle(t('Schedule'));
+  const coachingEnabled = hasFeature('coaching');
 
   const formatOptions = lang === 'ar' ? { locale: arLocale } : undefined;
   const today = startOfDay(new Date());
@@ -116,7 +117,9 @@ export default function ClassSchedule() {
         getClassSeries(effectiveLocationId ? { locationId: effectiveLocationId } : undefined),
         getClasses({ limit: 200 }),
         listLocations(),
-        getCoachTeam().catch(() => ({ data: { team: [] } })),
+        coachingEnabled
+          ? getCoachTeam().catch(() => ({ data: { team: [] } }))
+          : Promise.resolve({ data: { team: [] } }),
       ]);
       setSessions(sched.data?.sessions || []);
       setSeries(ser.data?.series || []);
@@ -129,7 +132,7 @@ export default function ClassSchedule() {
     } finally {
       setLoading(false);
     }
-  }, [selectedKey, effectiveLocationId, t]);
+  }, [selectedKey, effectiveLocationId, t, coachingEnabled]);
 
   useLocationEffect(() => { load(); }, [load]);
 

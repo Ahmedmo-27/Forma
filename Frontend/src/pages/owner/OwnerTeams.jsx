@@ -10,6 +10,7 @@ import api from '../../api/axios';
 import { tr } from '../../i18n/translate';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
+import { useTenant } from '../../context/TenantContext';
 
 const DEFAULT_PAGE_SIZE = 12;
 const PAGE_SIZE_OPTIONS = [12, 24, 48];
@@ -25,6 +26,7 @@ export default function OwnerTeams() {
   const { t } = useI18n();
   usePageTitle(t('All Teams'));
   const navigate = useNavigate();
+  const { hasFeature } = useTenant();
 
   const [tab, setTab]               = useState('sales');
   const [salesTeam, setSalesTeam]   = useState([]);
@@ -51,9 +53,10 @@ export default function OwnerTeams() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
+      const coachingEnabled = hasFeature('coaching');
       const [stRes, ctRes, staffRes] = await Promise.allSettled([
         getSalesTeam(),
-        getCoachTeam(),
+        coachingEnabled ? getCoachTeam() : Promise.resolve({ data: { team: [] } }),
         api.get('/users/receptionists'),
       ]);
 
@@ -70,7 +73,7 @@ export default function OwnerTeams() {
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, hasFeature]);
 
   useLocationEffect(() => { load(); }, [load]);
   useLocationEffect(() => { setPage(1); }, []);

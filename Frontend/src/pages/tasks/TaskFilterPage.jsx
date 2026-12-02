@@ -73,12 +73,14 @@ export default function TaskFilterPage() {
     setRefLoading(true);
     Promise.all([
       getSalesUsers().then((res) => setSalesUsers(res.data.salesUsers ?? [])).catch(() => {}),
-      getCoachTeam().then((res) => {
-        setCoaches((res.data.team ?? []).filter((p) => p.role === 'Coach'));
-      }).catch(() => {}),
+      hasFeature('coaching')
+        ? getCoachTeam().then((res) => {
+            setCoaches((res.data.team ?? []).filter((p) => p.role === 'Coach'));
+          }).catch(() => {})
+        : Promise.resolve(setCoaches([])),
       getPackages({ limit: 100 }).then((res) => setAllPackages(res.data.packages ?? [])).catch(() => {}),
     ]).finally(() => setRefLoading(false));
-  }, []);
+  }, [hasFeature]);
 
   // ── Staff picker options ──
   const people = kind === 'sales'

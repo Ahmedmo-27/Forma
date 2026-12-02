@@ -7,6 +7,7 @@ import WhatsAppTemplateSendModal from '../../../components/WhatsAppTemplateSendM
 import { mapFieldErrors, focusFirstInvalidField } from '../../../lib/formErrors';
 import { isValidPhone, isDateInFuture } from '../../../lib/validation';
 import { useLocationScope } from '../../../context/LocationContext';
+import { useTenant } from '../../../context/TenantContext';
 import { hasAccess } from '../../../lib/access';
 import { useI18n } from '../../../i18n/useI18n';
 import { tr } from '../../../i18n/translate';
@@ -36,7 +37,9 @@ function coachLabel(coach, t) {
 export default function PersonalTab({ member, user, onRefresh }) {
   const { t } = useI18n();
   const { fmtDate } = useMemberDates();
+  const { hasFeature } = useTenant();
   const { multiEnabled, locations } = useLocationScope();
+  const coachingEnabled = hasFeature('coaching');
   const [showAssign, setShowAssign] = useState(false);
   const [showAssignCoach, setShowAssignCoach] = useState(false);
   const [showPhone, setShowPhone]   = useState(false);
@@ -54,7 +57,7 @@ export default function PersonalTab({ member, user, onRefresh }) {
 
   const canAssign = user?.role === 'Sales Manager' || user?.role === 'Owner' ||
     (user?.role === 'Receptionist' && !member.assignedSales);
-  const canAssignCoach = ASSIGN_COACH_ROLES.includes(user?.role);
+  const canAssignCoach = coachingEnabled && ASSIGN_COACH_ROLES.includes(user?.role);
   const canFullEdit = hasAccess(user, EDIT_MEMBER_PROFILE_ACCESS);
   const canEditLocationOnly = user?.role === 'Sales' && !canFullEdit && multiEnabled;
   const canEdit = canFullEdit || canEditLocationOnly;
@@ -83,6 +86,7 @@ export default function PersonalTab({ member, user, onRefresh }) {
   };
 
   const openAssignCoach = async () => {
+    if (!coachingEnabled) return;
     try {
       const res = await getCoachTeam();
       const team = res.data.team ?? res.data.coaches ?? [];

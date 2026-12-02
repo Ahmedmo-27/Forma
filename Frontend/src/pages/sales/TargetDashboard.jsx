@@ -8,6 +8,7 @@ import { PageHeader, Card, CardHeader, EmptyState, Badge, Avatar, CAIRO_ZONE, to
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { getSalesManagerRevenue, getSubscriptionsByDate, getSalesUsers, getCoachTeam, getAllMembers, getPackages } from '../../api/endpoints';
+import { useTenant } from '../../context/TenantContext';
 import { primaryByRole } from '../tasks/taskMembers';
 import {
   buildPackageOptions, filterByPackage, sharePercent, subscriptionNet, summarizePackages,
@@ -366,16 +367,20 @@ function AnnualTab({ data, loading }) {
 // ── Tab: Subscriptions ────────────────────────────────────────────────────────
 function SubscriptionsTab() {
   const { t } = useI18n();
+  const { hasFeature } = useTenant();
+  const coachingEnabled = hasFeature('coaching');
   const [subTab, setSubTab] = useState('sales'); // 'sales' | 'coaches'
+
+  const subTabs = [
+    { id: 'sales', label: t('Sales Subscriptions') },
+    ...(coachingEnabled ? [{ id: 'coaches', label: t('Coach Private Sessions') }] : []),
+  ];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Sub-tabs */}
       <div style={{ display: 'flex', borderBottom: '1px solid var(--border)' }}>
-        {[
-          { id: 'sales', label: t('Sales Subscriptions') },
-          { id: 'coaches', label: t('Coach Private Sessions') },
-        ].map(tabItem => (
+        {subTabs.map(tabItem => (
           <button key={tabItem.id} onClick={() => setSubTab(tabItem.id)} style={{
             padding: '8px 18px', background: 'none', border: 'none',
             borderBottom: `2px solid ${subTab === tabItem.id ? 'var(--navy)' : 'transparent'}`,
@@ -392,7 +397,7 @@ function SubscriptionsTab() {
       </div>
 
       {subTab === 'sales' && <SalesSubscriptionsContent />}
-      {subTab === 'coaches' && <CoachSessionsContent />}
+      {subTab === 'coaches' && coachingEnabled && <CoachSessionsContent />}
     </div>
   );
 }
@@ -703,6 +708,7 @@ function CoachSessionsContent() {
   const { t } = useI18n();
   const { fmt } = useLocaleFmt();
   const navigate = useNavigate();
+  const { hasFeature } = useTenant();
   const [team, setTeam] = useState([]);
   const coaches = team.filter((person) => person.role === 'Coach');
   const headCoach = primaryByRole(team, 'Head Coach');
@@ -711,10 +717,14 @@ function CoachSessionsContent() {
   const [loading, setLoading]   = useState(true);
 
   useEffect(() => {
+    if (!hasFeature('coaching')) {
+      setTeam([]);
+      return;
+    }
     getCoachTeam()
       .then(r => setTeam(r.data.team ?? []))
       .catch(() => {});
-  }, []);
+  }, [hasFeature]);
 
   const load = useCallback(async () => {
     setLoading(true);

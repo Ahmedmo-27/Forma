@@ -14,6 +14,7 @@ import { mapFieldErrors, focusFirstInvalidField } from '../lib/formErrors';
 import { isValidPhone, isDateInFuture } from '../lib/validation';
 import { useLocationScope, ALL_LOCATIONS } from '../context/LocationContext';
 import { useAuth } from '../context/AuthContext';
+import { useTenant } from '../context/TenantContext';
 import { hasAccess } from '../lib/access';
 import { useI18n } from '../i18n/useI18n';
 import { tr } from '../i18n/translate';
@@ -42,7 +43,9 @@ const EMPTY_PKG = {
 export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesRep = null, initialPhone = '' }) {
   const { t } = useI18n();
   const { user } = useAuth();
+  const { hasFeature } = useTenant();
   const { multiEnabled, locations, selectedLocationId } = useLocationScope();
+  const coachingEnabled = hasFeature('coaching');
   const defaultLoc =
     selectedLocationId && selectedLocationId !== ALL_LOCATIONS
       ? selectedLocationId
@@ -111,13 +114,16 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
   // Load sales users and coaches when modal opens
   useEffect(() => {
     if (!open) return;
-    Promise.all([getSalesUsers(), getCoachTeam()])
-      .then(([sRes, cRes]) => {
-        setSales(sRes.data.salesUsers ?? []);
-        setCoaches(cRes.data.coaches ?? cRes.data.team ?? []);
-      })
-      .catch(() => {});
-  }, [open]);
+    const salesPromise = getSalesUsers().then((sRes) => {
+      setSales(sRes.data.salesUsers ?? []);
+    });
+    const coachPromise = coachingEnabled
+      ? getCoachTeam().then((cRes) => {
+          setCoaches(cRes.data.coaches ?? cRes.data.team ?? []);
+        })
+      : Promise.resolve(setCoaches([]));
+    Promise.all([salesPromise, coachPromise]).catch(() => {});
+  }, [open, coachingEnabled]);
 
   useEffect(() => {
     if (!open || step !== 'package' || !canOfferPackage) return;
