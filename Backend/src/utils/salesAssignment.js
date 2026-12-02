@@ -5,6 +5,13 @@ const { getTenantId } = require("../context/tenantContext");
 const recentSalesAssign = new Map();
 const ASSIGN_INTERVAL_MS = 15_000;
 
+/** Null, empty, or whitespace-only values count as unassigned. */
+function isMissingAssignee(value) {
+    if (value == null) return true;
+    if (typeof value === "string" && !value.trim()) return true;
+    return false;
+}
+
 /**
  * Oldest sales manager in the gym is the primary assignee.
  * When several exist, createdAt then _id keeps the choice stable.
@@ -16,7 +23,7 @@ async function primarySalesManager() {
 }
 
 async function resolveSalesAssignee(assignedSales) {
-    if (assignedSales) return assignedSales;
+    if (!isMissingAssignee(assignedSales)) return assignedSales;
     const manager = await primarySalesManager();
     return manager?._id || null;
 }
@@ -33,8 +40,13 @@ async function assignOpenMembersToSalesManager(options = {}) {
         manager = await primarySalesManager();
     }
 
+    // ObjectId refs should be null when open; also catch legacy empty/whitespace strings.
     const unassignedFilter = {
-        $or: [{ assignedSales: null }, { assignedSales: { $exists: false } }],
+        $or: [
+            { assignedSales: null },
+            { assignedSales: { $exists: false } },
+            { assignedSales: { $type: "string" } },
+        ],
     };
 
     const unassignedCount = await Member.countDocuments(unassignedFilter);

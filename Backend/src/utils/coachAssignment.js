@@ -5,6 +5,13 @@ const { getTenantId } = require("../context/tenantContext");
 const recentCoachAssign = new Map();
 const ASSIGN_INTERVAL_MS = 15_000;
 
+/** Null, empty, or whitespace-only values count as unassigned. */
+function isMissingAssignee(value) {
+    if (value == null) return true;
+    if (typeof value === "string" && !value.trim()) return true;
+    return false;
+}
+
 /**
  * Oldest head coach in the gym is the primary assignee.
  * When several exist, createdAt then _id keeps the choice stable.
@@ -16,7 +23,7 @@ async function primaryHeadCoach() {
 }
 
 async function resolveCoachAssignee(coachId) {
-    if (coachId) return coachId;
+    if (!isMissingAssignee(coachId)) return coachId;
     const headCoach = await primaryHeadCoach();
     return headCoach?._id || null;
 }
@@ -33,8 +40,13 @@ async function assignOpenMembersToHeadCoach(options = {}) {
         headCoach = await primaryHeadCoach();
     }
 
+    // ObjectId refs should be null when open; also catch legacy empty/whitespace strings.
     const unassignedFilter = {
-        $or: [{ current_couch: null }, { current_couch: { $exists: false } }],
+        $or: [
+            { current_couch: null },
+            { current_couch: { $exists: false } },
+            { current_couch: { $type: "string" } },
+        ],
     };
 
     const unassignedCount = await Member.countDocuments(unassignedFilter);

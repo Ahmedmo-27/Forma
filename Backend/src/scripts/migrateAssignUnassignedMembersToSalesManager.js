@@ -321,7 +321,11 @@ async function migrateAssignUnassignedMembersToSalesManager(options = {}) {
                         const remaining = await runWithTenant(
                             { tenantId: String(detail.tenantId), tenantSlug: detail.tenantSlug },
                             () => Member.countDocuments({
-                                $or: [{ assignedSales: null }, { assignedSales: { $exists: false } }],
+                                $or: [
+                                    { assignedSales: null },
+                                    { assignedSales: { $exists: false } },
+                                    { assignedSales: { $type: "string" } },
+                                ],
                             })
                         );
                         if (remaining > 0) {
@@ -332,7 +336,11 @@ async function migrateAssignUnassignedMembersToSalesManager(options = {}) {
                 }
             } else {
                 const remaining = await Member.countDocuments({
-                    $or: [{ assignedSales: null }, { assignedSales: { $exists: false } }],
+                    $or: [
+                        { assignedSales: null },
+                        { assignedSales: { $exists: false } },
+                        { assignedSales: { $type: "string" } },
+                    ],
                 });
                 totalRemaining += remaining;
             }

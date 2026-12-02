@@ -11,6 +11,7 @@ import {
 import {
     assignOpenMembersToSalesManager,
     primarySalesManager,
+    resolveSalesAssignee,
 } from "../utils/salesAssignment.js";
 
 describe("migrateAssignUnassignedMembersToSalesManager", () => {
@@ -48,6 +49,29 @@ describe("migrateAssignUnassignedMembersToSalesManager", () => {
         it("detects help flags -h and --help", () => {
             expect(parseArgs(["--help"]).help).toBe(true);
             expect(parseArgs(["-h"]).help).toBe(true);
+        });
+    });
+
+    describe("resolveSalesAssignee", () => {
+        it("falls back to the primary sales manager for null, empty, and whitespace", async () => {
+            const managerId = new mongoose.Types.ObjectId();
+            vi.spyOn(User, "findOne").mockReturnValue({
+                sort: () => ({
+                    select: vi.fn().mockResolvedValue({ _id: managerId, role: "Sales Manager" }),
+                }),
+            });
+
+            await expect(resolveSalesAssignee(null)).resolves.toEqual(managerId);
+            await expect(resolveSalesAssignee("")).resolves.toEqual(managerId);
+            await expect(resolveSalesAssignee("   ")).resolves.toEqual(managerId);
+        });
+
+        it("keeps an explicit sales assignee", async () => {
+            const salesId = new mongoose.Types.ObjectId().toString();
+            const findSpy = vi.spyOn(User, "findOne");
+
+            await expect(resolveSalesAssignee(salesId)).resolves.toBe(salesId);
+            expect(findSpy).not.toHaveBeenCalled();
         });
     });
 
@@ -109,7 +133,13 @@ describe("migrateAssignUnassignedMembersToSalesManager", () => {
             expect(result.unassignedCount).toBe(8);
             expect(result.updated).toBe(8);
             expect(updateSpy).toHaveBeenCalledWith(
-                { $or: [{ assignedSales: null }, { assignedSales: { $exists: false } }] },
+                {
+                    $or: [
+                        { assignedSales: null },
+                        { assignedSales: { $exists: false } },
+                        { assignedSales: { $type: "string" } },
+                    ],
+                },
                 { $set: { assignedSales: mockManager._id } }
             );
         });

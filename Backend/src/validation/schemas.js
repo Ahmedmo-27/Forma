@@ -19,7 +19,12 @@ const strongPassword = z
     });
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Invalid id");
-const emptyToNull = (v) => (v === "" || v === undefined ? null : v);
+/** Empty string, whitespace-only, or undefined → null (unassigned ObjectId fields). */
+const emptyToNull = (v) => {
+    if (v === undefined || v === null) return null;
+    if (typeof v === "string" && !v.trim()) return null;
+    return v;
+};
 const nullableObjectId = z.preprocess(emptyToNull, objectId.nullable().optional());
 
 /** Accept systemId/memberId as number or string (frontend often sends numeric systemId). */

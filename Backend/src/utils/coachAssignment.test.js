@@ -22,6 +22,18 @@ describe("coachAssignment", () => {
         await expect(resolveCoachAssignee(null)).resolves.toEqual(headCoachId);
     });
 
+    it("treats blank and whitespace coach values as unassigned", async () => {
+        const headCoachId = new mongoose.Types.ObjectId();
+        vi.spyOn(User, "findOne").mockReturnValue({
+            sort: () => ({
+                select: vi.fn().mockResolvedValue({ _id: headCoachId, role: "Head Coach" }),
+            }),
+        });
+
+        await expect(resolveCoachAssignee("")).resolves.toEqual(headCoachId);
+        await expect(resolveCoachAssignee("   ")).resolves.toEqual(headCoachId);
+    });
+
     it("keeps an explicit coach id", async () => {
         const coachId = new mongoose.Types.ObjectId().toString();
         const findSpy = vi.spyOn(User, "findOne");
@@ -63,7 +75,13 @@ describe("coachAssignment", () => {
         expect(result.updated).toBe(6);
         expect(result.coachId).toEqual(headCoach._id);
         expect(updateSpy).toHaveBeenCalledWith(
-            { $or: [{ current_couch: null }, { current_couch: { $exists: false } }] },
+            {
+                $or: [
+                    { current_couch: null },
+                    { current_couch: { $exists: false } },
+                    { current_couch: { $type: "string" } },
+                ],
+            },
             { $set: { current_couch: headCoach._id, couch_subscription_status: "active" } }
         );
     });
