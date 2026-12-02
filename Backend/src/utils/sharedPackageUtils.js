@@ -1,5 +1,5 @@
 /**
- * Shared dual-holder package helpers — pooled sessions / class credits / freeze / invitations.
+ * Shared multi-holder package helpers — pooled sessions / class credits / freeze / invitations.
  */
 const SharedPackageGroup = require("../models/SharedPackageGroup");
 const Member = require("../models/Member");
@@ -26,6 +26,71 @@ function isEffectivelyShared({ catalogPackage, shareAsShared = false, snapshot }
     if (shareAsShared) return true;
     if (snapshot?.isShared) return true;
     return Boolean(catalogPackage?.isShared);
+}
+
+/**
+ * Total holders for a shared sale. Catalog `sharedMemberCount` when the package
+ * is marked shared; forced `shareAsShared` on a non-shared catalog package stays at 2.
+ */
+function resolveSharedMemberCount({ catalogPackage, snapshot } = {}) {
+    const fromSnap = Number(snapshot?.sharedMemberCount);
+    if (Number.isFinite(fromSnap) && fromSnap >= 2) {
+        return Math.min(10, Math.floor(fromSnap));
+    }
+    if (catalogPackage?.isShared || snapshot?.isShared) {
+        const n = Number(catalogPackage?.sharedMemberCount) || 2;
+        return Math.min(10, Math.max(2, Math.floor(n)));
+    }
+    return 2;
+}
+
+/**
+ * Normalize request body / exception doc into a sharePartners array.
+ * Accepts `sharePartners[]` or legacy single `sharePartner`.
+ */
+function normalizeSharePartnersPayload(body = {}) {
+    if (Array.isArray(body.sharePartners) && body.sharePartners.length > 0) {
+        return body.sharePartners.filter((p) => p && p.mode);
+    }
+    if (body.sharePartner?.mode) {
+        return [body.sharePartner];
+    }
+    return [];
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Concurrent equal windows for unlimited shared packages:
+ * same start for every holder; endDate = start + floor(fullWindow / N).
+ */
+function splitSharedUnlimitedEndDate(startDate, fullEndDate, sharedMemberCount) {
+    const n = Math.max(2, Math.min(10, Math.floor(Number(sharedMemberCount) || 2)));
+    const start = new Date(startDate).getTime();
+    const fullEnd = new Date(fullEndDate).getTime();
+    if (!Number.isFinite(start) || !Number.isFinite(fullEnd) || fullEnd <= start) {
+        return new Date(fullEndDate);
+    }
+    const totalMs = fullEnd - start;
+    const shareMs = Math.max(DAY_MS, Math.floor(totalMs / n));
+    return new Date(start + shareMs);
+}
+
+/**
+ * Apply duration split for shared unlimited sales only.
+ * Session-based shared packages keep the full endDate (pooled visits).
+ */
+function resolveSharedSaleEndDate({
+    startDate,
+    fullEndDate,
+    wantsShared = false,
+    accessType = "unlimited",
+    sharedMemberCount = 2,
+} = {}) {
+    if (!wantsShared || accessType === "sessions") {
+        return new Date(fullEndDate);
+    }
+    return splitSharedUnlimitedEndDate(startDate, fullEndDate, sharedMemberCount);
 }
 
 function isSharedSubscription(sub) {
@@ -225,19 +290,16 @@ async function debitSharedFreezeDays(member, sub, days) {
     await group.save();
     applyGroupPoolToMember(member, group);
 
-    // Mirror freeze status onto the partner when freeze starts now/past
-    const partnerHolder = (group.holders || []).find(
-        (h) => String(h.member) !== String(member._id)
-    );
-    if (partnerHolder) {
+    // Mirror freeze status onto every other holder when freeze starts now/past
+    for (const partnerHolder of group.holders || []) {
+        if (String(partnerHolder.member) === String(member._id)) continue;
         const partner = await Member.findById(partnerHolder.member);
-        if (partner) {
-            applyGroupPoolToMember(partner, group);
-            if (member.status === "frozen" && partner.status === "active") {
-                partner.status = "frozen";
-            }
-            await partner.save();
+        if (!partner) continue;
+        applyGroupPoolToMember(partner, group);
+        if (member.status === "frozen" && partner.status === "active") {
+            partner.status = "frozen";
         }
+        await partner.save();
     }
     return { handled: true, group, remaining: allowed - group.freezeDaysUsed };
 }
@@ -340,12 +402,14 @@ function assertTransferAllowedForSubscription(sub) {
 /**
  * Resolve secondary share partner from request payload.
  * `helpers` injects member create/lookup to avoid circular requires.
+ * `excludeMemberIds` blocks duplicates of primary / already-resolved partners.
  */
 async function resolveSharePartner(sharePartner, {
     primaryMember,
     actorId,
     tenantId,
     helpers,
+    excludeMemberIds = [],
 } = {}) {
     if (!sharePartner || !sharePartner.mode) {
         const err = new Error("A share partner is required for shared packages");
@@ -362,6 +426,12 @@ async function resolveSharePartner(sharePartner, {
         resolveSalesAssignee,
     } = helpers;
 
+    const excluded = new Set(
+        [primaryMember?._id, ...excludeMemberIds]
+            .filter(Boolean)
+            .map((id) => String(id))
+    );
+
     if (sharePartner.mode === "existing") {
         const systemId = sharePartner.systemId != null
             ? String(sharePartner.systemId).trim()
@@ -377,8 +447,8 @@ async function resolveSharePartner(sharePartner, {
             err.statusCode = 404;
             throw err;
         }
-        if (String(partner._id) === String(primaryMember._id)) {
-            const err = new Error("Choose a different person as the share partner");
+        if (excluded.has(String(partner._id))) {
+            const err = new Error("Each share partner must be a different person");
             err.statusCode = 400;
             throw err;
         }
@@ -431,12 +501,73 @@ async function resolveSharePartner(sharePartner, {
 }
 
 /**
- * Create SharedPackageGroup and push linked subscriptions onto both members.
- * Primary keeps pricePaid; secondary pricePaid is 0.
+ * Resolve all share partners for a shared sale (exactly sharedMemberCount - 1).
+ */
+async function resolveSharePartners(sharePartners, {
+    primaryMember,
+    actorId,
+    tenantId,
+    helpers,
+    sharedMemberCount = 2,
+} = {}) {
+    const expected = Math.max(1, (Number(sharedMemberCount) || 2) - 1);
+    const list = Array.isArray(sharePartners) ? sharePartners.filter((p) => p && p.mode) : [];
+    if (list.length !== expected) {
+        const err = new Error(
+            `Shared packages require exactly ${expected} share partner${expected === 1 ? "" : "s"}`
+        );
+        err.statusCode = 400;
+        throw err;
+    }
+
+    const resolved = [];
+    const seenSystemIds = new Set();
+    const seenPhones = new Set();
+
+    for (const payload of list) {
+        if (payload.mode === "existing") {
+            const sid = String(payload.systemId || "").trim().toLowerCase();
+            if (sid && seenSystemIds.has(sid)) {
+                const err = new Error("Each share partner must be a different person");
+                err.statusCode = 400;
+                throw err;
+            }
+            if (sid) seenSystemIds.add(sid);
+        }
+        if (payload.mode === "new") {
+            const phone = String(payload.phone || "").trim().toLowerCase();
+            if (phone && seenPhones.has(phone)) {
+                const err = new Error("Each share partner must use a different phone number");
+                err.statusCode = 400;
+                throw err;
+            }
+            if (phone) seenPhones.add(phone);
+        }
+
+        const result = await resolveSharePartner(payload, {
+            primaryMember,
+            actorId,
+            tenantId,
+            helpers,
+            excludeMemberIds: resolved.map((r) => r.partner._id),
+        });
+        resolved.push(result);
+    }
+
+    return resolved;
+}
+
+/**
+ * Create SharedPackageGroup and push linked subscriptions onto all holders.
+ * Primary keeps pricePaid; secondaries get pricePaid 0.
+ *
+ * Backward compatible: accepts legacy `secondaryMember` + `secondarySubscriptionId`
+ * or `secondaryMembers: [{ member, subscriptionId }]`.
  */
 async function enrollSharedOnMembers({
     primaryMember,
     secondaryMember,
+    secondaryMembers,
     packageToAssign,
     snapshot,
     startDate,
@@ -455,7 +586,40 @@ async function enrollSharedOnMembers({
     generateMemberId,
     generateBarcode,
 } = {}) {
-    const sharedSnapshot = { ...snapshot, isShared: true };
+    let partners = Array.isArray(secondaryMembers) && secondaryMembers.length > 0
+        ? secondaryMembers
+        : null;
+    if (!partners && secondaryMember) {
+        partners = [{
+            member: secondaryMember,
+            subscriptionId: secondarySubscriptionId,
+        }];
+    }
+    if (!partners || partners.length < 1) {
+        const err = new Error("At least one share partner is required");
+        err.statusCode = 400;
+        throw err;
+    }
+
+    const sharedMemberCount = partners.length + 1;
+    const sharedSnapshot = {
+        ...snapshot,
+        isShared: true,
+        sharedMemberCount,
+    };
+
+    const holders = [
+        {
+            member: primaryMember._id,
+            shareRole: "primary",
+            subscriptionId: primarySubscriptionId,
+        },
+        ...partners.map((p) => ({
+            member: p.member._id,
+            shareRole: "secondary",
+            subscriptionId: p.subscriptionId,
+        })),
+    ];
 
     const group = await SharedPackageGroup.create({
         package: packageToAssign,
@@ -467,18 +631,8 @@ async function enrollSharedOnMembers({
         classCreditsUsed: 0,
         freezeDaysUsed: 0,
         invitationsUsed: 0,
-        holders: [
-            {
-                member: primaryMember._id,
-                shareRole: "primary",
-                subscriptionId: primarySubscriptionId,
-            },
-            {
-                member: secondaryMember._id,
-                shareRole: "secondary",
-                subscriptionId: secondarySubscriptionId,
-            },
-        ],
+        sharedMemberCount,
+        holders,
         pricePaid: cashPaid,
         createdBy,
         approvedBy: approvedBy || createdBy,
@@ -501,7 +655,9 @@ async function enrollSharedOnMembers({
     }
 
     await promote(primaryMember);
-    await promote(secondaryMember);
+    for (const p of partners) {
+        await promote(p.member);
+    }
 
     const baseSub = {
         package: packageToAssign,
@@ -529,22 +685,24 @@ async function enrollSharedOnMembers({
         ...(paymentPlan ? { paymentPlan } : {}),
     });
 
-    const secondaryHad = (secondaryMember.subscriptions || []).length > 0;
-    secondaryMember.subscriptions = secondaryMember.subscriptions || [];
-    secondaryMember.subscriptions.push({
-        ...baseSub,
-        subscriptionId: secondarySubscriptionId,
-        pricePaid: 0,
-        isRenewal: secondaryHad,
-        shareRole: "secondary",
-        salesManager: null,
-    });
+    for (const p of partners) {
+        const secondaryHad = (p.member.subscriptions || []).length > 0;
+        p.member.subscriptions = p.member.subscriptions || [];
+        p.member.subscriptions.push({
+            ...baseSub,
+            subscriptionId: p.subscriptionId,
+            pricePaid: 0,
+            isRenewal: secondaryHad,
+            shareRole: "secondary",
+            salesManager: null,
+        });
+        if (typeof p.member.markModified === "function") {
+            p.member.markModified("subscriptions");
+        }
+    }
 
     if (typeof primaryMember.markModified === "function") {
         primaryMember.markModified("subscriptions");
-    }
-    if (typeof secondaryMember.markModified === "function") {
-        secondaryMember.markModified("subscriptions");
     }
 
     return group;
@@ -553,6 +711,10 @@ async function enrollSharedOnMembers({
 module.exports = {
     tenantHasSharedPackages,
     isEffectivelyShared,
+    resolveSharedMemberCount,
+    normalizeSharePartnersPayload,
+    splitSharedUnlimitedEndDate,
+    resolveSharedSaleEndDate,
     isSharedSubscription,
     assertSharedFeatureOrThrow,
     applyGroupPoolToMember,
@@ -566,5 +728,6 @@ module.exports = {
     closeSharedGroupWithPartner,
     assertTransferAllowedForSubscription,
     resolveSharePartner,
+    resolveSharePartners,
     enrollSharedOnMembers,
 };

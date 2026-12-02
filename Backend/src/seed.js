@@ -7,6 +7,7 @@ const Member = require("./models/Member");
 const ProfileView = require("./models/ProfileView");
 const SalesRepRequest = require("./models/SalesRepRequest");
 const { hashPassword } = require("./utils/passwordUtils");
+const { calcEndDate } = require("./utils/packageDuration");
 
 const TEST_PASSWORD = "password123";
 
@@ -95,17 +96,6 @@ async function clearSeedData() {
   console.log(`  Member: ${members.deletedCount}`);
   console.log(`  Package: ${packages.deletedCount}`);
   console.log(`  User: ${users.deletedCount}`);
-}
-
-function calcEndDate(startDate, duration) {
-  const end = new Date(startDate);
-  switch (duration) {
-    case "1 month":  end.setMonth(end.getMonth() + 1); break;
-    case "3 months": end.setMonth(end.getMonth() + 3); break;
-    case "6 months": end.setMonth(end.getMonth() + 6); break;
-    case "1 year":   end.setFullYear(end.getFullYear() + 1); break;
-  }
-  return end;
 }
 
 async function seed() {

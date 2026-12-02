@@ -9,6 +9,7 @@ const { hasAccess, hasExplicitGrant } = require("../utils/accessControl");
 const { attachCurrentPackage, cairoDayBounds, dayKey, addLocalDays } = require("../utils/revenueUtils");
 const { findMemberByIdentifier, buildMemberFilter } = require("../utils/memberLookup");
 const { userCanAccessLocation, forbidIfOutOfLocationScope } = require("../utils/locationScope");
+const { calcEndDate } = require("../utils/packageDuration");
 
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_CHECKIN_BOARD_DAYS = 31;
@@ -89,8 +90,11 @@ const { resolveCoachAssignee, ensureHeadCoachAssignments } = require("../utils/c
 const { sanitizePlainText } = require("../utils/sanitizeText");
 const {
     isEffectivelyShared,
+    resolveSharedMemberCount,
+    normalizeSharePartnersPayload,
+    resolveSharedSaleEndDate,
     assertSharedFeatureOrThrow,
-    resolveSharePartner,
+    resolveSharePartners,
     enrollSharedOnMembers,
     burnSharedSubscriptionSession,
     burnSharedClassCredit,
@@ -469,17 +473,6 @@ const generateMemberId = () => sequence.nextMemberId();
 const generateSubscriptionId = () => sequence.nextSubscriptionId();
 
 // ─── Helper: calculate subscription end date ─────────────────────────────────
-const calcEndDate = (startDate, duration) => {
-    const end = new Date(startDate);
-    switch (duration) {
-        case "1 month":  end.setMonth(end.getMonth() + 1); break;
-        case "3 months": end.setMonth(end.getMonth() + 3); break;
-        case "6 months": end.setMonth(end.getMonth() + 6); break;
-        case "1 year":   end.setFullYear(end.getFullYear() + 1); break;
-    }
-    return end;
-};
-
 // ─── Helper: find by systemId, memberId, or MongoDB _id ──────────────────────
 const findMember = async (id, req = null) => {
     const query = buildMemberFilter(id);
@@ -2458,6 +2451,7 @@ const assignPackage = async (req, res) => {
             paymentPlan: paymentPlanInput,
             shareAsShared,
             sharePartner,
+            sharePartners,
         } = req.body;
 
         if (!packageId) {
@@ -2529,8 +2523,15 @@ const assignPackage = async (req, res) => {
                 message: featureErr.message,
             });
         }
-        if (wantsShared && !sharePartner?.mode) {
-            return res.status(400).json({ message: "A share partner is required for shared packages" });
+        const sharedMemberCount = wantsShared
+            ? resolveSharedMemberCount({ catalogPackage: basePkg })
+            : 2;
+        const partnerPayloads = normalizeSharePartnersPayload({ sharePartner, sharePartners });
+        if (wantsShared && partnerPayloads.length !== sharedMemberCount - 1) {
+            const needed = sharedMemberCount - 1;
+            return res.status(400).json({
+                message: `Shared packages require exactly ${needed} share partner${needed === 1 ? "" : "s"}`,
+            });
         }
 
         const { packageEligibleForMemberLocations } = require("../utils/packageLocationEligibility");
@@ -2567,6 +2568,7 @@ const assignPackage = async (req, res) => {
             invitationLimit: Number(invitationLimit) || 0,
             renewalDiscountPercent: Number(renewalDiscountPercent) || 0,
             isShared: wantsShared,
+            sharedMemberCount: wantsShared ? sharedMemberCount : 2,
         };
 
         const {
@@ -2616,6 +2618,7 @@ const assignPackage = async (req, res) => {
             ...terms,
             hasException: false,
             isShared: wantsShared,
+            sharedMemberCount: wantsShared ? sharedMemberCount : 2,
             free_pt_sessions: basePkg.free_pt_sessions || 0,
             description: basePkg.description ?? null,
             locationScope: basePkg.locationScope || "all",
@@ -2641,6 +2644,7 @@ const assignPackage = async (req, res) => {
                 locationScope: basePkg.locationScope || "all",
                 eligibleLocationIds: basePkg.eligibleLocationIds || [],
                 isShared: wantsShared,
+                sharedMemberCount: wantsShared ? sharedMemberCount : 2,
                 isActive: true,
                 hasException: true,
                 basedOn: basePkg._id,
@@ -2708,6 +2712,14 @@ const assignPackage = async (req, res) => {
             }
             endDate = customEnd;
         }
+        // Unlimited shared: concurrent equal windows (duration ÷ N). Sessions keep full window.
+        endDate = resolveSharedSaleEndDate({
+            startDate: start,
+            fullEndDate: endDate,
+            wantsShared,
+            accessType: terms.accessType,
+            sharedMemberCount,
+        });
         const hadSubscription = member.subscriptions?.length > 0;
         const cashPaid = builtPaymentPlan
             ? Number(builtPaymentPlan.amountPaidTotal)
@@ -2717,18 +2729,20 @@ const assignPackage = async (req, res) => {
         const snapshot = buildPackageSnapshot({
             ...snapshotSource,
             isShared: wantsShared || Boolean(snapshotSource?.isShared),
+            sharedMemberCount: wantsShared ? sharedMemberCount : 2,
         });
 
-        let secondaryMember = null;
+        let secondaryMembers = [];
         let sharedGroup = null;
 
         if (wantsShared) {
-            let partnerResult;
+            let partnerResults;
             try {
-                partnerResult = await resolveSharePartner(sharePartner, {
+                partnerResults = await resolveSharePartners(partnerPayloads, {
                     primaryMember: member,
                     actorId: req.user.id,
                     tenantId: req.user.tenantId,
+                    sharedMemberCount,
                     helpers: {
                         findMemberByIdentifier,
                         createMemberRecord,
@@ -2741,28 +2755,41 @@ const assignPackage = async (req, res) => {
             } catch (partnerErr) {
                 return res.status(partnerErr.statusCode || 400).json({ message: partnerErr.message });
             }
-            secondaryMember = partnerResult.partner;
-            const secondaryForbidden = forbidIfOutOfLocationScope(req, secondaryMember);
-            if (secondaryForbidden && !partnerResult.created) {
-                return sendMemberScopeError(res, secondaryForbidden);
-            }
-            const secondaryOverlap = upgrading
-                ? null
-                : validateNoOverlappingSubscription(
-                    secondaryMember.subscriptions,
-                    start,
-                    now,
-                    assignActivityType
-                );
-            if (secondaryOverlap) {
-                return res.status(400).json({ message: `Share partner: ${secondaryOverlap}` });
+
+            for (const partnerResult of partnerResults) {
+                const secondaryMember = partnerResult.partner;
+                const secondaryForbidden = forbidIfOutOfLocationScope(req, secondaryMember);
+                if (secondaryForbidden && !partnerResult.created) {
+                    return sendMemberScopeError(res, secondaryForbidden);
+                }
+                const secondaryOverlap = upgrading
+                    ? null
+                    : validateNoOverlappingSubscription(
+                        secondaryMember.subscriptions,
+                        start,
+                        now,
+                        assignActivityType
+                    );
+                if (secondaryOverlap) {
+                    return res.status(400).json({
+                        message: `Share partner ${secondaryMember.name || ""}: ${secondaryOverlap}`.trim(),
+                    });
+                }
             }
 
             const primarySubscriptionId = await generateSubscriptionId();
-            const secondarySubscriptionId = await generateSubscriptionId();
+            const secondaryEntries = [];
+            for (const partnerResult of partnerResults) {
+                secondaryEntries.push({
+                    member: partnerResult.partner,
+                    subscriptionId: await generateSubscriptionId(),
+                });
+            }
+            secondaryMembers = secondaryEntries.map((e) => e.member);
+
             sharedGroup = await enrollSharedOnMembers({
                 primaryMember: member,
-                secondaryMember,
+                secondaryMembers: secondaryEntries,
                 packageToAssign,
                 snapshot,
                 startDate: start,
@@ -2776,7 +2803,6 @@ const assignPackage = async (req, res) => {
                 isRenewal: hadSubscription,
                 isUpgrade: upgrading,
                 primarySubscriptionId,
-                secondarySubscriptionId,
                 startsNowOrPast,
                 generateMemberId,
                 generateBarcode,
@@ -2790,19 +2816,25 @@ const assignPackage = async (req, res) => {
                     locationId: deskLocationRaw,
                 });
             }
+            const partnerNames = secondaryMembers
+                .map((p) => `${p.name} (S${p.systemId})`)
+                .join(", ");
             member.userlog.push({
                 type: hadSubscription ? "renewal" : "other",
-                text: `Shared package ${assignmentLabel}: ${packageName} with ${secondaryMember.name} (S${secondaryMember.systemId})`,
+                text: `Shared package ${assignmentLabel}: ${packageName} with ${partnerNames}`,
                 createdBy: req.user.id,
             });
-            secondaryMember.userlog = secondaryMember.userlog || [];
-            secondaryMember.userlog.push({
-                type: "other",
-                text: `Shared package received with ${member.name} (S${member.systemId}): ${packageName}`,
-                createdBy: req.user.id,
-            });
+            for (const secondaryMember of secondaryMembers) {
+                secondaryMember.userlog = secondaryMember.userlog || [];
+                secondaryMember.userlog.push({
+                    type: "other",
+                    text: `Shared package received with ${member.name} (S${member.systemId}): ${packageName}`,
+                    createdBy: req.user.id,
+                });
+                secondaryMember.PT_sessions =
+                    (secondaryMember.PT_sessions || 0) + (basePkg.free_pt_sessions || 0);
+            }
             member.PT_sessions = (member.PT_sessions || 0) + (basePkg.free_pt_sessions || 0);
-            secondaryMember.PT_sessions = (secondaryMember.PT_sessions || 0) + (basePkg.free_pt_sessions || 0);
         } else {
             const subscriptionId = await generateSubscriptionId();
 
@@ -2877,7 +2909,7 @@ const assignPackage = async (req, res) => {
             member.PT_sessions_expDate = ptExpDate;
         }
 
-        if (secondaryMember) {
+        for (const secondaryMember of secondaryMembers) {
             await secondaryMember.save();
         }
         await member.save();
@@ -2902,7 +2934,8 @@ const assignPackage = async (req, res) => {
                 packageId: packageToAssign,
                 shared: Boolean(sharedGroup),
                 sharedGroupId: sharedGroup?._id || null,
-                sharePartnerId: secondaryMember?._id || null,
+                sharePartnerIds: secondaryMembers.map((p) => p._id),
+                sharePartnerId: secondaryMembers[0]?._id || null,
             },
             req,
         });
@@ -2910,7 +2943,12 @@ const assignPackage = async (req, res) => {
         res.status(200).json({
             message: "Package assigned successfully",
             member,
-            ...(secondaryMember ? { sharePartner: secondaryMember } : {}),
+            ...(secondaryMembers.length
+                ? {
+                    sharePartner: secondaryMembers[0],
+                    sharePartners: secondaryMembers,
+                }
+                : {}),
             ...(sharedGroup ? { sharedGroupId: sharedGroup._id } : {}),
         });
     } catch (error) {

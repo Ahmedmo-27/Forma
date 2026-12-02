@@ -79,6 +79,7 @@ const createPackage = async (req, res) => {
             locationScope,
             eligibleLocationIds,
             isShared,
+            sharedMemberCount,
         } = req.body;
 
         if (!name?.trim() || price == null) {
@@ -92,6 +93,9 @@ const createPackage = async (req, res) => {
                 message: "Shared packages are not enabled for this gym",
             });
         }
+        const resolvedSharedCount = wantsShared
+            ? Math.min(10, Math.max(2, Number(sharedMemberCount) || 2))
+            : 2;
 
         const resolvedAccessType = accessType === "sessions" ? "sessions" : "unlimited";
         const resolvedSessionLimit = resolvedAccessType === "sessions"
@@ -130,6 +134,7 @@ const createPackage = async (req, res) => {
             locationScope: eligibility.locationScope,
             eligibleLocationIds: eligibility.eligibleLocationIds,
             isShared: wantsShared,
+            sharedMemberCount: resolvedSharedCount,
             isActive: true,
             hasException: false,
             createdBy: req.user.id,
@@ -185,6 +190,7 @@ const PACKAGE_UPDATE_FIELDS = [
     "description",
     "isActive",
     "isShared",
+    "sharedMemberCount",
 ];
 
 // Update package
@@ -203,6 +209,15 @@ const updatePackage = async (req, res) => {
                     message: "Shared packages are not enabled for this gym",
                 });
             }
+            if (!update.isShared) {
+                update.sharedMemberCount = 2;
+            }
+        }
+        if (update.sharedMemberCount !== undefined) {
+            update.sharedMemberCount = Math.min(
+                10,
+                Math.max(2, Number(update.sharedMemberCount) || 2)
+            );
         }
 
         if (update.accessType !== undefined) {

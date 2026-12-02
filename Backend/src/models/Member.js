@@ -121,8 +121,8 @@ const packageSnapshotSchema = new mongoose.Schema({
     },
     duration: {
         type: String,
-        enum: ["1 month", "3 months", "6 months", "1 year"],
-        required: true
+        required: true,
+        // Free-form "N month(s)"; legacy "1 year" still accepted.
     },
     accessType: {
         type: String,
@@ -137,6 +137,7 @@ const packageSnapshotSchema = new mongoose.Schema({
     description: { type: String, default: null },
     hasException: { type: Boolean, default: false },
     isShared: { type: Boolean, default: false },
+    sharedMemberCount: { type: Number, default: 2, min: 2, max: 10 },
     free_pt_sessions: { type: Number, default: 0 },
     includesOpenGym: { type: Boolean, default: true },
     opensAllClasses: { type: Boolean, default: false },

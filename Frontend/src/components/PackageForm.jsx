@@ -5,8 +5,15 @@ import { useTenant } from '../context/TenantContext';
 import { listLocations, getClasses, getClassCategories } from '../api/endpoints';
 import { useI18n } from '../i18n/useI18n';
 import { tr } from '../i18n/translate';
+import {
+  MAX_DURATION_MONTHS,
+  durationToMonths,
+  formatPackageDuration,
+  isValidPackageDuration,
+} from '../lib/packageDuration';
 
 export const ACTIVITY_TYPES = ['gym', 'crossfit', 'box', 'mma', 'kickboxing', 'calisthenics'];
+/** @deprecated Prefer free-form months via formatPackageDuration — kept for older imports. */
 export const DURATIONS = ['1 month', '3 months', '6 months', '1 year'];
 export const ACCESS_TYPES = ['unlimited', 'sessions'];
 
@@ -18,12 +25,6 @@ const ACTIVITY_LABELS = {
   mma: tr('mma'),
   kickboxing: tr('kickboxing'),
   calisthenics: tr('calisthenics'),
-};
-const DURATION_LABELS = {
-  '1 month': tr('1 month'),
-  '3 months': tr('3 months'),
-  '6 months': tr('6 months'),
-  '1 year': tr('1 year'),
 };
 const ACCESS_TYPE_LABELS = {
   unlimited: tr('Unlimited check-ins'),
@@ -42,6 +43,7 @@ export const EMPTY_PACKAGE_FORM = {
   renewalDiscountPercent: '0',
   description: '',
   isShared: false,
+  sharedMemberCount: '2',
   includesOpenGym: true,
   opensAllClasses: false,
   opensClassIds: [],
@@ -70,6 +72,7 @@ export function packageToForm(pkg) {
     renewalDiscountPercent: String(pkg.renewalDiscountPercent ?? 0),
     description: pkg.description ?? '',
     isShared: Boolean(pkg.isShared),
+    sharedMemberCount: String(Math.min(10, Math.max(2, Number(pkg.sharedMemberCount) || 2))),
     includesOpenGym: opensAllClasses ? true : pkg.includesOpenGym !== false,
     opensAllClasses,
     opensClassIds: classIds,
@@ -120,8 +123,26 @@ export function validatePackageForm(form) {
     e.description = tr('Description must not exceed 1000 characters');
   }
 
+  if (form.isShared) {
+    const count = Number(form.sharedMemberCount);
+    if (
+      form.sharedMemberCount === ''
+      || form.sharedMemberCount == null
+      || isNaN(count)
+      || !Number.isInteger(count)
+      || count < 2
+      || count > 10
+    ) {
+      e.sharedMemberCount = tr('Shared member count must be between 2 and 10');
+    }
+  }
+
   if (form.locationScope === 'branches' && !(form.eligibleLocationIds || []).length) {
     e.eligibleLocationIds = tr('Select at least one branch');
+  }
+
+  if (!isValidPackageDuration(form.duration)) {
+    e.duration = tr('Enter a valid duration in months');
   }
 
   if (form.accessType === 'sessions') {
@@ -159,7 +180,7 @@ export function packageFormToPayload(form) {
   return {
     name: form.name.trim(),
     activityType: form.activityType,
-    duration: form.duration,
+    duration: formatPackageDuration(durationToMonths(form.duration)) || form.duration,
     accessType,
     sessionLimit: accessType === 'sessions' ? Number(form.sessionLimit) : 0,
     price: Number(form.price),
@@ -168,6 +189,9 @@ export function packageFormToPayload(form) {
     renewalDiscountPercent: Number(form.renewalDiscountPercent),
     description: form.description.trim() || null,
     isShared: Boolean(form.isShared),
+    sharedMemberCount: form.isShared
+      ? Math.min(10, Math.max(2, Number(form.sharedMemberCount) || 2))
+      : 2,
     includesOpenGym: opensAllClasses ? true : form.includesOpenGym !== false,
     opensAllClasses,
     opensClassIds,
@@ -300,9 +324,26 @@ export default function PackageForm({ form, onChange, errors }) {
         <Select label={t('Activity Type')} value={form.activityType} onChange={e => set('activityType', e.target.value)}>
           {activities.map(a => <option key={a} value={a}>{t(ACTIVITY_LABELS[a] ?? a)}</option>)}
         </Select>
-        <Select label={t('Duration *')} value={form.duration} onChange={e => set('duration', e.target.value)}>
-          {DURATIONS.map(d => <option key={d} value={d}>{t(DURATION_LABELS[d] ?? d)}</option>)}
-        </Select>
+        <Input
+          label={t('Duration (months) *')}
+          type="number"
+          min="1"
+          max={String(MAX_DURATION_MONTHS)}
+          step="1"
+          value={durationToMonths(form.duration) ?? (form.duration === '' ? '' : form.duration)}
+          error={err('duration')}
+          onChange={(e) => {
+            const raw = e.target.value;
+            if (raw === '') {
+              set('duration', '');
+              return;
+            }
+            const months = Number(raw);
+            set('duration', formatPackageDuration(months) || raw);
+          }}
+          placeholder="1"
+          hint={t('Any whole number of months (e.g. 1, 2, 5, 12)')}
+        />
       </div>
       <div className="grid-2">
         <Select
@@ -368,17 +409,42 @@ export default function PackageForm({ form, onChange, errors }) {
 
       <div style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
         <Switch
-          label={t('Shared package (2 members)')}
+          label={t('Shared package')}
           checked={Boolean(form.isShared)}
           onChange={(checked) => {
             if (!canSharePackages) return;
-            set('isShared', Boolean(checked));
+            const next = Boolean(checked);
+            onChange({
+              ...form,
+              isShared: next,
+              sharedMemberCount: next
+                ? (form.sharedMemberCount || '2')
+                : '2',
+            });
           }}
           disabled={!canSharePackages}
-          hint={canSharePackages
-            ? t('Both holders stay active and share one pool of sessions, freeze days, and invitations.')
-            : t('Enable the Shared Packages feature for this gym to use dual-holder packages.')}
+          hint={!canSharePackages
+            ? t('Enable the Shared Packages feature for this gym to use shared packages.')
+            : form.accessType === 'sessions'
+              ? t('Sessions: holders share one visit pool for the full package period.')
+              : t('Unlimited: membership length is split equally across shared members (same start).')}
         />
+        {canSharePackages && form.isShared && (
+          <div style={{ marginTop: 12, maxWidth: 220 }}>
+            <Input
+              label={t('Shared with (people)')}
+              type="number"
+              min="2"
+              max="10"
+              value={form.sharedMemberCount}
+              error={err('sharedMemberCount')}
+              onChange={(e) => set('sharedMemberCount', e.target.value)}
+              hint={form.accessType === 'sessions'
+                ? t('Total members including the buyer (2–10). Full period, shared visits.')
+                : t('Total members including the buyer (2–10). Duration ÷ members.')}
+            />
+          </div>
+        )}
       </div>
 
       {isGymClassesMode && (

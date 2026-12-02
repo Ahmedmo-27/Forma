@@ -11,6 +11,7 @@ import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/useI18n';
 import { useFormat } from '../i18n/useFormat';
 import { tr } from '../i18n/translate';
+import { packageDurationLabel } from '../lib/packageDuration';
 
 // Return source strings; callers translate with t() at render time.
 function typeLabel(type) {
@@ -415,7 +416,7 @@ export default function WhatsAppTemplateSendModal({ open, onClose, phone, member
                 <option value="">{t('— Choose a package —')}</option>
                 {packages.map((p) => (
                   <option key={p._id} value={p._id}>
-                    {`${p.name} (${t(p.duration)}) — ${fmtNumber(p.price)} ${currency}`}
+                    {`${p.name} (${packageDurationLabel(t, p.duration)}) — ${fmtNumber(p.price)} ${currency}`}
                   </option>
                 ))}
               </Select>
@@ -482,7 +483,7 @@ export default function WhatsAppTemplateSendModal({ open, onClose, phone, member
                         checked={selectedPackageIds.includes(id)}
                         onChange={() => togglePackage(id)}
                       />
-                      <span>{`${p.name} — ${t(p.duration)} — ${fmtNumber(p.price)} ${currency}`}</span>
+                      <span>{`${p.name} — ${packageDurationLabel(t, p.duration)} — ${fmtNumber(p.price)} ${currency}`}</span>
                     </label>
                   );
                 })}

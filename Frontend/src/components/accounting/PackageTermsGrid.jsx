@@ -3,6 +3,7 @@ import { useTenant } from '../../context/TenantContext';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { formatPaymentMethods, isOpenPaymentPlan } from '../../lib/paymentMethods';
+import { packageDurationLabel } from '../../lib/packageDuration';
 import { tr } from '../../i18n/translate';
 
 const PLAN_STATUS_LABEL = {
@@ -102,7 +103,7 @@ export default function PackageTermsGrid({ data, title, showEndDate = false }) {
         <DetailRow label={t('Package Name')} value={name} />
         {basePackageName && <DetailRow label={t('Based On')} value={basePackageName} />}
         <DetailRow label={t('Activity')} value={activityType ? t(activityType) : activityType} />
-        <DetailRow label={t('Duration')} value={duration ? t(duration) : duration} />
+        <DetailRow label={t('Duration')} value={packageDurationLabel(t, duration)} />
         <DetailRow
           label={t('Access Type')}
           value={accessType === 'sessions' ? t('Session-based') : t('Unlimited check-ins')}

@@ -490,17 +490,51 @@ const AR = {
   'Enter a valid agreed amount.': 'أدخل مبلغًا متفقًا عليه صالحًا.',
   'Enter the share partner name and phone.': 'أدخل اسم شريك المشاركة ورقم هاتفه.',
   'Enter the share partner system ID.': 'أدخل معرّف النظام لشريك المشاركة.',
+  'Enter all {count} share partners.': 'أدخل كل شركاء المشاركة ({count}).',
+  'Enter all {count} share partners for this package.': 'أدخل كل شركاء المشاركة لهذه الباقة ({count}).',
+  'Partner {n}': 'الشريك {n}',
+  '{label}: enter name and phone.': '{label}: أدخل الاسم ورقم الهاتف.',
+  '{label}: enter system ID.': '{label}: أدخل معرّف النظام.',
   'Shared': 'مشتركة',
   'Yes — 2 members, shared pool': 'نعم — عضوان، رصيد مشترك',
+  'Yes — {count} members, shared pool': 'نعم — {count} أعضاء، رصيد مشترك',
+  'Yes — {count} members, shared visit pool': 'نعم — {count} أعضاء، رصيد زيارات مشترك',
+  'Yes — {count} members, duration split': 'نعم — {count} أعضاء، مدة مقسّمة',
   'Share role': 'دور المشاركة',
   'Primary': 'أساسي',
   'Secondary': 'ثانوي',
+  'Shared package': 'باقة مشتركة',
   'Shared package (2 members)': 'باقة مشتركة (عضوان)',
+  'Shared with (people)': 'مشتركة مع (أشخاص)',
+  'Total members including the buyer (2–10)': 'إجمالي الأعضاء بما فيهم المشتري (2–10)',
+  'Total members including the buyer (2–10). Full period, shared visits.':
+    'إجمالي الأعضاء بما فيهم المشتري (2–10). المدة كاملة مع زيارات مشتركة.',
+  'Total members including the buyer (2–10). Duration ÷ members.':
+    'إجمالي الأعضاء بما فيهم المشتري (2–10). المدة ÷ عدد الأعضاء.',
+  'Shared member count must be between 2 and 10': 'يجب أن يكون عدد الأعضاء المشتركين بين 2 و10',
   'This catalog package is shared by default.': 'هذه الباقة من الكتالوج مشتركة افتراضيًا.',
+  'This catalog package is shared by default ({count} members).':
+    'هذه الباقة من الكتالوج مشتركة افتراضيًا ({count} أعضاء).',
+  'This catalog package is shared by default ({count} members). Sessions share one visit pool for the full period.':
+    'هذه الباقة من الكتالوج مشتركة افتراضيًا ({count} أعضاء). الجلسات تتشارك رصيد زيارات واحدًا طوال المدة.',
+  'This catalog package is shared by default ({count} members). Unlimited length is split equally across members.':
+    'هذه الباقة من الكتالوج مشتركة افتراضيًا ({count} أعضاء). المدة غير المحدودة تُقسَّم بالتساوي بين الأعضاء.',
   'Both holders stay active and share one pool of sessions, freeze days, and invitations.':
     'يبقى كلا العضوين نشطين ويتشاركان رصيدًا واحدًا من الجلسات وأيام التجميد والدعوات.',
+  'All holders stay active and share one pool of sessions, freeze days, and invitations.':
+    'يبقى كل الأعضاء نشطين ويتشاركون رصيدًا واحدًا من الجلسات وأيام التجميد والدعوات.',
+  'All holders stay active and share one pool of sessions, freeze days, and invitations for the full period.':
+    'يبقى كل الأعضاء نشطين ويتشاركون رصيدًا واحدًا من الجلسات وأيام التجميد والدعوات طوال المدة.',
+  'Unlimited check-ins: membership length is split equally across {count} members (same start, shorter end).':
+    'دخول غير محدود: تُقسَّم مدة العضوية بالتساوي على {count} أعضاء (نفس البداية، نهاية أقصر).',
+  'Sessions: holders share one visit pool for the full package period.':
+    'الجلسات: يتشارك الأعضاء رصيد زيارات واحدًا طوال مدة الباقة.',
+  'Unlimited: membership length is split equally across shared members (same start).':
+    'غير محدود: تُقسَّم مدة العضوية بالتساوي بين الأعضاء المشتركين (نفس البداية).',
   'Enable the Shared Packages feature for this gym to use dual-holder packages.':
     'فعّل ميزة الباقات المشتركة لهذا الجيم لاستخدام الباقات المشتركة لعضوين.',
+  'Enable the Shared Packages feature for this gym to use shared packages.':
+    'فعّل ميزة الباقات المشتركة لهذا الجيم لاستخدام الباقات المشتركة.',
   'Share partner system ID': 'معرّف نظام شريك المشاركة',
   'Share partner name': 'اسم شريك المشاركة',
   'Share partner phone': 'هاتف شريك المشاركة',

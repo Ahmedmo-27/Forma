@@ -35,7 +35,7 @@ const packageExceptionRequestSchema = new mongoose.Schema({
     },
     duration: {
         type: String,
-        enum: ["1 month", "3 months", "6 months", "1 year"],
+        // Free-form "N month(s)"; legacy "1 year" still accepted.
         required: true
     },
     accessType: {
@@ -107,6 +107,7 @@ const packageExceptionRequestSchema = new mongoose.Schema({
         type: Boolean,
         default: false,
     },
+    // Legacy single partner (normalize to sharePartners on approve)
     sharePartner: {
         mode: {
             type: String,
@@ -117,6 +118,16 @@ const packageExceptionRequestSchema = new mongoose.Schema({
         name: { type: String, default: null, trim: true },
         phone: { type: String, default: null, trim: true },
     },
+    sharePartners: [{
+        mode: {
+            type: String,
+            enum: ["existing", "new", null],
+            default: null,
+        },
+        systemId: { type: String, default: null, trim: true },
+        name: { type: String, default: null, trim: true },
+        phone: { type: String, default: null, trim: true },
+    }],
 
     reviewedBy: {
         type: mongoose.Schema.Types.ObjectId,

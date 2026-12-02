@@ -20,10 +20,14 @@ const { assertPhoneAvailable } = require("../utils/identityUniqueness");
 const { resolveSalesAssignee } = require("../utils/salesAssignment");
 const {
     isEffectivelyShared,
+    resolveSharedMemberCount,
+    normalizeSharePartnersPayload,
+    resolveSharedSaleEndDate,
     assertSharedFeatureOrThrow,
-    resolveSharePartner,
+    resolveSharePartners,
     enrollSharedOnMembers,
 } = require("../utils/sharedPackageUtils");
+const { calcEndDate } = require("../utils/packageDuration");
 
 const generateSystemId = async () => nextSystemId();
 
@@ -45,17 +49,6 @@ async function createMemberRecord(personData, maxAttempts = 5) {
     throw new Error("Could not create share partner");
 }
 
-const calcEndDate = (startDate, duration) => {
-    const end = new Date(startDate);
-    switch (duration) {
-        case "1 month":  end.setMonth(end.getMonth() + 1); break;
-        case "3 months": end.setMonth(end.getMonth() + 3); break;
-        case "6 months": end.setMonth(end.getMonth() + 6); break;
-        case "1 year":   end.setFullYear(end.getFullYear() + 1); break;
-    }
-    return end;
-};
-
 const generateMemberId = async () => {
     return nextMemberId();
 };
@@ -64,7 +57,14 @@ const generateSubscriptionId = async () => {
     return nextSubscriptionId();
 };
 
-const buildExceptionPackage = async (request, memberId, userId, freePtSessions = 0, isShared = false) => {
+const buildExceptionPackage = async (
+    request,
+    memberId,
+    userId,
+    freePtSessions = 0,
+    isShared = false,
+    sharedMemberCount = 2
+) => {
     const accessType = request.accessType === "sessions" ? "sessions" : "unlimited";
     return Package.create({
         name: request.name,
@@ -78,6 +78,7 @@ const buildExceptionPackage = async (request, memberId, userId, freePtSessions =
         renewalDiscountPercent: request.renewalDiscountPercent,
         description: request.description,
         isShared: Boolean(isShared),
+        sharedMemberCount: isShared ? Math.min(10, Math.max(2, Number(sharedMemberCount) || 2)) : 2,
         isActive: true,
         hasException: true,
         basedOn: request.basePackage,
@@ -98,6 +99,9 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
         shareAsShared: Boolean(request.shareAsShared),
     });
     assertSharedFeatureOrThrow(tenant, plan, wantsShared);
+    const sharedMemberCount = wantsShared
+        ? resolveSharedMemberCount({ catalogPackage: basePkg })
+        : 2;
 
     let packageId;
     let packageName;
@@ -109,7 +113,8 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
             member._id,
             request.proposedBy,
             freePtSessions,
-            wantsShared
+            wantsShared,
+            sharedMemberCount
         );
         packageId = exceptionPkg._id;
         packageName = exceptionPkg.name;
@@ -136,6 +141,7 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
             description: request.description,
             hasException: false,
             isShared: wantsShared,
+            sharedMemberCount: wantsShared ? sharedMemberCount : 2,
             free_pt_sessions: freePtSessions,
             includesOpenGym: basePkg?.includesOpenGym,
             opensAllClasses: basePkg?.opensAllClasses,
@@ -178,6 +184,19 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
             endDate = customEnd;
         }
     }
+    const saleAccessType = request.accessType === "sessions"
+        || snapshotSource?.accessType === "sessions"
+        || basePkg?.accessType === "sessions"
+        ? "sessions"
+        : "unlimited";
+    // Unlimited shared: concurrent equal windows (duration ÷ N). Sessions keep full window.
+    endDate = resolveSharedSaleEndDate({
+        startDate,
+        fullEndDate: endDate,
+        wantsShared,
+        accessType: saleAccessType,
+        sharedMemberCount,
+    });
     const hadSubscription = member.subscriptions?.length > 0;
     const startsNowOrPast = startDate <= new Date();
 
@@ -224,22 +243,17 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
     const snapshot = buildPackageSnapshot({
         ...snapshotSource,
         isShared: wantsShared || Boolean(snapshotSource?.isShared),
+        sharedMemberCount: wantsShared ? sharedMemberCount : 2,
     });
 
-    let secondaryMember = null;
+    let secondaryMembers = [];
     if (wantsShared) {
-        const partnerPayload = request.sharePartner?.mode
-            ? {
-                mode: request.sharePartner.mode,
-                systemId: request.sharePartner.systemId,
-                name: request.sharePartner.name,
-                phone: request.sharePartner.phone,
-            }
-            : null;
-        const partnerResult = await resolveSharePartner(partnerPayload, {
+        const partnerPayloads = normalizeSharePartnersPayload(request);
+        const partnerResults = await resolveSharePartners(partnerPayloads, {
             primaryMember: member,
             actorId: reviewerId,
             tenantId: member.tenantId,
+            sharedMemberCount,
             helpers: {
                 findMemberByIdentifier,
                 createMemberRecord,
@@ -249,26 +263,38 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
                 resolveSalesAssignee,
             },
         });
-        secondaryMember = partnerResult.partner;
-        const secondaryOverlap = upgrading
-            ? null
-            : validateNoOverlappingSubscription(
-                secondaryMember.subscriptions,
-                startDate,
-                now,
-                assignActivityType
-            );
-        if (secondaryOverlap) {
-            const error = new Error(`Share partner: ${secondaryOverlap}`);
-            error.statusCode = 400;
-            throw error;
+
+        for (const partnerResult of partnerResults) {
+            const secondaryOverlap = upgrading
+                ? null
+                : validateNoOverlappingSubscription(
+                    partnerResult.partner.subscriptions,
+                    startDate,
+                    now,
+                    assignActivityType
+                );
+            if (secondaryOverlap) {
+                const error = new Error(
+                    `Share partner ${partnerResult.partner.name || ""}: ${secondaryOverlap}`.trim()
+                );
+                error.statusCode = 400;
+                throw error;
+            }
         }
 
         const primarySubscriptionId = await generateSubscriptionId();
-        const secondarySubscriptionId = await generateSubscriptionId();
+        const secondaryEntries = [];
+        for (const partnerResult of partnerResults) {
+            secondaryEntries.push({
+                member: partnerResult.partner,
+                subscriptionId: await generateSubscriptionId(),
+            });
+        }
+        secondaryMembers = secondaryEntries.map((e) => e.member);
+
         await enrollSharedOnMembers({
             primaryMember: member,
-            secondaryMember,
+            secondaryMembers: secondaryEntries,
             packageToAssign: packageId,
             snapshot,
             startDate,
@@ -282,19 +308,20 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
             isRenewal: hadSubscription,
             isUpgrade: upgrading,
             primarySubscriptionId,
-            secondarySubscriptionId,
             startsNowOrPast,
             generateMemberId,
             generateBarcode,
         });
         member.PT_sessions = (member.PT_sessions || 0) + freePtSessions;
-        secondaryMember.PT_sessions = (secondaryMember.PT_sessions || 0) + freePtSessions;
-        secondaryMember.userlog = secondaryMember.userlog || [];
-        secondaryMember.userlog.push({
-            type: "other",
-            text: `Shared package received with ${member.name} (S${member.systemId}): ${packageName}`,
-            createdBy: reviewerId,
-        });
+        for (const secondaryMember of secondaryMembers) {
+            secondaryMember.PT_sessions = (secondaryMember.PT_sessions || 0) + freePtSessions;
+            secondaryMember.userlog = secondaryMember.userlog || [];
+            secondaryMember.userlog.push({
+                type: "other",
+                text: `Shared package received with ${member.name} (S${member.systemId}): ${packageName}`,
+                createdBy: reviewerId,
+            });
+        }
     } else {
         const subscriptionId = await generateSubscriptionId();
         const subscription = {
@@ -345,12 +372,13 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
         }
     }
 
+    const partnerNames = secondaryMembers.map((p) => p.name).filter(Boolean).join(", ");
     member.userlog.push({
         type: hadSubscription ? "renewal" : "other",
         text: upgrading
             ? `Package upgraded: ${packageName}`
             : wantsShared
-                ? `Shared package approved (${packageName}) with ${secondaryMember?.name || "partner"}`
+                ? `Shared package approved (${packageName}) with ${partnerNames || "partners"}`
                 : request.hasException
                     ? `Package exception approved by accountant (${packageName})`
                     : `Package request approved by accountant (${packageName})`,
@@ -381,7 +409,7 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
         }
     }
 
-    if (secondaryMember) {
+    for (const secondaryMember of secondaryMembers) {
         await secondaryMember.save();
     }
     await member.save();
@@ -414,6 +442,7 @@ const createException = async (req, res) => {
             locationId: bodyLocationId,
             shareAsShared,
             sharePartner,
+            sharePartners,
         } = req.body;
 
         if (!memberId || !basePackageId) {
@@ -452,8 +481,15 @@ const createException = async (req, res) => {
                 message: featureErr.message,
             });
         }
-        if (wantsShared && !sharePartner?.mode) {
-            return res.status(400).json({ message: "A share partner is required for shared packages" });
+        const sharedMemberCount = wantsShared
+            ? resolveSharedMemberCount({ catalogPackage: basePkg })
+            : 2;
+        const partnerPayloads = normalizeSharePartnersPayload({ sharePartner, sharePartners });
+        if (wantsShared && partnerPayloads.length !== sharedMemberCount - 1) {
+            const needed = sharedMemberCount - 1;
+            return res.status(400).json({
+                message: `Shared packages require exactly ${needed} share partner${needed === 1 ? "" : "s"}`,
+            });
         }
 
         const existing = await PackageExceptionRequest.findOne({
@@ -611,13 +647,22 @@ const createException = async (req, res) => {
             locationId: deskLocationRaw || null,
             notificationMessage,
             shareAsShared: wantsShared,
-            ...(wantsShared && sharePartner?.mode
+            ...(wantsShared && partnerPayloads.length
                 ? {
+                    sharePartners: partnerPayloads.map((p) => ({
+                        mode: p.mode,
+                        systemId: p.systemId != null ? String(p.systemId) : null,
+                        name: p.name || null,
+                        phone: p.phone || null,
+                    })),
+                    // Keep legacy single field for older review UIs
                     sharePartner: {
-                        mode: sharePartner.mode,
-                        systemId: sharePartner.systemId != null ? String(sharePartner.systemId) : null,
-                        name: sharePartner.name || null,
-                        phone: sharePartner.phone || null,
+                        mode: partnerPayloads[0].mode,
+                        systemId: partnerPayloads[0].systemId != null
+                            ? String(partnerPayloads[0].systemId)
+                            : null,
+                        name: partnerPayloads[0].name || null,
+                        phone: partnerPayloads[0].phone || null,
                     },
                 }
                 : {}),

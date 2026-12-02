@@ -5,6 +5,11 @@ const {
     MAX_PASSWORD_LENGTH,
     validatePasswordStrength,
 } = require("../utils/passwordUtils");
+const {
+    isValidPackageDuration,
+    formatPackageDuration,
+    durationToMonths,
+} = require("../utils/packageDuration");
 
 /** Shared Zod field for create / setup / staff passwords (not login). */
 const strongPassword = z
@@ -44,7 +49,16 @@ const plainText = (maxLen) =>
 const activityType = z.enum([
     "gym", "crossfit", "box", "mma", "kickboxing", "calisthenics",
 ]);
-const duration = z.enum(["1 month", "3 months", "6 months", "1 year"]);
+/** Any whole number of months (1–120), including legacy "1 year". */
+const duration = z
+    .string()
+    .trim()
+    .min(1)
+    .max(40)
+    .refine((val) => isValidPackageDuration(val), {
+        message: "Duration must be a whole number of months between 1 and 120",
+    })
+    .transform((val) => formatPackageDuration(durationToMonths(val)));
 const accessType = z.enum(["unlimited", "sessions"]);
 
 function refinePackageAccessType(data, ctx) {
@@ -286,6 +300,7 @@ const assignPackageSchema = z.object({
         z.boolean()
     ).optional(),
     sharePartner: sharePartnerSchema.optional(),
+    sharePartners: z.array(sharePartnerSchema).min(1).max(9).optional(),
 }).superRefine((data, ctx) => {
     refinePackageAccessType(data, ctx);
     const plan = data.paymentPlan;
@@ -407,6 +422,7 @@ const createExceptionSchema = z.object({
         z.boolean()
     ).optional(),
     sharePartner: sharePartnerSchema.optional(),
+    sharePartners: z.array(sharePartnerSchema).min(1).max(9).optional(),
 }).superRefine((data, ctx) => {
     if (data.accessType === "sessions") {
         refinePackageAccessType(data, ctx);
@@ -522,6 +538,7 @@ const packageFieldsSchema = z.object({
         (v) => v === true || v === "true" || v === 1 || v === "1",
         z.boolean()
     ).optional(),
+    sharedMemberCount: z.coerce.number().int().min(2).max(10).optional(),
     includesOpenGym: z.boolean().optional(),
     opensAllClasses: z.boolean().optional(),
     opensClassIds: z.array(z.string().trim().min(1)).optional(),

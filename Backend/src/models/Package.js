@@ -15,8 +15,8 @@ const packageSchema = new mongoose.Schema({
 
     duration: {
         type: String,
-        enum: ["1 month", "3 months", "6 months", "1 year"],
-        required: true
+        required: true,
+        // Free-form "N month(s)"; legacy "1 year" still accepted. Validated in Zod / packageDuration.
     },
 
     // unlimited = check-ins until endDate; sessions = burn one visit per check-in
@@ -68,10 +68,18 @@ const packageSchema = new mongoose.Schema({
         default: true
     },
 
-    // Dual-holder shared membership (requires tenant feature shared_packages)
+    // Shared membership with one pooled usage budget (requires tenant feature shared_packages)
     isShared: {
         type: Boolean,
         default: false,
+    },
+
+    // Total holders including primary when isShared (2–10)
+    sharedMemberCount: {
+        type: Number,
+        default: 2,
+        min: 2,
+        max: 10,
     },
 
     // Member-specific package created when a sales manager proposes custom terms

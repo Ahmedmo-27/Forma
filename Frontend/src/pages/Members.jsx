@@ -10,6 +10,7 @@ import { PageHeader, Card, StatCard, Table, Badge, FilterTabs, Btn, EmptyState, 
 import { getAllMembers } from '../api/endpoints';
 import AddMemberModal from '../components/AddMemberModal';
 import { formatSystemId } from '../lib/systemId';
+import { packageDurationLabel } from '../lib/packageDuration';
 import { useI18n } from '../i18n/useI18n';
 import { useFormat } from '../i18n/useFormat';
 
@@ -165,7 +166,7 @@ export default function Members() {
                       </td>
                       <td style={{ padding: '10px 14px' }}><Badge status={m.status} /></td>
                       <td style={{ padding: '10px 14px', fontSize: 12 }}>
-                        {pkg ? <span style={{ color: 'var(--t1)', fontWeight: 500 }}>{pkg.name}<br /><span style={{ color: 'var(--t4)', fontSize: 11 }}>{t(pkg.activityType)} · {t(pkg.duration)}</span></span> : <span style={{ color: 'var(--t4)' }}>—</span>}
+                        {pkg ? <span style={{ color: 'var(--t1)', fontWeight: 500 }}>{pkg.name}<br /><span style={{ color: 'var(--t4)', fontSize: 11 }}>{t(pkg.activityType)} · {packageDurationLabel(t, pkg.duration)}</span></span> : <span style={{ color: 'var(--t4)' }}>—</span>}
                       </td>
                       <td style={{ padding: '10px 14px', fontSize: 12, color: expiring ? 'var(--amber)' : 'var(--t3)', fontWeight: expiring ? 600 : 400 }}>
                         {sub?.endDate ? fmtDate(sub.endDate, { timeZone: 'Africa/Cairo', day: '2-digit', month: 'short', year: 'numeric' }) : '—'}{expiring && <span style={{ display: 'block', fontSize: 10, color: 'var(--amber)' }}>{t('Expiring soon')}</span>}

@@ -19,10 +19,16 @@ import { tr } from '../../../i18n/translate';
 import { hasAccess } from '../../../lib/access';
 import { useMemberDates } from '../useMemberDates';
 import { rich } from '../richText';
+import {
+  MAX_DURATION_MONTHS,
+  durationToMonths,
+  formatPackageDuration,
+  isValidPackageDuration,
+  packageDurationLabel,
+} from '../../../lib/packageDuration';
 
 // Raw values are sent to the API; only the displayed label is translated (`t(value)`).
 const ACTIVITY_TYPES = [tr('gym'), tr('crossfit'), tr('box'), tr('mma'), tr('kickboxing'), tr('calisthenics')];
-const DURATIONS = [tr('1 month'), tr('3 months'), tr('6 months'), tr('1 year')];
 const PLAN_STATUS_LABEL = {
   active: tr('active'),
   overdue: tr('overdue'),
@@ -43,6 +49,10 @@ function planStatusLabel(t, status) {
   return PLAN_STATUS_LABEL[status] ? t(PLAN_STATUS_LABEL[status]) : status;
 }
 
+function emptySharePartnerSlot() {
+  return { mode: 'existing', systemId: '', name: '', phone: '' };
+}
+
 const EMPTY_FORM = {
   basePackageId: '', name: '', activityType: 'gym', duration: '1 month',
   accessType: 'unlimited', sessionLimit: '',
@@ -55,37 +65,153 @@ const EMPTY_FORM = {
     { agreedPercent: '50', agreedAmount: '' },
   ],
   shareAsShared: false,
-  sharePartnerMode: 'existing',
-  sharePartnerSystemId: '',
-  sharePartnerName: '',
-  sharePartnerPhone: '',
+  sharePartners: [emptySharePartnerSlot()],
 };
 
-function buildSharePartnerPayload(form) {
-  if (form.sharePartnerMode === 'new') {
-    return {
-      mode: 'new',
-      name: form.sharePartnerName?.trim() || undefined,
-      phone: form.sharePartnerPhone?.trim() || undefined,
-    };
+function resolveFormSharedMemberCount(catalogPkg, shareAsShared) {
+  if (catalogPkg?.isShared) {
+    return Math.min(10, Math.max(2, Number(catalogPkg.sharedMemberCount) || 2));
   }
-  return {
-    mode: 'existing',
-    systemId: form.sharePartnerSystemId?.trim() || undefined,
-  };
+  if (shareAsShared) return 2;
+  return 2;
 }
 
-function validateSharePartnerForm(form, t) {
-  if (form.sharePartnerMode === 'new') {
-    if (!form.sharePartnerName?.trim() || !form.sharePartnerPhone?.trim()) {
-      return t('Enter the share partner name and phone.');
-    }
-    return null;
+function sharedPackageHint(t, { catalogIsShared, accessType, sharedMemberCount }) {
+  if (catalogIsShared) {
+    return accessType === 'sessions'
+      ? t('This catalog package is shared by default ({count} members). Sessions share one visit pool for the full period.', { count: sharedMemberCount })
+      : t('This catalog package is shared by default ({count} members). Unlimited length is split equally across members.', { count: sharedMemberCount });
   }
-  if (!form.sharePartnerSystemId?.trim()) {
-    return t('Enter the share partner system ID.');
+  return accessType === 'sessions'
+    ? t('All holders stay active and share one pool of sessions, freeze days, and invitations for the full period.')
+    : t('Unlimited check-ins: membership length is split equally across {count} members (same start, shorter end).', { count: sharedMemberCount });
+}
+
+function ensureSharePartnerSlots(slots, partnerCount) {
+  const needed = Math.max(1, partnerCount);
+  const current = Array.isArray(slots) ? slots : [];
+  if (current.length === needed) return current;
+  if (current.length > needed) return current.slice(0, needed);
+  return [
+    ...current,
+    ...Array.from({ length: needed - current.length }, () => emptySharePartnerSlot()),
+  ];
+}
+
+function buildSharePartnersPayload(form) {
+  return (form.sharePartners || []).map((slot) => {
+    if (slot.mode === 'new') {
+      return {
+        mode: 'new',
+        name: slot.name?.trim() || undefined,
+        phone: slot.phone?.trim() || undefined,
+      };
+    }
+    return {
+      mode: 'existing',
+      systemId: slot.systemId?.trim() || undefined,
+    };
+  });
+}
+
+function validateSharePartnersForm(form, t, sharedMemberCount) {
+  const needed = Math.max(1, (Number(sharedMemberCount) || 2) - 1);
+  const slots = form.sharePartners || [];
+  if (slots.length !== needed) {
+    return t('Enter all {count} share partners.', { count: needed });
+  }
+  for (let i = 0; i < slots.length; i += 1) {
+    const slot = slots[i];
+    const label = t('Partner {n}', { n: i + 1 });
+    if (slot.mode === 'new') {
+      if (!slot.name?.trim() || !slot.phone?.trim()) {
+        return t('{label}: enter name and phone.', { label });
+      }
+    } else if (!slot.systemId?.trim()) {
+      return t('{label}: enter system ID.', { label });
+    }
   }
   return null;
+}
+
+function SharePartnersFields({ form, setForm, t, sharedMemberCount, disabled = false }) {
+  const partnerCount = Math.max(1, (Number(sharedMemberCount) || 2) - 1);
+  const slots = ensureSharePartnerSlots(form.sharePartners, partnerCount);
+
+  const updateSlot = (index, patch) => {
+    const next = ensureSharePartnerSlots(form.sharePartners, partnerCount).map((slot, i) => (
+      i === index ? { ...slot, ...patch } : slot
+    ));
+    setForm((f) => ({ ...f, sharePartners: next }));
+  };
+
+  return (
+    <>
+      <div style={{ fontSize: 12, color: 'var(--t3)' }}>
+        {t('Enter all {count} share partners for this package.', { count: partnerCount })}
+      </div>
+      {slots.map((slot, index) => (
+        <div
+          key={`share-partner-${index}`}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+            paddingTop: index ? 10 : 0,
+            borderTop: index ? '1px solid var(--border)' : 'none',
+          }}
+        >
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t2)' }}>
+            {t('Partner {n}', { n: index + 1 })}
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Btn
+              type="button"
+              size="xs"
+              variant={slot.mode === 'existing' ? 'primary' : 'outline'}
+              disabled={disabled}
+              onClick={() => updateSlot(index, { mode: 'existing' })}
+            >
+              {t('System ID')}
+            </Btn>
+            <Btn
+              type="button"
+              size="xs"
+              variant={slot.mode === 'new' ? 'primary' : 'outline'}
+              disabled={disabled}
+              onClick={() => updateSlot(index, { mode: 'new' })}
+            >
+              {t('New person')}
+            </Btn>
+          </div>
+          {slot.mode === 'existing' ? (
+            <Input
+              label={t('Share partner system ID')}
+              value={slot.systemId}
+              disabled={disabled}
+              onChange={(e) => updateSlot(index, { systemId: e.target.value })}
+              placeholder={t('S100')}
+            />
+          ) : (
+            <div className="grid-2">
+              <Input
+                label={t('Share partner name')}
+                value={slot.name}
+                disabled={disabled}
+                onChange={(e) => updateSlot(index, { name: e.target.value })}
+              />
+              <Input
+                label={t('Share partner phone')}
+                value={slot.phone}
+                disabled={disabled}
+                onChange={(e) => updateSlot(index, { phone: e.target.value })}
+              />
+            </div>
+          )}
+        </div>
+      ))}
+    </>
+  );
 }
 
 function defaultInstallmentRows(count = 2) {
@@ -763,7 +889,7 @@ function PackagesContent({ member, user, onRefresh }) {
     const rows = [
       { label: t('Package'),          value: pkg.name },
       { label: t('Activity'),         value: pkg.activityType ? t(pkg.activityType) : pkg.activityType },
-      { label: t('Duration'),         value: pkg.duration ? t(pkg.duration) : pkg.duration },
+      { label: t('Duration'),         value: packageDurationLabel(t, pkg.duration) },
       { label: t('Access Type'),      value: pkg.accessType === 'sessions' ? t('Session-based') : t('Unlimited check-ins') },
       { label: t('Created At'),       value: fmtDateTime(sub.createdAt) },
       { label: t('Start'),            value: fmtDate(sub.startDate) },
@@ -792,7 +918,15 @@ function PackagesContent({ member, user, onRefresh }) {
       { label: t('Invitation Slots'), value: `${pkg.invitationLimit ?? 0}` },
       { label: t('Renewal Discount'), value: pkg.renewalDiscountPercent ? `${pkg.renewalDiscountPercent}%` : t('None') },
       { label: t('Exception'),        value: pkg.hasException ? t('Yes') : t('No') },
-      { label: t('Shared'),           value: (pkg.isShared || sub.sharedGroupId) ? t('Yes — 2 members, shared pool') : t('No') },
+      { label: t('Shared'),           value: (pkg.isShared || sub.sharedGroupId)
+        ? (pkg.accessType === 'sessions'
+          ? t('Yes — {count} members, shared visit pool', {
+            count: Math.min(10, Math.max(2, Number(pkg.sharedMemberCount) || 2)),
+          })
+          : t('Yes — {count} members, duration split', {
+            count: Math.min(10, Math.max(2, Number(pkg.sharedMemberCount) || 2)),
+          }))
+        : t('No') },
       ...(sub.shareRole ? [{ label: t('Share role'), value: sub.shareRole === 'primary' ? t('Primary') : t('Secondary') }] : []),
       { label: t('Type'),             value: sub.transferredFrom ? t('Received by transfer from {name}', { name: sub.transferredFromName || t('another member') }) : sub.isUpgrade ? t('Upgrade') : sub.isRenewal ? t('Renewal') : t('New subscription') },
       { label: t('Sold By'),          value: sub.createdBy?.name },
@@ -1017,7 +1151,7 @@ function PackagesContent({ member, user, onRefresh }) {
             {[
               { label: t('Package'),  value: upcomingPkg.name },
               { label: t('Activity'), value: upcomingPkg.activityType ? t(upcomingPkg.activityType) : upcomingPkg.activityType },
-              { label: t('Duration'), value: upcomingPkg.duration ? t(upcomingPkg.duration) : upcomingPkg.duration },
+              { label: t('Duration'), value: packageDurationLabel(t, upcomingPkg.duration) },
               { label: t('Starts'),   value: fmtDate(upcomingSub.startDate) },
               { label: t('Expires'),  value: fmtDate(upcomingSub.endDate) },
               { label: t('Price'),    value: money(upcomingSub.pricePaid) },
@@ -1045,7 +1179,7 @@ function PackagesContent({ member, user, onRefresh }) {
                 <td style={{ padding: '10px 14px', fontSize: 11, color: 'var(--t4)', fontFamily: 'monospace' }}>{s.subscriptionId ?? '—'}</td>
                 <td style={{ padding: '10px 14px', fontSize: 13, fontWeight: 600, color: 'var(--t1)' }}>{purchasedPkg(s)?.name ?? '—'}</td>
                 <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t3)' }}>{purchasedPkg(s)?.activityType ? t(purchasedPkg(s).activityType) : '—'}</td>
-                <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>{purchasedPkg(s)?.duration ? t(purchasedPkg(s).duration) : '—'}</td>
+                <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>{packageDurationLabel(t, purchasedPkg(s)?.duration)}</td>
                 <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>{fmtDateTime(s.createdAt)}</td>
                 <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>{fmtDate(s.startDate)}</td>
                 <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>{fmtDate(s.endDate)}</td>
@@ -1374,9 +1508,26 @@ function PackageFormFields({ form, set, readOnly, makeException, allEditable, lo
       <Select label={t('Activity')} value={form.activityType} onChange={e => set?.('activityType', e.target.value)} disabled={fieldDisabled('activityType')} readOnly={readOnly}>
         {ACTIVITY_TYPES.map(a => <option key={a} value={a}>{t(a)}</option>)}
       </Select>
-      <Select label={t('Duration')} value={form.duration} onChange={e => set?.('duration', e.target.value)} disabled={fieldDisabled('duration')} readOnly={readOnly}>
-        {DURATIONS.map(d => <option key={d} value={d}>{t(d)}</option>)}
-      </Select>
+      <Input
+        label={t('Duration (months)')}
+        type="number"
+        min="1"
+        max={String(MAX_DURATION_MONTHS)}
+        step="1"
+        value={durationToMonths(form.duration) ?? (form.duration === '' ? '' : form.duration)}
+        onChange={(e) => {
+          const raw = e.target.value;
+          if (raw === '') {
+            set?.('duration', '');
+            return;
+          }
+          const months = Number(raw);
+          set?.('duration', formatPackageDuration(months) || raw);
+        }}
+        disabled={fieldDisabled('duration')}
+        readOnly={readOnly}
+        hint={!readOnly ? t('Any whole number of months (e.g. 1, 2, 5, 12)') : undefined}
+      />
       <Select
         label={t('Access Type')}
         value={form.accessType || 'unlimited'}
@@ -1627,7 +1778,7 @@ function EditPackageModal({ open, onClose, member, subscription, onSuccess }) {
 
   const handleSave = async () => {
     if (!form.name?.trim()) { toast.error(t('Package name is required.')); return; }
-    if (!form.duration) { toast.error(t('Duration is required.')); return; }
+    if (!isValidPackageDuration(form.duration)) { toast.error(t('Enter a valid duration in months')); return; }
     if (form.pricePaid === '' || form.pricePaid == null || isNaN(Number(form.pricePaid)) || Number(form.pricePaid) < 0) {
       toast.error(t('Price paid must be a non-negative number.'));
       return;
@@ -1655,7 +1806,7 @@ function EditPackageModal({ open, onClose, member, subscription, onSuccess }) {
       await updateMemberSubscription(member.systemId ?? member._id, subscriptionKey, {
         name: form.name.trim(),
         activityType: form.activityType,
-        duration: form.duration,
+        duration: formatPackageDuration(durationToMonths(form.duration)),
         accessType,
         sessionLimit: accessType === 'sessions' ? Number(form.sessionLimit) : 0,
         price: Number(form.price) || 0,
@@ -1738,6 +1889,10 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
     canSharePackages
     && (selectedCatalogPkg?.isShared || form.shareAsShared)
   );
+  const sharedMemberCount = resolveFormSharedMemberCount(
+    selectedCatalogPkg,
+    form.shareAsShared
+  );
 
   const loadPackages = useCallback(() => {
     return getPackages({ limit: 100 })
@@ -1793,6 +1948,10 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       pricePaid: computedPricePaid,
       endDate: '',
       shareAsShared: Boolean(pkg.isShared),
+      sharePartners: ensureSharePartnerSlots(
+        f.sharePartners,
+        Math.max(1, resolveFormSharedMemberCount(pkg, Boolean(pkg.isShared)) - 1)
+      ),
       ...(upgrade ? {} : { startDate: categoryStart || '' }),
     }));
   };
@@ -1828,6 +1987,11 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
           description: pkg.description ?? '',
           pricePaid: String(pkg.price),
           endDate: '',
+          shareAsShared: Boolean(pkg.isShared),
+          sharePartners: ensureSharePartnerSlots(
+            f.sharePartners,
+            Math.max(1, resolveFormSharedMemberCount(pkg, Boolean(pkg.isShared)) - 1)
+          ),
           ...(upgrade ? {} : { startDate: categoryStart || '' }),
         }));
       }
@@ -1893,7 +2057,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       canSharePackages && (selectedCatalogPkg?.isShared || form.shareAsShared)
     );
     if (wantsShared) {
-      const shareErr = validateSharePartnerForm(form, t);
+      const shareErr = validateSharePartnersForm(form, t, sharedMemberCount);
       if (shareErr) { toast.error(shareErr); return; }
     }
 
@@ -1905,7 +2069,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         hasException: makeException,
         name: form.name.trim(),
         activityType: form.activityType,
-        duration: form.duration,
+        duration: formatPackageDuration(durationToMonths(form.duration)),
         accessType,
         sessionLimit: accessType === 'sessions' ? Number(form.sessionLimit) : 0,
         price: Number(form.price),
@@ -1924,7 +2088,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         ...(wantsShared
           ? {
               shareAsShared: true,
-              sharePartner: buildSharePartnerPayload(form),
+              sharePartners: buildSharePartnersPayload(form),
             }
           : {}),
       });
@@ -1940,7 +2104,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
   const handleAccountantSubmit = async () => {
     if (!form.basePackageId) { toast.error(t('Select a package.')); return; }
     if (!form.name?.trim()) { toast.error(t('Package name is required.')); return; }
-    if (!form.duration) { toast.error(t('Duration is required.')); return; }
+    if (!isValidPackageDuration(form.duration)) { toast.error(t('Enter a valid duration in months')); return; }
     if (form.pricePaid === '' || form.pricePaid == null || isNaN(Number(form.pricePaid)) || Number(form.pricePaid) <= 0) {
       toast.error(t('Price paid must be greater than zero.'));
       return;
@@ -1989,7 +2153,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       canSharePackages && (selectedCatalogPkg?.isShared || form.shareAsShared)
     );
     if (wantsShared) {
-      const shareErr = validateSharePartnerForm(form, t);
+      const shareErr = validateSharePartnersForm(form, t, sharedMemberCount);
       if (shareErr) { toast.error(shareErr); return; }
     }
 
@@ -1999,7 +2163,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         packageId: form.basePackageId,
         name: form.name.trim(),
         activityType: form.activityType,
-        duration: form.duration,
+        duration: formatPackageDuration(durationToMonths(form.duration)),
         accessType,
         sessionLimit: accessType === 'sessions' ? Number(form.sessionLimit) : 0,
         price: Number(form.price),
@@ -2016,7 +2180,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         ...(wantsShared
           ? {
               shareAsShared: true,
-              sharePartner: buildSharePartnerPayload(form),
+              sharePartners: buildSharePartnersPayload(form),
             }
           : {}),
       });
@@ -2065,7 +2229,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         footer={
           <>
             <Btn variant="ghost" size="sm" onClick={onClose}>{t('Cancel')}</Btn>
-            <Btn size="sm" onClick={handleAccountantSubmit} disabled={loading || !!pending || !form.basePackageId || !form.name?.trim() || !form.duration || form.pricePaid === ''}>
+            <Btn size="sm" onClick={handleAccountantSubmit} disabled={loading || !!pending || !form.basePackageId || !form.name?.trim() || !isValidPackageDuration(form.duration) || form.pricePaid === ''}>
               {loading ? <Spinner size="sm" /> : upgrade ? t('Upgrade Package') : t('Assign Package')}
             </Btn>
           </>
@@ -2086,49 +2250,38 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
           placeholder={t('Search packages…')}
           initialLimit={5}
         >
-          {packages.map(p => <option key={p._id} value={p._id}>{p.name} — {currency} {fmtNumber(p.price)} ({p.duration ? t(p.duration) : p.duration})</option>)}
+          {packages.map(p => <option key={p._id} value={p._id}>{p.name} — {currency} {fmtNumber(p.price)} ({packageDurationLabel(t, p.duration)})</option>)}
         </Select>
         {form.basePackageId && (
           <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
             {canSharePackages && (
               <div style={{ padding: '12px 14px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <Switch
-                  label={t('Shared package (2 members)')}
-                  hint={selectedCatalogPkg?.isShared
-                    ? t('This catalog package is shared by default.')
-                    : t('Both holders stay active and share one pool of sessions, freeze days, and invitations.')}
+                  label={t('Shared package')}
+                  hint={sharedPackageHint(t, {
+                    catalogIsShared: Boolean(selectedCatalogPkg?.isShared),
+                    accessType: form.accessType === 'sessions' ? 'sessions' : 'unlimited',
+                    sharedMemberCount,
+                  })}
                   checked={effectiveShared}
-                  onChange={(checked) => set('shareAsShared', Boolean(checked))}
+                  onChange={(checked) => {
+                    const next = Boolean(checked);
+                    const count = resolveFormSharedMemberCount(selectedCatalogPkg, next);
+                    setForm((f) => ({
+                      ...f,
+                      shareAsShared: next,
+                      sharePartners: ensureSharePartnerSlots(f.sharePartners, Math.max(1, count - 1)),
+                    }));
+                  }}
                   disabled={Boolean(selectedCatalogPkg?.isShared)}
                 />
                 {effectiveShared && (
-                  <>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <Btn type="button" size="xs" variant={form.sharePartnerMode === 'existing' ? 'primary' : 'outline'} onClick={() => set('sharePartnerMode', 'existing')}>{t('System ID')}</Btn>
-                      <Btn type="button" size="xs" variant={form.sharePartnerMode === 'new' ? 'primary' : 'outline'} onClick={() => set('sharePartnerMode', 'new')}>{t('New person')}</Btn>
-                    </div>
-                    {form.sharePartnerMode === 'existing' ? (
-                      <Input
-                        label={t('Share partner system ID')}
-                        value={form.sharePartnerSystemId}
-                        onChange={(e) => set('sharePartnerSystemId', e.target.value)}
-                        placeholder={t('S100')}
-                      />
-                    ) : (
-                      <div className="grid-2">
-                        <Input
-                          label={t('Share partner name')}
-                          value={form.sharePartnerName}
-                          onChange={(e) => set('sharePartnerName', e.target.value)}
-                        />
-                        <Input
-                          label={t('Share partner phone')}
-                          value={form.sharePartnerPhone}
-                          onChange={(e) => set('sharePartnerPhone', e.target.value)}
-                        />
-                      </div>
-                    )}
-                  </>
+                  <SharePartnersFields
+                    form={form}
+                    setForm={setForm}
+                    t={t}
+                    sharedMemberCount={sharedMemberCount}
+                  />
                 )}
               </div>
             )}
@@ -2172,7 +2325,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
             placeholder={t('Search packages…')}
             initialLimit={5}
           >
-            {packages.map(p => <option key={p._id} value={p._id}>{p.name} — {currency} {fmtNumber(p.price)} ({p.duration ? t(p.duration) : p.duration})</option>)}
+            {packages.map(p => <option key={p._id} value={p._id}>{p.name} — {currency} {fmtNumber(p.price)} ({packageDurationLabel(t, p.duration)})</option>)}
           </Select>
         </div>
         {canCreateCatalogPackage && !pending && (
@@ -2196,42 +2349,32 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
           {canSharePackages && (
             <div style={{ padding: '12px 14px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 12 }}>
               <Switch
-                label={t('Shared package (2 members)')}
-                hint={selectedCatalogPkg?.isShared
-                  ? t('This catalog package is shared by default.')
-                  : t('Both holders stay active and share one pool of sessions, freeze days, and invitations.')}
+                label={t('Shared package')}
+                hint={sharedPackageHint(t, {
+                  catalogIsShared: Boolean(selectedCatalogPkg?.isShared),
+                  accessType: form.accessType === 'sessions' ? 'sessions' : 'unlimited',
+                  sharedMemberCount,
+                })}
                 checked={effectiveShared}
-                onChange={(checked) => set('shareAsShared', Boolean(checked))}
+                onChange={(checked) => {
+                  const next = Boolean(checked);
+                  const count = resolveFormSharedMemberCount(selectedCatalogPkg, next);
+                  setForm((f) => ({
+                    ...f,
+                    shareAsShared: next,
+                    sharePartners: ensureSharePartnerSlots(f.sharePartners, Math.max(1, count - 1)),
+                  }));
+                }}
                 disabled={!!pending || Boolean(selectedCatalogPkg?.isShared)}
               />
               {effectiveShared && (
-                <>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <Btn type="button" size="xs" variant={form.sharePartnerMode === 'existing' ? 'primary' : 'outline'} onClick={() => set('sharePartnerMode', 'existing')}>{t('System ID')}</Btn>
-                    <Btn type="button" size="xs" variant={form.sharePartnerMode === 'new' ? 'primary' : 'outline'} onClick={() => set('sharePartnerMode', 'new')}>{t('New person')}</Btn>
-                  </div>
-                  {form.sharePartnerMode === 'existing' ? (
-                    <Input
-                      label={t('Share partner system ID')}
-                      value={form.sharePartnerSystemId}
-                      onChange={(e) => set('sharePartnerSystemId', e.target.value)}
-                      placeholder={t('S100')}
-                    />
-                  ) : (
-                    <div className="grid-2">
-                      <Input
-                        label={t('Share partner name')}
-                        value={form.sharePartnerName}
-                        onChange={(e) => set('sharePartnerName', e.target.value)}
-                      />
-                      <Input
-                        label={t('Share partner phone')}
-                        value={form.sharePartnerPhone}
-                        onChange={(e) => set('sharePartnerPhone', e.target.value)}
-                      />
-                    </div>
-                  )}
-                </>
+                <SharePartnersFields
+                  form={form}
+                  setForm={setForm}
+                  t={t}
+                  sharedMemberCount={sharedMemberCount}
+                  disabled={!!pending}
+                />
               )}
             </div>
           )}

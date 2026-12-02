@@ -30,6 +30,7 @@ describe("packageSnapshot", () => {
             description: "Standard",
             hasException: false,
             isShared: false,
+            sharedMemberCount: 2,
             free_pt_sessions: 1,
             includesOpenGym: true,
             opensAllClasses: false,

@@ -14,6 +14,7 @@ import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { hasAccess } from '../../lib/access';
 import { formatPaymentMethods } from '../../lib/paymentMethods';
+import { packageDurationLabel } from '../../lib/packageDuration';
 
 const PAGE_SIZE = 10;
 
@@ -117,7 +118,7 @@ function RequestDetailModal({ request, open, onClose, isReviewer, onApprove, onR
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 1, background: 'var(--border)', border: '1px solid var(--border)', borderRadius: 6, overflow: 'hidden', marginBottom: request.reason || request.reviewNote ? 16 : 0 }}>
         <DetailRow label={t('Package Name')} value={request.name} />
         <DetailRow label={t('Activity')} value={request.activityType} />
-        <DetailRow label={t('Duration')} value={request.duration} />
+        <DetailRow label={t('Duration')} value={packageDurationLabel(t, request.duration)} />
         <DetailRow label={t('Price (EGP)')} value={fmtMoney(request.price)} />
         <DetailRow label={t('Price Paid (EGP)')} value={fmtMoney(request.pricePaid)} />
         <DetailRow label={t('Payment method')} value={formatPaymentMethods(request.paymentPlan, t)} />

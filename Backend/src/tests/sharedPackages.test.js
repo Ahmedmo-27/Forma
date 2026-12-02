@@ -5,6 +5,11 @@ import mongoose from "mongoose";
 const require = createRequire(import.meta.url);
 const {
     isEffectivelyShared,
+    resolveSharedMemberCount,
+    normalizeSharePartnersPayload,
+    resolveSharePartners,
+    splitSharedUnlimitedEndDate,
+    resolveSharedSaleEndDate,
     assertSharedFeatureOrThrow,
     assertTransferAllowedForSubscription,
     tenantHasSharedPackages,
@@ -96,7 +101,7 @@ describe("shared package helpers", () => {
 });
 
 describe("package snapshot isShared", () => {
-    it("freezes isShared onto the snapshot", () => {
+    it("freezes isShared and sharedMemberCount onto the snapshot", () => {
         const snap = buildPackageSnapshot({
             name: "Duo",
             activityType: "gym",
@@ -105,11 +110,119 @@ describe("package snapshot isShared", () => {
             sessionLimit: 20,
             price: 1000,
             isShared: true,
+            sharedMemberCount: 4,
             freezeLimitDays: 5,
             invitationLimit: 2,
         });
         expect(snap.isShared).toBe(true);
+        expect(snap.sharedMemberCount).toBe(4);
         expect(snap.sessionLimit).toBe(20);
+    });
+});
+
+describe("shared unlimited duration split", () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    it("splits a 30-day window across 3 members to ~10 days", () => {
+        const start = new Date("2026-01-01T00:00:00.000Z");
+        const fullEnd = new Date(start.getTime() + 30 * DAY_MS);
+        const split = splitSharedUnlimitedEndDate(start, fullEnd, 3);
+        expect(split.getTime()).toBe(start.getTime() + 10 * DAY_MS);
+    });
+
+    it("floors to at least one day", () => {
+        const start = new Date("2026-01-01T00:00:00.000Z");
+        const fullEnd = new Date(start.getTime() + 2 * DAY_MS);
+        const split = splitSharedUnlimitedEndDate(start, fullEnd, 10);
+        expect(split.getTime()).toBe(start.getTime() + DAY_MS);
+    });
+
+    it("applies split only for unlimited shared sales", () => {
+        const start = new Date("2026-01-01T00:00:00.000Z");
+        const fullEnd = new Date(start.getTime() + 30 * DAY_MS);
+
+        const unlimitedShared = resolveSharedSaleEndDate({
+            startDate: start,
+            fullEndDate: fullEnd,
+            wantsShared: true,
+            accessType: "unlimited",
+            sharedMemberCount: 3,
+        });
+        expect(unlimitedShared.getTime()).toBe(start.getTime() + 10 * DAY_MS);
+
+        const sessionsShared = resolveSharedSaleEndDate({
+            startDate: start,
+            fullEndDate: fullEnd,
+            wantsShared: true,
+            accessType: "sessions",
+            sharedMemberCount: 3,
+        });
+        expect(sessionsShared.getTime()).toBe(fullEnd.getTime());
+
+        const notShared = resolveSharedSaleEndDate({
+            startDate: start,
+            fullEndDate: fullEnd,
+            wantsShared: false,
+            accessType: "unlimited",
+            sharedMemberCount: 3,
+        });
+        expect(notShared.getTime()).toBe(fullEnd.getTime());
+    });
+});
+
+describe("shared member count helpers", () => {
+    it("uses catalog sharedMemberCount when package is shared", () => {
+        expect(resolveSharedMemberCount({
+            catalogPackage: { isShared: true, sharedMemberCount: 5 },
+        })).toBe(5);
+    });
+
+    it("defaults forced shareAsShared on non-shared catalog to 2", () => {
+        expect(resolveSharedMemberCount({
+            catalogPackage: { isShared: false, sharedMemberCount: 8 },
+        })).toBe(2);
+    });
+
+    it("prefers snapshot sharedMemberCount when present", () => {
+        expect(resolveSharedMemberCount({
+            catalogPackage: { isShared: true, sharedMemberCount: 3 },
+            snapshot: { isShared: true, sharedMemberCount: 4 },
+        })).toBe(4);
+    });
+
+    it("normalizes legacy sharePartner into sharePartners array", () => {
+        expect(normalizeSharePartnersPayload({
+            sharePartner: { mode: "existing", systemId: "S1" },
+        })).toEqual([{ mode: "existing", systemId: "S1" }]);
+        expect(normalizeSharePartnersPayload({
+            sharePartners: [
+                { mode: "existing", systemId: "S1" },
+                { mode: "new", name: "A", phone: "1" },
+            ],
+        })).toHaveLength(2);
+    });
+
+    it("rejects wrong partner count and duplicate system IDs", async () => {
+        const primary = { _id: new mongoose.Types.ObjectId() };
+        await expect(resolveSharePartners(
+            [{ mode: "existing", systemId: "S1" }],
+            { primaryMember: primary, sharedMemberCount: 3, helpers: {} }
+        )).rejects.toThrow(/exactly 2 share partners/i);
+
+        const partnerA = { _id: new mongoose.Types.ObjectId(), isBlocked: false };
+        await expect(resolveSharePartners(
+            [
+                { mode: "existing", systemId: "S10" },
+                { mode: "existing", systemId: "S10" },
+            ],
+            {
+                primaryMember: primary,
+                sharedMemberCount: 3,
+                helpers: {
+                    findMemberByIdentifier: vi.fn().mockResolvedValue(partnerA),
+                },
+            }
+        )).rejects.toThrow(/different person/i);
     });
 });
 
@@ -129,6 +242,23 @@ describe("assignPackageSchema share partner", () => {
         expect(result.success).toBe(true);
     });
 
+    it("accepts sharePartners array on assign payload", () => {
+        const result = assignPackageSchema.safeParse({
+            packageId: String(new mongoose.Types.ObjectId()),
+            name: "Family",
+            duration: "1 month",
+            pricePaid: 500,
+            paymentPlan: { mode: "full", method: "cash" },
+            shareAsShared: true,
+            sharePartners: [
+                { mode: "existing", systemId: "S120" },
+                { mode: "new", name: "Partner Two", phone: "01000000002" },
+            ],
+        });
+        expect(result.success).toBe(true);
+        expect(result.data.sharePartners).toHaveLength(2);
+    });
+
     it("rejects existing share partner without system ID", () => {
         const result = assignPackageSchema.safeParse({
             packageId: String(new mongoose.Types.ObjectId()),
@@ -141,16 +271,30 @@ describe("assignPackageSchema share partner", () => {
         expect(result.success).toBe(false);
     });
 
-    it("accepts isShared on create package schema", () => {
+    it("accepts isShared and sharedMemberCount on create package schema", () => {
         const result = createPackageSchema.safeParse({
             name: "Family",
             activityType: "gym",
             duration: "3 months",
             price: 2000,
             isShared: true,
+            sharedMemberCount: 4,
         });
         expect(result.success).toBe(true);
         expect(result.data.isShared).toBe(true);
+        expect(result.data.sharedMemberCount).toBe(4);
+    });
+
+    it("rejects sharedMemberCount below 2", () => {
+        const result = createPackageSchema.safeParse({
+            name: "Family",
+            activityType: "gym",
+            duration: "3 months",
+            price: 2000,
+            isShared: true,
+            sharedMemberCount: 1,
+        });
+        expect(result.success).toBe(false);
     });
 });
 
@@ -231,6 +375,7 @@ describe("burnSharedClassCredit", () => {
             freezeDaysUsed: 0,
             invitationsUsed: 0,
             subscriptionStatus: "active",
+            sharedMemberCount: 2,
             holders: [
                 { member: memberId, shareRole: "primary", subscriptionId: 10 },
                 { member: partnerId, shareRole: "secondary", subscriptionId: 11 },
@@ -257,6 +402,90 @@ describe("burnSharedClassCredit", () => {
         expect(member.subscriptions[0].classCreditsUsed).toBe(1);
         expect(partner.subscriptions[0].classCreditsUsed).toBe(1);
         expect(partner.save).toHaveBeenCalled();
+    });
+
+    it("syncs pooled class credits across three holders", async () => {
+        const memberId = new mongoose.Types.ObjectId();
+        const partnerAId = new mongoose.Types.ObjectId();
+        const partnerBId = new mongoose.Types.ObjectId();
+        const groupId = new mongoose.Types.ObjectId();
+        const snapshot = {
+            name: "Family Studio",
+            includesOpenGym: false,
+            opensCategoryIds: [String(new mongoose.Types.ObjectId())],
+            classCredits: 10,
+            sharedMemberCount: 3,
+        };
+        const member = {
+            _id: memberId,
+            freezeDaysUsed: 0,
+            invitationsUsed: 0,
+            subscriptions: [{
+                subscriptionId: 20,
+                sharedGroupId: groupId,
+                classCreditsUsed: 0,
+                packageSnapshot: snapshot,
+                subscriptionStatus: "active",
+            }],
+            markModified: vi.fn(),
+        };
+        const partnerA = {
+            _id: partnerAId,
+            freezeDaysUsed: 0,
+            invitationsUsed: 0,
+            subscriptions: [{
+                subscriptionId: 21,
+                sharedGroupId: groupId,
+                classCreditsUsed: 0,
+                packageSnapshot: snapshot,
+                subscriptionStatus: "active",
+            }],
+            markModified: vi.fn(),
+            save: vi.fn().mockResolvedValue(true),
+        };
+        const partnerB = {
+            _id: partnerBId,
+            freezeDaysUsed: 0,
+            invitationsUsed: 0,
+            subscriptions: [{
+                subscriptionId: 22,
+                sharedGroupId: groupId,
+                classCreditsUsed: 0,
+                packageSnapshot: snapshot,
+                subscriptionStatus: "active",
+            }],
+            markModified: vi.fn(),
+            save: vi.fn().mockResolvedValue(true),
+        };
+        const updatedGroup = {
+            _id: groupId,
+            classCreditsUsed: 1,
+            sessionsUsed: 0,
+            freezeDaysUsed: 0,
+            invitationsUsed: 0,
+            subscriptionStatus: "active",
+            sharedMemberCount: 3,
+            holders: [
+                { member: memberId, shareRole: "primary", subscriptionId: 20 },
+                { member: partnerAId, shareRole: "secondary", subscriptionId: 21 },
+                { member: partnerBId, shareRole: "secondary", subscriptionId: 22 },
+            ],
+            save: vi.fn().mockResolvedValue(true),
+        };
+
+        vi.spyOn(SharedPackageGroup, "findOneAndUpdate").mockResolvedValue(updatedGroup);
+        vi.spyOn(Member, "findById")
+            .mockResolvedValueOnce(partnerA)
+            .mockResolvedValueOnce(partnerB);
+
+        const result = await burnSharedClassCredit(member, member.subscriptions[0]);
+
+        expect(result.ok).toBe(true);
+        expect(member.subscriptions[0].classCreditsUsed).toBe(1);
+        expect(partnerA.subscriptions[0].classCreditsUsed).toBe(1);
+        expect(partnerB.subscriptions[0].classCreditsUsed).toBe(1);
+        expect(partnerA.save).toHaveBeenCalled();
+        expect(partnerB.save).toHaveBeenCalled();
     });
 
     it("rejects when the shared class-credit pool is exhausted", async () => {

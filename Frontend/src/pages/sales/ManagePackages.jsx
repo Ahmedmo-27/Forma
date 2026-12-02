@@ -20,6 +20,7 @@ import { useTourReveal } from '../../tutorials/walkthrough-context';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { useTenant } from '../../context/TenantContext';
+import { packageDurationLabel } from '../../lib/packageDuration';
 
 const PAGE_SIZE = 15;
 
@@ -211,7 +212,7 @@ export default function ManagePackages() {
                   )}
                 </td>
                 <td style={{ padding: '11px 14px' }}><ActivityBadge type={pkg.activityType} /></td>
-                <td style={{ padding: '11px 14px', color: 'var(--t2)', fontSize: 13 }}>{pkg.duration ? t(pkg.duration) : pkg.duration}</td>
+                <td style={{ padding: '11px 14px', color: 'var(--t2)', fontSize: 13 }}>{packageDurationLabel(t, pkg.duration)}</td>
                 <td style={{ padding: '11px 14px', color: 'var(--t2)', fontSize: 13 }}>
                   {pkg.accessType === 'sessions'
                     ? t('{count} sessions', { count: pkg.sessionLimit || 0 })

@@ -7,6 +7,7 @@ import Layout from '../components/Layout';
 import { Badge, Avatar, Spinner, Pagination, CardListSkeleton, MenuSelect, Btn } from '../components/ui';
 import DateRangePicker from '../components/DateRangePicker';
 import { formatSystemId } from '../lib/systemId';
+import { packageDurationLabel } from '../lib/packageDuration';
 import { checkInByBarcode, checkInMember, getMemberProfile, getTodayCheckIns } from '../api/endpoints';
 import { subscribeLiveEvents } from '../api/live';
 import QrCheckInCamera from '../components/QrCheckInCamera';
@@ -930,7 +931,7 @@ export default function CheckIn() {
                         <div style={{ background: 'var(--bg)', borderRadius: 10, padding: '12px 14px', border: '1px solid var(--border)' }}>
                           <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--t4)', marginBottom: 4 }}>{t('Package')}</div>
                           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--t1)', marginBottom: 2 }}>{pkg.name}</div>
-                          <div style={{ fontSize: 11, color: 'var(--t3)' }}>{t(pkg.activityType)} · {t(pkg.duration)}</div>
+                          <div style={{ fontSize: 11, color: 'var(--t3)' }}>{t(pkg.activityType)} · {packageDurationLabel(t, pkg.duration)}</div>
                           {sessionsLeft != null && (
                             <div style={{ fontSize: 11, fontWeight: 700, color: sessionsLeft <= 2 ? 'var(--amber)' : 'var(--navy)', marginTop: 4 }}>
                               {t('{left} out of {total} sessions', { left: sessionsLeft, total: sessionLimit })}

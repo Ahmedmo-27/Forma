@@ -8,8 +8,8 @@ const groupPackageSnapshotSchema = new mongoose.Schema(
         activityType: { type: String, default: "gym" },
         duration: {
             type: String,
-            enum: ["1 month", "3 months", "6 months", "1 year"],
             required: true,
+            // Free-form "N month(s)"; legacy "1 year" still accepted.
         },
         accessType: {
             type: String,
@@ -24,6 +24,7 @@ const groupPackageSnapshotSchema = new mongoose.Schema(
         description: { type: String, default: null },
         hasException: { type: Boolean, default: false },
         isShared: { type: Boolean, default: true },
+        sharedMemberCount: { type: Number, default: 2, min: 2, max: 10 },
         free_pt_sessions: { type: Number, default: 0 },
         includesOpenGym: { type: Boolean, default: true },
         opensAllClasses: { type: Boolean, default: false },
@@ -78,13 +79,19 @@ const sharedPackageGroupSchema = new mongoose.Schema(
         classCreditsUsed: { type: Number, default: 0, min: 0 },
         freezeDaysUsed: { type: Number, default: 0, min: 0 },
         invitationsUsed: { type: Number, default: 0, min: 0 },
+        sharedMemberCount: { type: Number, default: 2, min: 2, max: 10 },
         holders: {
             type: [holderSchema],
             validate: {
                 validator(v) {
-                    return Array.isArray(v) && v.length === 2;
+                    if (!Array.isArray(v) || v.length < 2 || v.length > 10) return false;
+                    const expected = Number(this?.sharedMemberCount);
+                    if (Number.isFinite(expected) && expected >= 2) {
+                        return v.length === expected;
+                    }
+                    return true;
                 },
-                message: "Shared package groups require exactly two holders",
+                message: "Shared package groups require holders to match sharedMemberCount (2–10)",
             },
         },
         pricePaid: { type: Number, default: 0, min: 0 },

@@ -16,6 +16,7 @@ const SNAPSHOT_FIELDS = [
     "description",
     "hasException",
     "isShared",
+    "sharedMemberCount",
     "free_pt_sessions",
     "includesOpenGym",
     "opensAllClasses",
@@ -73,6 +74,10 @@ function buildPackageSnapshot(source) {
         description: plain.description ?? null,
         hasException: Boolean(plain.hasException),
         isShared: Boolean(plain.isShared),
+        sharedMemberCount: Math.min(
+            10,
+            Math.max(2, Number(plain.sharedMemberCount) || 2)
+        ),
         free_pt_sessions: Number(plain.free_pt_sessions) || 0,
         includesOpenGym,
         opensAllClasses,

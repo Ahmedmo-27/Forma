@@ -16,6 +16,7 @@ import { useTourReveal } from '../../tutorials/walkthrough-context';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { tr } from '../../i18n/translate';
+import { packageDurationLabel } from '../../lib/packageDuration';
 
 const PAGE_SIZE = 15;
 const ROLE_OPTIONS = [
@@ -307,7 +308,7 @@ function TemplateForm({ form, onChange, errors, packages }) {
                       checked={form.defaultPackageIds.includes(id)}
                       onChange={() => togglePackage(id)}
                     />
-                    {t('{name} — {duration} — {price} EGP', { name: p.name, duration: p.duration, price: fmtNumber(Number(p.price)) })}
+                    {t('{name} — {duration} — {price} EGP', { name: p.name, duration: packageDurationLabel(t, p.duration), price: fmtNumber(Number(p.price)) })}
                   </label>
                 );
               })}
@@ -350,7 +351,7 @@ function TemplateForm({ form, onChange, errors, packages }) {
                     checked={form.defaultPackageIds[0] === id}
                     onChange={() => togglePackage(id)}
                   />
-                  {t('{name} — {duration} — {price} EGP', { name: p.name, duration: p.duration, price: fmtNumber(Number(p.price)) })}
+                  {t('{name} — {duration} — {price} EGP', { name: p.name, duration: packageDurationLabel(t, p.duration), price: fmtNumber(Number(p.price)) })}
                 </label>
               );
             })}

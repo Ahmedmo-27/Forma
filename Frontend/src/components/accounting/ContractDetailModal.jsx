@@ -12,9 +12,14 @@ import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { tr } from '../../i18n/translate';
 import { formatPaymentMethods, isOpenPaymentPlan, paymentMethodLabel } from '../../lib/paymentMethods';
+import {
+  MAX_DURATION_MONTHS,
+  durationToMonths,
+  formatPackageDuration,
+  isValidPackageDuration,
+} from '../../lib/packageDuration';
 
 const ACTIVITY_TYPES = [tr('gym'), tr('crossfit'), tr('box'), tr('mma'), tr('kickboxing'), tr('calisthenics')];
-const DURATIONS = [tr('1 month'), tr('3 months'), tr('6 months'), tr('1 year')];
 const EDIT_ROLES = new Set(['Owner', 'General Manager', 'Sales Manager']);
 const SETTLE_ROLES = new Set(['Owner', 'General Manager', 'Sales Manager', 'Accountant']);
 
@@ -116,7 +121,7 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
   const handleSave = async () => {
     if (!termsLocked) {
       if (!form.name?.trim()) { toast.error(t('Package name is required.')); return; }
-      if (!form.duration) { toast.error(t('Duration is required.')); return; }
+      if (!isValidPackageDuration(form.duration)) { toast.error(t('Enter a valid duration in months')); return; }
       if (form.pricePaid === '' || isNaN(Number(form.pricePaid)) || Number(form.pricePaid) < 0) {
         toast.error(t('Price paid must be a non-negative number.'));
         return;
@@ -146,7 +151,7 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
       Object.assign(payload, {
         name: form.name.trim(),
         activityType: form.activityType,
-        duration: form.duration,
+        duration: formatPackageDuration(durationToMonths(form.duration)),
         price: Number(form.price) || 0,
         freezeLimitDays: Number(form.freezeLimitDays) || 0,
         invitationLimit: Number(form.invitationLimit) || 0,
@@ -332,9 +337,23 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
               <Select label={t('Activity')} value={form.activityType} onChange={set('activityType')} disabled={termsLocked} readOnly={termsLocked}>
                 {ACTIVITY_TYPES.map((a) => <option key={a} value={a}>{t(a)}</option>)}
               </Select>
-              <Select label={t('Duration')} value={form.duration} onChange={set('duration')} disabled={termsLocked} readOnly={termsLocked}>
-                {DURATIONS.map((d) => <option key={d} value={d}>{t(d)}</option>)}
-              </Select>
+              <Input
+                label={t('Duration (months)')}
+                type="number"
+                min="1"
+                max={String(MAX_DURATION_MONTHS)}
+                step="1"
+                value={durationToMonths(form.duration) ?? (form.duration === '' ? '' : form.duration)}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setForm((prev) => ({
+                    ...prev,
+                    duration: raw === '' ? '' : (formatPackageDuration(Number(raw)) || raw),
+                  }));
+                }}
+                disabled={termsLocked}
+                readOnly={termsLocked}
+              />
               <Input label={t('Price ({currency})', { currency })} type="number" value={form.price} onChange={set('price')} disabled={termsLocked} readOnly={termsLocked} />
               <Input label={t('Price Paid ({currency})', { currency })} type="number" value={form.pricePaid} onChange={set('pricePaid')} disabled={termsLocked} readOnly={termsLocked} />
               <Input label={t('Discount %')} type="number" min="0" max="100" value={form.discountPercent} onChange={set('discountPercent')} disabled={termsLocked} readOnly={termsLocked} />
