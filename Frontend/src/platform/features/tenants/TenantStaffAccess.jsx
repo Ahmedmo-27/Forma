@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Mail, Plus, Trash2 } from "lucide-react";
 import {
   apiCreateTenantStaff,
   apiDeleteTenantStaff,
   apiGetTenantStaffAccess,
   apiListTenantLocations,
   apiListTenantStaff,
+  apiResendTenantStaffInvite,
   apiUpdateTenantStaff,
   apiUpdateTenantStaffAccess,
 } from "../../lib/api/endpoints";
@@ -108,6 +109,30 @@ function profileFromPerson(person) {
   };
 }
 
+function absoluteInviteUrl(inviteUrl) {
+  if (!inviteUrl) return "";
+  if (/^https?:\/\//i.test(inviteUrl)) return inviteUrl;
+  return `${window.location.origin}${inviteUrl}`;
+}
+
+/** Surface Brevo skip/fail so operators know to copy the link or resend. */
+function toastInviteMail(mail, { successMessage } = {}) {
+  if (!mail) return;
+  if (mail.sent) {
+    platformToast.success(successMessage || "Invite email sent");
+    return;
+  }
+  if (mail.skipped) {
+    platformToast.warning(
+      "Invite created, but email was not sent (mail not configured). Copy the invite link."
+    );
+    return;
+  }
+  platformToast.warning(
+    "Invite created, but the email failed to send. Copy the invite link or resend later."
+  );
+}
+
 function BranchAccessEditor({
   locations,
   canAccessAll,
@@ -185,6 +210,8 @@ export default function TenantStaffAccess({ tenantId }) {
   const [creating, setCreating] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [resendingInvite, setResendingInvite] = useState(false);
+  const [lastInvite, setLastInvite] = useState(null);
 
   const staffQuery = useQuery({
     queryKey: ["tenant-staff", tenantId],
@@ -458,7 +485,22 @@ export default function TenantStaffAccess({ tenantId }) {
       if (createForm.password) payload.password = createForm.password;
 
       const res = await apiCreateTenantStaff(tenantId, payload);
-      platformToast.success(res.data.invite ? "Staff created; invite issued" : "Staff created");
+      if (res.data.invite) {
+        setLastInvite({
+          userId: res.data.user?._id || null,
+          inviteUrl: res.data.invite.inviteUrl,
+          mail: res.data.mail || null,
+        });
+        if (res.data.mail?.sent) {
+          platformToast.success("Staff created; invite email sent");
+        } else {
+          platformToast.success("Staff created; invite issued");
+          toastInviteMail(res.data.mail);
+        }
+      } else {
+        setLastInvite(null);
+        platformToast.success("Staff created");
+      }
       if (res.data.overStaffQuota && res.data.staffQuotaWarning) {
         platformToast.warning(res.data.staffQuotaWarning);
       }
@@ -470,6 +512,28 @@ export default function TenantStaffAccess({ tenantId }) {
       platformToast.error(error.response?.data?.message || "Could not create staff");
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleResendInvite = async () => {
+    if (!selectedId) return;
+    setResendingInvite(true);
+    try {
+      const res = await apiResendTenantStaffInvite(tenantId, selectedId);
+      setLastInvite({
+        userId: selectedId,
+        inviteUrl: res.data.invite?.inviteUrl,
+        mail: res.data.mail || null,
+      });
+      if (res.data.mail?.sent) {
+        platformToast.success("Invite email sent");
+      } else {
+        toastInviteMail(res.data.mail, { successMessage: "Invite email sent" });
+      }
+    } catch (error) {
+      platformToast.error(error.response?.data?.message || "Could not resend invite");
+    } finally {
+      setResendingInvite(false);
     }
   };
 
@@ -593,13 +657,56 @@ export default function TenantStaffAccess({ tenantId }) {
                     {!canWrite && " Saving requires tenant write permission."}
                   </p>
                 </div>
-                {canWrite && !selected?.isPrimaryOwner && (
-                  <Button size="xs" variant="ghost" onClick={() => setDeleteOpen(true)}>
-                    <Trash2 className="mr-1 h-3.5 w-3.5 text-[var(--platform-danger)]" />
-                    Delete
-                  </Button>
+                {canWrite && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      loading={resendingInvite}
+                      disabled={resendingInvite || !selected?.email}
+                      onClick={handleResendInvite}
+                      title="Send a new password-setup invite email"
+                    >
+                      <Mail className="mr-1 h-3.5 w-3.5" />
+                      Resend invite
+                    </Button>
+                    {!selected?.isPrimaryOwner && (
+                      <Button size="xs" variant="ghost" onClick={() => setDeleteOpen(true)}>
+                        <Trash2 className="mr-1 h-3.5 w-3.5 text-[var(--platform-danger)]" />
+                        Delete
+                      </Button>
+                    )}
+                  </div>
                 )}
               </div>
+
+              {lastInvite?.inviteUrl && lastInvite.userId === selectedId && (
+                <div className="rounded-[var(--platform-radius-md)] border border-[var(--platform-border)] bg-[var(--platform-surface-subtle)] px-3 py-2 space-y-1.5">
+                  <p className="text-[11px] text-[var(--platform-text-muted)]">
+                    {lastInvite.mail?.sent
+                      ? "Latest invite link (also emailed):"
+                      : "Latest invite link — email was not delivered; share this manually:"}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={absoluteInviteUrl(lastInvite.inviteUrl)}
+                      className="w-full h-7 px-2 text-[11px] platform-mono rounded-[var(--platform-radius-sm)] bg-[var(--platform-surface)] border border-[var(--platform-border-strong)] text-[var(--platform-text-primary)] select-all"
+                    />
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() => {
+                        navigator.clipboard.writeText(absoluteInviteUrl(lastInvite.inviteUrl));
+                        platformToast.success("Invite URL copied");
+                      }}
+                    >
+                      Copy
+                    </Button>
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Input

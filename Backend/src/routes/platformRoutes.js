@@ -42,6 +42,7 @@ const {
     listTenantStaff,
     getTenantStaffAccess,
     createTenantStaff,
+    resendTenantStaffInvite,
     updateTenantStaff,
     updateTenantStaffAccess,
     deleteTenantStaff,
@@ -233,6 +234,7 @@ router.post("/tenants", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), au
 router.get("/tenants/:id", requirePlatformPermission(PERMISSIONS.TENANTS_READ), cacheResponse({ ttlSeconds: 60, scope: "platform", tags: ["platform:tenants"] }), getTenantDetail);
 router.get("/tenants/:id/staff", requirePlatformPermission(PERMISSIONS.TENANTS_READ), listTenantStaff);
 router.post("/tenants/:id/staff", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), createTenantStaff);
+router.post("/tenants/:id/staff/:userId/resend-invite", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), resendTenantStaffInvite);
 router.get("/tenants/:id/staff/:userId/access", requirePlatformPermission(PERMISSIONS.TENANTS_READ), getTenantStaffAccess);
 router.patch("/tenants/:id/staff/:userId", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), updateTenantStaff);
 router.put("/tenants/:id/staff/:userId/access", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), updateTenantStaffAccess);

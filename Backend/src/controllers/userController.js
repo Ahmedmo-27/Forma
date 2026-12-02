@@ -5,7 +5,9 @@ const jwt = require("jsonwebtoken");
 const { formatUserResponse } = require("../utils/userAbilities");
 const logger = require("../utils/logger");
 const { hashPassword, verifyPassword, normalizeEmail, validatePasswordStrength, bumpTokenVersion } = require("../utils/passwordUtils");
+const crypto = require("crypto");
 const passwordSetup = require("../services/passwordSetupService");
+const { issueAndSendInvite } = require("../services/staffInviteService");
 const { invalidateAuthContext } = require("../middleware/authContextCache");
 const {
     maybeClearExpiredSuspension,
@@ -1000,12 +1002,20 @@ const createStaffUser = async (req, res) => {
             allowedLocationIds,
         } = req.body;
 
-        if (!name || !email || !password || !role || !mobile_number) {
-            return res.status(400).json({ message: "name, email, password, mobile_number and role are required" });
+        if (!name || !email || !role || !mobile_number) {
+            return res.status(400).json({ message: "name, email, mobile_number and role are required" });
         }
 
         if (!creatable.includes(role)) {
             return res.status(400).json({ message: "You cannot create that role" });
+        }
+
+        const useInvite = password === undefined || password === null || password === "";
+        if (!useInvite) {
+            const strength = validatePasswordStrength(password);
+            if (!strength.valid) {
+                return res.status(400).json({ message: strength.message });
+            }
         }
 
         const normalizedEmail = normalizeEmail(email);
@@ -1074,10 +1084,12 @@ const createStaffUser = async (req, res) => {
         const phoneKey = phoneConflict.phoneKey;
         await assertEmailAvailable(normalizedEmail);
 
-        const hashedPassword = await hashPassword(password);
+        const hashedPassword = useInvite
+            ? await hashPassword(crypto.randomBytes(16).toString("hex") + "A1!")
+            : await hashPassword(password);
         const staffTenant = req.tenant?.slug
             ? req.tenant
-            : await runAsPlatform(() => Tenant.findById(req.user.tenantId).select("slug"));
+            : await runAsPlatform(() => Tenant.findById(req.user.tenantId).select("slug name"));
         const username = await resolveUsername(User, staffTenant, {
             name,
             email: normalizedEmail,
@@ -1167,10 +1179,33 @@ const createStaffUser = async (req, res) => {
             memberships: [homeMembership],
         });
 
+        let invite = null;
+        let mail = null;
+        if (useInvite) {
+            const gymName = staffTenant?.name
+                || (await runAsPlatform(
+                    () => Tenant.findById(req.user.tenantId).select("name"),
+                    { reason: "staff create invite gym name" }
+                ))?.name
+                || "your gym";
+            const issued = await issueAndSendInvite({
+                userId: user._id,
+                tenantId: req.user.tenantId,
+                email: user.email,
+                name: user.name,
+                gymName,
+                kind: "staff",
+            });
+            invite = issued.invite;
+            mail = issued.mail;
+        }
+
         logger.auth("info", "Staff user created", {
             createdBy: req.user.id,
             userId: user._id.toString(),
             role: user.role,
+            invite: Boolean(invite),
+            mailSent: Boolean(mail?.sent),
         });
 
         await writeAudit({
@@ -1179,13 +1214,22 @@ const createStaffUser = async (req, res) => {
             actorRole: req.user.role,
             targetType: "user",
             targetId: user._id,
-            meta: { role: user.role },
+            meta: {
+                role: user.role,
+                invite: Boolean(invite),
+                mailSent: Boolean(mail?.sent),
+                mailReason: mail?.reason || null,
+            },
             req,
         });
 
         res.status(201).json({
-            message: "Staff user created",
+            message: invite
+                ? (mail?.sent ? "Staff user created; invite email sent" : "Staff user created; invite issued")
+                : "Staff user created",
             user: formatUserResponse(user),
+            invite,
+            mail,
         });
     } catch (error) {
         if (replyIfConflict(res, error)) return;

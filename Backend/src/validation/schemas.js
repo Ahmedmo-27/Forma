@@ -473,7 +473,11 @@ const GYM_ROLES = ["Owner", "General Manager", "Receptionist", "Coach", "Head Co
 const createStaffSchema = z.object({
     name: z.string().trim().min(1).max(120),
     email: z.string().trim().email().max(200),
-    password: strongPassword,
+    // Omit or blank → invite email so the staff member sets their own password.
+    password: z.preprocess(
+        (value) => (value == null || String(value).trim() === "" ? undefined : value),
+        strongPassword.optional()
+    ),
     mobile_number: z.string().trim().min(5).max(40).optional(),
     username: z.preprocess(
         (value) => (value == null || String(value).trim() === "" ? undefined : String(value).trim()),

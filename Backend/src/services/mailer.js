@@ -139,8 +139,8 @@ async function sendMail({ to, subject, text, html, from }) {
     return { skipped: false };
 }
 
-async function sendInvite({ to, name, gymName, setupUrl }) {
-    const content = inviteEmail({ name, gymName, setupUrl });
+async function sendInvite({ to, name, gymName, setupUrl, kind = "owner" }) {
+    const content = inviteEmail({ name, gymName, setupUrl, kind });
     return sendMail({ to, ...content, from: defaultFrom() });
 }
 

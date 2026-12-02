@@ -116,9 +116,7 @@ export default function ManageStaff() {
       e.mobile_number = t('Enter a valid mobile phone number (5–40 characters)');
     }
 
-    if (!form.password) {
-      e.password = t('Password is required');
-    } else {
+    if (form.password) {
       const passwordError = getPasswordStrengthError(form.password, t);
       if (passwordError) e.password = passwordError;
     }
@@ -155,9 +153,9 @@ export default function ManageStaff() {
       name: form.name.trim(),
       email: form.email.trim(),
       mobile_number: form.mobile_number.trim(),
-      password: form.password,
       role: form.role,
     };
+    if (form.password) payload.password = form.password;
     if (form.username.trim()) payload.username = form.username.trim().toLowerCase();
     if (canSetLocations) {
       payload.canAccessAllLocations = Boolean(form.canAccessAllLocations);
@@ -168,9 +166,27 @@ export default function ManageStaff() {
     try {
       const res = await createStaffUser(payload);
       const username = res?.data?.user?.username;
-      toast.success(
-        `${t('{role} account created!', { role: t(form.role) })}${username ? ` ${t('Username')}: ${username}` : ''}`
-      );
+      const mail = res?.data?.mail;
+      if (res?.data?.invite) {
+        if (mail?.sent) {
+          toast.success(
+            `${t('{role} account created!', { role: t(form.role) })}${username ? ` ${t('Username')}: ${username}` : ''} ${t('Invite email sent.')}`
+          );
+        } else {
+          toast.success(
+            `${t('{role} account created!', { role: t(form.role) })}${username ? ` ${t('Username')}: ${username}` : ''}`
+          );
+          toast(
+            mail?.skipped
+              ? t('Invite created, but email was not sent (mail not configured).')
+              : t('Invite created, but the email failed to send. Ask them to use forgot password, or resend from platform.')
+          );
+        }
+      } else {
+        toast.success(
+          `${t('{role} account created!', { role: t(form.role) })}${username ? ` ${t('Username')}: ${username}` : ''}`
+        );
+      }
       setForm({
         ...INIT,
         role: roleOptions[0] || 'Sales',
@@ -269,11 +285,12 @@ export default function ManageStaff() {
               dir="ltr"
             />
             <Input
-              label={t('Password *')}
+              label={t('Password')}
               type="password"
               value={form.password}
               onChange={(e) => set('password', e.target.value)}
               error={errors.password}
+              hint={t('Leave blank to email an invite so they set their own password.')}
             />
             <Select
               label={t('Role *')}

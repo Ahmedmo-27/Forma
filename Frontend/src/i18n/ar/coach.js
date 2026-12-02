@@ -56,6 +56,10 @@ const AR = {
   // Create coach account
   'Manage Coaches': 'إدارة المدربين',
   'Coach account created!': 'تم إنشاء حساب المدرب',
+  'Leave blank to email an invite so they set their own password.': 'اتركه فارغًا لإرسال دعوة بالبريد لتعيين كلمة المرور.',
+  'Invite email sent.': 'تم إرسال دعوة تعيين كلمة المرور.',
+  'Invite created, but email was not sent (mail not configured).': 'تم إنشاء الدعوة لكن لم يُرسل البريد (إعداد البريد غير مكتمل).',
+  'Invite created, but the email failed to send. Ask them to use forgot password, or resend from platform.': 'تم إنشاء الدعوة لكن فشل إرسال البريد. اطلب منهم استخدام نسيت كلمة المرور، أو أعد الإرسال من المنصة.',
   'Choose whether this coach can view data for all branches or only selected ones.': 'حدد ما إذا كان بإمكان هذا المدرب عرض بيانات كل الفروع أو فروع محددة فقط.',
 
   // Coach team

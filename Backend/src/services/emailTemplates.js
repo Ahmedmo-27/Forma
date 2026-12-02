@@ -124,24 +124,35 @@ function passwordResetEmail({ name, setupUrl }) {
     return { subject, text, html };
 }
 
-function inviteEmail({ name, gymName, setupUrl }) {
+function inviteEmail({ name, gymName, setupUrl, kind = "owner" }) {
     const who = displayName(name);
     const gym = oneLine(gymName) || "your gym";
+    const isStaff = kind === "staff";
     const subject = `Set your password for ${gym}`;
+    const lead = isStaff
+        ? `You've been added as staff at "${gym}" on Forma.`
+        : `Your gym workspace "${gym}" is ready on Forma.`;
+    const title = isStaff ? "Set your staff password" : "Your workspace is ready";
+    const preheader = isStaff
+        ? `Join ${gym} on Forma — set your password.`
+        : "Your gym workspace is ready on Forma.";
+    const htmlLead = isStaff
+        ? `You've been added as staff at <strong style="color:${NAVY};">${escapeHtml(gym)}</strong> on Forma. Set your password with the button below. This link is valid for 72 hours.`
+        : `Your gym workspace <strong style="color:${NAVY};">${escapeHtml(gym)}</strong> is ready on Forma. Set your password with the button below. This link is valid for 72 hours.`;
     const text = [
         `Hello ${who},`,
         "",
-        `Your gym workspace "${gym}" is ready on Forma.`,
+        lead,
         "Set your password using this link (valid for 72 hours):",
         setupUrl,
         "",
         "If you did not expect this email, you can ignore it.",
     ].join("\n");
     const html = renderTransactionalEmail({
-        preheader: "Your gym workspace is ready on Forma.",
-        title: "Your workspace is ready",
+        preheader,
+        title,
         bodyHtml: `<p style="margin:0 0 12px;">Hello ${escapeHtml(who)},</p>
-<p style="margin:0;">Your gym workspace <strong style="color:${NAVY};">${escapeHtml(gym)}</strong> is ready on Forma. Set your password with the button below. This link is valid for 72 hours.</p>`,
+<p style="margin:0;">${htmlLead}</p>`,
         ctaLabel: "Set your password",
         ctaUrl: setupUrl,
         footnote: "If you did not expect this email, you can ignore it.",

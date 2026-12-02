@@ -45,6 +45,9 @@ export const apiListTenantStaff = (id, signal) =>
 export const apiCreateTenantStaff = (id, data, signal) =>
   platformClient.post(`/tenants/${id}/staff`, data, { signal });
 
+export const apiResendTenantStaffInvite = (id, userId, signal) =>
+  platformClient.post(`/tenants/${id}/staff/${userId}/resend-invite`, {}, { signal });
+
 export const apiGetTenantStaffAccess = (id, userId, signal) =>
   platformClient.get(`/tenants/${id}/staff/${userId}/access`, { signal });
 

@@ -10,6 +10,7 @@ const passwordUtils = require("../utils/passwordUtils");
 const identityUniqueness = require("../utils/identityUniqueness");
 const { invalidateAuthContext } = require("../middleware/authContextCache");
 const passwordSetup = require("../services/passwordSetupService");
+const { issueAndSendInvite } = require("../services/staffInviteService");
 const { runWithTenant } = require("../context/tenantContext");
 const { resolveUsername } = require("../utils/username");
 const {
@@ -17,7 +18,6 @@ const {
     defaultLocationFieldsForRole,
 } = require("../utils/userLocationAccess");
 const { toIdStrings, userHasAllLocations } = require("../utils/locationScope");
-const mailer = require("../services/mailer");
 
 const GYM_ROLES = [
     "Owner",
@@ -297,27 +297,18 @@ const createTenantStaff = async (req, res) => {
         );
 
         let invite = null;
+        let mail = null;
         if (useInvite) {
-            const issued = await passwordSetup.issueToken({
+            const issued = await issueAndSendInvite({
                 userId: user._id,
                 tenantId: tenant._id,
                 email: user.email,
-                purpose: "invite",
+                name: user.name,
+                gymName: tenant.name,
+                kind: "staff",
             });
-            invite = {
-                inviteToken: issued.token,
-                inviteUrl: passwordSetup.relativeUrl(issued.token, user.email),
-            };
-            try {
-                await mailer.sendInvite({
-                    to: user.email,
-                    name: user.name,
-                    gymName: tenant.name,
-                    setupUrl: passwordSetup.absoluteUrl(issued.token, user.email),
-                });
-            } catch (mailErr) {
-                logger.warn("mail", "Staff invite email failed", { error: mailErr.message });
-            }
+            invite = issued.invite;
+            mail = issued.mail;
         }
 
         const staffCount = await User.collection.countDocuments({ tenantId: tenant._id });
@@ -333,15 +324,21 @@ const createTenantStaff = async (req, res) => {
             meta: {
                 role: user.role,
                 invite: Boolean(invite),
+                mailSent: Boolean(mail?.sent),
+                mailSkipped: Boolean(mail?.skipped),
+                mailReason: mail?.reason || null,
                 overStaffQuota: quota.overStaffQuota,
                 actorEmail: req.platformUser.email,
             },
         });
 
         res.status(201).json({
-            message: invite ? "Staff created; invite issued" : "Staff created",
+            message: invite
+                ? (mail?.sent ? "Staff created; invite email sent" : "Staff created; invite issued")
+                : "Staff created",
             user: serializeStaff(user, tenant.ownerUserId),
             invite,
+            mail,
             overStaffQuota: quota.overStaffQuota,
             staffQuotaWarning: quota.staffQuotaWarning,
             staffQuota: { current: quota.current, max: quota.max },
@@ -350,6 +347,61 @@ const createTenantStaff = async (req, res) => {
         if (error.status) return res.status(error.status).json({ message: error.message });
         if (identityUniqueness.replyIfConflict(res, error)) return;
         logger.error("platform", "createTenantStaff failed", { error: error.message });
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
+/**
+ * POST /api/platform/tenants/:id/staff/:userId/resend-invite
+ * Re-issues a password-setup invite and emails the staff member.
+ */
+const resendTenantStaffInvite = async (req, res) => {
+    try {
+        const tenant = await findTenant(req.params.id);
+        if (!tenant) return res.status(404).json({ message: "Tenant not found" });
+
+        const user = await findStaff(tenant._id, req.params.userId);
+        if (!user) return res.status(404).json({ message: "User not found" });
+        if (!user.email) {
+            return res.status(400).json({ message: "Staff member has no email address" });
+        }
+
+        const { invite, mail } = await issueAndSendInvite({
+            userId: user._id,
+            tenantId: tenant._id,
+            email: user.email,
+            name: user.name,
+            gymName: tenant.name,
+            kind: "staff",
+        });
+
+        await AuditLog.create({
+            tenantId: tenant._id,
+            action: "platform_staff_invite_resent",
+            actor: req.platformUser.id,
+            actorRole: "PlatformUser",
+            targetType: "user",
+            targetId: String(user._id),
+            meta: {
+                mailSent: Boolean(mail?.sent),
+                mailSkipped: Boolean(mail?.skipped),
+                mailReason: mail?.reason || null,
+                actorEmail: req.platformUser.email,
+            },
+        });
+
+        res.json({
+            message: mail?.sent
+                ? "Invite email sent"
+                : mail?.skipped
+                    ? "Invite reissued; email was not sent (mail not configured)"
+                    : "Invite reissued; email failed to send",
+            invite,
+            mail,
+            user: serializeStaff(user, tenant.ownerUserId),
+        });
+    } catch (error) {
+        logger.error("platform", "resendTenantStaffInvite failed", { error: error.message });
         res.status(500).json({ message: "Server error", error: error.message });
     }
 };
@@ -644,6 +696,7 @@ module.exports = {
     listTenantStaff,
     getTenantStaffAccess,
     createTenantStaff,
+    resendTenantStaffInvite,
     updateTenantStaff,
     updateTenantStaffAccess,
     deleteTenantStaff,

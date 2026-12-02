@@ -13,19 +13,21 @@ import {
 } from "../controllers/platformLocationController";
 import {
     createTenantStaff,
+    resendTenantStaffInvite,
     deleteTenantStaff,
     updateTenantStaff,
 } from "../controllers/platformStaffAccessController";
 const identityUniqueness = require("../utils/identityUniqueness");
 const passwordUtils = require("../utils/passwordUtils");
 const passwordSetup = require("../services/passwordSetupService");
+const mailer = require("../services/mailer");
 
 vi.mock("../middleware/authContextCache", () => ({
     invalidateAuthContext: vi.fn(),
 }));
 
 vi.mock("../services/mailer", () => ({
-    sendInvite: vi.fn(async () => undefined),
+    sendInvite: vi.fn(async () => ({ skipped: false })),
     sendPasswordReset: vi.fn(async () => undefined),
 }));
 
@@ -79,6 +81,9 @@ describe("Platform locations and staff management", () => {
         vi.restoreAllMocks();
         vi.spyOn(TenantUsage, "findOneAndUpdate").mockResolvedValue({});
         vi.spyOn(sequence, "nextSequence").mockResolvedValue(2);
+        // restoreAllMocks clears vi.mock fns — re-attach mail spies every test.
+        vi.spyOn(mailer, "sendInvite").mockResolvedValue({ skipped: false });
+        vi.spyOn(mailer, "sendPasswordReset").mockResolvedValue(undefined);
     });
 
     describe("Platform locations", () => {
@@ -305,6 +310,165 @@ describe("Platform locations and staff management", () => {
             }));
             expect(audit).toHaveBeenCalledWith(expect.objectContaining({
                 action: "platform_staff_created",
+            }));
+            expect(mailer.sendInvite).not.toHaveBeenCalled();
+        });
+
+        it("creates staff without password, issues invite, and sends email", async () => {
+            const tenant = tenantDoc({ name: "Alpha Gym" });
+            const created = staffDoc({
+                name: "Invitee",
+                email: "invitee@gym.com",
+                username: "invitee",
+                role: "Receptionist",
+                tenantId: tenant._id,
+                canAccessAllLocations: true,
+            });
+
+            vi.spyOn(Tenant, "findById").mockImplementation(() => queryResult(tenant));
+            vi.spyOn(identityUniqueness, "assertEmailAvailable").mockResolvedValue("invitee@gym.com");
+            vi.spyOn(identityUniqueness, "assertPhoneAvailable").mockResolvedValue("201000000099");
+            vi.spyOn(passwordUtils, "normalizeEmail").mockReturnValue("invitee@gym.com");
+            vi.spyOn(passwordUtils, "hashPassword").mockResolvedValue("temp-hash");
+            vi.spyOn(User, "create").mockResolvedValue(created);
+            vi.spyOn(User, "findOne").mockImplementation(() => queryResult(null));
+            User.collection = { countDocuments: vi.fn().mockResolvedValue(1) };
+            vi.spyOn(AuditLog, "create").mockResolvedValue({});
+            vi.spyOn(passwordSetup, "issueToken").mockResolvedValue({
+                token: "raw-invite-token",
+                expiresAt: new Date(Date.now() + 72 * 3600 * 1000),
+                expiresInHours: 72,
+            });
+            vi.spyOn(passwordSetup, "relativeUrl").mockReturnValue(
+                "/auth/setup-password?token=raw-invite-token&email=invitee%40gym.com"
+            );
+            vi.spyOn(passwordSetup, "absoluteUrl").mockReturnValue(
+                "http://localhost:5173/auth/setup-password?token=raw-invite-token&email=invitee%40gym.com"
+            );
+            const res = mockRes();
+            await createTenantStaff({
+                params: { id: tenant._id.toString() },
+                body: {
+                    name: "Invitee",
+                    email: "invitee@gym.com",
+                    mobile_number: "01000000099",
+                    role: "Receptionist",
+                    canAccessAllLocations: true,
+                },
+                platformUser: adminUser,
+            }, res);
+
+            expect(passwordSetup.issueToken).toHaveBeenCalledWith(expect.objectContaining({
+                userId: created._id,
+                tenantId: tenant._id,
+                email: "invitee@gym.com",
+                purpose: "invite",
+            }));
+            expect(mailer.sendInvite).toHaveBeenCalledWith(expect.objectContaining({
+                to: "invitee@gym.com",
+                name: "Invitee",
+                gymName: "Alpha Gym",
+                kind: "staff",
+            }));
+            expect(res.status).toHaveBeenCalledWith(201);
+            expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+                message: "Staff created; invite email sent",
+                invite: expect.objectContaining({
+                    inviteToken: "raw-invite-token",
+                    inviteUrl: expect.stringContaining("/auth/setup-password"),
+                }),
+                mail: expect.objectContaining({ sent: true, skipped: false }),
+            }));
+        });
+
+        it("returns mail.skipped when Brevo is not configured on invite create", async () => {
+            const tenant = tenantDoc({ name: "Beta Gym" });
+            const created = staffDoc({
+                email: "skip@gym.com",
+                role: "Sales",
+                tenantId: tenant._id,
+                canAccessAllLocations: true,
+            });
+
+            vi.spyOn(Tenant, "findById").mockImplementation(() => queryResult(tenant));
+            vi.spyOn(identityUniqueness, "assertEmailAvailable").mockResolvedValue("skip@gym.com");
+            vi.spyOn(identityUniqueness, "assertPhoneAvailable").mockResolvedValue("201000000088");
+            vi.spyOn(passwordUtils, "normalizeEmail").mockReturnValue("skip@gym.com");
+            vi.spyOn(passwordUtils, "hashPassword").mockResolvedValue("temp-hash");
+            vi.spyOn(User, "create").mockResolvedValue(created);
+            vi.spyOn(User, "findOne").mockImplementation(() => queryResult(null));
+            User.collection = { countDocuments: vi.fn().mockResolvedValue(1) };
+            vi.spyOn(AuditLog, "create").mockResolvedValue({});
+            vi.spyOn(passwordSetup, "issueToken").mockResolvedValue({
+                token: "skip-token",
+                expiresInHours: 72,
+            });
+            vi.spyOn(passwordSetup, "relativeUrl").mockReturnValue("/auth/setup-password?token=skip-token");
+            vi.spyOn(passwordSetup, "absoluteUrl").mockReturnValue("http://localhost/auth/setup-password?token=skip-token");
+            mailer.sendInvite.mockResolvedValue({ skipped: true, reason: "brevo_unconfigured" });
+
+            const res = mockRes();
+            await createTenantStaff({
+                params: { id: tenant._id.toString() },
+                body: {
+                    name: "Skip Mail",
+                    email: "skip@gym.com",
+                    mobile_number: "01000000088",
+                    role: "Sales",
+                    password: "",
+                    canAccessAllLocations: true,
+                },
+                platformUser: adminUser,
+            }, res);
+
+            expect(res.status).toHaveBeenCalledWith(201);
+            expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+                message: "Staff created; invite issued",
+                mail: expect.objectContaining({
+                    sent: false,
+                    skipped: true,
+                    reason: "brevo_unconfigured",
+                }),
+                invite: expect.objectContaining({ inviteToken: "skip-token" }),
+            }));
+        });
+
+        it("resends staff invite and reports mail status", async () => {
+            const tenant = tenantDoc({ name: "Gamma Gym" });
+            const coach = staffDoc({
+                name: "Coach",
+                email: "coach@gym.com",
+                role: "Coach",
+                tenantId: tenant._id,
+            });
+
+            vi.spyOn(Tenant, "findById").mockImplementation(() => queryResult(tenant));
+            vi.spyOn(User, "findOne").mockImplementation(() => queryResult(coach));
+            vi.spyOn(AuditLog, "create").mockResolvedValue({});
+            vi.spyOn(passwordSetup, "issueToken").mockResolvedValue({
+                token: "resend-token",
+                expiresInHours: 72,
+            });
+            vi.spyOn(passwordSetup, "relativeUrl").mockReturnValue("/auth/setup-password?token=resend-token");
+            vi.spyOn(passwordSetup, "absoluteUrl").mockReturnValue("http://localhost/auth/setup-password?token=resend-token");
+
+            const res = mockRes();
+            await resendTenantStaffInvite({
+                params: { id: tenant._id.toString(), userId: coach._id.toString() },
+                platformUser: adminUser,
+            }, res);
+
+            expect(mailer.sendInvite).toHaveBeenCalledWith(expect.objectContaining({
+                to: "coach@gym.com",
+                kind: "staff",
+            }));
+            expect(AuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+                action: "platform_staff_invite_resent",
+            }));
+            expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+                message: "Invite email sent",
+                mail: expect.objectContaining({ sent: true }),
+                invite: expect.objectContaining({ inviteToken: "resend-token" }),
             }));
         });
 

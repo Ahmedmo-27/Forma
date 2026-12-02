@@ -477,12 +477,14 @@ describe("Checklist residual Manual → Auto evidence (§5.7, §9A.3–4, §9B.2
             name: payload,
             gymName: `<script>alert(1)</script>`,
             setupUrl: "https://app.forma-official.com/setup?token=abc",
+            kind: "staff",
         });
         expect(mail.html).toContain(escapeHtml(payload));
         expect(mail.html).toContain("&lt;img src=x onerror=alert(1)&gt;");
         expect(mail.html).not.toMatch(/<img\s+src=x\s+onerror=/i);
         expect(mail.html).not.toMatch(/<script>alert\(1\)<\/script>/i);
         expect(mail.html).toContain(escapeHtml("<script>alert(1)</script>"));
+        expect(mail.html).toContain("added as staff");
     });
 
     it("www coming-soon / site-config message is React text, not HTML (§9A.4)", () => {
