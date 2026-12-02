@@ -14,6 +14,7 @@ const {
     FEATURES,
     FEATURE_BY_KEY,
     CATEGORIES,
+    RETIRED_FEATURES,
     catalogEntry,
     registryMeta,
     MODULE_GROUPS,
@@ -111,7 +112,7 @@ function withRegistryMeta(feature) {
 async function getFeatures(_req, res) {
     try {
         await ensureDefaultFeatures();
-        const features = await Feature.find()
+        const features = await Feature.find({ key: { $nin: RETIRED_FEATURES } })
             .populate("rollout.pilotTenantIds", "slug name")
             .sort({ category: 1, name: 1 });
         res.json(features.map(withRegistryMeta));

@@ -2089,7 +2089,49 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
           {packages.map(p => <option key={p._id} value={p._id}>{p.name} — {currency} {fmtNumber(p.price)} ({p.duration ? t(p.duration) : p.duration})</option>)}
         </Select>
         {form.basePackageId && (
-          <div style={{ marginTop: 16 }}>
+          <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {canSharePackages && (
+              <div style={{ padding: '12px 14px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <Switch
+                  label={t('Shared package (2 members)')}
+                  hint={selectedCatalogPkg?.isShared
+                    ? t('This catalog package is shared by default.')
+                    : t('Both holders stay active and share one pool of sessions, freeze days, and invitations.')}
+                  checked={effectiveShared}
+                  onChange={(checked) => set('shareAsShared', Boolean(checked))}
+                  disabled={Boolean(selectedCatalogPkg?.isShared)}
+                />
+                {effectiveShared && (
+                  <>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <Btn type="button" size="xs" variant={form.sharePartnerMode === 'existing' ? 'primary' : 'outline'} onClick={() => set('sharePartnerMode', 'existing')}>{t('System ID')}</Btn>
+                      <Btn type="button" size="xs" variant={form.sharePartnerMode === 'new' ? 'primary' : 'outline'} onClick={() => set('sharePartnerMode', 'new')}>{t('New person')}</Btn>
+                    </div>
+                    {form.sharePartnerMode === 'existing' ? (
+                      <Input
+                        label={t('Share partner system ID')}
+                        value={form.sharePartnerSystemId}
+                        onChange={(e) => set('sharePartnerSystemId', e.target.value)}
+                        placeholder={t('S100')}
+                      />
+                    ) : (
+                      <div className="grid-2">
+                        <Input
+                          label={t('Share partner name')}
+                          value={form.sharePartnerName}
+                          onChange={(e) => set('sharePartnerName', e.target.value)}
+                        />
+                        <Input
+                          label={t('Share partner phone')}
+                          value={form.sharePartnerPhone}
+                          onChange={(e) => set('sharePartnerPhone', e.target.value)}
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
             <PackageFormFields form={form} set={set} allEditable lockStartDate={upgrade} showEndDate endDateOptional />
           </div>
         )}

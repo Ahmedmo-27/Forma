@@ -366,16 +366,20 @@ export default function PackageForm({ form, onChange, errors }) {
         placeholder={t('Optional notes…')} rows={3}
       />
 
-      {canSharePackages && (
-        <div style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
-          <Switch
-            label={t('Shared package (2 members)')}
-            checked={Boolean(form.isShared)}
-            onChange={(checked) => set('isShared', Boolean(checked))}
-            hint={t('Both holders stay active and share one pool of sessions, freeze days, and invitations.')}
-          />
-        </div>
-      )}
+      <div style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+        <Switch
+          label={t('Shared package (2 members)')}
+          checked={Boolean(form.isShared)}
+          onChange={(checked) => {
+            if (!canSharePackages) return;
+            set('isShared', Boolean(checked));
+          }}
+          disabled={!canSharePackages}
+          hint={canSharePackages
+            ? t('Both holders stay active and share one pool of sessions, freeze days, and invitations.')
+            : t('Enable the Shared Packages feature for this gym to use dual-holder packages.')}
+        />
+      </div>
 
       {isGymClassesMode && (
         <div data-walkthrough="package-class-access" style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--border)' }}>

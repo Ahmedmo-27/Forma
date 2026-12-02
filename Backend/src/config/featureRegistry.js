@@ -361,7 +361,7 @@ const FEATURES = [
 ];
 
 /** Feature keys that no longer gate anything. Sync removes them from the catalog and plans. */
-const RETIRED_FEATURES = ["audit"];
+const RETIRED_FEATURES = ["audit", "qa_feature"];
 
 const FEATURE_KEYS = FEATURES.map((feature) => feature.key);
 const FEATURE_KEY_SET = new Set(FEATURE_KEYS);
