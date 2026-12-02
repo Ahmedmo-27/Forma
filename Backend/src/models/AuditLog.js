@@ -32,6 +32,7 @@ const auditLogSchema = new mongoose.Schema({
             "platform_staff_access_updated",
             "platform_staff_updated",
             "platform_staff_created",
+            "platform_staff_invite_resent",
             "platform_staff_deleted",
             "platform_location_created",
             "platform_location_updated",
