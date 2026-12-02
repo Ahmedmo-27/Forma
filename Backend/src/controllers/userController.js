@@ -879,6 +879,30 @@ function buildRepStats(members, repId, now = new Date()) {
     return stats;
 }
 
+/** Monthly revenue attributed to any of the given seller ids (Sales team + manager). */
+function buildTeamMonthlyRevenue(members, sellerIds, now = new Date()) {
+    const idSet = new Set((sellerIds || []).map((id) => String(id)));
+    if (!idSet.size) return 0;
+
+    let monthlyRevenue = 0;
+    const currentMonthKey = monthKey(now);
+
+    members.forEach((member) => {
+        for (const sub of member.subscriptions || []) {
+            const seller = subscriptionSellerId(sub, member);
+            if (!seller || !idSet.has(seller)) continue;
+            const price = subscriptionSalePrice(sub);
+            if (!price) continue;
+            const saleDate = sub.startDate || sub.createdAt;
+            if (monthKey(saleDate) === currentMonthKey) {
+                monthlyRevenue += price;
+            }
+        }
+    });
+
+    return monthlyRevenue;
+}
+
 const getSalesTeam = async (req, res) => {
     try {
         const Member = require("../models/Member");
@@ -940,9 +964,24 @@ const getSalesProfile = async (req, res) => {
             .select("systemId memberId name phones photo status isMember subscriptions assignedSales source createdAt")
             .populate("subscriptions.package", "name price duration activityType");
 
+        const stats = buildRepStats(members, user._id);
+
+        // Sales Manager target progress = whole team revenue (all Sales + this manager).
+        if (user.role === "Sales Manager") {
+            const [salesReps, allMembers] = await Promise.all([
+                User.find({ role: "Sales" }).select("_id").lean(),
+                Member.find({ ...(req.locationFilter || {}) })
+                    .select("assignedSales subscriptions")
+                    .populate("subscriptions.package", "name price duration")
+                    .lean(),
+            ]);
+            const sellerIds = salesReps.map((rep) => rep._id).concat(user._id);
+            stats.monthlyRevenue = buildTeamMonthlyRevenue(allMembers, sellerIds);
+        }
+
         res.json({
             user: formatUserResponse(user),
-            stats: buildRepStats(members, user._id),
+            stats,
             members: members.map((m) => m.toObject()),
         });
     } catch (error) {
@@ -952,8 +991,9 @@ const getSalesProfile = async (req, res) => {
 
 const updateSalesRepTarget = async (req, res) => {
     try {
+        const actorRole = req.user.role;
         const targetEditors = ["Sales Manager", "Owner", "Accountant", "General Manager"];
-        if (!targetEditors.includes(req.user.role)) {
+        if (!targetEditors.includes(actorRole)) {
             return res.status(403).json({ message: "You do not have access to this feature" });
         }
 
@@ -962,8 +1002,16 @@ const updateSalesRepTarget = async (req, res) => {
             return res.status(404).json({ message: "User not found" });
         }
 
-        if (user.role !== "Sales") {
-            return res.status(400).json({ message: "Targets can only be set for sales representatives" });
+        if (user.role === "Sales Manager") {
+            if (!["Owner", "General Manager"].includes(actorRole)) {
+                return res.status(403).json({
+                    message: "Only Owner or General Manager can set sales manager targets",
+                });
+            }
+        } else if (user.role !== "Sales") {
+            return res.status(400).json({
+                message: "Targets can only be set for sales representatives or sales managers",
+            });
         }
 
         const { monthlyTarget } = req.body;

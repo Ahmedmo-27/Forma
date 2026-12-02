@@ -7,13 +7,14 @@ import {
   PageHeader, Card, Spinner, Avatar, Badge,
   EmptyState, Table, fmtDate, Btn, Skeleton, Modal, PasswordInput,
 } from '../../components/ui';
-import { getUserById, getSalesProfile, getCoachProfile, resetUserPassword, resendStaffInvite } from '../../api/endpoints';
+import { getUserById, getSalesProfile, getCoachProfile, resetUserPassword, resendStaffInvite, updateSalesRepTarget } from '../../api/endpoints';
 import UserAreaAccess from '../../components/UserAreaAccess';
 import ChangeRoleField from '../../components/ChangeRoleField';
 import StaffRestrictionControls from '../../components/StaffRestrictionControls';
 import { KeyRound, Mail, Phone, Send } from 'lucide-react';
 import { tr } from '../../i18n/translate';
 import { useI18n } from '../../i18n/useI18n';
+import { useFormat } from '../../i18n/useFormat';
 import { useAuth } from '../../context/AuthContext';
 import { getPasswordStrengthError, PASSWORD_REQUIREMENTS_HINT } from '../../lib/validation';
 
@@ -42,6 +43,7 @@ const ROLE_COLOUR = {
 
 export default function OwnerUserProfile() {
   const { t } = useI18n();
+  const { fmtNumber } = useFormat();
   const { user: currentUser } = useAuth();
   const { id } = useParams();
   const navigate = useNavigate();
@@ -50,6 +52,10 @@ export default function OwnerUserProfile() {
   const [loading, setLoading]   = useState(true);
   const [tab, setTab]           = useState('members');
   const [filter, setFilter]     = useState('all');
+
+  // Sales Manager team target (Owner / GM only)
+  const [targetInput, setTargetInput] = useState('');
+  const [savingTarget, setSavingTarget] = useState(false);
 
   // Reset Password
   const [showResetPwd, setShowResetPwd] = useState(false);
@@ -83,6 +89,7 @@ export default function OwnerUserProfile() {
       }
 
       setProfile(enriched);
+      setTargetInput(String(enriched?.user?.monthlyTarget ?? 0));
     } catch {
       toast.error(t('Failed to load user profile.'));
       navigate('/owner/teams');
@@ -100,6 +107,29 @@ export default function OwnerUserProfile() {
 
   const isSales = ['Sales', 'Sales Manager'].includes(user?.role);
   const isCoach = ['Coach', 'Head Coach'].includes(user?.role);
+  const isSalesManager = user?.role === 'Sales Manager';
+  const canEditSmTarget = isSalesManager && ['Owner', 'General Manager'].includes(currentUser?.role);
+  const smTargetPct = (isSalesManager && user?.monthlyTarget > 0)
+    ? Math.min(100, Math.round(((stats?.monthlyRevenue ?? 0) / user.monthlyTarget) * 100))
+    : null;
+
+  const handleSaveSmTarget = async () => {
+    const target = Number(targetInput);
+    if (isNaN(target) || target < 0) {
+      toast.error(t('Target must be a number >= 0'));
+      return;
+    }
+    setSavingTarget(true);
+    try {
+      await updateSalesRepTarget(id, target);
+      toast.success(t('Target updated'));
+      await load();
+    } catch (e) {
+      toast.error(e.response?.data?.message || t('Failed to update target'));
+    } finally {
+      setSavingTarget(false);
+    }
+  };
 
   const filtered = (() => {
     if (filter === 'all') return members;
@@ -234,6 +264,55 @@ export default function OwnerUserProfile() {
                       <div style={{ fontSize: 9, color: 'var(--t4)', textTransform: 'uppercase', letterSpacing: '0.4px', marginTop: 2 }}>{t(s.l)}</div>
                     </div>
                   ))}
+                </div>
+              )}
+
+              {/* Sales Manager team target — Owner / GM only */}
+              {isSalesManager && (
+                <div style={{ marginTop: stats ? 16 : 0 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--t4)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                      {t('Team Target')}
+                    </span>
+                    {smTargetPct !== null && (
+                      <span dir="ltr" style={{ fontSize: 12, fontWeight: 700, color: smTargetPct >= 100 ? 'var(--green)' : 'var(--t2)', unicodeBidi: 'isolate' }}>
+                        EGP {fmtNumber(stats?.monthlyRevenue ?? 0)} / {fmtNumber(user.monthlyTarget)} — {smTargetPct}%
+                      </span>
+                    )}
+                  </div>
+                  {canEditSmTarget ? (
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: smTargetPct !== null ? 10 : 0 }}>
+                      <input
+                        type="number"
+                        min="0"
+                        value={targetInput}
+                        onChange={(e) => setTargetInput(e.target.value)}
+                        style={{ flex: 1, padding: '6px 10px', fontSize: 13, border: '1px solid var(--border)', borderRadius: 5, fontFamily: 'inherit' }}
+                        placeholder={t('Monthly team target (EGP)')}
+                      />
+                      <Btn size="sm" onClick={handleSaveSmTarget} disabled={savingTarget}>
+                        {savingTarget ? <Spinner size="sm" /> : t('Save')}
+                      </Btn>
+                    </div>
+                  ) : user?.monthlyTarget > 0 ? (
+                    <div style={{ fontSize: 12, color: 'var(--t3)', marginBottom: 10 }}>
+                      {t('Target: EGP {amount}', { amount: fmtNumber(user.monthlyTarget) })}
+                    </div>
+                  ) : null}
+                  {smTargetPct !== null && (
+                    <div style={{ height: 6, background: 'var(--bg)', borderRadius: 3, border: '1px solid var(--border)', overflow: 'hidden' }}>
+                      <div style={{
+                        height: '100%', width: `${smTargetPct}%`, borderRadius: 3,
+                        background: smTargetPct >= 100 ? 'var(--green)' : smTargetPct >= 60 ? 'var(--blue)' : 'var(--amber)',
+                        transition: 'width 0.5s ease',
+                      }} />
+                    </div>
+                  )}
+                  {canEditSmTarget && (
+                    <div style={{ fontSize: 11, color: 'var(--t4)', marginTop: 8 }}>
+                      {t('Progress includes all sales reps plus this manager’s own sales.')}
+                    </div>
+                  )}
                 </div>
               )}
 
