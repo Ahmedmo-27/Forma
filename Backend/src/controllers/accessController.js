@@ -190,25 +190,25 @@ const updateUserAccess = async (req, res) => {
 };
 
 async function getTenantWithPlan(req) {
+    const { populateEntitlement, entitlementFromTenant } = require("../utils/entitlementLoader");
     let tenant = req.tenant;
     if (!tenant && req.user?.tenantId) {
-        tenant = await runAsPlatform(async () => {
-            return await Tenant.findById(req.user.tenantId).populate("planId");
-        });
-    } else if (tenant && (!tenant.planId || !tenant.planId.features) && tenant.planId) {
-        tenant = await runAsPlatform(async () => {
-            return await Tenant.findById(tenant._id || tenant.id).populate("planId");
-        });
+        tenant = await runAsPlatform(async () => populateEntitlement(Tenant.findById(req.user.tenantId)));
+    } else if (tenant && !entitlementFromTenant(tenant)) {
+        tenant = await runAsPlatform(async () =>
+            populateEntitlement(Tenant.findById(tenant._id || tenant.id))
+        );
     }
     return tenant;
 }
 
 async function accessContextForReq(req) {
+    const { entitlementFromTenant } = require("../utils/entitlementLoader");
     const tenant = await getTenantWithPlan(req);
-    const plan = tenant?.planId?.features ? tenant.planId : null;
+    const entitlement = entitlementFromTenant(tenant);
     return {
         roleAccess: tenant?.roleAccess || null,
-        planFeatures: plan ? getEffectiveFeatures(tenant, plan) : null,
+        planFeatures: entitlement ? getEffectiveFeatures(tenant, entitlement) : null,
     };
 }
 

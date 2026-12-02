@@ -63,20 +63,24 @@ function serializeStaff(user, ownerId, tenantId = null) {
 
 async function findTenant(id) {
     if (!isObjectId(id)) return null;
-    return Tenant.findById(id)
-        .select("ownerUserId roleAccess planId featureOverrides billing slug limitOverrides name")
-        .populate("planId");
+    const { populateEntitlement } = require("../utils/entitlementLoader");
+    return populateEntitlement(
+        Tenant.findById(id).select(
+            "ownerUserId roleAccess planId tenantTypeId featureOverrides billing slug limitOverrides name"
+        )
+    );
 }
 
 /**
- * The same plan and role-access context a gym owner sees, so a platform editor
- * greys out areas the gym's plan has switched off and diffs against real defaults.
+ * The same type/plan and role-access context a gym owner sees, so a platform editor
+ * greys out areas the gym's type has switched off and diffs against real defaults.
  */
 function accessContextFor(tenant) {
-    const plan = tenant?.planId?.features ? tenant.planId : null;
+    const { entitlementFromTenant } = require("../utils/entitlementLoader");
+    const entitlement = entitlementFromTenant(tenant);
     return {
         roleAccess: tenant?.roleAccess || null,
-        planFeatures: plan ? getEffectiveFeatures(tenant, plan) : null,
+        planFeatures: entitlement ? getEffectiveFeatures(tenant, entitlement) : null,
     };
 }
 
@@ -93,8 +97,9 @@ async function findStaff(tenantId, userId) {
 }
 
 function staffQuotaSnapshot(tenant, staffCount) {
-    const plan = tenant?.planId?.limits || tenant?.planId?.features ? tenant.planId : null;
-    const limits = getEffectiveLimits(tenant, plan);
+    const { entitlementFromTenant } = require("../utils/entitlementLoader");
+    const entitlement = entitlementFromTenant(tenant);
+    const limits = getEffectiveLimits(tenant, entitlement);
     const maxStaff = limits.maxStaff != null ? limits.maxStaff : 10;
     const overStaffQuota = maxStaff > 0 && staffCount > maxStaff;
     return {

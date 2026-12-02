@@ -58,10 +58,11 @@ const FINANCE_ROLES = ["Sales Manager", "Owner", "General Manager", "Accountant"
 
 function accessContextFor(tenant) {
     if (!tenant) return null;
-    const plan = tenant.planId && Array.isArray(tenant.planId.features) ? tenant.planId : null;
+    const { entitlementFromTenant } = require("../utils/entitlementLoader");
+    const entitlement = entitlementFromTenant(tenant);
     return {
         roleAccess: tenant.roleAccess || null,
-        planFeatures: plan ? getEffectiveFeatures(tenant, plan) : null,
+        planFeatures: entitlement ? getEffectiveFeatures(tenant, entitlement) : null,
     };
 }
 const GENERIC_LOGIN_FAILURE = "Invalid username or password";
@@ -779,9 +780,10 @@ const getMyProfile = async (req, res) => {
 
         let accessContext = null;
         if (req.user?.tenantId) {
-            const tenant = (req.tenant && req.tenant.planId?.features) ? req.tenant : await runAsPlatform(async () => {
-                return await Tenant.findById(req.user.tenantId).populate("planId");
-            });
+            const { populateEntitlement, entitlementFromTenant } = require("../utils/entitlementLoader");
+            const tenant = (req.tenant && entitlementFromTenant(req.tenant))
+                ? req.tenant
+                : await runAsPlatform(async () => populateEntitlement(Tenant.findById(req.user.tenantId)));
             accessContext = accessContextFor(tenant);
         }
         const tenantForLoc = accessContext

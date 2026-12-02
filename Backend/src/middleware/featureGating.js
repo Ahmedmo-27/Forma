@@ -91,6 +91,7 @@ function requireFeature(featureKey) {
                 );
             }
 
+            // Type-first via resolveEntitlementBase: tenantTypeId beats a stale Basic/Gold on req.plan.
             const effectiveFeatures = getEffectiveFeatures(req.tenant, req.plan);
             if (!effectiveFeatures.includes(featureKey)) {
                 return featureForbidden(

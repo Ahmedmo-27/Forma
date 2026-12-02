@@ -17,14 +17,7 @@ async function memberCreatePhoneDecision(phones, { tenantId, locationId }) {
         for: "member",
         tenantId,
     });
-    if (conflict.kind === "user") {
-        return {
-            status: 409,
-            code: "CONFLICT_DUPLICATE",
-            message: "This phone number is already in use.",
-            field: "phone",
-        };
-    }
+    // Staff User phones are ignored on the member path (for: "member" skips User lookup).
     if (conflict.kind === "member") {
         if (memberHasLocation(conflict.doc, locationId)) {
             return {

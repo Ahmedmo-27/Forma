@@ -1,5 +1,6 @@
 /**
  * Populate and attach tenant entitlement base (TenantType preferred, Plan fallback).
+ * Legacy Basic/Gold/Platinum plans are never the base when tenantTypeId is set.
  */
 
 async function populateEntitlement(tenantQuery) {
@@ -28,7 +29,7 @@ function attachEntitlementToReq(req, tenant) {
     req.tenantType = tenant?.tenantTypeId && Array.isArray(tenant.tenantTypeId.features)
         ? tenant.tenantTypeId
         : null;
-    // Keep req.plan as the entitlement base so existing getEffective* callers work.
+    // Keep req.plan as the type-first entitlement base for existing getEffective* callers.
     req.plan = base;
     return base;
 }

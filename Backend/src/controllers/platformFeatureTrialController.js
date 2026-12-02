@@ -218,10 +218,11 @@ async function grantFeatureTrial(req, res) {
                 });
             }
 
-            const tenant = await Tenant.findById(req.params.id).populate("planId");
+            const { populateEntitlement, entitlementFromTenant } = require("../utils/entitlementLoader");
+            const tenant = await populateEntitlement(Tenant.findById(req.params.id));
             if (!tenant) return res.status(404).json({ message: "Tenant not found" });
 
-            const effective = new Set(getEffectiveFeatures(tenant, tenant.planId));
+            const effective = new Set(getEffectiveFeatures(tenant, entitlementFromTenant(tenant)));
             if (effective.has(featureKey)) {
                 return res.status(400).json({
                     code: "FEATURE_ALREADY_ENABLED",

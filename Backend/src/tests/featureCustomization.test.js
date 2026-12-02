@@ -128,6 +128,9 @@ describe("feature registry", () => {
 
 describe("getEffectiveFeatures", () => {
     const plan = { features: ["members", "retail", "tasks"] };
+    const gymType = { key: "gym", features: ["members", "checkin", "coaching", "accounting", "retail"] };
+    const academyType = { key: "academy", features: ["members", "checkin", "retail", "tasks"] };
+    const basicPlan = { key: "basic", features: ["members", "checkin", "packages"] };
     const tenant = (extra = {}) => ({
         _id: new mongoose.Types.ObjectId(),
         featureOverrides: { add: [], remove: [] },
@@ -138,8 +141,23 @@ describe("getEffectiveFeatures", () => {
     beforeEach(() => featureRollout._setRulesForTest([]));
     afterEach(() => featureRollout._setRulesForTest([]));
 
-    it("starts from the plan", () => {
+    it("starts from the plan when no tenant type is set", () => {
         expect(getEffectiveFeatures(tenant(), plan).sort()).toEqual(["members", "retail", "tasks"]);
+    });
+
+    it("prefers gym tenant type over a legacy Basic plan argument", () => {
+        const gym = tenant({ tenantTypeId: gymType, planId: basicPlan });
+        const effective = getEffectiveFeatures(gym, basicPlan);
+        expect(effective).toContain("coaching");
+        expect(effective).toContain("accounting");
+        expect(effective).not.toContain("packages"); // only on Basic, not gym type in this fixture
+    });
+
+    it("blocks coaching for academy type even when a plan arg includes it", () => {
+        const academy = tenant({ tenantTypeId: academyType });
+        const effective = getEffectiveFeatures(academy, { features: ["members", "coaching"] });
+        expect(effective).not.toContain("coaching");
+        expect(effective).toContain("retail");
     });
 
     it("adds and removes per gym", () => {

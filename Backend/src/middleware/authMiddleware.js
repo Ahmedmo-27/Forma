@@ -36,9 +36,10 @@ function staffRestrictionSnapshot(user) {
 
 function attachPlanFeatures(req) {
     const { entitlementFromTenant } = require("../utils/entitlementLoader");
+    // Type-first: never let a cached legacy Plan beat tenantTypeId.
     const base =
-        (req.plan && Array.isArray(req.plan.features) ? req.plan : null) ||
         entitlementFromTenant(req.tenant) ||
+        (req.plan && Array.isArray(req.plan.features) ? req.plan : null) ||
         (req.tenant?.planId && Array.isArray(req.tenant.planId.features) ? req.tenant.planId : null);
     req.plan = base;
     req.tenantType =

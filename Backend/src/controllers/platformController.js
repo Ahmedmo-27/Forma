@@ -108,7 +108,8 @@ const getTenants = async (_req, res) => {
 
 const getTenantById = async (req, res) => {
     try {
-        const tenant = await Tenant.findById(req.params.id).populate("planId");
+        const { populateEntitlement, entitlementFromTenant } = require("../utils/entitlementLoader");
+        const tenant = await populateEntitlement(Tenant.findById(req.params.id));
         if (!tenant) return res.status(404).json({ message: "Tenant not found" });
 
         const [membersCount, staffCount] = await Promise.all([
@@ -116,10 +117,11 @@ const getTenantById = async (req, res) => {
             User.collection.countDocuments({ tenantId: tenant._id }),
         ]);
 
+        const entitlement = entitlementFromTenant(tenant);
         res.json({
             tenant,
-            effectiveFeatures: getEffectiveFeatures(tenant, tenant.planId),
-            limits: getEffectiveLimits(tenant, tenant.planId),
+            effectiveFeatures: getEffectiveFeatures(tenant, entitlement),
+            limits: getEffectiveLimits(tenant, entitlement),
             usage: { members: membersCount, staff: staffCount },
         });
     } catch (err) {

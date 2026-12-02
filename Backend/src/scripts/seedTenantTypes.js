@@ -36,6 +36,7 @@ const GYM_FEATURES = [
     "members",
     "checkin",
     "packages",
+    "shared_packages",
     "pt_tracking",
     "accounting",
     "exception_approvals",
@@ -48,7 +49,7 @@ const GYM_FEATURES = [
     "multi_branches",
     "inbox",
     ...MODULE_KEYS,
-];
+].filter((key) => FEATURE_KEYS.includes(key));
 
 /** Focused Academy subset — no class-heavy / coach-heavy modules. */
 const ACADEMY_FEATURES = [

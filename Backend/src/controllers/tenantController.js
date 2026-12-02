@@ -283,10 +283,13 @@ const updatePackageTransferFee = async (req, res) => {
  */
 const getOnboarding = async (req, res) => {
     try {
-        const tenant = await runAsPlatform(() => Tenant.findById(req.user.tenantId).populate("planId"));
+        const { populateEntitlement, entitlementFromTenant } = require("../utils/entitlementLoader");
+        const tenant = await runAsPlatform(() =>
+            populateEntitlement(Tenant.findById(req.user.tenantId))
+        );
         if (!tenant) return res.status(404).json({ message: "Tenant not found" });
         const { getOnboardingChecklist } = require("../services/onboardingService");
-        res.json(await getOnboardingChecklist(tenant, tenant.planId));
+        res.json(await getOnboardingChecklist(tenant, entitlementFromTenant(tenant)));
     } catch (error) {
         res.status(500).json({ message: error.message || "Server error" });
     }
@@ -295,9 +298,10 @@ const getOnboarding = async (req, res) => {
 const updateMyTenantSettings = async (req, res) => {
     try {
         const tenantId = req.user?.tenantId;
-        const tenant = await runAsPlatform(async () => {
-            return await Tenant.findById(tenantId).populate("planId");
-        });
+        const { populateEntitlement, entitlementFromTenant } = require("../utils/entitlementLoader");
+        const tenant = await runAsPlatform(async () =>
+            populateEntitlement(Tenant.findById(tenantId))
+        );
 
         if (!tenant) {
             return res.status(404).json({ message: "Tenant not found" });
@@ -471,7 +475,7 @@ const updateMyTenantSettings = async (req, res) => {
             User.countDocuments(),
         ]);
 
-        const response = sanitizeTenantResponse(tenant, tenant.planId, {
+        const response = sanitizeTenantResponse(tenant, entitlementFromTenant(tenant), {
             members: membersCount,
             staff: staffCount,
         });
@@ -496,9 +500,10 @@ const uploadTenantLogo = async (req, res) => {
         }
 
         const tenantId = req.user?.tenantId;
-        const tenant = await runAsPlatform(async () => {
-            return await Tenant.findById(tenantId).populate("planId");
-        });
+        const { populateEntitlement, entitlementFromTenant } = require("../utils/entitlementLoader");
+        const tenant = await runAsPlatform(async () =>
+            populateEntitlement(Tenant.findById(tenantId))
+        );
 
         if (!tenant) {
             return res.status(404).json({ message: "Tenant not found" });
@@ -549,7 +554,7 @@ const uploadTenantLogo = async (req, res) => {
             logoKey: filename,
             filename,
             url: `/uploads/${filename}`,
-            tenant: sanitizeTenantResponse(tenant, tenant.planId),
+            tenant: sanitizeTenantResponse(tenant, entitlementFromTenant(tenant)),
         });
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
@@ -566,16 +571,17 @@ const updateRoleAccess = async (req, res) => {
         const parsed = normalizeAreas(req.body?.areas);
         if (parsed.error) return res.status(400).json({ message: parsed.error });
 
-        const tenant = await runAsPlatform(async () => {
-            return await Tenant.findById(req.user.tenantId).populate("planId");
-        });
+        const { populateEntitlement, entitlementFromTenant } = require("../utils/entitlementLoader");
+        const tenant = await runAsPlatform(async () =>
+            populateEntitlement(Tenant.findById(req.user.tenantId))
+        );
         if (!tenant) return res.status(404).json({ message: "Tenant not found" });
 
         let areas = parsed.areas;
         if (req.user.role !== "Owner") {
             const actorAreasList = effectiveAreas(req.user, {
                 roleAccess: tenant.roleAccess || null,
-                planFeatures: getEffectiveFeatures(tenant, tenant.planId),
+                planFeatures: getEffectiveFeatures(tenant, entitlementFromTenant(tenant)),
             });
             const previous = savedAreasFor(tenant.roleAccess, role) || roleDefaults(role);
             const added = areas.filter((key) => !previous.includes(key));

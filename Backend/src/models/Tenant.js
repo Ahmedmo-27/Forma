@@ -424,17 +424,19 @@ tenantSchema.methods.getDecryptedWhatsApp = function () {
 };
 
 /**
- * Entitlement base document: prefer populated TenantType, else legacy Plan.
- * Callers historically pass `plan`; either shape works (features / allowedRoles / limits).
+ * Entitlement base document: TenantType (gym/academy) wins over legacy Plan tiers.
+ * When the tenant has a populated type, caller-supplied planOrType is ignored so
+ * Basic/Gold/Platinum (or a stale auth-cache plan) cannot override the type.
+ * Unmigrated tenants without tenantTypeId still fall back to planId / planOrType.
  */
 function resolveEntitlementBase(tenant, planOrType) {
-    if (planOrType && Array.isArray(planOrType.features)) return planOrType;
     if (tenant?.tenantTypeId && Array.isArray(tenant.tenantTypeId.features)) {
         return tenant.tenantTypeId;
     }
     if (tenant?.planId && Array.isArray(tenant.planId.features)) {
         return tenant.planId;
     }
+    if (planOrType && Array.isArray(planOrType.features)) return planOrType;
     return planOrType || null;
 }
 

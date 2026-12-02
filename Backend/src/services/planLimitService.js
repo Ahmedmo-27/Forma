@@ -59,9 +59,10 @@ async function remainingCapacity(tenantId, limit) {
     const entry = COUNTED_LIMITS.find((item) => item.limit === limit);
     if (!entry) throw new Error(`Unknown counted limit: ${limit}`);
     const Tenant = require("../models/Tenant");
-    const tenant = await runAsPlatform(() => Tenant.findById(tenantId).populate("planId"));
+    const { populateEntitlement, entitlementFromTenant } = require("../utils/entitlementLoader");
+    const tenant = await runAsPlatform(() => populateEntitlement(Tenant.findById(tenantId)));
     if (!tenant) return null;
-    const max = Number(getEffectiveLimits(tenant, tenant.planId)[limit]);
+    const max = Number(getEffectiveLimits(tenant, entitlementFromTenant(tenant))[limit]);
     if (!Number.isFinite(max) || max <= 0) return null;
     const usage = await countTenantUsage(tenantId);
     const current = usage[entry.usage];

@@ -169,6 +169,67 @@ describe("plan entitlements", () => {
         expect(areas).not.toContain("checkin");
     });
 
+    it("uses gym tenant type over a cached Basic plan on attachPlanFeatures", () => {
+        const gymType = {
+            key: "gym",
+            features: ["members", "checkin", "coaching", "accounting", "sales_crm"],
+        };
+        const req = {
+            tenant: {
+                tenantTypeId: gymType,
+                planId: basicPlan,
+                featureOverrides: { add: [], remove: [] },
+            },
+            plan: basicPlan,
+        };
+        attachPlanFeatures(req);
+        expect(req.plan).toBe(gymType);
+        expect(req.planFeatures).toContain("coaching");
+        expect(req.planFeatures).toContain("accounting");
+        expect(req.planFeatures).toContain("sales_crm");
+        expect(req.planFeatures).not.toContain("pt_tracking");
+    });
+
+    it("allows coaching for gym type when requireFeature sees a Basic plan on req", async () => {
+        const gymType = {
+            key: "gym",
+            features: ["members", "checkin", "coaching", "accounting"],
+        };
+        const allowed = mockRes();
+        const allowNext = vi.fn();
+        await requireFeature("coaching")({
+            user: { tenantId: "tenant-1" },
+            tenant: {
+                tenantTypeId: gymType,
+                featureOverrides: { add: [], remove: [] },
+            },
+            plan: basicPlan,
+        }, allowed, allowNext);
+        expect(allowNext).toHaveBeenCalled();
+        expect(allowed.status).not.toHaveBeenCalled();
+
+        const academyType = {
+            key: "academy",
+            features: ["members", "checkin", "retail"],
+        };
+        const denied = mockRes();
+        const denyNext = vi.fn();
+        await requireFeature("coaching")({
+            user: { tenantId: "tenant-1" },
+            tenant: {
+                tenantTypeId: academyType,
+                featureOverrides: { add: [], remove: [] },
+            },
+            plan: { ...basicPlan, features: [...basicPlan.features, "coaching"] },
+        }, denied, denyNext);
+        expect(denyNext).not.toHaveBeenCalled();
+        expect(denied.status).toHaveBeenCalledWith(403);
+        expect(denied.json).toHaveBeenCalledWith(expect.objectContaining({
+            code: "FEATURE_NOT_IN_PLAN",
+            feature: "coaching",
+        }));
+    });
+
     it("returns effective roles on the tenant payload", () => {
         const payload = sanitizeTenantResponse({
             _id: "tenant-1",
