@@ -1,6 +1,5 @@
 import { useNavigate } from 'react-router-dom';
 import {
-  Building2,
   CalendarDays,
   ClipboardList,
   Dumbbell,
@@ -149,9 +148,12 @@ export default function Management() {
           </Section>
         )}
 
-        {(show.salesTeam || show.staff || show.contracts || show.coachTeam || show.coachStaff || show.coachTransfers) && (
+        {(show.teams || show.salesTeam || show.staff || show.contracts || show.coachTeam || show.coachStaff || show.coachTransfers) && (
           <Section title={t('Team & Staff')} sub={t('Team members and staff accounts')}>
-            {show.salesTeam && (
+            {show.teams && (
+              <MgmtCard walkthrough="mgmt-team" icon={Users} title={t('Team')} sub={t('All teams at a glance')} to="/owner/teams" iconBg="#FFF7ED" />
+            )}
+            {show.salesTeam && !show.teams && (
               <MgmtCard walkthrough="mgmt-sales-team" icon={Users} title={t('Sales Team')}  sub={t('Sales team overview & stats')}      to="/sales/team"   iconBg="#FFF7ED" />
             )}
             {show.staff && (
@@ -168,7 +170,7 @@ export default function Management() {
               />
             )}
             {show.coachTeam && (
-              <MgmtCard walkthrough="mgmt-coach-team" icon={Users} title={t('Coach Team')}  sub={t('Coach team overview & stats')}      to="/coach/team"   iconBg="#FFF7ED" />
+              <MgmtCard walkthrough="mgmt-coach-team" icon={Users} title={t('Coaches Team')}  sub={t('Coaches team overview & stats')}      to="/coach/team"   iconBg="#FFF7ED" />
             )}
             {show.coachStaff && (
               <MgmtCard walkthrough="mgmt-create-coach" icon={UserRound} title={t('Create Coach Account')} sub={t('Create a new coach account')} to="/coach/staff" iconBg="#FFF7ED" />
@@ -179,14 +181,9 @@ export default function Management() {
           </Section>
         )}
 
-        {(show.teams || show.accessControl) && (
+        {show.accessControl && (
           <Section title={t('Admin')} sub={user?.role === 'Owner' ? t('Owner tools and staff access') : t('Staff access for your team')}>
-            {show.teams && (
-              <MgmtCard walkthrough="mgmt-teams" icon={Building2} title={t('Teams Overview')} sub={t('All teams at a glance')}           to="/owner/teams"  iconBg="#F5F3FF" />
-            )}
-            {show.accessControl && (
-              <MgmtCard walkthrough="mgmt-access" icon={Shield} title={t('Access Control')} sub={t('Manage role defaults, staff roles, and individual permissions')} to="/management/access" iconBg="#F5F3FF" />
-            )}
+            <MgmtCard walkthrough="mgmt-access" icon={Shield} title={t('Access Control')} sub={t('Manage role defaults, staff roles, and individual permissions')} to="/management/access" iconBg="#F5F3FF" />
           </Section>
         )}
 

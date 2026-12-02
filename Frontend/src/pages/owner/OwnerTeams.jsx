@@ -5,8 +5,7 @@ import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
 import { PageHeader, Spinner, EmptyState, Avatar, Pagination } from '../../components/ui';
-import { getSalesTeam, getCoachTeam } from '../../api/endpoints';
-import api from '../../api/axios';
+import { getSalesTeam, getCoachTeam, getAllTeams } from '../../api/endpoints';
 import { tr } from '../../i18n/translate';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
@@ -16,8 +15,9 @@ const DEFAULT_PAGE_SIZE = 12;
 const PAGE_SIZE_OPTIONS = [12, 24, 48];
 
 const TABS = [
+  { id: 'management',   label: tr('Management') },
   { id: 'sales',        label: tr('Sales') },
-  { id: 'coach',        label: tr('Coach') },
+  { id: 'coach',        label: tr('Coaches') },
   { id: 'accountant',   label: tr('Accountant') },
   { id: 'receptionist', label: tr('Receptionist') },
 ];
@@ -28,7 +28,8 @@ export default function OwnerTeams() {
   const navigate = useNavigate();
   const { hasFeature } = useTenant();
 
-  const [tab, setTab]               = useState('sales');
+  const [tab, setTab]               = useState('management');
+  const [managers, setManagers]     = useState([]);
   const [salesTeam, setSalesTeam]   = useState([]);
   const [coachTeam, setCoachTeam]   = useState([]);
   const [accountants, setAccountants] = useState([]);
@@ -54,19 +55,22 @@ export default function OwnerTeams() {
     setLoading(true);
     try {
       const coachingEnabled = hasFeature('coaching');
-      const [stRes, ctRes, staffRes] = await Promise.allSettled([
+      const [stRes, ctRes, allRes] = await Promise.allSettled([
         getSalesTeam(),
         coachingEnabled ? getCoachTeam() : Promise.resolve({ data: { team: [] } }),
-        api.get('/users/receptionists'),
+        getAllTeams(),
       ]);
 
       if (stRes.status === 'fulfilled') setSalesTeam(stRes.value.data.team ?? []);
-      if (ctRes.status === 'fulfilled') setCoachTeam(ctRes.value.data.team ?? []);
+      if (ctRes.status === 'fulfilled') {
+        setCoachTeam((ctRes.value.data.team ?? []).filter(u => u.role === 'Coach'));
+      }
 
-      if (staffRes.status === 'fulfilled') {
-        const all = staffRes.value.data.receptionists ?? [];
-        setReceptionists(all.filter(u => u.role === 'Receptionist'));
-        setAccountants(all.filter(u => u.role === 'Accountant'));
+      if (allRes.status === 'fulfilled') {
+        const data = allRes.value.data ?? {};
+        setManagers(data.managers ?? []);
+        setAccountants(data.acc ?? []);
+        setReceptionists(data.rece ?? []);
       }
     } catch {
       toast.error(t('Failed to load team data'));
@@ -79,11 +83,12 @@ export default function OwnerTeams() {
   useLocationEffect(() => { setPage(1); }, []);
 
   const currentList = useMemo(() => ({
+    management:   managers,
     sales:        salesTeam,
     coach:        coachTeam,
     accountant:   accountants,
     receptionist: receptionists,
-  }[tab] ?? []), [tab, salesTeam, coachTeam, accountants, receptionists]);
+  }[tab] ?? []), [tab, managers, salesTeam, coachTeam, accountants, receptionists]);
 
   const totalPages = Math.max(1, Math.ceil(currentList.length / pageSize));
 
@@ -106,6 +111,7 @@ export default function OwnerTeams() {
   };
 
   const counts = {
+    management:   managers.length,
     sales:        salesTeam.length,
     coach:        coachTeam.length,
     accountant:   accountants.length,

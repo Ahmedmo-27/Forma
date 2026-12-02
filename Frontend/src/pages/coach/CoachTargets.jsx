@@ -10,7 +10,7 @@ import { tr } from '../../i18n/translate';
 
 export default function CoachTargets() {
   const { t } = useI18n();
-  usePageTitle(t('Coach Team'));
+  usePageTitle(t('Coaches Team'));
   const navigate = useNavigate();
 
   const [team, setTeam]       = useState([]);
@@ -35,7 +35,7 @@ export default function CoachTargets() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="coach-team-header" title={t('Coach Team')} />
+      <PageHeader walkthrough="coach-team-header" title={t('Coaches Team')} />
 
       <div className="page-wrap" data-walkthrough="coach-team-board" style={{ paddingTop: 20, paddingBottom: 32 }}>
 

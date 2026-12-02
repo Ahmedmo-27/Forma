@@ -147,10 +147,10 @@ export const SCENARIO_FIND = {
       'Sales Manager': { kind: 'management', card: 'Attendance', target: 'mgmt-attendance', section: 'Operations' },
     },
   },
-  'coach-team': { kind: 'management', card: 'Coach Team', target: 'mgmt-coach-team', section: 'Team & Staff' },
+  'coach-team': { kind: 'management', card: 'Coaches Team', target: 'mgmt-coach-team', section: 'Team & Staff' },
   'coach-targets': {
     kind: 'management',
-    card: 'Coach Team',
+    card: 'Coaches Team',
     target: 'mgmt-coach-team',
     section: 'Team & Staff',
     extraDescription: 'Open a coach team view, then use Targets when your role can set them.',
@@ -193,7 +193,7 @@ export const SCENARIO_FIND = {
   analytics: { kind: 'tab', tab: 'Analytics' },
   management: { kind: 'tab', tab: 'Management' },
   'owner-dashboard': { kind: 'tab', tab: 'Dashboard' },
-  teams: { kind: 'management', card: 'Teams Overview', target: 'mgmt-teams', section: 'Admin' },
+  teams: { kind: 'management', card: 'Team', target: 'mgmt-team', section: 'Team & Staff' },
   'access-control': {
     kind: 'tab',
     tab: 'Access',
@@ -220,7 +220,15 @@ export const SCENARIO_FIND = {
   'member-checkins': { kind: 'tab', tab: 'Members', extraDescription: 'Open a member, then use Check-ins.' },
   'member-activity': { kind: 'tab', tab: 'Members', extraDescription: 'Open a member, then use Activity.' },
 
-  'sales-team': { kind: 'management', card: 'Sales Team', target: 'mgmt-sales-team', section: 'Team & Staff' },
+  'sales-team': {
+    kind: 'management',
+    card: 'Sales Team',
+    target: 'mgmt-sales-team',
+    section: 'Team & Staff',
+    byRole: {
+      Owner: { card: 'Team', target: 'mgmt-team', section: 'Team & Staff' },
+    },
+  },
   'create-staff': { kind: 'management', card: 'Create Staff Account', target: 'mgmt-create-staff', section: 'Team & Staff' },
   'quick-transfer': { kind: 'management', card: 'Quick Transfer', target: 'mgmt-quick-transfer', section: 'Members' },
   'my-subscriptions': {
@@ -247,6 +255,9 @@ export const SCENARIO_FIND = {
     target: 'mgmt-sales-team',
     section: 'Team & Staff',
     extraDescription: 'Open a sales rep from the team list to see their profile.',
+    byRole: {
+      Owner: { card: 'Team', target: 'mgmt-team', section: 'Team & Staff' },
+    },
   },
   'receptionist-profile': {
     kind: 'management',
@@ -254,19 +265,22 @@ export const SCENARIO_FIND = {
     target: 'mgmt-sales-team',
     section: 'Team & Staff',
     extraDescription: 'Receptionists appear with the sales team tools when your role can open them.',
+    byRole: {
+      Owner: { card: 'Team', target: 'mgmt-team', section: 'Team & Staff' },
+    },
   },
   'coach-profile': {
     kind: 'management',
-    card: 'Coach Team',
+    card: 'Coaches Team',
     target: 'mgmt-coach-team',
     section: 'Team & Staff',
     extraDescription: 'Open a coach from the team list to see their profile.',
   },
   'roster-profile': {
     kind: 'management',
-    card: 'Teams Overview',
-    target: 'mgmt-teams',
-    section: 'Admin',
+    card: 'Team',
+    target: 'mgmt-team',
+    section: 'Team & Staff',
     extraDescription: 'Open someone from All teams to see their roster profile.',
   },
 };
