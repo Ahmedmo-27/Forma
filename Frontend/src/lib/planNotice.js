@@ -1,10 +1,13 @@
 /** Subscription prompts shown in the tenant app: overdue payment, trial ending, caps nearly used. */
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WARN_RATIO = 0.8;
+// Branches are intentionally omitted: every gym has a Main location, multi-branch
+// is plan-gated, and create-time guards already block over-quota adds. Surfacing
+// branch caps here produced noisy dashboard banners even for gyms that never
+// manage locations day-to-day.
 const CAPS = [
   { key: 'members', limit: 'maxMembers', noun: 'members' },
   { key: 'staff', limit: 'maxStaff', noun: 'staff accounts' },
-  { key: 'branches', limit: 'maxBranches', noun: 'branches' },
 ];
 
 function todayKey() {
@@ -74,9 +77,6 @@ export function pickPlanNotice(tenant, now = new Date()) {
     const max = Number(limits[cap.limit]);
     const used = Number(usage[cap.key]) || 0;
     if (!Number.isFinite(max) || max <= 0) continue;
-    // Every gym starts with one location. Don't treat the default single
-    // branch as "at the branch cap" until they actually add more.
-    if (cap.key === 'branches' && used <= 1) continue;
     const ratio = used / max;
     if (ratio >= WARN_RATIO && (!worst || ratio > worst.ratio)) worst = { ...cap, used, max, ratio };
   }

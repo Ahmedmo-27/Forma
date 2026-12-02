@@ -69,26 +69,26 @@ describe('pickPlanNotice', () => {
     expect(pickPlanNotice({ ...base, limits: { maxMembers: null, maxStaff: -1 }, usage: { members: 9999, staff: 99 } }, NOW)).toBeNull();
   });
 
-  it('does not treat the default single branch as a full branch cap', () => {
+  it('never surfaces branch-cap notices in the plan banner', () => {
     expect(
       pickPlanNotice(
         { ...base, usage: { members: 10, staff: 2, branches: 1 }, limits: { maxMembers: 300, maxStaff: 15, maxBranches: 1 } },
         NOW
       )
     ).toBeNull();
-  });
 
-  it('still warns once a gym has started adding branches and hits the cap', () => {
-    const full = pickPlanNotice(
-      { ...base, usage: { members: 10, staff: 2, branches: 2 }, limits: { maxMembers: 300, maxStaff: 15, maxBranches: 2 } },
-      NOW
-    );
-    expect(full).toMatchObject({ kind: 'cap_full_branches', tone: 'danger' });
+    expect(
+      pickPlanNotice(
+        { ...base, usage: { members: 10, staff: 2, branches: 6 }, limits: { maxMembers: 300, maxStaff: 15, maxBranches: 6 } },
+        NOW
+      )
+    ).toBeNull();
 
-    const over = pickPlanNotice(
-      { ...base, usage: { members: 10, staff: 2, branches: 3 }, limits: { maxMembers: 300, maxStaff: 15, maxBranches: 2 } },
-      NOW
-    );
-    expect(over).toMatchObject({ kind: 'cap_over_branches', tone: 'danger' });
+    expect(
+      pickPlanNotice(
+        { ...base, usage: { members: 10, staff: 2, branches: 8 }, limits: { maxMembers: 300, maxStaff: 15, maxBranches: 6 } },
+        NOW
+      )
+    ).toBeNull();
   });
 });
