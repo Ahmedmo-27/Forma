@@ -20,6 +20,7 @@ export const getSalesUsers   = () => api.get('/users/sales');
 export const getReceptionists = () => api.get('/users/receptionists');
 export const getSalesTeam    = () => api.get('/users/team');
 export const getSalesProfile = (id) => api.get(`/users/team/${id}`);
+export const getAllTeams     = () => api.get('/users/allTeams');
 export const updateMyProfile = (data) => api.patch('/users/me', data);
 export const checkUsernameAvailable = (username) =>
   api.get('/users/username-available', {
@@ -27,6 +28,7 @@ export const checkUsernameAvailable = (username) =>
     skipGlobalError: true,
   });
 export const resetUserPassword = (id, newPassword) => api.patch(`/users/${id}/reset-password`, { newPassword });
+export const resendStaffInvite = (id) => api.post(`/users/${id}/resend-invite`);
 export const lockStaffUser = (id, reason) =>
   api.patch(`/users/${id}/lock`, reason ? { reason } : {});
 export const suspendStaffUser = (id, data) =>

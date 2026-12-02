@@ -156,7 +156,7 @@ export default function CoachStaff() {
           toast(
             mail?.skipped
               ? t('Invite created, but email was not sent (mail not configured).')
-              : t('Invite created, but the email failed to send. Ask them to use forgot password, or resend from platform.')
+              : t('Invite created, but the email failed to send. Open their profile to resend the invite or set a password.')
           );
         }
       } else {

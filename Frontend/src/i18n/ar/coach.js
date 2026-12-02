@@ -59,7 +59,7 @@ const AR = {
   'Leave blank to email an invite so they set their own password.': 'اتركه فارغًا لإرسال دعوة بالبريد لتعيين كلمة المرور.',
   'Invite email sent.': 'تم إرسال دعوة تعيين كلمة المرور.',
   'Invite created, but email was not sent (mail not configured).': 'تم إنشاء الدعوة لكن لم يُرسل البريد (إعداد البريد غير مكتمل).',
-  'Invite created, but the email failed to send. Ask them to use forgot password, or resend from platform.': 'تم إنشاء الدعوة لكن فشل إرسال البريد. اطلب منهم استخدام نسيت كلمة المرور، أو أعد الإرسال من المنصة.',
+  'Invite created, but the email failed to send. Open their profile to resend the invite or set a password.': 'تم إنشاء الدعوة لكن فشل إرسال البريد. افتح ملفهم لإعادة إرسال الدعوة أو تعيين كلمة مرور.',
   'Choose whether this coach can view data for all branches or only selected ones.': 'حدد ما إذا كان بإمكان هذا المدرب عرض بيانات كل الفروع أو فروع محددة فقط.',
 
   // Coach team

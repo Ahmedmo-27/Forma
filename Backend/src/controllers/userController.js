@@ -7,7 +7,7 @@ const logger = require("../utils/logger");
 const { hashPassword, verifyPassword, normalizeEmail, validatePasswordStrength, bumpTokenVersion } = require("../utils/passwordUtils");
 const crypto = require("crypto");
 const passwordSetup = require("../services/passwordSetupService");
-const { issueAndSendInvite } = require("../services/staffInviteService");
+const staffInviteService = require("../services/staffInviteService");
 const { invalidateAuthContext } = require("../middleware/authContextCache");
 const {
     maybeClearExpiredSuspension,
@@ -1188,7 +1188,7 @@ const createStaffUser = async (req, res) => {
                     { reason: "staff create invite gym name" }
                 ))?.name
                 || "your gym";
-            const issued = await issueAndSendInvite({
+            const issued = await staffInviteService.issueAndSendInvite({
                 userId: user._id,
                 tenantId: req.user.tenantId,
                 email: user.email,
@@ -1798,7 +1798,7 @@ const getTeamsPage = async (req, res) => {
         );
 
         const coach = formatted.filter(
-            (user) => user.role === "Head Coach" || user.role === "Coach"
+            (user) => user.role === "Coach"
         );
 
         const acc = formatted.filter(
@@ -1810,7 +1810,7 @@ const getTeamsPage = async (req, res) => {
         );
 
         const managers = formatted.filter(
-            (user) => user.role === "General Manager" || user.role === "Owner"
+            (user) => user.role === "General Manager" || user.role === "Owner" || user.role === "Head Coach"
         );
 
         res.status(200).json({
@@ -2016,6 +2016,76 @@ const resetUserPassword = async (req, res) => {
     }
 };
 
+/**
+ * POST /api/users/:id/resend-invite
+ * Re-issues a password-setup invite email (same privilege gate as reset-password).
+ */
+const resendStaffInvite = async (req, res) => {
+    try {
+        const target = await User.findById(req.params.id).select("name email role tenantId");
+        if (!target) return res.status(404).json({ message: "User not found" });
+
+        const denied = resetPasswordDenied(req.user.role, target.role);
+        if (denied) {
+            return res.status(403).json({ message: denied });
+        }
+
+        if (!target.email) {
+            return res.status(400).json({ message: "Staff member has no email address" });
+        }
+
+        const gymName = req.tenant?.name
+            || (await runAsPlatform(
+                () => Tenant.findById(req.user.tenantId).select("name"),
+                { reason: "staff resend invite gym name" }
+            ))?.name
+            || "your gym";
+
+        const { invite, mail } = await staffInviteService.issueAndSendInvite({
+            userId: target._id,
+            tenantId: req.user.tenantId,
+            email: target.email,
+            name: target.name,
+            gymName,
+            kind: "staff",
+        });
+
+        await writeAudit({
+            action: "staff_invite_resent",
+            actor: req.user.id,
+            actorRole: req.user.role,
+            targetType: "user",
+            targetId: target._id,
+            meta: {
+                mailSent: Boolean(mail?.sent),
+                mailSkipped: Boolean(mail?.skipped),
+                mailReason: mail?.reason || null,
+            },
+            req,
+        });
+
+        logger.auth("info", "Staff invite resent", {
+            actorId: req.user.id,
+            targetId: target._id.toString(),
+            mailSent: Boolean(mail?.sent),
+            mailReason: mail?.reason || null,
+        });
+
+        res.json({
+            message: mail?.sent
+                ? "Invite email sent"
+                : mail?.skipped
+                    ? "Invite reissued; email was not sent (mail not configured)"
+                    : "Invite reissued; email failed to send",
+            invite,
+            mail,
+        });
+    } catch (error) {
+        logger.auth("error", "resendStaffInvite error", { error: error.message });
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
 
 const checkUsernameAvailability = async (req, res) => {
     try {
@@ -2151,6 +2221,7 @@ module.exports = {
     checkUsernameAvailability,
     updateMyProfile,
     resetUserPassword,
+    resendStaffInvite,
     lockStaffUser,
     suspendStaffUser,
     unlockStaffUser,

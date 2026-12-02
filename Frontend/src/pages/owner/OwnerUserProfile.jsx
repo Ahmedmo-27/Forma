@@ -7,11 +7,11 @@ import {
   PageHeader, Card, Spinner, Avatar, Badge,
   EmptyState, Table, fmtDate, Btn, Skeleton, Modal,
 } from '../../components/ui';
-import { getUserById, getSalesProfile, getCoachProfile, resetUserPassword } from '../../api/endpoints';
+import { getUserById, getSalesProfile, getCoachProfile, resetUserPassword, resendStaffInvite } from '../../api/endpoints';
 import UserAreaAccess from '../../components/UserAreaAccess';
 import ChangeRoleField from '../../components/ChangeRoleField';
 import StaffRestrictionControls from '../../components/StaffRestrictionControls';
-import { KeyRound, Mail, Phone } from 'lucide-react';
+import { KeyRound, Mail, Phone, Send } from 'lucide-react';
 import { tr } from '../../i18n/translate';
 import { useI18n } from '../../i18n/useI18n';
 import { useAuth } from '../../context/AuthContext';
@@ -56,6 +56,7 @@ export default function OwnerUserProfile() {
   const [newPwd,       setNewPwd]       = useState('');
   const [confirmPwd,   setConfirmPwd]   = useState('');
   const [resettingPwd, setResettingPwd] = useState(false);
+  const [resendingInvite, setResendingInvite] = useState(false);
 
   usePageTitle(profile?.user?.name ?? t('User Profile'));
 
@@ -131,9 +132,40 @@ export default function OwnerUserProfile() {
         </div>
       }>
         {!loading && profile?.user && (
-          <Btn variant="outline" size="sm" onClick={() => { setNewPwd(''); setConfirmPwd(''); setShowResetPwd(true); }}>
-            <KeyRound size={14} aria-hidden /> {t('Reset Password')}
-          </Btn>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {profile.user.email && (
+              <Btn
+                variant="outline"
+                size="sm"
+                disabled={resendingInvite}
+                onClick={async () => {
+                  setResendingInvite(true);
+                  try {
+                    const res = await resendStaffInvite(id);
+                    const mail = res.data?.mail;
+                    if (mail?.sent) {
+                      toast.success(t('Invite email sent'));
+                    } else if (mail?.skipped) {
+                      toast.success(t('Invite reissued'));
+                      toast(t('Invite created, but email was not sent (mail not configured).'));
+                    } else {
+                      toast.success(t('Invite reissued'));
+                      toast(t('Invite created, but the email failed to send. You can set a password for them instead.'));
+                    }
+                  } catch (e) {
+                    toast.error(e.response?.data?.message ?? t('Could not resend invite'));
+                  } finally {
+                    setResendingInvite(false);
+                  }
+                }}
+              >
+                {resendingInvite ? <Spinner size="sm" /> : <><Send size={14} aria-hidden /> {t('Resend invite')}</>}
+              </Btn>
+            )}
+            <Btn variant="outline" size="sm" onClick={() => { setNewPwd(''); setConfirmPwd(''); setShowResetPwd(true); }}>
+              <KeyRound size={14} aria-hidden /> {t('Reset Password')}
+            </Btn>
+          </div>
         )}
       </PageHeader>
 

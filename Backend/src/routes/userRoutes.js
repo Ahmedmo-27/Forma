@@ -27,6 +27,7 @@ const {
     updateStaffMobile,
     getReceptionistTeam,
     resetUserPassword,
+    resendStaffInvite,
     lockStaffUser,
     suspendStaffUser,
     unlockStaffUser,
@@ -101,6 +102,7 @@ router.patch("/:id/coach-abilities", protect, authorizeRoles("Head Coach", "Owne
 router.patch("/:id/phone-privacy", protect, authorizeRoles("Sales Manager", "Owner", "General Manager"), autoInvalidate(["users"]), updatePhonePrivacy);
 router.patch("/:id/mobile", protect, authorizeRoles("Sales Manager", "Owner"), autoInvalidate(["users"]), updateStaffMobile);
 router.patch("/:id/reset-password", protect, allowRoles("staff", "Owner", "General Manager", "Sales Manager", "Head Coach"), requireFeature("staff_management"), autoInvalidate(["users"]), resetUserPassword);
+router.post("/:id/resend-invite", protect, allowRoles("staff", "Owner", "General Manager", "Sales Manager", "Head Coach"), requireFeature("staff_management"), resendStaffInvite);
 router.patch("/:id/lock", protect, authorizeRoles("Owner", "General Manager"), requireFeature("staff_management"), validate(blockStaffSchema), autoInvalidate(["users"]), lockStaffUser);
 router.patch("/:id/suspend", protect, authorizeRoles("Owner", "General Manager"), requireFeature("staff_management"), validate(suspendStaffSchema), autoInvalidate(["users"]), suspendStaffUser);
 router.patch("/:id/unlock", protect, authorizeRoles("Owner", "General Manager"), requireFeature("staff_management"), autoInvalidate(["users"]), unlockStaffUser);
