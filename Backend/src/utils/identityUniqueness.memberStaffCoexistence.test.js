@@ -95,16 +95,11 @@ describe("member/staff phone coexistence", () => {
         });
     });
 
-    it("staff identity (for: user) still conflicts with members anywhere", async () => {
+    it("staff identity (for: user) allows phones that exist only as members", async () => {
         mockFindOne(User, null);
-        mockFindOne(Member, {
-            _id: new mongoose.Types.ObjectId(),
-            tenantId: new mongoose.Types.ObjectId(),
-        });
+        const memberSpy = vi.spyOn(Member, "findOne");
 
-        await expect(assertPhoneAvailable("01055556666")).rejects.toMatchObject({
-            statusCode: 409,
-            field: "phone",
-        });
+        await expect(assertPhoneAvailable("01055556666")).resolves.toBe("201055556666");
+        expect(memberSpy).not.toHaveBeenCalled();
     });
 });

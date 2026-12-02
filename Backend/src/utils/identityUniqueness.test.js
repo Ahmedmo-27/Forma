@@ -47,16 +47,11 @@ describe("global identity uniqueness", () => {
         });
     }
 
-    it("rejects a phone already used by a member when checking staff identity", async () => {
+    it("allows a phone already used by a member when checking staff identity", async () => {
         mockFindOne(User, null);
-        mockFindOne(Member, { _id: new mongoose.Types.ObjectId() });
-        await expect(assertPhoneAvailable("01012345678")).rejects.toMatchObject({
-            statusCode: 409,
-            field: "phone",
-        });
-        expect(Member.findOne).toHaveBeenCalledWith(expect.objectContaining({
-            $or: expect.any(Array),
-        }));
+        const memberSpy = vi.spyOn(Member, "findOne");
+        await expect(assertPhoneAvailable("01012345678")).resolves.toBe("201012345678");
+        expect(memberSpy).not.toHaveBeenCalled();
     });
 
     it("allows the same member phone in another tenant", async () => {
@@ -120,8 +115,16 @@ describe("global identity uniqueness", () => {
             tenantId,
         });
 
-        const memberId = new mongoose.Types.ObjectId();
+        // Staff identity ignores members entirely.
         mockFindOne(User, null);
+        const memberSpy = vi.spyOn(Member, "findOne");
+        await expect(findPhoneConflict("01012345678")).resolves.toMatchObject({
+            kind: null,
+            phoneKey: "201012345678",
+        });
+        expect(memberSpy).not.toHaveBeenCalled();
+
+        const memberId = new mongoose.Types.ObjectId();
         mockFindOne(Member, {
             _id: memberId,
             tenantId,
@@ -129,7 +132,7 @@ describe("global identity uniqueness", () => {
             name: "Ahmed",
             locationId: new mongoose.Types.ObjectId(),
         });
-        await expect(findPhoneConflict("01012345678")).resolves.toMatchObject({
+        await expect(findPhoneConflict("01012345678", { for: "member", tenantId })).resolves.toMatchObject({
             kind: "member",
             phoneKey: "201012345678",
             tenantId,

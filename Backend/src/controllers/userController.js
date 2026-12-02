@@ -1038,13 +1038,7 @@ const createStaffUser = async (req, res) => {
                 field: "phone",
             });
         }
-        if (phoneConflict.kind === "member") {
-            return res.status(409).json({
-                code: "CONFLICT_DUPLICATE",
-                message: "This phone number is already in use.",
-                field: "phone",
-            });
-        }
+        // Member phones (any tenant) may coexist with staff — same as member-create vs staff.
 
         const emailOwner = await runAsPlatform(
             () => User.findOne({ email: normalizedEmail }).select("_id name tenantId"),

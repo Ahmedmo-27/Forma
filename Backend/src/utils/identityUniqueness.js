@@ -118,6 +118,8 @@ async function assertEmailAvailable(email, { excludeUserId, excludePlatformUserI
  * Look up who holds a phone.
  * Staff (User) phones are always checked globally (reported as kind "user").
  * Member phones: when `for: "member"` and `tenantId` are set, only that tenant's members count.
+ * When `for: "user"` (staff identity), members are not looked up — staff and members may share
+ * a phone across tenants (and even within one gym).
  * Returns { kind: null| "user"|"member", phoneKey, doc?, tenantId? }.
  * Callers using for: "member" should ignore kind "user" — staff may also be members elsewhere.
  */
@@ -138,7 +140,7 @@ async function findPhoneConflict(phone, {
     const candidates = phoneCandidates(phone);
     const { User, Member } = models();
     return unscoped(async () => {
-        // Member flows only care about same-tenant members; staff User phones may coexist.
+        // Staff identity: only other Users conflict. Members may coexist with staff.
         if (purpose !== "member") {
             const userQuery = {
                 $or: [
@@ -152,8 +154,10 @@ async function findPhoneConflict(phone, {
             if (user) {
                 return { kind: "user", phoneKey, doc: user, tenantId: user.tenantId || null };
             }
+            return { kind: null, phoneKey, doc: null, tenantId: null };
         }
 
+        // Member flows only care about same-tenant members; staff User phones may coexist.
         const memberQuery = {
             $or: [
                 { phoneKey: { $in: candidates } },
@@ -162,7 +166,7 @@ async function findPhoneConflict(phone, {
         };
         if (excludeMemberId) memberQuery._id = { $ne: excludeMemberId };
         // Member phones are unique per gym; cross-tenant member dupes are allowed.
-        if (purpose === "member" && tenantId) {
+        if (tenantId) {
             memberQuery.tenantId = tenantId;
         }
         const member = await Member.findOne(memberQuery)
@@ -178,7 +182,7 @@ async function findPhoneConflict(phone, {
 /**
  * @param {string} phone
  * @param {{ excludeUserId?, excludeMemberId?, tenantId?, for?: "user"|"member" }} [options]
- *   - for: "user" (default) — any User or Member anywhere conflicts (staff identity)
+ *   - for: "user" (default) — any staff User anywhere conflicts; Member phones do not
  *   - for: "member" — Member only conflicts in the same tenantId; staff User phones do not conflict
  */
 async function assertPhoneAvailable(phone, {
@@ -202,7 +206,8 @@ async function assertPhoneAvailable(phone, {
         return conflict.phoneKey;
     }
 
-    if (conflict.kind) throw duplicateError("phone");
+    // Staff identity: only other staff Users block.
+    if (conflict.kind === "user") throw duplicateError("phone");
     return conflict.phoneKey;
 }
 
