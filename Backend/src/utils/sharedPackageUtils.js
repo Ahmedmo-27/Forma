@@ -1,5 +1,5 @@
 /**
- * Shared dual-holder package helpers — pooled sessions / freeze / invitations.
+ * Shared dual-holder package helpers — pooled sessions / class credits / freeze / invitations.
  */
 const SharedPackageGroup = require("../models/SharedPackageGroup");
 const Member = require("../models/Member");
@@ -10,6 +10,12 @@ const {
     subscriptionPackageTerms,
     isClosedSubscription,
 } = require("./subscriptionUtils");
+const {
+    hasClassPool,
+    classCreditLimit,
+    includesOpenGym,
+    UNLIMITED_CLASS_CREDITS,
+} = require("./classPackageUtils");
 
 function tenantHasSharedPackages(tenant, plan) {
     const features = getEffectiveFeatures(tenant, plan) || [];
@@ -131,6 +137,65 @@ async function burnSharedSubscriptionSession(member, sub) {
 
     let completed = false;
     if ((Number(group.sessionsUsed) || 0) >= limit) {
+        group.subscriptionStatus = "completed";
+        await group.save();
+        completed = true;
+    }
+
+    applyGroupPoolToMember(member, group);
+    await syncHoldersFromGroup(group, { skipMemberId: member._id });
+    return { handled: true, ok: true, completed, group };
+}
+
+/**
+ * Consume one class credit from the shared pool (same pattern as session burns).
+ * Unlimited class packages do not increment the counter.
+ */
+async function burnSharedClassCredit(member, sub) {
+    if (!isSharedSubscription(sub)) {
+        return { handled: false };
+    }
+    if (!hasClassPool(sub)) {
+        return {
+            handled: true,
+            ok: false,
+            message: "Cannot check in — this package does not open any classes",
+        };
+    }
+
+    const limit = classCreditLimit(sub);
+    if (limit >= UNLIMITED_CLASS_CREDITS) {
+        const group = await loadSharedGroup(sub.sharedGroupId);
+        if (!group || ["cancelled", "completed"].includes(group.subscriptionStatus)) {
+            return {
+                handled: true,
+                ok: false,
+                message: "Cannot check in — this shared package has no class sessions left",
+            };
+        }
+        applyGroupPoolToMember(member, group);
+        return { handled: true, ok: true, completed: false, group };
+    }
+
+    const group = await SharedPackageGroup.findOneAndUpdate(
+        {
+            _id: sub.sharedGroupId,
+            subscriptionStatus: { $nin: ["cancelled", "completed"] },
+            classCreditsUsed: { $lt: limit },
+        },
+        { $inc: { classCreditsUsed: 1 } },
+        { new: true }
+    );
+    if (!group) {
+        return {
+            handled: true,
+            ok: false,
+            message: "Cannot check in — this shared package has no class sessions left",
+        };
+    }
+
+    let completed = false;
+    if ((Number(group.classCreditsUsed) || 0) >= limit && !includesOpenGym(sub)) {
         group.subscriptionStatus = "completed";
         await group.save();
         completed = true;
@@ -494,6 +559,7 @@ module.exports = {
     loadSharedGroup,
     syncHoldersFromGroup,
     burnSharedSubscriptionSession,
+    burnSharedClassCredit,
     debitSharedFreezeDays,
     debitSharedInvitation,
     getSharedPoolUsage,

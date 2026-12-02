@@ -9,9 +9,12 @@ const {
     assertTransferAllowedForSubscription,
     tenantHasSharedPackages,
     applyGroupPoolToMember,
+    burnSharedClassCredit,
 } = require("../utils/sharedPackageUtils");
 const { buildPackageSnapshot } = require("../utils/packageSnapshot");
 const { FEATURE_KEYS } = require("../config/featureRegistry");
+const SharedPackageGroup = require("../models/SharedPackageGroup");
+const Member = require("../models/Member");
 
 describe("shared packages feature registry", () => {
     it("registers shared_packages feature key", () => {
@@ -160,6 +163,176 @@ describe("academy seed includes shared_packages", () => {
         const source = fs.readFileSync(seedPath, "utf8");
         expect(source).toMatch(/ACADEMY_FEATURES[\s\S]*"shared_packages"/);
         expect(source).toMatch(/"shared_packages"/);
+    });
+});
+
+describe("burnSharedClassCredit", () => {
+    beforeEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("does not handle non-shared subscriptions", async () => {
+        const result = await burnSharedClassCredit(
+            { _id: new mongoose.Types.ObjectId() },
+            {
+                packageSnapshot: {
+                    includesOpenGym: false,
+                    opensCategoryIds: [String(new mongoose.Types.ObjectId())],
+                    classCredits: 8,
+                },
+                classCreditsUsed: 0,
+            }
+        );
+        expect(result).toEqual({ handled: false });
+    });
+
+    it("pools class credits on the shared group and syncs both holders", async () => {
+        const memberId = new mongoose.Types.ObjectId();
+        const partnerId = new mongoose.Types.ObjectId();
+        const groupId = new mongoose.Types.ObjectId();
+        const categoryId = new mongoose.Types.ObjectId();
+        const snapshot = {
+            name: "Shared Studio",
+            includesOpenGym: false,
+            opensCategoryIds: [String(categoryId)],
+            classCredits: 8,
+        };
+        const member = {
+            _id: memberId,
+            freezeDaysUsed: 0,
+            invitationsUsed: 0,
+            subscriptions: [{
+                subscriptionId: 10,
+                sharedGroupId: groupId,
+                classCreditsUsed: 0,
+                packageSnapshot: snapshot,
+                subscriptionStatus: "active",
+            }],
+            markModified: vi.fn(),
+        };
+        const partner = {
+            _id: partnerId,
+            freezeDaysUsed: 0,
+            invitationsUsed: 0,
+            subscriptions: [{
+                subscriptionId: 11,
+                sharedGroupId: groupId,
+                classCreditsUsed: 0,
+                packageSnapshot: snapshot,
+                subscriptionStatus: "active",
+            }],
+            markModified: vi.fn(),
+            save: vi.fn().mockResolvedValue(true),
+        };
+        const updatedGroup = {
+            _id: groupId,
+            classCreditsUsed: 1,
+            sessionsUsed: 0,
+            freezeDaysUsed: 0,
+            invitationsUsed: 0,
+            subscriptionStatus: "active",
+            holders: [
+                { member: memberId, shareRole: "primary", subscriptionId: 10 },
+                { member: partnerId, shareRole: "secondary", subscriptionId: 11 },
+            ],
+            save: vi.fn().mockResolvedValue(true),
+        };
+
+        vi.spyOn(SharedPackageGroup, "findOneAndUpdate").mockResolvedValue(updatedGroup);
+        vi.spyOn(Member, "findById").mockResolvedValue(partner);
+
+        const result = await burnSharedClassCredit(member, member.subscriptions[0]);
+
+        expect(result.handled).toBe(true);
+        expect(result.ok).toBe(true);
+        expect(result.completed).toBe(false);
+        expect(SharedPackageGroup.findOneAndUpdate).toHaveBeenCalledWith(
+            expect.objectContaining({
+                _id: groupId,
+                classCreditsUsed: { $lt: 8 },
+            }),
+            { $inc: { classCreditsUsed: 1 } },
+            { new: true }
+        );
+        expect(member.subscriptions[0].classCreditsUsed).toBe(1);
+        expect(partner.subscriptions[0].classCreditsUsed).toBe(1);
+        expect(partner.save).toHaveBeenCalled();
+    });
+
+    it("rejects when the shared class-credit pool is exhausted", async () => {
+        const groupId = new mongoose.Types.ObjectId();
+        const member = {
+            _id: new mongoose.Types.ObjectId(),
+            subscriptions: [{
+                subscriptionId: 10,
+                sharedGroupId: groupId,
+                classCreditsUsed: 8,
+                packageSnapshot: {
+                    includesOpenGym: false,
+                    opensCategoryIds: [String(new mongoose.Types.ObjectId())],
+                    classCredits: 8,
+                },
+            }],
+        };
+
+        vi.spyOn(SharedPackageGroup, "findOneAndUpdate").mockResolvedValue(null);
+
+        const result = await burnSharedClassCredit(member, member.subscriptions[0]);
+
+        expect(result).toEqual({
+            handled: true,
+            ok: false,
+            message: "Cannot check in — this shared package has no class sessions left",
+        });
+    });
+
+    it("completes the shared group when class credits are exhausted and open gym is off", async () => {
+        const memberId = new mongoose.Types.ObjectId();
+        const partnerId = new mongoose.Types.ObjectId();
+        const groupId = new mongoose.Types.ObjectId();
+        const snapshot = {
+            name: "Shared Studio",
+            includesOpenGym: false,
+            opensCategoryIds: [String(new mongoose.Types.ObjectId())],
+            classCredits: 2,
+        };
+        const member = {
+            _id: memberId,
+            freezeDaysUsed: 0,
+            invitationsUsed: 0,
+            subscriptions: [{
+                subscriptionId: 10,
+                sharedGroupId: groupId,
+                classCreditsUsed: 1,
+                packageSnapshot: snapshot,
+                subscriptionStatus: "active",
+            }],
+            markModified: vi.fn(),
+        };
+        const updatedGroup = {
+            _id: groupId,
+            classCreditsUsed: 2,
+            sessionsUsed: 0,
+            freezeDaysUsed: 0,
+            invitationsUsed: 0,
+            subscriptionStatus: "active",
+            holders: [
+                { member: memberId, shareRole: "primary", subscriptionId: 10 },
+                { member: partnerId, shareRole: "secondary", subscriptionId: 11 },
+            ],
+            save: vi.fn().mockResolvedValue(true),
+        };
+
+        vi.spyOn(SharedPackageGroup, "findOneAndUpdate").mockResolvedValue(updatedGroup);
+        vi.spyOn(Member, "findById").mockResolvedValue(null);
+
+        const result = await burnSharedClassCredit(member, member.subscriptions[0]);
+
+        expect(result.ok).toBe(true);
+        expect(result.completed).toBe(true);
+        expect(updatedGroup.subscriptionStatus).toBe("completed");
+        expect(updatedGroup.save).toHaveBeenCalled();
+        expect(member.subscriptions[0].subscriptionStatus).toBe("completed");
     });
 });
 

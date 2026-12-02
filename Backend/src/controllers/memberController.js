@@ -93,6 +93,7 @@ const {
     resolveSharePartner,
     enrollSharedOnMembers,
     burnSharedSubscriptionSession,
+    burnSharedClassCredit,
     debitSharedFreezeDays,
     debitSharedInvitation,
     closeSharedGroupWithPartner,
@@ -259,7 +260,10 @@ async function recordClassAttendance(req, res, { query, deskLoc, now }) {
         member.status = "active";
     }
 
-    const burn = burnClassCredit(currentSub);
+    const sharedClassBurn = await burnSharedClassCredit(member, currentSub);
+    const burn = sharedClassBurn.handled
+        ? sharedClassBurn
+        : burnClassCredit(currentSub);
     if (!burn.ok) {
         return res.status(400).json({ message: burn.message });
     }
