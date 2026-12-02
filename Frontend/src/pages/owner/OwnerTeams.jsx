@@ -61,7 +61,9 @@ export default function OwnerTeams() {
         getAllTeams(),
       ]);
 
-      if (stRes.status === 'fulfilled') setSalesTeam(stRes.value.data.team ?? []);
+      if (stRes.status === 'fulfilled') {
+        setSalesTeam((stRes.value.data.team ?? []).filter(u => u.role === 'Sales'));
+      }
       if (ctRes.status === 'fulfilled') {
         setCoachTeam((ctRes.value.data.team ?? []).filter(u => u.role === 'Coach'));
       }

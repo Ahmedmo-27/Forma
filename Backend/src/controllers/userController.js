@@ -1794,7 +1794,7 @@ const getTeamsPage = async (req, res) => {
             .map((u) => formatUserResponse(u));
 
         const sales = formatted.filter(
-            (user) => user.role === "Sales Manager" || user.role === "Sales"
+            (user) => user.role === "Sales"
         );
 
         const coach = formatted.filter(
@@ -1810,7 +1810,11 @@ const getTeamsPage = async (req, res) => {
         );
 
         const managers = formatted.filter(
-            (user) => user.role === "General Manager" || user.role === "Owner" || user.role === "Head Coach"
+            (user) =>
+                user.role === "General Manager"
+                || user.role === "Owner"
+                || user.role === "Head Coach"
+                || user.role === "Sales Manager"
         );
 
         res.status(200).json({
