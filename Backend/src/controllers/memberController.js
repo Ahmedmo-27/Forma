@@ -6,7 +6,12 @@ const Package = require("../models/Package");
 const User = require("../models/User");
 const ProfileView = require("../models/ProfileView");
 const { hasAccess, hasExplicitGrant } = require("../utils/accessControl");
-const { attachCurrentPackage, cairoDayBounds, dayKey, addLocalDays } = require("../utils/revenueUtils");
+const { attachCurrentPackage, cairoDayBounds, dayKey, addLocalDays, CAIRO_ZONE } = require("../utils/revenueUtils");
+const {
+    attachPackageCheckInToSession,
+    packageNameFromSubscriptions,
+    isPackageClassLog,
+} = require("../utils/classSessionAttendance");
 const { findMemberByIdentifier, buildMemberFilter } = require("../utils/memberLookup");
 const { userCanAccessLocation, forbidIfOutOfLocationScope } = require("../utils/locationScope");
 const { calcEndDate } = require("../utils/packageDuration");
@@ -281,28 +286,22 @@ async function recordClassAttendance(req, res, { query, deskLoc, now }) {
         return res.status(400).json({ message: burn.message });
     }
 
-    const entry = {
-        _id: new mongoose.Types.ObjectId(),
-        type: "check-in",
-        text: `Member checked in · class · ${cls.name}`,
-        createdBy: req.user.id,
-        createdAt: now,
-        locationId: deskLoc.locationId || null,
-        classId: cls._id,
-        className: cls.name,
-    };
-    member.userlog.push(entry);
-    if (typeof member.markModified === "function") member.markModified("subscriptions");
-    await member.save();
-
-    const savedEntry = member.userlog[member.userlog.length - 1];
-    const pkgName = currentSub?.packageSnapshot?.name || currentSub?.package?.name || null;
+    const pkgName = currentSub?.packageSnapshot?.name
+        || (currentSub?.package && typeof currentSub.package === "object" ? currentSub.package.name : null)
+        || null;
     const left = classCreditsLeft(currentSub);
     const limit = classCreditLimit(currentSub);
 
-    // Keep the scheduled-class roster in sync so session attendance shows package check-ins.
+    let timeZone = CAIRO_ZONE;
     try {
-        await attachPackageCheckInToSession({
+        const tenant = await Tenant.findById(req.user.tenantId).select("settings.locale.timezone").lean();
+        if (tenant?.settings?.locale?.timezone) timeZone = tenant.settings.locale.timezone;
+    } catch (_) { /* keep Cairo default */ }
+
+    // Keep the scheduled-class roster in sync so session attendance shows package check-ins.
+    let attachedSession = null;
+    try {
+        attachedSession = await attachPackageCheckInToSession({
             classId: cls._id,
             locationId: deskLoc.locationId || null,
             member,
@@ -310,6 +309,7 @@ async function recordClassAttendance(req, res, { query, deskLoc, now }) {
             subscriptionId: currentSub?._id || null,
             sessionId: req.body?.sessionId || null,
             now,
+            timeZone,
         });
     } catch (attachErr) {
         logger.warn("members", "Class session roster was not updated after package check-in", {
@@ -318,6 +318,25 @@ async function recordClassAttendance(req, res, { query, deskLoc, now }) {
             memberId: String(member._id),
         });
     }
+
+    const entry = {
+        _id: new mongoose.Types.ObjectId(),
+        type: "check-in",
+        text: `Member checked in · class · ${cls.name}`,
+        createdBy: req.user.id,
+        createdAt: now,
+        locationId: deskLoc.locationId || attachedSession?.locationId || null,
+        classId: cls._id,
+        className: cls.name,
+        packageName: pkgName || "",
+        subscriptionId: currentSub?._id || null,
+        sessionId: attachedSession?._id || null,
+    };
+    member.userlog.push(entry);
+    if (typeof member.markModified === "function") member.markModified("subscriptions");
+    await member.save();
+
+    const savedEntry = member.userlog[member.userlog.length - 1];
 
     publishLive(req.user.tenantId, {
         type: "check-in",
@@ -341,65 +360,6 @@ async function recordClassAttendance(req, res, { query, deskLoc, now }) {
             subscriptionStatus: currentSub.subscriptionStatus,
         } : {}),
     });
-}
-
-/**
- * Find the matching scheduled session (explicit id, else nearest overlapping window)
- * and record the member as a package attendee when not already on the roster.
- */
-async function attachPackageCheckInToSession({
-    classId,
-    locationId,
-    member,
-    packageName,
-    subscriptionId,
-    sessionId,
-    now,
-}) {
-    let session = null;
-    if (sessionId && mongoose.Types.ObjectId.isValid(String(sessionId))) {
-        session = await ClassSession.findOne({
-            _id: sessionId,
-            classId,
-            status: "scheduled",
-        });
-    }
-
-    if (!session) {
-        const windowStart = new Date(now.getTime() - 2 * 60 * 60 * 1000);
-        const windowEnd = new Date(now.getTime() + 3 * 60 * 60 * 1000);
-        const baseFilter = {
-            classId,
-            status: "scheduled",
-            startAt: { $lte: windowEnd },
-            endAt: { $gte: windowStart },
-        };
-        if (locationId) {
-            session = await ClassSession.findOne({ ...baseFilter, locationId }).sort({ startAt: 1 });
-        }
-        if (!session) {
-            session = await ClassSession.findOne(baseFilter).sort({ startAt: 1 });
-        }
-    }
-
-    if (!session) return null;
-
-    const already = (session.attendees || []).some(
-        (a) => a.memberId && String(a.memberId) === String(member._id)
-    );
-    if (already) return session;
-
-    session.attendees.push({
-        memberId: member._id,
-        memberName: member.name || "",
-        method: "package",
-        packageName: packageName || "",
-        subscriptionId: subscriptionId || null,
-        dropInId: null,
-        checkedInAt: now,
-    });
-    await session.save();
-    return session;
 }
 
 // ─── Helper: purchased terms of the package that covers right now ─────────────
@@ -1046,6 +1006,7 @@ const getMemberClassActivity = async (req, res) => {
             const attendee = (session.attendees || []).find(
                 (a) => a.memberId && String(a.memberId) === String(member._id)
             );
+            const checkedInAt = attendee?.checkedInAt || attendee?.createdAt || session.startAt;
             return {
                 sessionId: session._id,
                 startAt: session.startAt,
@@ -1055,47 +1016,122 @@ const getMemberClassActivity = async (req, res) => {
                 locationId: session.locationId?._id || session.locationId,
                 locationName: session.locationId?.name || "",
                 method: attendee?.method || "package",
-                packageName: attendee?.packageName || "",
+                packageName: attendee?.packageName
+                    || packageNameFromSubscriptions(member.subscriptions, checkedInAt, session.classId?._id || session.classId)
+                    || "",
                 dropInId: attendee?.dropInId || null,
-                checkedInAt: attendee?.checkedInAt || attendee?.createdAt || session.startAt,
+                checkedInAt,
             };
         });
 
-        // Older package class check-ins only lived on userlog; surface them when not already on a roster.
+        // Package class check-ins that never landed on a roster (or predate roster sync).
         const sessionKeys = new Set(
             classAttendance.map((row) => {
                 const classKey = row.classId ? String(row.classId) : "";
-                const day = row.checkedInAt ? new Date(row.checkedInAt).toISOString().slice(0, 10) : "";
+                const day = row.checkedInAt ? dayKey(row.checkedInAt) : "";
                 return `${classKey}|${day}`;
             })
         );
-        const logOnly = (member.userlog || [])
-            .filter((log) => log.type === "check-in" && log.classId)
+        // Also suppress log rows already linked by sessionId.
+        const linkedSessionIds = new Set(
+            classAttendance.map((row) => (row.sessionId ? String(row.sessionId) : "")).filter(Boolean)
+        );
+
+        const orphanLogs = (member.userlog || [])
+            .filter(isPackageClassLog)
             .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
             .filter((log) => {
-                const day = log.createdAt ? new Date(log.createdAt).toISOString().slice(0, 10) : "";
+                if (log.sessionId && linkedSessionIds.has(String(log.sessionId))) return false;
+                const day = log.createdAt ? dayKey(log.createdAt) : "";
                 const key = `${String(log.classId)}|${day}`;
                 if (sessionKeys.has(key)) return false;
-                // Drop-in check-ins already appear via DropIn / session method drop_in
-                if (String(log.text || "").toLowerCase().includes("drop-in")) return false;
                 sessionKeys.add(key);
                 return true;
             })
-            .slice(0, limit)
-            .map((log) => ({
-                sessionId: null,
+            .slice(0, limit);
+
+        // Resolve branch names from log.locationId and/or a same-day ClassSession.
+        const orphanClassIds = [...new Set(orphanLogs.map((log) => String(log.classId)).filter(Boolean))];
+        const dayKeys = [...new Set(orphanLogs.map((log) => (log.createdAt ? dayKey(log.createdAt) : "")).filter(Boolean))];
+        const dayBounds = dayKeys.length
+            ? cairoDayBounds(dayKeys.reduce((a, b) => (a < b ? a : b)), dayKeys.reduce((a, b) => (a > b ? a : b)))
+            : null;
+
+        const sameDaySessions = (orphanClassIds.length && dayBounds)
+            ? await ClassSession.find({
+                classId: { $in: orphanClassIds },
+                status: { $ne: "cancelled" },
+                startAt: { $gte: dayBounds.start, $lte: dayBounds.end },
+            })
+                .populate("locationId", "name")
+                .select("classId locationId startAt")
+                .lean()
+            : [];
+
+        const orphanLocationIds = [...new Set(
+            orphanLogs
+                .map((log) => (log.locationId ? String(log.locationId) : null))
+                .filter(Boolean)
+        )];
+        const locationNameById = new Map();
+        if (orphanLocationIds.length) {
+            const locations = await Location.find({ _id: { $in: orphanLocationIds } })
+                .select("name")
+                .lean();
+            for (const loc of locations) {
+                locationNameById.set(String(loc._id), loc.name || "");
+            }
+        }
+
+        const logOnly = orphanLogs.map((log) => {
+            let locId = log.locationId || null;
+            let locationName = locId ? (locationNameById.get(String(locId)) || "") : "";
+            let sessionId = log.sessionId || null;
+
+            const candidates = sameDaySessions.filter((s) => {
+                if (String(s.classId) !== String(log.classId)) return false;
+                if (dayKey(s.startAt) !== dayKey(log.createdAt)) return false;
+                if (locId && s.locationId && String(s.locationId._id || s.locationId) !== String(locId)) {
+                    return false;
+                }
+                return true;
+            });
+            const nearest = candidates.length
+                ? candidates.reduce((best, s) => {
+                    if (!best) return s;
+                    const bestDiff = Math.abs(new Date(best.startAt) - new Date(log.createdAt));
+                    const diff = Math.abs(new Date(s.startAt) - new Date(log.createdAt));
+                    return diff < bestDiff ? s : best;
+                }, null)
+                : null;
+
+            if (nearest) {
+                sessionId = sessionId || nearest._id;
+                if (!locId && nearest.locationId) {
+                    locId = nearest.locationId._id || nearest.locationId;
+                    locationName = nearest.locationId?.name || locationName;
+                } else if (locId && !locationName && nearest.locationId?.name) {
+                    locationName = nearest.locationId.name;
+                }
+            }
+
+            return {
+                sessionId,
                 startAt: log.createdAt,
                 endAt: log.createdAt,
                 classId: log.classId,
                 className: log.className || "",
-                locationId: log.locationId || null,
-                locationName: "",
+                locationId: locId,
+                locationName: locationName || "",
                 method: "package",
-                packageName: "",
+                packageName: log.packageName
+                    || packageNameFromSubscriptions(member.subscriptions, log.createdAt, log.classId)
+                    || "",
                 dropInId: null,
                 checkedInAt: log.createdAt,
                 source: "userlog",
-            }));
+            };
+        });
 
         const mergedAttendance = [...classAttendance, ...logOnly]
             .sort((a, b) => new Date(b.checkedInAt || b.startAt) - new Date(a.checkedInAt || a.startAt))

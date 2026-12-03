@@ -62,6 +62,23 @@ const logSchema = new mongoose.Schema({
         default: null,
         trim: true,
     },
+    // Snapshot of the membership package used for a class package check-in
+    packageName: {
+        type: String,
+        default: "",
+        trim: true,
+        maxlength: 160,
+    },
+    subscriptionId: {
+        type: mongoose.Schema.Types.ObjectId,
+        default: null,
+    },
+    // Linked ClassSession when the check-in was attached to a roster
+    sessionId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "ClassSession",
+        default: null,
+    },
 }, { timestamps: true });
 
 const freezeSchema = new mongoose.Schema({

@@ -6,6 +6,7 @@ const Tenant = require("../models/Tenant");
 const { isGymClassesMode } = require("../utils/gymMode");
 const { TIME_RE, parseHhMm, dateKeyInZone, zonedLocalDateTimeUtc } = require("../utils/scheduleTime");
 const { addLocalDays } = require("../services/bi/time");
+const { mergePackageLogsIntoSessionAttendance } = require("../utils/classSessionAttendance");
 const {
     DEFAULT_HORIZON_DAYS,
     rematerializeSeriesFuture,
@@ -528,6 +529,8 @@ const cancelSession = async (req, res) => {
 
 /**
  * Session detail with attendance rows (drop-in vs package + package name).
+ * Backfills package check-ins from member userlogs when the roster missed them
+ * (e.g. early check-in before the old ±2h/3h overlap window).
  * GET /api/schedule/sessions/:id
  */
 const getSession = async (req, res) => {
@@ -535,7 +538,7 @@ const getSession = async (req, res) => {
         const gate = await assertGymClasses(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
-        const session = await ClassSession.findById(req.params.id)
+        let session = await ClassSession.findById(req.params.id)
             .populate("classId", "name allowDropIn dropInPrice")
             .populate("locationId", "name locationId")
             .populate("coachIds", "name role")
@@ -545,6 +548,24 @@ const getSession = async (req, res) => {
 
         if (!session) {
             return res.status(404).json({ message: "Session not found" });
+        }
+
+        try {
+            const merged = await mergePackageLogsIntoSessionAttendance(session, {
+                timeZone: gate.timeZone,
+                persist: true,
+            });
+            if (merged.added > 0) {
+                session = await ClassSession.findById(req.params.id)
+                    .populate("classId", "name allowDropIn dropInPrice")
+                    .populate("locationId", "name locationId")
+                    .populate("coachIds", "name role")
+                    .populate("seriesId", "dayOfWeek startTimeLocal")
+                    .populate("attendees.dropInId", "amount paymentMethod guestName note createdAt")
+                    .lean();
+            }
+        } catch (_) {
+            // Attendance still returns from the stored roster if backfill fails.
         }
 
         const attendance = (session.attendees || []).map((row) => ({

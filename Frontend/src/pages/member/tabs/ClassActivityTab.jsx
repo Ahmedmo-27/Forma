@@ -99,8 +99,12 @@ export default function ClassActivityTab({ memberId }) {
             <EmptyState message={t('No class attendance recorded yet')} />
           ) : (
             <Table headers={[t('When'), t('Class'), t('Branch'), t('Type'), t('Package')]}>
-              {classAttendance.map((row) => (
-                <tr key={row.sessionId} className="tbl-row" style={{ borderBottom: '1px solid var(--border)' }}>
+              {classAttendance.map((row, idx) => (
+                <tr
+                  key={row.sessionId || `${row.classId || 'class'}-${row.checkedInAt || row.startAt || idx}`}
+                  className="tbl-row"
+                  style={{ borderBottom: '1px solid var(--border)' }}
+                >
                   <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)', whiteSpace: 'nowrap' }}>
                     {fmtDateTime(row.checkedInAt || row.startAt)}
                   </td>
