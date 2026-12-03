@@ -6,6 +6,7 @@ import { PageHeader, Card, Btn, Spinner } from '../../components/ui';
 import usePageTitle from '../../hooks/usePageTitle';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
+import { tr } from '../../i18n/translate';
 import {
   confirmMigrationDraft,
   getMigrationAssignees,
@@ -13,14 +14,118 @@ import {
   getMigrationJob,
   patchMigrationDraft,
 } from '../../api/endpoints';
-import { AlertTriangle, Check, Circle, CircleDot } from 'lucide-react';
+import { AlertTriangle, Check, Circle, CircleDot, Plus } from 'lucide-react';
 
 const COLUMN_ROLES = [
   'ignore', 'date', 'name', 'phone', 'offer', 'amount', 'branch', 'salesman', 'coach', 'gender', 'source',
   'email', 'role', 'status', 'duration', 'freeze', 'sessions', 'packageName', 'startDate', 'endDate',
   'locationCode', 'productName', 'sku', 'stock', 'category', 'receipt', 'paymentMethod', 'items',
-  'className', 'capacity',
+  'className', 'capacity', 'promotions', 'freePt', 'invitations', 'discount', 'nationalId', 'birthdate', 'notes',
 ];
+
+const STAFF_ROLE_OPTIONS = [
+  'Owner', 'General Manager', 'Sales Manager', 'Sales', 'Head Coach', 'Coach', 'Receptionist', 'Accountant', 'Retail',
+];
+
+const PAYMENT_OPTIONS = ['cash', 'card', 'wallet'];
+const GENDER_OPTIONS = ['', 'male', 'female'];
+const SOURCE_OPTIONS = ['', 'Social media', 'Walk in', 'Word of mouth', 'referral', 'sales call', 'data entry', 'others'];
+
+const ENTITY_COLUMNS = {
+  locations: [
+    { key: 'name', label: tr('Location Name'), type: 'text', minWidth: 160 },
+    { key: 'locationCode', label: tr('Location ID'), type: 'text', minWidth: 110 },
+  ],
+  staff: [
+    { key: 'name', label: tr('Name'), type: 'text', minWidth: 140 },
+    { key: 'email', label: tr('Email'), type: 'text', minWidth: 170, dir: 'ltr' },
+    { key: 'role', label: tr('Role'), type: 'select', options: STAFF_ROLE_OPTIONS, minWidth: 120 },
+    { key: 'phone', label: tr('Phone'), type: 'text', minWidth: 120, dir: 'ltr' },
+    { key: 'branch', label: tr('Branch'), type: 'text', minWidth: 130 },
+  ],
+  packages: [
+    { key: 'name', label: tr('Package Name'), type: 'text', minWidth: 150 },
+    { key: 'duration', label: tr('Duration'), type: 'text', minWidth: 100 },
+    { key: 'amount', label: tr('Price'), type: 'number', width: 90 },
+    { key: 'freezeDays', label: tr('Freeze Days'), type: 'number', width: 80 },
+    { key: 'sessionLimit', label: tr('Sessions'), type: 'number', width: 80 },
+    { key: 'freePtSessions', label: tr('Free PT'), type: 'number', width: 80 },
+    { key: 'invitationLimit', label: tr('Invitations'), type: 'number', width: 80 },
+    { key: 'renewalDiscountPercent', label: tr('Discount %'), type: 'number', width: 85 },
+    { key: 'promotions', label: tr('Promotions'), type: 'text', minWidth: 180 },
+    { key: 'description', label: tr('Notes'), type: 'text', minWidth: 150 },
+  ],
+  classes: [
+    { key: 'name', label: tr('Class Name'), type: 'text', minWidth: 150 },
+    { key: 'category', label: tr('Category'), type: 'text', minWidth: 120 },
+    { key: 'duration', label: tr('Duration'), type: 'number', width: 85 },
+    { key: 'capacity', label: tr('Capacity'), type: 'number', width: 85 },
+  ],
+  products: [
+    { key: 'name', label: tr('Product Name'), type: 'text', minWidth: 150 },
+    { key: 'category', label: tr('Category'), type: 'text', minWidth: 120 },
+    { key: 'amount', label: tr('Price'), type: 'number', width: 85 },
+    { key: 'sku', label: tr('SKU'), type: 'text', minWidth: 100 },
+    { key: 'stock', label: tr('Stock'), type: 'number', width: 80 },
+    { key: 'branch', label: tr('Branch'), type: 'text', minWidth: 120 },
+  ],
+  members: [
+    { key: 'name', label: tr('Name'), type: 'text', minWidth: 140 },
+    { key: 'phone', label: tr('Phone'), type: 'text', minWidth: 120, dir: 'ltr' },
+    { key: 'gender', label: tr('Gender'), type: 'select', options: GENDER_OPTIONS, minWidth: 90 },
+    { key: 'birthdate', label: tr('Birthdate'), type: 'date', minWidth: 125 },
+    { key: 'nationalId', label: tr('National ID'), type: 'text', minWidth: 130, dir: 'ltr' },
+    { key: 'source', label: tr('Source'), type: 'select', options: SOURCE_OPTIONS, minWidth: 120 },
+    { key: 'branch', label: tr('Branch'), type: 'text', minWidth: 120 },
+    { key: 'salesman', label: tr('Sales Rep'), type: 'salesman', minWidth: 130 },
+    { key: 'coach', label: tr('Coach'), type: 'coach', minWidth: 130 },
+    { key: 'notes', label: tr('Notes'), type: 'text', minWidth: 140 },
+  ],
+  contracts: [
+    { key: 'name', label: tr('Name'), type: 'text', minWidth: 140 },
+    { key: 'phone', label: tr('Phone'), type: 'text', minWidth: 120, dir: 'ltr' },
+    { key: 'offerRaw', label: tr('Package'), type: 'text', minWidth: 140 },
+    { key: 'amount', label: tr('Amount'), type: 'number', width: 85 },
+    { key: 'discountPercent', label: tr('Discount %'), type: 'number', width: 80 },
+    { key: 'date', label: tr('Start Date'), type: 'date', minWidth: 125 },
+    { key: 'endDate', label: tr('End Date'), type: 'date', minWidth: 125 },
+    { key: 'paymentMethod', label: tr('Payment'), type: 'select', options: PAYMENT_OPTIONS, minWidth: 90 },
+    { key: 'branch', label: tr('Branch'), type: 'text', minWidth: 120 },
+    { key: 'salesman', label: tr('Sales Rep'), type: 'salesman', minWidth: 130 },
+    { key: 'coach', label: tr('Coach'), type: 'coach', minWidth: 130 },
+    { key: 'promotions', label: tr('Promotions'), type: 'text', minWidth: 150 },
+    { key: 'notes', label: tr('Notes'), type: 'text', minWidth: 130 },
+  ],
+  dropins: [
+    { key: 'name', label: tr('Name'), type: 'text', minWidth: 140 },
+    { key: 'phone', label: tr('Phone'), type: 'text', minWidth: 120, dir: 'ltr' },
+    { key: 'amount', label: tr('Amount'), type: 'number', width: 85 },
+    { key: 'date', label: tr('Date'), type: 'date', minWidth: 125 },
+    { key: 'paymentMethod', label: tr('Payment'), type: 'select', options: PAYMENT_OPTIONS, minWidth: 90 },
+    { key: 'branch', label: tr('Branch'), type: 'text', minWidth: 120 },
+    { key: 'salesman', label: tr('Sales Rep'), type: 'salesman', minWidth: 130 },
+    { key: 'notes', label: tr('Notes'), type: 'text', minWidth: 130 },
+  ],
+  retail_sales: [
+    { key: 'receipt', label: tr('Receipt'), type: 'text', minWidth: 100 },
+    { key: 'date', label: tr('Date'), type: 'date', minWidth: 125 },
+    { key: 'items', label: tr('Items'), type: 'text', minWidth: 150 },
+    { key: 'amount', label: tr('Amount'), type: 'number', width: 85 },
+    { key: 'paymentMethod', label: tr('Payment'), type: 'select', options: PAYMENT_OPTIONS, minWidth: 90 },
+    { key: 'branch', label: tr('Branch'), type: 'text', minWidth: 120 },
+    { key: 'name', label: tr('Name'), type: 'text', minWidth: 130 },
+  ],
+  sales_ledger: [
+    { key: 'name', label: tr('Name'), type: 'text', minWidth: 130 },
+    { key: 'phone', label: tr('Phone'), type: 'text', minWidth: 120, dir: 'ltr' },
+    { key: 'offerRaw', label: tr('Detail'), type: 'text', minWidth: 160 },
+    { key: 'offerKind', label: tr('Kind'), type: 'kind', minWidth: 110 },
+    { key: 'amount', label: tr('Amount'), type: 'number', width: 85 },
+    { key: 'branch', label: tr('Branch'), type: 'text', minWidth: 120 },
+    { key: 'salesman', label: tr('Sales Rep'), type: 'salesman', minWidth: 130 },
+    { key: 'coach', label: tr('Coach'), type: 'coach', minWidth: 130 },
+  ],
+};
 
 const ROW_FILTERS = [
   { key: 'all', labelKey: 'All' },
@@ -565,7 +670,20 @@ export default function MigrateReview() {
 
                 <Card>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
-                    <h3 style={{ fontSize: 14, fontWeight: 700 }}>{t('Rows')}</h3>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <h3 style={{ fontSize: 14, fontWeight: 700 }}>{t('Rows')}</h3>
+                      <Btn
+                        size="xs"
+                        variant="outline"
+                        disabled={saving}
+                        onClick={async () => {
+                          setFilter('all');
+                          await savePatch({ sectionId: section.id, rows: [{ isNew: true, include: true }] });
+                        }}
+                      >
+                        <Plus size={12} aria-hidden /> {t('Add row')}
+                      </Btn>
+                    </div>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       {ROW_FILTERS.map((f) => (
                         <button
@@ -590,188 +708,217 @@ export default function MigrateReview() {
                     </div>
                   </div>
 
-                  <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, minWidth: 760 }}>
-                      <thead>
-                        <tr style={{ textAlign: 'start', color: 'var(--t4)', borderBottom: '1px solid var(--border)' }}>
-                          <th style={{ padding: '8px 6px' }}>{t('In')}</th>
-                          <th style={{ padding: '8px 6px' }}>{t('Line')}</th>
-                          <th style={{ padding: '8px 6px' }}>{t('Name')}</th>
-                          <th style={{ padding: '8px 6px' }}>{t('Phone')}</th>
-                          <th style={{ padding: '8px 6px' }}>{t('Detail')}</th>
-                          <th style={{ padding: '8px 6px' }}>{t('Kind')}</th>
-                          <th style={{ padding: '8px 6px' }}>{t('Amount')}</th>
-                          {['members', 'contracts', 'sales_ledger', 'dropins'].includes(section.entityType) && (
-                            <>
-                              <th style={{ padding: '8px 6px' }}>{t('Sales Rep')}</th>
-                              <th style={{ padding: '8px 6px' }}>{t('Coach')}</th>
-                            </>
-                          )}
-                          <th style={{ padding: '8px 6px' }}>{t('Status')}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredRows.map((row) => (
-                          <tr key={`${rowRevision}-${row.line}`} style={{ borderBottom: '1px solid var(--border)' }}>
-                            <td style={{ padding: '6px' }}>
-                              <input
-                                type="checkbox"
-                                checked={row.include !== false && row.status !== 'excluded'}
-                                onChange={async (e) => {
-                                  await savePatch({
-                                    sectionId: section.id,
-                                    rows: [{ line: row.line, include: e.target.checked }],
-                                  });
-                                }}
-                              />
-                            </td>
-                            <td style={{ padding: '6px', color: 'var(--t4)' }}>{row.line}</td>
-                            <td style={{ padding: '6px' }}>
-                              <input
-                                value={row.name || ''}
-                                onChange={(e) => updateLocalRow(row.line, { name: e.target.value })}
-                                onBlur={async (e) => {
-                                  await savePatch({ sectionId: section.id, rows: [{ line: row.line, name: e.target.value }] });
-                                }}
-                                style={{ width: '100%', minWidth: 110, fontFamily: 'inherit', fontSize: 12, padding: '4px 6px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)' }}
-                              />
-                            </td>
-                            <td style={{ padding: '6px' }}>
-                              <input
-                                value={row.phone || row.email || ''}
-                                dir="ltr"
-                                onChange={(e) => {
-                                  if (section.entityType === 'staff' && e.target.value.includes('@')) {
-                                    updateLocalRow(row.line, { email: e.target.value });
-                                  } else {
-                                    updateLocalRow(row.line, { phone: e.target.value });
+                  {(() => {
+                    const cols = ENTITY_COLUMNS[section.entityType] || ENTITY_COLUMNS.sales_ledger;
+                    const cellInputStyle = {
+                      width: '100%', fontFamily: 'inherit', fontSize: 12, padding: '4px 6px',
+                      borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)',
+                    };
+                    return (
+                      <div style={{ overflowX: 'auto' }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, minWidth: 760 }}>
+                          <thead>
+                            <tr style={{ textAlign: 'start', color: 'var(--t4)', borderBottom: '1px solid var(--border)' }}>
+                              <th style={{ padding: '8px 6px' }}>{t('In')}</th>
+                              <th style={{ padding: '8px 6px' }}>{t('Line')}</th>
+                              {cols.map((col) => (
+                                <th key={col.key} style={{ padding: '8px 6px', minWidth: col.minWidth || col.width || 100 }}>
+                                  {t(col.label)}
+                                </th>
+                              ))}
+                              <th style={{ padding: '8px 6px', minWidth: 130 }}>{t('Status')}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {filteredRows.map((row) => (
+                              <tr key={`${rowRevision}-${row.line}`} style={{ borderBottom: '1px solid var(--border)' }}>
+                                <td style={{ padding: '6px' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={row.include !== false && row.status !== 'excluded'}
+                                    onChange={async (e) => {
+                                      await savePatch({
+                                        sectionId: section.id,
+                                        rows: [{ line: row.line, include: e.target.checked }],
+                                      });
+                                    }}
+                                  />
+                                </td>
+                                <td style={{ padding: '6px', color: 'var(--t4)' }}>{row.line}</td>
+                                {cols.map((col) => {
+                                  if (col.type === 'salesman') {
+                                    return (
+                                      <td key={col.key} style={{ padding: '6px' }}>
+                                        <select
+                                          value={row.salesmanId || ''}
+                                          disabled={assigneeLocked}
+                                          onChange={async (e) => {
+                                            const picked = assignees.find((a) => a._id === e.target.value);
+                                            await savePatch({
+                                              sectionId: section.id,
+                                              rows: [{
+                                                line: row.line,
+                                                salesmanId: e.target.value || null,
+                                                salesman: picked ? picked.name : row.salesman,
+                                              }],
+                                            });
+                                          }}
+                                          style={{ ...cellInputStyle, maxWidth: 150 }}
+                                        >
+                                          <option value="">{row.salesman ? t('{name} (auto)', { name: row.salesman }) : t('Default')}</option>
+                                          {assignees.map((a) => (
+                                            <option key={a._id} value={a._id}>{a.name}</option>
+                                          ))}
+                                        </select>
+                                      </td>
+                                    );
                                   }
-                                }}
-                                onBlur={async (e) => {
-                                  const patch = section.entityType === 'staff'
-                                    ? { line: row.line, email: e.target.value.includes('@') ? e.target.value : row.email, phone: e.target.value }
-                                    : { line: row.line, phone: e.target.value };
-                                  await savePatch({ sectionId: section.id, rows: [patch] });
-                                }}
-                                style={{ width: '100%', minWidth: 110, fontFamily: 'inherit', fontSize: 12, padding: '4px 6px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)' }}
-                              />
-                            </td>
-                            <td style={{ padding: '6px', maxWidth: 220 }}>
-                              <input
-                                value={row.offerRaw || row.duration || row.receipt || row.items || row.category || ''}
-                                onChange={(e) => updateLocalRow(row.line, { offerRaw: e.target.value })}
-                                onBlur={async (e) => {
-                                  await savePatch({
-                                    sectionId: section.id,
-                                    rows: [{ line: row.line, offerRaw: e.target.value }],
-                                  });
-                                }}
-                                style={{ width: '100%', fontFamily: 'inherit', fontSize: 12, padding: '4px 6px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)' }}
-                              />
-                            </td>
-                            <td style={{ padding: '6px' }}>
-                              <select
-                                value={row.offerKind || 'unknown'}
-                                onChange={async (e) => {
-                                  await savePatch({
-                                    sectionId: section.id,
-                                    rows: [{ line: row.line, offerKind: e.target.value }],
-                                  });
-                                }}
-                                style={{ fontFamily: 'inherit', fontSize: 12, padding: '4px 6px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)' }}
-                              >
-                                <option value="membership">{t('membership')}</option>
-                                <option value="session_pack">{t('session_pack')}</option>
-                                <option value="dropin">{t('dropin')}</option>
-                                <option value="deposit">{t('deposit')}</option>
-                                <option value="guest">{t('guest')}</option>
-                                <option value="staff">{t('staff')}</option>
-                                <option value="product">{t('product')}</option>
-                                <option value="class">{t('class')}</option>
-                                <option value="unknown">{t('unknown')}</option>
-                              </select>
-                            </td>
-                            <td style={{ padding: '6px' }}>
-                              <input
-                                type="number"
-                                value={row.amount ?? ''}
-                                onChange={(e) => updateLocalRow(row.line, {
-                                  amount: e.target.value === '' ? null : Number(e.target.value),
+                                  if (col.type === 'coach') {
+                                    return (
+                                      <td key={col.key} style={{ padding: '6px' }}>
+                                        <select
+                                          value={row.coachId || ''}
+                                          onChange={async (e) => {
+                                            const picked = coaches.find((c) => c._id === e.target.value);
+                                            await savePatch({
+                                              sectionId: section.id,
+                                              rows: [{
+                                                line: row.line,
+                                                coachId: e.target.value || null,
+                                                coach: picked ? picked.name : '',
+                                              }],
+                                            });
+                                          }}
+                                          style={{ ...cellInputStyle, maxWidth: 150 }}
+                                        >
+                                          <option value="">{row.coach ? t('{name} (auto)', { name: row.coach }) : t('None')}</option>
+                                          {coaches.map((c) => (
+                                            <option key={c._id} value={c._id}>{c.name}</option>
+                                          ))}
+                                        </select>
+                                      </td>
+                                    );
+                                  }
+                                  if (col.type === 'kind') {
+                                    return (
+                                      <td key={col.key} style={{ padding: '6px' }}>
+                                        <select
+                                          value={row.offerKind || 'unknown'}
+                                          onChange={async (e) => {
+                                            await savePatch({
+                                              sectionId: section.id,
+                                              rows: [{ line: row.line, offerKind: e.target.value }],
+                                            });
+                                          }}
+                                          style={cellInputStyle}
+                                        >
+                                          <option value="membership">{t('membership')}</option>
+                                          <option value="session_pack">{t('session_pack')}</option>
+                                          <option value="dropin">{t('dropin')}</option>
+                                          <option value="deposit">{t('deposit')}</option>
+                                          <option value="guest">{t('guest')}</option>
+                                          <option value="staff">{t('staff')}</option>
+                                          <option value="product">{t('product')}</option>
+                                          <option value="class">{t('class')}</option>
+                                          <option value="unknown">{t('unknown')}</option>
+                                        </select>
+                                      </td>
+                                    );
+                                  }
+                                  if (col.type === 'select') {
+                                    return (
+                                      <td key={col.key} style={{ padding: '6px' }}>
+                                        <select
+                                          value={row[col.key] ?? ''}
+                                          onChange={async (e) => {
+                                            await savePatch({
+                                              sectionId: section.id,
+                                              rows: [{ line: row.line, [col.key]: e.target.value }],
+                                            });
+                                          }}
+                                          style={cellInputStyle}
+                                        >
+                                          {col.options.map((opt) => (
+                                            <option key={opt} value={opt}>{opt || '—'}</option>
+                                          ))}
+                                        </select>
+                                      </td>
+                                    );
+                                  }
+                                  if (col.type === 'date') {
+                                    const rawVal = row[col.key] ? String(row[col.key]).slice(0, 10) : '';
+                                    return (
+                                      <td key={col.key} style={{ padding: '6px' }}>
+                                        <input
+                                          type="date"
+                                          value={rawVal}
+                                          onChange={(e) => updateLocalRow(row.line, { [col.key]: e.target.value })}
+                                          onBlur={async (e) => {
+                                            await savePatch({
+                                              sectionId: section.id,
+                                              rows: [{ line: row.line, [col.key]: e.target.value || null }],
+                                            });
+                                          }}
+                                          style={cellInputStyle}
+                                        />
+                                      </td>
+                                    );
+                                  }
+                                  if (col.type === 'number') {
+                                    return (
+                                      <td key={col.key} style={{ padding: '6px' }}>
+                                        <input
+                                          type="number"
+                                          value={row[col.key] ?? ''}
+                                          onChange={(e) => updateLocalRow(row.line, {
+                                            [col.key]: e.target.value === '' ? null : Number(e.target.value),
+                                          })}
+                                          onBlur={async (e) => {
+                                            await savePatch({
+                                              sectionId: section.id,
+                                              rows: [{ line: row.line, [col.key]: e.target.value === '' ? null : Number(e.target.value) }],
+                                            });
+                                          }}
+                                          style={{ ...cellInputStyle, width: col.width || 85 }}
+                                        />
+                                      </td>
+                                    );
+                                  }
+                                  return (
+                                    <td key={col.key} style={{ padding: '6px' }}>
+                                      <input
+                                        value={row[col.key] ?? ''}
+                                        dir={col.dir}
+                                        onChange={(e) => updateLocalRow(row.line, { [col.key]: e.target.value })}
+                                        onBlur={async (e) => {
+                                          await savePatch({
+                                            sectionId: section.id,
+                                            rows: [{ line: row.line, [col.key]: e.target.value }],
+                                          });
+                                        }}
+                                        style={{ ...cellInputStyle, minWidth: col.minWidth || 110 }}
+                                      />
+                                    </td>
+                                  );
                                 })}
-                                onBlur={async (e) => {
-                                  await savePatch({
-                                    sectionId: section.id,
-                                    rows: [{ line: row.line, amount: e.target.value === '' ? null : Number(e.target.value) }],
-                                  });
-                                }}
-                                style={{ width: 80, fontFamily: 'inherit', fontSize: 12, padding: '4px 6px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)' }}
-                              />
-                            </td>
-                            {['members', 'contracts', 'sales_ledger', 'dropins'].includes(section.entityType) && (
-                              <>
                                 <td style={{ padding: '6px' }}>
-                                  <select
-                                    value={row.salesmanId || ''}
-                                    disabled={assigneeLocked}
-                                    onChange={async (e) => {
-                                      const picked = assignees.find((a) => a._id === e.target.value);
-                                      await savePatch({
-                                        sectionId: section.id,
-                                        rows: [{
-                                          line: row.line,
-                                          salesmanId: e.target.value || null,
-                                          salesman: picked ? picked.name : row.salesman,
-                                        }],
-                                      });
-                                    }}
-                                    style={{ fontFamily: 'inherit', fontSize: 12, padding: '4px 6px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)', maxWidth: 140 }}
-                                  >
-                                    <option value="">{row.salesman ? t('{name} (auto)', { name: row.salesman }) : t('Default')}</option>
-                                    {assignees.map((a) => (
-                                      <option key={a._id} value={a._id}>{a.name}</option>
-                                    ))}
-                                  </select>
+                                  <span style={{ color: confidenceColor(row.status === 'ready' ? 'high' : 'low'), fontWeight: 700 }}>
+                                    {row.status}
+                                  </span>
+                                  {row.issues?.[0] && (
+                                    <div style={{ color: 'var(--t4)', marginTop: 2 }}>{row.issues[0]}</div>
+                                  )}
                                 </td>
-                                <td style={{ padding: '6px' }}>
-                                  <select
-                                    value={row.coachId || ''}
-                                    onChange={async (e) => {
-                                      const picked = coaches.find((c) => c._id === e.target.value);
-                                      await savePatch({
-                                        sectionId: section.id,
-                                        rows: [{
-                                          line: row.line,
-                                          coachId: e.target.value || null,
-                                          coach: picked ? picked.name : '',
-                                        }],
-                                      });
-                                    }}
-                                    style={{ fontFamily: 'inherit', fontSize: 12, padding: '4px 6px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)', maxWidth: 140 }}
-                                  >
-                                    <option value="">{row.coach ? t('{name} (auto)', { name: row.coach }) : t('None')}</option>
-                                    {coaches.map((c) => (
-                                      <option key={c._id} value={c._id}>{c.name}</option>
-                                    ))}
-                                  </select>
-                                </td>
-                              </>
-                            )}
-                            <td style={{ padding: '6px' }}>
-                              <span style={{ color: confidenceColor(row.status === 'ready' ? 'high' : 'low'), fontWeight: 700 }}>
-                                {row.status}
-                              </span>
-                              {row.issues?.[0] && (
-                                <div style={{ color: 'var(--t4)', marginTop: 2 }}>{row.issues[0]}</div>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    {!filteredRows.length && (
-                      <p style={{ fontSize: 12, color: 'var(--t4)', padding: 12 }}>{t('No rows in this filter')}</p>
-                    )}
-                  </div>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                        {!filteredRows.length && (
+                          <p style={{ fontSize: 12, color: 'var(--t4)', padding: 12 }}>{t('No rows in this filter')}</p>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </Card>
               </>
             )}
