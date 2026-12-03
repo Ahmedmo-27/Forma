@@ -67,7 +67,7 @@ describe("Sales Manager", () => {
         expectAllowed("staff", ["Sales Manager", "Owner", "Head Coach"], user);
         expectAllowed("targets", ["Sales Manager", "Owner", "Accountant"], user);
         expectAllowed("manager_call_center", ["Sales Manager", "Owner"], user);
-        expectAllowed("import_members", ["Sales Manager", "Owner"], user);
+        expectAllowed("import_members", ["Sales Manager", "Owner", "Sales"], user);
     });
 
     it("cannot bypass package approval until the owner grants it", () => {

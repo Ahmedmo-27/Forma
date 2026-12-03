@@ -25,6 +25,7 @@ const ALLOWED_NON_TENANT_PREFIX_INDEXES = new Set([
     "auditlogs:{\"createdAt\":-1}",
     "notifications:{\"createdAt\":1}",
     "profileviews:{\"createdAt\":1}",
+    "migrationdrafts:{\"expiresAt\":1}",
 ]);
 
 function isPrefix(shorterKeys, longerKeys) {

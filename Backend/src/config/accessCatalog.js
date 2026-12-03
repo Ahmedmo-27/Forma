@@ -325,7 +325,7 @@ const ACCESS_CATALOG = [
         icon: "Download",
         group: "Sales Manager",
         domain: "owner",
-        defaultRoles: ["Sales Manager", "Owner"],
+        defaultRoles: ["Sales Manager", "Owner", "Sales"],
         planFeature: "excel_import",
         path: "/sales/import",
         nav: { to: "/sales/import", label: "Import" },

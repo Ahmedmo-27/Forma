@@ -89,7 +89,11 @@ const PROFILES = {
         allowSvg: true,
     },
     spreadsheet: {
-        mimes: new Set(["text/csv"]),
+        mimes: new Set([
+            "text/csv",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.ms-excel",
+        ]),
         maxBytes: SPREADSHEET_MAX_BYTES,
         allowSvg: false,
     },
@@ -207,13 +211,37 @@ function assertCsv(buf) {
     }
 }
 
+function looksLikeXlsx(buffer) {
+    // ZIP/OOXML signature
+    return Boolean(buffer && buffer.length >= 4 && buffer[0] === 0x50 && buffer[1] === 0x4b);
+}
+
 function prepareSpreadsheet(file, buffer) {
     const ext = finalExtension(file.originalname || file.filename || "");
     if (ext === ".csv") {
         assertCsv(buffer);
         return "text/csv";
     }
-    throw reject("Only .csv files are allowed");
+    if (ext === ".xlsx" || ext === ".xls") {
+        if (!looksLikeXlsx(buffer) && ext === ".xlsx") {
+            throw reject("File content is not a valid Excel spreadsheet");
+        }
+        // Legacy .xls is rare; accept by extension when buffer is non-empty.
+        if (!buffer?.length) throw reject("File content is not a valid Excel spreadsheet");
+        return ext === ".xls"
+            ? "application/vnd.ms-excel"
+            : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    }
+    // Sniff extension-less uploads
+    if (looksLikeXlsx(buffer)) {
+        return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    }
+    try {
+        assertCsv(buffer);
+        return "text/csv";
+    } catch {
+        throw reject("Only .csv, .xlsx, or .xls files are allowed");
+    }
 }
 
 function sharpOptions() {

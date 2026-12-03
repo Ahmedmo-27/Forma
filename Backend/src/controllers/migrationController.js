@@ -1,0 +1,520 @@
+const Location = require("../models/Location");
+const Package = require("../models/Package");
+const User = require("../models/User");
+const MigrationDraft = require("../models/MigrationDraft");
+const MigrationJob = require("../models/MigrationJob");
+const { buildDraftFromWorkbook, recomputeSectionStatus, recomputeRowStatus, summarizeRows } = require("../services/migration/sectionDraftBuilder");
+const { normalizeMigrationPhone } = require("../services/migration/phoneNormalize");
+const {
+    parseOfferText,
+    packageKeyFromParsed,
+    suggestPackageName,
+} = require("../services/migration/offerParser");
+const { ENTITY_TYPES } = require("../services/migration/entityRegistry");
+const {
+    presentMigrationJob,
+    startMigrationJob,
+} = require("../services/migration/commitRunner");
+const { getTenantId } = require("../context/tenantContext");
+
+const IMPORT_ROLES = ["Owner", "General Manager", "Sales Manager", "Sales"];
+
+function presentDraft(draft, { role } = {}) {
+    const assigneeLocked = role === "Sales";
+    const sections = (draft.sections || []).map((s) => ({
+        ...((typeof s.toObject === "function") ? s.toObject() : s),
+        lowConfidenceColumns: (s.columns || []).filter(
+            (c) => c.role !== "ignore" && (c.confidence !== "high" || c.excluded)
+        ),
+    }));
+
+    // Legacy single-section fallback for old drafts
+    const legacyRows = draft.rows || [];
+    if (!sections.length && legacyRows.length) {
+        sections.push({
+            id: "legacy",
+            sheetName: "Sheet1",
+            sheetIndex: 0,
+            startRow: 1,
+            endRow: legacyRows.length,
+            detection: "worksheet",
+            entityType: "sales_ledger",
+            entityConfidence: "medium",
+            include: true,
+            status: "needs_review",
+            columnMap: draft.columnMap || {},
+            columns: draft.columns || [],
+            branchMap: draft.branchMap || [],
+            packageMap: draft.packageMap || [],
+            rows: legacyRows,
+            summary: draft.summary || {},
+            lowConfidenceColumns: (draft.columns || []).filter(
+                (c) => c.role !== "ignore" && (c.confidence !== "high" || c.excluded)
+            ),
+        });
+    }
+
+    return {
+        draftId: String(draft._id),
+        status: draft.status,
+        fileName: draft.fileName,
+        createdAt: draft.createdAt,
+        assigneeUserId: draft.assigneeUserId ? String(draft.assigneeUserId) : null,
+        assigneeLocked,
+        sections,
+        globalSummary: draft.globalSummary || {},
+        // Compat: first included section flattened for older clients
+        columnMap: sections[0]?.columnMap || {},
+        columns: sections[0]?.columns || [],
+        branchMap: sections[0]?.branchMap || [],
+        packageMap: sections[0]?.packageMap || [],
+        rows: sections[0]?.rows || [],
+        summary: sections[0]?.summary || {},
+        jobId: draft.jobId ? String(draft.jobId) : null,
+        entityTypes: ENTITY_TYPES,
+    };
+}
+
+function defaultAssigneeFor(user) {
+    if (user.role === "Sales" || user.role === "Sales Manager") {
+        return user._id || user.id;
+    }
+    return null;
+}
+
+function refreshGlobalSummary(sections) {
+    const byType = {};
+    for (const s of sections || []) {
+        byType[s.entityType] = (byType[s.entityType] || 0) + 1;
+    }
+    return {
+        sectionCount: (sections || []).length,
+        byEntityType: byType,
+        readySections: (sections || []).filter((s) => s.include && s.status === "ready").length,
+        needsReviewSections: (sections || []).filter((s) => s.include && s.status === "needs_review").length,
+        excludedSections: (sections || []).filter((s) => !s.include || s.status === "excluded").length,
+        totalRows: (sections || []).reduce((n, s) => n + (s.summary?.totalRows || 0), 0),
+    };
+}
+
+function patchSectionRows(section, rowPatches) {
+    const byLine = new Map((section.rows || []).map((r) => [r.line, r]));
+    for (const patch of rowPatches) {
+        const current = byLine.get(patch.line);
+        if (!current) continue;
+        if (patch.include != null) current.include = Boolean(patch.include);
+        if (patch.name != null) current.name = String(patch.name).trim();
+        if (patch.email != null) current.email = String(patch.email).trim().toLowerCase();
+        if (patch.role != null) current.role = String(patch.role).trim();
+        if (patch.phone != null) {
+            current.phone = String(patch.phone).trim();
+            const normalized = normalizeMigrationPhone(current.phone);
+            current.phoneKey = normalized.phoneKey;
+            current.phone = normalized.display || current.phone;
+        }
+        if (patch.amount != null) current.amount = Number(patch.amount);
+        if (patch.branch != null) {
+            current.branch = String(patch.branch).trim();
+            current.branchKey = current.branch.toLowerCase().replace(/\s+/g, " ");
+        }
+        if (patch.date != null) current.date = patch.date || null;
+        if (patch.duration != null) current.duration = String(patch.duration);
+        if (patch.category != null) current.category = String(patch.category);
+        if (patch.receipt != null) current.receipt = String(patch.receipt);
+        if (patch.items != null) current.items = String(patch.items);
+        if (patch.sku != null) current.sku = String(patch.sku);
+        if (patch.offerKind != null) current.offerKind = patch.offerKind;
+        if (patch.offerRaw != null) {
+            current.offerRaw = String(patch.offerRaw);
+            const offer = parseOfferText(current.offerRaw, current.amount);
+            current.offer = offer;
+            current.offerKind = patch.offerKind || offer.kind;
+            current.packageKey = packageKeyFromParsed(offer);
+            current.paymentMethod = offer.paymentMethod || current.paymentMethod || "cash";
+        }
+        if (patch.include === false || patch.status === "excluded") {
+            current.include = false;
+            current.status = "excluded";
+        } else if (section.entityType === "sales_ledger" || section.entityType === "contracts" || section.entityType === "dropins") {
+            const next = recomputeRowStatus(current);
+            current.status = next.status;
+            current.confidence = next.confidence;
+            current.issues = next.issues;
+        } else {
+            // Generic readiness
+            const issues = [];
+            if (section.entityType === "staff" && !current.email) issues.push("Missing email");
+            if ((section.entityType === "members" || section.entityType === "staff") && !current.name) {
+                issues.push("Missing name");
+            }
+            if (section.entityType === "members" && !current.phoneKey && !current.phone) {
+                issues.push("Missing phone");
+            }
+            current.issues = issues;
+            current.status = issues.length ? "needs_review" : "ready";
+            current.confidence = issues.length ? "low" : "high";
+        }
+    }
+    section.rows = [...byLine.values()].sort((a, b) => a.line - b.line);
+    section.summary = summarizeRows(section.rows);
+    return recomputeSectionStatus(section);
+}
+
+const analyzeMigration = async (req, res) => {
+    try {
+        if (!req.file?.buffer) {
+            return res.status(400).json({ message: "Please upload a spreadsheet file" });
+        }
+
+        const locations = await Location.find({}).select("_id name locationId").lean();
+        const packages = await Package.find({ isActive: { $ne: false }, hasException: { $ne: true } })
+            .select("_id name duration price freezeLimitDays isShared accessType sessionLimit")
+            .lean();
+
+        const built = await buildDraftFromWorkbook({
+            buffer: req.file.buffer,
+            fileName: req.file.originalname || "upload.xlsx",
+            locations,
+            packages,
+            defaultAssigneeUserId: defaultAssigneeFor(req.user),
+        });
+
+        const assigneeUserId = req.user.role === "Sales"
+            ? (req.user._id || req.user.id)
+            : (built.defaultAssigneeUserId || null);
+
+        const draft = await MigrationDraft.create({
+            status: "review",
+            fileName: built.fileName,
+            createdBy: req.user._id || req.user.id,
+            assigneeUserId,
+            sections: built.sections,
+            globalSummary: built.globalSummary,
+            summary: built.globalSummary,
+        });
+
+        res.status(201).json(presentDraft(draft, { role: req.user.role }));
+    } catch (err) {
+        const status = err.statusCode || 500;
+        res.status(status).json({ message: err.message || "Could not analyze spreadsheet" });
+    }
+};
+
+const getMigrationDraft = async (req, res) => {
+    try {
+        const draft = await MigrationDraft.findById(req.params.draftId);
+        if (!draft) return res.status(404).json({ message: "Draft not found" });
+        if (req.user.role === "Sales" && String(draft.createdBy) !== String(req.user._id || req.user.id)) {
+            return res.status(403).json({ message: "You can only open your own import drafts" });
+        }
+        res.json(presentDraft(draft, { role: req.user.role }));
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+};
+
+const patchMigrationDraft = async (req, res) => {
+    try {
+        const draft = await MigrationDraft.findById(req.params.draftId);
+        if (!draft) return res.status(404).json({ message: "Draft not found" });
+        if (draft.status !== "review") {
+            return res.status(400).json({ message: "This draft can no longer be edited" });
+        }
+        if (req.user.role === "Sales" && String(draft.createdBy) !== String(req.user._id || req.user.id)) {
+            return res.status(403).json({ message: "You can only edit your own import drafts" });
+        }
+
+        const body = req.body || {};
+
+        if (body.assigneeUserId !== undefined) {
+            if (req.user.role === "Sales") {
+                draft.assigneeUserId = req.user._id || req.user.id;
+            } else if (body.assigneeUserId) {
+                const user = await User.findById(body.assigneeUserId).select("_id role").lean();
+                if (!user) return res.status(400).json({ message: "Assignee not found" });
+                draft.assigneeUserId = user._id;
+            } else {
+                draft.assigneeUserId = null;
+            }
+        }
+
+        // Full sections replace (from UI)
+        if (Array.isArray(body.sections)) {
+            draft.sections = body.sections.map((s) => recomputeSectionStatus(s));
+        }
+
+        // Patch one section by id
+        if (body.sectionId && draft.sections?.length) {
+            const idx = draft.sections.findIndex((s) => s.id === body.sectionId);
+            if (idx < 0) return res.status(404).json({ message: "Section not found" });
+            let section = draft.sections[idx];
+
+            if (body.include != null) {
+                section.include = Boolean(body.include);
+            }
+            if (body.entityType && ENTITY_TYPES.includes(body.entityType)) {
+                section.entityType = body.entityType;
+                if (body.entityType !== "unknown") {
+                    section.entityConfidence = section.entityConfidence === "low" ? "medium" : section.entityConfidence;
+                    if (section.include == null) section.include = true;
+                }
+            }
+
+            if (Array.isArray(body.columns)) {
+                const forceInclude = new Set(
+                    Array.isArray(body.forceIncludeColumns)
+                        ? body.forceIncludeColumns.map(Number)
+                        : []
+                );
+                section.columns = body.columns.map((col) => {
+                    const role = col.role || "ignore";
+                    let excluded = Boolean(col.excluded) || role === "ignore";
+                    if (forceInclude.has(Number(col.index)) && role !== "ignore") excluded = false;
+                    if (
+                        !forceInclude.has(Number(col.index))
+                        && role !== "ignore"
+                        && col.confidence === "low"
+                        && col.excluded !== false
+                    ) {
+                        excluded = true;
+                    }
+                    return {
+                        index: col.index,
+                        header: col.header ?? null,
+                        role,
+                        score: Number(col.score) || 0,
+                        confidence: col.confidence || "low",
+                        excluded,
+                        sampleValues: col.sampleValues || [],
+                    };
+                });
+                const map = {};
+                for (const col of section.columns) {
+                    if (col.role !== "ignore" && !col.excluded) map[col.role] = col.index;
+                }
+                section.columnMap = map;
+            }
+
+            if (Array.isArray(body.branchMap)) section.branchMap = body.branchMap;
+            if (Array.isArray(body.packageMap)) section.packageMap = body.packageMap;
+            if (Array.isArray(body.rows)) section = patchSectionRows(section, body.rows);
+
+            section = recomputeSectionStatus(section);
+            draft.sections[idx] = section;
+        }
+
+        // Legacy flat row patches → first section
+        if (Array.isArray(body.rows) && !body.sectionId && draft.sections?.length) {
+            draft.sections[0] = patchSectionRows(draft.sections[0], body.rows);
+        }
+
+        draft.globalSummary = refreshGlobalSummary(draft.sections);
+        draft.summary = draft.globalSummary;
+        draft.markModified("sections");
+        draft.markModified("globalSummary");
+        draft.markModified("summary");
+        await draft.save();
+
+        res.json(presentDraft(draft, { role: req.user.role }));
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+};
+
+const confirmMigrationDraft = async (req, res) => {
+    try {
+        const draft = await MigrationDraft.findById(req.params.draftId);
+        if (!draft) return res.status(404).json({ message: "Draft not found" });
+        if (draft.status !== "review") {
+            return res.status(400).json({ message: "Draft is not awaiting confirmation" });
+        }
+        if (req.user.role === "Sales" && String(draft.createdBy) !== String(req.user._id || req.user.id)) {
+            return res.status(403).json({ message: "You can only confirm your own import drafts" });
+        }
+
+        if (req.user.role === "Sales") {
+            draft.assigneeUserId = req.user._id || req.user.id;
+        }
+
+        const sections = draft.sections?.length
+            ? draft.sections
+            : [{
+                id: "legacy",
+                include: true,
+                status: "ready",
+                entityType: "sales_ledger",
+                entityConfidence: "medium",
+                rows: draft.rows || [],
+                packageMap: draft.packageMap || [],
+                branchMap: draft.branchMap || [],
+            }];
+
+        const included = sections.filter((s) => s.include !== false && s.status !== "excluded" && s.entityType !== "unknown");
+        if (!included.length) {
+            return res.status(400).json({ message: "No sections selected to import" });
+        }
+
+        const needsAssignee = included.some((s) => ["sales_ledger", "members", "contracts", "dropins"].includes(s.entityType));
+        if (needsAssignee && !draft.assigneeUserId) {
+            return res.status(400).json({
+                message: "Pick a sales assignee before confirming this import",
+            });
+        }
+
+        for (const section of included) {
+            if (section.entityConfidence === "low" && !req.body?.acceptLowConfidenceSections) {
+                return res.status(400).json({
+                    message: `Section "${section.sheetName}" has low entity confidence. Confirm the entity type or exclude it.`,
+                    sectionId: section.id,
+                });
+            }
+            const blockedRows = (section.rows || []).filter(
+                (r) => r.include !== false && (r.status === "needs_review" || r.status === "error")
+            );
+            if (blockedRows.length) {
+                return res.status(400).json({
+                    message: `${blockedRows.length} row(s) in "${section.sheetName}" still need review`,
+                    sectionId: section.id,
+                    needsReview: blockedRows.length,
+                });
+            }
+            const riskyColumns = (section.columns || []).filter(
+                (c) => c.role !== "ignore" && !c.excluded && c.confidence === "low"
+            );
+            if (riskyColumns.length && !req.body?.acceptLowConfidenceColumns) {
+                return res.status(400).json({
+                    message: `Low-confidence columns are still mapped in "${section.sheetName}".`,
+                    sectionId: section.id,
+                    columns: riskyColumns.map((c) => ({ index: c.index, role: c.role })),
+                });
+            }
+
+            // Ensure sales_ledger package map coverage
+            if (section.entityType === "sales_ledger" || section.entityType === "contracts") {
+                const packageByKey = new Map((section.packageMap || []).map((p) => [p.key, p]));
+                for (const row of (section.rows || []).filter((r) => r.include !== false)) {
+                    if (row.offerKind !== "membership" && row.offerKind !== "session_pack") continue;
+                    let key = row.packageKey;
+                    if (!key) {
+                        const offer = parseOfferText(row.offerRaw || "", row.amount);
+                        offer.kind = row.offerKind;
+                        key = packageKeyFromParsed(offer);
+                        row.packageKey = key;
+                    }
+                    if (key && !packageByKey.has(key)) {
+                        const offer = row.offer || parseOfferText(row.offerRaw || "", row.amount);
+                        packageByKey.set(key, {
+                            key,
+                            label: suggestPackageName(offer),
+                            action: "create",
+                            packageId: null,
+                            parsed: {
+                                kind: row.offerKind,
+                                duration: offer.packageDuration,
+                                durationMonths: offer.durationMonths,
+                                freezeDays: offer.freezeDays,
+                                shared: offer.shared,
+                                sessionLimit: offer.sessionLimit,
+                                ptSessions: offer.ptSessions,
+                                price: row.amount != null ? row.amount : offer.amountHint,
+                            },
+                        });
+                    }
+                }
+                section.packageMap = [...packageByKey.values()];
+            }
+        }
+
+        const existing = await MigrationJob.findOne({ status: "processing" }).select("_id").lean();
+        if (existing) {
+            return res.status(409).json({ message: "Another import is already running for this gym" });
+        }
+
+        const totalRows = included.reduce(
+            (n, s) => n + (s.rows || []).filter((r) => r.include !== false && r.status !== "excluded").length,
+            0
+        );
+
+        draft.sections = sections;
+        draft.markModified("sections");
+
+        const job = await MigrationJob.create({
+            type: "sales_sheet",
+            status: "processing",
+            stage: "Validating",
+            fileName: draft.fileName,
+            draftId: draft._id,
+            totalRows,
+            processedRows: 0,
+            createdBy: req.user._id || req.user.id,
+            assigneeUserId: draft.assigneeUserId,
+        });
+
+        draft.status = "confirmed";
+        draft.jobId = job._id;
+        await draft.save();
+
+        startMigrationJob(job._id, draft._id, getTenantId());
+
+        res.status(202).json(presentMigrationJob(job));
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+};
+
+const getMigrationJob = async (req, res) => {
+    try {
+        const job = await MigrationJob.findById(req.params.jobId);
+        if (!job) return res.status(404).json({ message: "Job not found" });
+        if (req.user.role === "Sales" && String(job.createdBy) !== String(req.user._id || req.user.id)) {
+            return res.status(403).json({ message: "You can only view your own import jobs" });
+        }
+        res.json(presentMigrationJob(job));
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+};
+
+const listAssigneeOptions = async (req, res) => {
+    try {
+        if (req.user.role === "Sales") {
+            return res.json({
+                locked: true,
+                assignees: [{
+                    _id: String(req.user._id || req.user.id),
+                    name: req.user.name,
+                    role: req.user.role,
+                }],
+            });
+        }
+        const users = await User.find({
+            role: { $in: ["Sales", "Sales Manager", "Owner", "General Manager"] },
+            isBlocked: { $ne: true },
+        })
+            .select("name role email")
+            .sort({ name: 1 })
+            .lean();
+        res.json({
+            locked: false,
+            assignees: users.map((u) => ({
+                _id: String(u._id),
+                name: u.name,
+                role: u.role,
+                email: u.email,
+            })),
+        });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+};
+
+module.exports = {
+    IMPORT_ROLES,
+    analyzeMigration,
+    getMigrationDraft,
+    patchMigrationDraft,
+    confirmMigrationDraft,
+    getMigrationJob,
+    listAssigneeOptions,
+    presentDraft,
+};

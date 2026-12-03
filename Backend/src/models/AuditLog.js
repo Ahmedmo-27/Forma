@@ -53,6 +53,7 @@ const auditLogSchema = new mongoose.Schema({
             "entitlement_policy_updated",
             "bi_exported",
             "excel_exported",
+            "migration_imported",
             "subscription_review_accepted",
             "subscription_review_denied",
             "platform_analytics_exported",

@@ -126,6 +126,16 @@ export const bulkImportMembers = (formData) => api.post('/members/bulk-import', 
   timeout: 120000,
 });
 export const getMemberImportJob = (jobId) => api.get(`/members/bulk-import/${jobId}`, { skipGlobalError: true });
+export const analyzeMigrationSheet = (formData) => api.post('/migration/analyze', formData, {
+  headers: { 'Content-Type': 'multipart/form-data' },
+  timeout: 120000,
+});
+export const getMigrationDraft = (draftId) => api.get(`/migration/drafts/${draftId}`);
+export const patchMigrationDraft = (draftId, data) => api.patch(`/migration/drafts/${draftId}`, data);
+export const confirmMigrationDraft = (draftId, data = {}) =>
+  api.post(`/migration/drafts/${draftId}/confirm`, data);
+export const getMigrationJob = (jobId) => api.get(`/migration/jobs/${jobId}`, { skipGlobalError: true });
+export const getMigrationAssignees = () => api.get('/migration/assignees');
 export const getMemberProfile  = (id)       => api.get(`/members/${id}`);
 export const getMemberClassActivity = (id, params) =>
   api.get(`/members/${id}/class-activity`, { params });

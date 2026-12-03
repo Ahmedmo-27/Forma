@@ -85,8 +85,8 @@ router.use(locationScopeOptional);
 // ── Routes ────────────────────────────────────────────────────────────────────
 
 router.post("/", allowRoles("members", "Receptionist", "Owner", "General Manager", "Sales Manager", "Sales"), enforceMemberLimit, validate(createMemberSchema), autoInvalidate(["members", "revenue", "contracts"]), createMember);
-router.post("/bulk-import", allowRoles("import_members", "Sales Manager", "Owner"), requireFeature("excel_import"), enforceMemberLimit, uploadSpreadsheet, bulkImportMembers);
-router.get("/bulk-import/:jobId", allowRoles("import_members", "Sales Manager", "Owner"), requireFeature("excel_import"), getMemberImportJob);
+router.post("/bulk-import", allowRoles("import_members", "Sales Manager", "Owner", "General Manager", "Sales"), requireFeature("excel_import"), enforceMemberLimit, uploadSpreadsheet, bulkImportMembers);
+router.get("/bulk-import/:jobId", allowRoles("import_members", "Sales Manager", "Owner", "General Manager", "Sales"), requireFeature("excel_import"), getMemberImportJob);
 
 router.post("/bulk-transfer-sales", protect, allowRoles("transfer", "Sales Manager", "Owner", "Head Coach", "General Manager"), requireFeature("tasks"), autoInvalidate(["members", "revenue"]), bulkTransferSalesReps);
 router.post("/bulk-transfer-coach", protect, allowRoles("coach_transfer", "Head Coach", "Owner", "Sales Manager", "General Manager"), requireFeature("tasks"), autoInvalidate(["members", "coach-transfers"]), bulkTransferCoach);

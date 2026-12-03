@@ -77,6 +77,7 @@ import RoleAccess         from './pages/owner/RoleAccess';
 import CheckIn            from './pages/CheckIn';
 import CallCenter         from './pages/sales/CallCenter';
 import ImportMembers      from './pages/sales/ImportMembers';
+import MigrateReview      from './pages/sales/MigrateReview';
 import ReceptionContacts  from './pages/ReceptionContacts';
 import Reports         from './pages/Reports';
 import Management      from './pages/Management';
@@ -134,6 +135,7 @@ const PAGES = {
   SalesSubscriptions,
   SalesCallCenter,
   ImportMembers,
+  MigrateReview,
   AccountantDashboard,
   PackageRequests,
   ContractHistory,

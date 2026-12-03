@@ -203,6 +203,7 @@ app.use("/api/locations", locationRoutes);
 app.use("/api/maintenance", maintenanceRoutes);
 app.use("/api/retail", retailRoutes);
 app.use("/api/exports", exportRoutes);
+app.use("/api/migration", require("./routes/migrationRoutes"));
 
 const uploadReadLimiter = rateLimit(withRateLimitStore({
     windowMs: UPLOAD_READ_WINDOW_MS,

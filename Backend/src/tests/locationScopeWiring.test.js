@@ -28,6 +28,7 @@ const ROUTE_TO_CONTROLLER = {
     scheduleRoutes: "scheduleController",
     dropInRoutes: "dropInController",
     exportRoutes: "exportController",
+    migrationRoutes: "migrationController",
 };
 
 const MUST_USE_LOCATION = new Set([

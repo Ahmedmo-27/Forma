@@ -224,6 +224,7 @@ export const EXPECTED_KEYS = {
         "reports",
         "contracts",
         "packages_create",
+        "import_members",
     ],
     "Head Coach": [
         "members",

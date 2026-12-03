@@ -31,6 +31,7 @@ const { BCRYPT_ROUNDS } = require("./src/utils/passwordUtils");
 const { startScheduledTasks, stopScheduledTasks } = require("./src/utils/scheduledTasks");
 const { restoreConnectedSessions } = require("./src/services/whatsapp/sessionManager");
 const { failInterruptedImports } = require("./src/services/memberImportRunner");
+const { failInterruptedMigrations } = require("./src/services/migration/commitRunner");
 const { backfillPlanDescriptions } = require("./src/scripts/seedPlans");
 const featureRollout = require("./src/services/featureRollout");
 const featureSync = require("./src/services/featureSync");
@@ -72,6 +73,9 @@ const server = app.listen(PORT, "0.0.0.0", () => {
     const markInterrupted = () => {
         failInterruptedImports().catch((error) => {
             logger.error("import", "Could not close interrupted imports", { error: error.message });
+        });
+        failInterruptedMigrations().catch((error) => {
+            logger.error("migration", "Could not close interrupted migrations", { error: error.message });
         });
     };
     const onDbReady = () => {
