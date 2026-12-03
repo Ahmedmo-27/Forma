@@ -240,7 +240,9 @@ function useInboxMediaSrc(message, att, index, conversationId) {
         }
         setSrc(null);
         setFailed(true);
-        setErrorText(err?.normalized?.message || err?.message || tr('Download failed'));
+        const status = err?.normalized?.status || err?.response?.status;
+        const reason = err?.normalized?.message || err?.message || tr('Download failed');
+        setErrorText(status ? tr('{reason} (HTTP {status})', { reason, status }) : reason);
       });
     run(0);
     return () => {
@@ -258,6 +260,7 @@ function AttachmentBlock({ message, att, index, outbound, conversationId }) {
   const { t } = useI18n();
   const { src, failed, errorText, retry } = useInboxMediaSrc(message, att, index, conversationId);
   const [decodeFailed, setDecodeFailed] = useState(false);
+  const [decodeError, setDecodeError] = useState('');
   const kind = att.type || 'attachment';
   const isAudio = kind === 'voice' || kind === 'audio';
   const isImage = kind === 'image' || kind === 'sticker';
@@ -269,9 +272,11 @@ function AttachmentBlock({ message, att, index, outbound, conversationId }) {
   const audioType = att.mimeType?.includes('codecs')
     ? att.mimeType
     : (att.mimeType || 'audio/ogg; codecs=opus');
+  const failReason = errorText || decodeError;
 
   useEffect(() => {
     setDecodeFailed(false);
+    setDecodeError('');
   }, [src]);
 
   if (!playable) {
@@ -291,11 +296,11 @@ function AttachmentBlock({ message, att, index, outbound, conversationId }) {
     return (
       <span style={{ fontSize: 13, opacity: 0.85 }}>
         {t('Could not play media')}
-        {errorText || decodeFailed ? `: ${errorText || t('browser could not decode this audio')}` : ''}
+        {failReason ? `: ${failReason}` : (decodeFailed ? `: ${t('browser could not decode this audio')}` : '')}
         {' — '}
         <button
           type="button"
-          onClick={retry}
+          onClick={() => { setDecodeFailed(false); setDecodeError(''); retry(); }}
           style={{ background: 'none', border: 'none', padding: 0, color: linkColor, textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}
         >
           {t('Retry')}
@@ -314,11 +319,19 @@ function AttachmentBlock({ message, att, index, outbound, conversationId }) {
         key={src}
         controls
         preload="auto"
-        src={src}
         style={{ display: 'block', width: '100%', maxWidth: 280, height: 36 }}
-        onError={() => setDecodeFailed(true)}
+        onError={(event) => {
+          const mediaError = event?.currentTarget?.error;
+          const code = mediaError?.code;
+          const detail = code === 4
+            ? t('browser could not decode this audio')
+            : (mediaError?.message || t('browser could not decode this audio'));
+          setDecodeError(code ? `${detail} (MediaError ${code})` : detail);
+          setDecodeFailed(true);
+        }}
       >
         <source src={src} type={audioType} />
+        <source src={src} type="audio/ogg" />
         {t('Audio not supported')}
       </audio>
     );

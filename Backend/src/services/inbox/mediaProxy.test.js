@@ -8,6 +8,10 @@ const {
     reviveWaMedia,
     publicAttachments,
     publicMessage,
+    pickMediaPayload,
+    responseContentType,
+    ensureMediaUrl,
+    mediaErrorStatus,
 } = require("./mediaProxy");
 
 // Mirrors Baileys BufferJSON: Node's Buffer.toJSON runs before the replacer.
@@ -50,6 +54,70 @@ describe("mediaProxy waMedia refs", () => {
         expect(revived.key.id).toBe("MID1");
     });
 
+    it("round-trips proto toJSON-style base64 mediaKey into a Buffer", () => {
+        const mediaKey = Buffer.from("0123456789abcdef0123456789abcdef");
+        const protoLike = {
+            mimetype: "audio/ogg; codecs=opus",
+            mediaKey,
+            directPath: "/v/t62/voice",
+            url: "https://a.whatsapp.net/v/t62/voice",
+            fileLength: { toNumber: () => 4096 },
+            toJSON() {
+                return {
+                    mimetype: this.mimetype,
+                    mediaKey: this.mediaKey.toString("base64"),
+                    directPath: this.directPath,
+                    url: this.url,
+                    fileLength: "4096",
+                };
+            },
+        };
+        // pickMediaPayload reads raw fields (not toJSON) so Buffers stay Buffers.
+        const picked = pickMediaPayload(protoLike);
+        expect(Buffer.isBuffer(picked.mediaKey)).toBe(true);
+        expect(picked.url).toContain("mmg.whatsapp.net");
+
+        // Already-stored docs may still have base64 strings from older toJSON path.
+        const legacy = JSON.stringify({
+            key: { remoteJid: "201001234567@s.whatsapp.net", id: "LEGACY1", fromMe: false },
+            message: {
+                audioMessage: {
+                    mimetype: "audio/ogg; codecs=opus",
+                    mediaKey: mediaKey.toString("base64"),
+                    directPath: "/v/t62/voice",
+                    url: "https://a.whatsapp.net/v/t62/voice",
+                },
+            },
+        });
+        const revived = reviveWaMedia(legacy, BufferJSON);
+        expect(Buffer.isBuffer(revived.message.audioMessage.mediaKey)).toBe(true);
+        expect(revived.message.audioMessage.mediaKey.equals(mediaKey)).toBe(true);
+        expect(revived.message.audioMessage.url).toContain("mmg.whatsapp.net");
+        expect(revived.message.audioMessage.url).not.toContain("a.whatsapp.net");
+    });
+
+    it("synthesizes url from directPath so Baileys downloadMediaMessage gate passes", () => {
+        const mediaKey = Buffer.from("0123456789abcdef0123456789abcdef");
+        const raw = {
+            key: { remoteJid: "201001234567@s.whatsapp.net", id: "MID2", fromMe: true },
+            message: {
+                audioMessage: {
+                    mimetype: "audio/ogg; codecs=opus",
+                    mediaKey,
+                    directPath: "/v/t62/voice-only",
+                    ptt: true,
+                },
+            },
+        };
+        const json = serializeWaMedia(raw, raw.message, BufferJSON);
+        const revived = reviveWaMedia(json, BufferJSON);
+        const media = revived.message.audioMessage;
+        expect("url" in media).toBe(true);
+        expect(media.url).toBe("https://mmg.whatsapp.net/v/t62/voice-only");
+        expect(media.directPath).toBe("/v/t62/voice-only");
+        expect(Buffer.isBuffer(media.mediaKey)).toBe(true);
+    });
+
     it("attaches waMedia onto the first downloadable attachment only", () => {
         const raw = {
             key: { remoteJid: "201001234567@s.whatsapp.net", id: "IMG1", fromMe: false },
@@ -87,7 +155,6 @@ describe("mediaProxy waMedia refs", () => {
     });
 
     it("picks plain CDN fields from proto-like media objects", () => {
-        const { pickMediaPayload } = require("./mediaProxy");
         const mediaKey = Buffer.from("0123456789abcdef0123456789abcdef");
         const picked = pickMediaPayload({
             mimetype: "audio/ogg; codecs=opus",
@@ -99,5 +166,31 @@ describe("mediaProxy waMedia refs", () => {
         expect(picked.junk).toBeUndefined();
         expect(Buffer.isBuffer(picked.mediaKey)).toBe(true);
         expect(picked.directPath).toBe("/v/t62/voice");
+    });
+
+    it("sets voice proxy Content-Type to audio/ogg; codecs=opus for OggS payloads", () => {
+        const ogg = Buffer.from([0x4f, 0x67, 0x67, 0x53, 0x00, 0x02, 0x00, 0x00]);
+        expect(responseContentType(ogg, { type: "voice", mimeType: "audio/ogg" }))
+            .toBe("audio/ogg; codecs=opus");
+        expect(responseContentType(ogg, { type: "voice", mimeType: "audio/ogg; codecs=opus" }))
+            .toBe("audio/ogg; codecs=opus");
+        expect(responseContentType(ogg, { type: "audio", mimeType: null }))
+            .toBe("audio/ogg; codecs=opus");
+    });
+
+    it("rewrites placeholder a.whatsapp.net hosts on ensureMediaUrl", () => {
+        const media = {
+            directPath: "/v/t62/x",
+            url: "https://a.whatsapp.net/v/t62/x",
+            mediaKey: Buffer.alloc(32),
+        };
+        ensureMediaUrl(media);
+        expect(media.url).toBe("https://mmg.whatsapp.net/v/t62/x");
+    });
+
+    it("reads Boom media error status from output.statusCode", () => {
+        expect(mediaErrorStatus({ output: { statusCode: 410 } })).toBe(410);
+        expect(mediaErrorStatus({ status: 404 })).toBe(404);
+        expect(mediaErrorStatus({ message: "nope" })).toBeNull();
     });
 });

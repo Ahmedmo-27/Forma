@@ -239,6 +239,7 @@ const AR = {
   'sent': 'تم الإرسال',
   'Missing conversation id for media fetch': 'معرّف المحادثة مفقود لجلب الوسائط',
   'Download failed': 'فشل التنزيل',
+  '{reason} (HTTP {status})': '{reason} (HTTP {status})',
 };
 
 export default AR;

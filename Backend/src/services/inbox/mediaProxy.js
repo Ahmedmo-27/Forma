@@ -30,8 +30,22 @@ const MEDIA_FIELD_KEYS = [
     "scansSidecar",
     "scanLengths",
     "midQualityFileSha256",
+    "mediaKeyDomain",
 ];
 
+/** Byte fields that protobuf toJSON() often emits as base64 strings. */
+const MEDIA_BYTE_FIELDS = [
+    "mediaKey",
+    "fileEncSha256",
+    "fileSha256",
+    "jpegThumbnail",
+    "streamingSidecar",
+    "scansSidecar",
+    "midQualityFileSha256",
+];
+
+const DEF_MEDIA_HOST = "mmg.whatsapp.net";
+const PLACEHOLDER_MEDIA_HOST = "a.whatsapp.net";
 const MAX_WAMEDIA_CHARS = 120_000;
 const CACHE_TTL_MS = 90_000;
 const CACHE_MAX = 40;
@@ -66,7 +80,7 @@ function setCachedMedia(messageId, index, entry) {
 }
 
 function toPlainBytes(value) {
-    if (!value) return value;
+    if (value == null) return value;
     if (Buffer.isBuffer(value)) return value;
     if (value instanceof Uint8Array) return Buffer.from(value);
     if (value?.type === "Buffer" && Array.isArray(value.data)) return Buffer.from(value.data);
@@ -78,6 +92,11 @@ function toPlainBytes(value) {
         } catch {
             return Number(value);
         }
+    }
+    // Numeric string Longs from protobuf toJSON()
+    if (typeof value === "string" && /^\d+$/.test(value) && value.length <= 16) {
+        const n = Number(value);
+        if (Number.isFinite(n)) return n;
     }
     // protobufjs often exposes bytes as plain number objects / Long-like
     if (typeof value === "object" && value.buffer) {
@@ -91,20 +110,50 @@ function toPlainBytes(value) {
 }
 
 /**
- * Proto media objects do not always JSON.stringify cleanly. Copy only the CDN
- * fields downloadMediaMessage needs into a plain object.
+ * Prefer raw proto fields over toJSON(). Protobuf toJSON turns bytes into base64
+ * strings and Longs into strings — harder to round-trip for downloadMediaMessage.
  */
 function coerceMediaObject(media) {
     if (!media || typeof media !== "object") return null;
-    if (typeof media.toJSON === "function") {
-        try {
-            const json = media.toJSON();
-            if (json && typeof json === "object") return json;
-        } catch {
-            /* keep original */
-        }
+    return media;
+}
+
+/** Build a CDN url Baileys' downloadMediaMessage gate will accept. */
+function ensureMediaUrl(media) {
+    if (!media || typeof media !== "object") return media;
+    const directPath = media.directPath ? String(media.directPath) : "";
+    const path = directPath
+        ? (directPath.startsWith("/") ? directPath : `/${directPath}`)
+        : "";
+    const current = media.url ? String(media.url) : "";
+    const hostBad = !current
+        || current.includes(PLACEHOLDER_MEDIA_HOST)
+        || current === "https://mmg.whatsapp.net"
+        || current === "http://mmg.whatsapp.net";
+    if (path && hostBad) {
+        media.url = `https://${DEF_MEDIA_HOST}${path}`;
+    } else if (!media.url && path) {
+        media.url = `https://${DEF_MEDIA_HOST}${path}`;
     }
     return media;
+}
+
+function asMediaBuffer(value) {
+    if (!value) return value;
+    if (Buffer.isBuffer(value)) return value;
+    if (value instanceof Uint8Array) return Buffer.from(value);
+    if (typeof value === "string") {
+        // Already-stored proto toJSON base64, or data-URI style.
+        const raw = value.replace(/^data:.*?;base64,/, "");
+        try {
+            const buf = Buffer.from(raw, "base64");
+            // Reject clearly-not-base64 tiny garbage; keep original otherwise.
+            if (buf.length > 0) return buf;
+        } catch {
+            /* keep string */
+        }
+    }
+    return toPlainBytes(value);
 }
 
 function pickMediaPayload(media) {
@@ -116,6 +165,14 @@ function pickMediaPayload(media) {
         if (value == null) continue;
         out[key] = toPlainBytes(value);
     }
+    // If coerce skipped toJSON but bytes somehow arrived as base64 strings, keep them
+    // as Buffers so BufferJSON.replacer stores them correctly.
+    for (const key of MEDIA_BYTE_FIELDS) {
+        if (typeof out[key] === "string") {
+            out[key] = asMediaBuffer(out[key]);
+        }
+    }
+    ensureMediaUrl(out);
     if (!out.mediaKey && !out.url && !out.directPath) return null;
     return out;
 }
@@ -126,8 +183,10 @@ function responseContentType(buffer, att = {}) {
     const detected = require("../../utils/fileMagic").detectMimeFromBuffer(buffer);
     const kind = String(att.type || "");
     if (kind === "voice" || kind === "audio" || (declared && declared.startsWith("audio/"))) {
+        if (detected === "audio/mpeg") return "audio/mpeg";
+        if (detected === "audio/mp4") return "audio/mp4";
         if (detected === "audio/ogg" || declared.startsWith("audio/ogg") || !detected) {
-            if (declared.includes("codecs")) return declared;
+            // Keep codecs in the HTTP header; the UI Blob type may strip them.
             return "audio/ogg; codecs=opus";
         }
         return declared || detected || "audio/ogg; codecs=opus";
@@ -157,6 +216,7 @@ function serializeWaMedia(rawMsg, unwrappedContent, BufferJSON) {
             id: rawMsg.key.id,
             fromMe: Boolean(rawMsg.key.fromMe),
             participant: rawMsg.key.participant || undefined,
+            remoteJidAlt: rawMsg.key.remoteJidAlt || undefined,
         },
         message: { [contentKey]: media },
     };
@@ -194,14 +254,41 @@ function attachWaMediaRefs(rawMsg, attachments, BufferJSON) {
     });
 }
 
+/**
+ * Revive a stored waMedia ref and normalize fields so Baileys download works:
+ * - mediaKey / hashes as Buffers (even if stored as proto toJSON base64 strings)
+ * - url always present when directPath exists (Baileys rejects directPath-only)
+ * - placeholder a.whatsapp.net host rewritten to mmg.whatsapp.net
+ */
 function reviveWaMedia(waMediaJson, BufferJSON) {
     if (!waMediaJson || !BufferJSON) return null;
     try {
         const raw = typeof waMediaJson === "string" ? waMediaJson : JSON.stringify(waMediaJson);
-        return JSON.parse(raw, BufferJSON.reviver);
+        const parsed = JSON.parse(raw, BufferJSON.reviver);
+        if (!parsed?.message || typeof parsed.message !== "object") return null;
+        for (const contentKey of MEDIA_CONTENT_KEYS) {
+            const media = parsed.message[contentKey];
+            if (!media || typeof media !== "object") continue;
+            for (const field of MEDIA_BYTE_FIELDS) {
+                if (media[field] != null) media[field] = asMediaBuffer(media[field]);
+            }
+            for (const numField of ["fileLength", "mediaKeyTimestamp", "seconds"]) {
+                if (typeof media[numField] === "string" && /^\d+$/.test(media[numField])) {
+                    media[numField] = Number(media[numField]);
+                }
+            }
+            ensureMediaUrl(media);
+        }
+        return parsed;
     } catch {
         return null;
     }
+}
+
+/** HTTP status from Boom or plain fetch errors. */
+function mediaErrorStatus(error) {
+    const status = error?.output?.statusCode ?? error?.status ?? error?.statusCode;
+    return typeof status === "number" ? status : null;
 }
 
 /**
@@ -240,6 +327,8 @@ function publicMessage(message) {
 
 module.exports = {
     DOWNLOADABLE_TYPES,
+    MEDIA_CONTENT_KEYS,
+    DEF_MEDIA_HOST,
     serializeWaMedia,
     attachWaMediaRefs,
     reviveWaMedia,
@@ -249,4 +338,7 @@ module.exports = {
     setCachedMedia,
     pickMediaPayload,
     responseContentType,
+    ensureMediaUrl,
+    mediaErrorStatus,
+    asMediaBuffer,
 };

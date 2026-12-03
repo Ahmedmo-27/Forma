@@ -50,12 +50,17 @@ export async function fetchInboxMessageMediaBlobUrl(conversationId, messageId, i
     if (data instanceof Blob) {
       try {
         const parsed = JSON.parse(await data.text());
-        const message = parsed?.message || "Media download failed";
+        const mediaStatus = parsed?.mediaStatus || parsed?.details?.mediaStatus;
+        let message = parsed?.message || "Media download failed";
+        if (mediaStatus && !String(message).includes(String(mediaStatus))) {
+          message = `${message} (CDN ${mediaStatus})`;
+        }
         const error = new Error(message);
         error.normalized = {
           message,
           code: parsed?.code || err?.normalized?.code || "INBOX_MEDIA_FAILED",
           status: err?.response?.status,
+          mediaStatus: mediaStatus || null,
         };
         throw error;
       } catch (inner) {
@@ -75,11 +80,15 @@ export async function fetchInboxMessageMediaBlobUrl(conversationId, messageId, i
       throw new Error("Media proxy returned an error payload", { cause: inner });
     }
   }
-  // Always re-wrap with an explicit type — browsers often drop codecs=opus from Blob.type.
+  // Blob MIME: keep container only. Putting `codecs=opus` on the Blob type has
+  // caused Chrome/Edge to refuse playback for some WhatsApp PTT payloads; the
+  // <source type="...; codecs=opus"> hint still guides decoding.
   let type = mimeHint || headerType || res.data?.type || "application/octet-stream";
   type = String(type).trim() || "application/octet-stream";
-  if (type.startsWith("audio/ogg") && !type.includes("codecs")) {
-    type = "audio/ogg; codecs=opus";
+  if (type.startsWith("audio/ogg")) {
+    type = "audio/ogg";
+  } else if (type.startsWith("audio/")) {
+    type = type.split(";")[0].trim();
   }
   const blob = new Blob([res.data], { type });
   if (!blob.size) throw new Error("Empty media payload");

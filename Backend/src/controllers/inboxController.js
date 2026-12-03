@@ -366,16 +366,30 @@ const getMedia = async (req, res, next) => {
             });
         } catch (error) {
             const logger = require("../utils/logger");
+            const { mediaErrorStatus } = require("../services/inbox/mediaProxy");
+            const status = mediaErrorStatus(error);
             logger.warn("inbox", "WhatsApp media download failed", {
                 error: error?.message || String(error),
+                status,
                 messageId,
                 index,
                 type: att?.type || null,
             });
             if (error instanceof WhatsAppSessionError) {
-                throw new AppError(error.code, error.message, error.code === "WHATSAPP_NOT_CONNECTED" ? 409 : 502);
+                const http = error.code === "WHATSAPP_NOT_CONNECTED" ? 409 : 502;
+                throw new AppError(
+                    error.code,
+                    error.message || "Could not download WhatsApp media.",
+                    http,
+                    { mediaStatus: status, messageId, index }
+                );
             }
-            throw error;
+            throw new AppError(
+                "WHATSAPP_SEND_FAILED",
+                error?.message || "Could not download WhatsApp media.",
+                502,
+                { mediaStatus: status, messageId, index }
+            );
         }
 
         const mime = responseContentType(buffer, att);
