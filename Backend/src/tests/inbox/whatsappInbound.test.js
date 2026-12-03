@@ -190,15 +190,56 @@ describe("session manager inbox hooks", () => {
         }));
     });
 
-    it("ignores history and our own sends that arrive as append", async () => {
+    it("ignores plain text append echoes but merges own-send media for waMedia keys", async () => {
         const onInbound = vi.fn(async () => {});
-        const { manager, handlers } = harness({ onInbound });
+        const BufferJSON = {
+            replacer(_k, value) {
+                if (Buffer.isBuffer(value) || value instanceof Uint8Array || value?.type === "Buffer") {
+                    return { type: "Buffer", data: Buffer.from(value?.data || value).toString("base64") };
+                }
+                return value;
+            },
+            reviver(_k, value) {
+                if (value?.type === "Buffer" && typeof value.data === "string") {
+                    return Buffer.from(value.data, "base64");
+                }
+                return value;
+            },
+        };
+        const { manager, handlers } = harness({ onInbound, BufferJSON });
         await manager.start({ tenantId: "t1", userId: "u1" });
         await handlers["connection.update"]({ connection: "open" });
 
         await handlers["messages.upsert"]({ type: "append", messages: [msg()] });
-        await handlers["messages.upsert"]({ type: "notify", messages: [msg({ message: { reactionMessage: {} } })] });
+        expect(onInbound).not.toHaveBeenCalled();
 
+        await handlers["messages.upsert"]({
+            type: "append",
+            messages: [msg({
+                key: { remoteJid: "201001234567@s.whatsapp.net", fromMe: true, id: "OUTIMG" },
+                message: {
+                    imageMessage: {
+                        mimetype: "image/jpeg",
+                        mediaKey: Buffer.from("0123456789abcdef0123456789abcdef"),
+                        directPath: "/v/t62/img",
+                        url: "https://mmg.whatsapp.net/v/t62/img",
+                    },
+                },
+            })],
+        });
+        expect(onInbound).toHaveBeenCalledWith(expect.objectContaining({
+            history: true,
+            message: expect.objectContaining({
+                fromMe: true,
+                attachments: [expect.objectContaining({
+                    type: "image",
+                    waMedia: expect.stringContaining("imageMessage"),
+                })],
+            }),
+        }));
+
+        onInbound.mockClear();
+        await handlers["messages.upsert"]({ type: "notify", messages: [msg({ message: { reactionMessage: {} } })] });
         expect(onInbound).not.toHaveBeenCalled();
     });
 

@@ -11,6 +11,27 @@ const MEDIA_CONTENT_KEYS = [
     "stickerMessage",
 ];
 
+/** Fields Baileys needs to re-download from WhatsApp CDN. */
+const MEDIA_FIELD_KEYS = [
+    "url",
+    "directPath",
+    "mediaKey",
+    "mimetype",
+    "fileEncSha256",
+    "fileSha256",
+    "fileLength",
+    "mediaKeyTimestamp",
+    "seconds",
+    "ptt",
+    "fileName",
+    "caption",
+    "jpegThumbnail",
+    "streamingSidecar",
+    "scansSidecar",
+    "scanLengths",
+    "midQualityFileSha256",
+];
+
 const MAX_WAMEDIA_CHARS = 120_000;
 const CACHE_TTL_MS = 90_000;
 const CACHE_MAX = 40;
@@ -44,6 +65,39 @@ function setCachedMedia(messageId, index, entry) {
     });
 }
 
+function toPlainBytes(value) {
+    if (!value) return value;
+    if (Buffer.isBuffer(value)) return value;
+    if (value instanceof Uint8Array) return Buffer.from(value);
+    if (value?.type === "Buffer" && Array.isArray(value.data)) return Buffer.from(value.data);
+    if (value?.type === "Buffer" && typeof value.data === "string") return Buffer.from(value.data, "base64");
+    // protobufjs often exposes bytes as plain number objects / Long-like
+    if (typeof value === "object" && value.buffer) {
+        try {
+            return Buffer.from(value);
+        } catch {
+            return value;
+        }
+    }
+    return value;
+}
+
+/**
+ * Proto media objects do not always JSON.stringify cleanly. Copy only the CDN
+ * fields downloadMediaMessage needs into a plain object.
+ */
+function pickMediaPayload(media) {
+    if (!media || typeof media !== "object") return null;
+    const out = {};
+    for (const key of MEDIA_FIELD_KEYS) {
+        const value = media[key];
+        if (value == null) continue;
+        out[key] = toPlainBytes(value);
+    }
+    if (!out.mediaKey && !out.url && !out.directPath) return null;
+    return out;
+}
+
 /**
  * Serialize the Baileys media payload (keys + CDN path) for later on-demand download.
  * Uses BufferJSON so mediaKey / hashes survive Mongo JSON.
@@ -58,6 +112,8 @@ function serializeWaMedia(rawMsg, unwrappedContent, BufferJSON) {
         }
     }
     if (!contentKey) return null;
+    const media = pickMediaPayload(unwrappedContent[contentKey]);
+    if (!media) return null;
     const payload = {
         key: {
             remoteJid: rawMsg.key.remoteJid,
@@ -65,7 +121,7 @@ function serializeWaMedia(rawMsg, unwrappedContent, BufferJSON) {
             fromMe: Boolean(rawMsg.key.fromMe),
             participant: rawMsg.key.participant || undefined,
         },
-        message: { [contentKey]: unwrappedContent[contentKey] },
+        message: { [contentKey]: media },
     };
     try {
         const json = JSON.stringify(payload, BufferJSON.replacer);
@@ -85,7 +141,13 @@ function attachWaMediaRefs(rawMsg, attachments, BufferJSON) {
     const { unwrap } = require("../whatsapp/inboundMessage");
     const content = unwrap(rawMsg?.message || {});
     const encoded = serializeWaMedia(rawMsg, content, BufferJSON);
-    if (!encoded) return attachments;
+    if (!encoded) {
+        logger.warn("inbox", "WhatsApp media ref missing CDN fields", {
+            types: attachments.map((a) => a?.type).filter(Boolean),
+            messageId: rawMsg?.key?.id || null,
+        });
+        return attachments;
+    }
 
     let assigned = false;
     return attachments.map((item) => {
@@ -115,7 +177,8 @@ function publicAttachments(message) {
         type: att.type || "file",
         mimeType: att.mimeType || null,
         name: att.name || null,
-        url: att.waMedia ? "proxy" : (att.url && !String(att.url).startsWith("inbox-") ? att.url : null),
+        url: att.waMedia ? "proxy" : null,
+        media: Boolean(att.waMedia),
     }));
 }
 
@@ -136,4 +199,5 @@ module.exports = {
     publicMessage,
     getCachedMedia,
     setCachedMedia,
+    pickMediaPayload,
 };

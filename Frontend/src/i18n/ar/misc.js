@@ -193,6 +193,11 @@ const AR = {
   'Remove image': 'إزالة الصورة',
   'Attach image': 'إرفاق صورة',
   'Add an optional caption, then send.': 'أضف تعليقًا اختياريًا ثم أرسل.',
+  'Media unavailable — reconnect WhatsApp or tap Re-sync for new messages': 'الوسائط غير متاحة — أعد ربط واتساب أو اضغط إعادة المزامنة للرسائل الجديدة',
+  'Re-sync started. Recent chats will refresh shortly.': 'بدأت إعادة المزامنة. ستتحدث المحادثات الأخيرة خلال لحظات.',
+  'Could not re-sync chats': 'تعذرت إعادة مزامنة المحادثات',
+  'Re-syncing…': 'جارٍ إعادة المزامنة…',
+  'Re-sync chats': 'إعادة مزامنة المحادثات',
 };
 
 export default AR;

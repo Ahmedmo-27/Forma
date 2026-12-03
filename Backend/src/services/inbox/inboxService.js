@@ -411,7 +411,8 @@ async function listConversations({ filters = {}, userId, skip = 0, limit = 30 })
     const [total, items] = await Promise.all([
         InboxConversation.countDocuments(query),
         InboxConversation.find(query)
-            .sort({ lastMessageAt: -1 })
+            // Most recent activity first; _id breaks ties so the list stays stable.
+            .sort({ lastMessageAt: -1, _id: -1 })
             .skip(skip)
             .limit(limit)
             .populate("assignedTo", "name")

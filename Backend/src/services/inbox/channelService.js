@@ -116,6 +116,45 @@ async function disconnectChannel({ channelId, tenantId }) {
     return publicChannel(channel.toObject());
 }
 
+/**
+ * Soft-reconnect every connected WhatsApp channel so RECENT history is ingested
+ * again. Existing messages are not deleted (unique externalMessageId merge).
+ */
+async function resyncConnectedChannels({ tenantId }) {
+    const channels = await InboxChannel.find({
+        type: "whatsapp",
+        status: "connected",
+        userId: { $ne: null },
+    }).lean();
+    if (!channels.length) {
+        const err = new NotFoundError("No connected WhatsApp channel to re-sync.");
+        throw err;
+    }
+
+    const { resyncHistory, WhatsAppSessionError } = require("../whatsapp/sessionManager");
+    const { AppError } = require("../../utils/errors");
+    const results = [];
+    for (const channel of channels) {
+        try {
+            const state = await resyncHistory({
+                tenantId: String(tenantId),
+                userId: String(channel.userId),
+            });
+            results.push({
+                channelId: String(channel._id),
+                status: state?.status || "connecting",
+                phone: state?.phone || channel.externalId || null,
+            });
+        } catch (error) {
+            if (error instanceof WhatsAppSessionError) {
+                throw new AppError(error.code, error.message, error.code === "WHATSAPP_NOT_CONNECTED" ? 409 : 502);
+            }
+            throw error;
+        }
+    }
+    return { synced: results.length, channels: results };
+}
+
 module.exports = {
     ensureWhatsAppChannel,
     markWhatsAppDisconnected,
@@ -123,4 +162,5 @@ module.exports = {
     publicChannel,
     listChannels,
     disconnectChannel,
+    resyncConnectedChannels,
 };

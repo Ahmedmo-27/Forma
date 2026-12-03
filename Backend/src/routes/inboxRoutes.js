@@ -16,6 +16,7 @@ const {
     patchConversation,
     listChannels,
     disconnectChannel,
+    resyncChats,
 } = require("../controllers/inboxController");
 
 router.use(protect);
@@ -63,6 +64,11 @@ router.get(
     "/channels",
     allowRoles("inbox_view", "Owner", "General Manager", "Sales Manager", "Sales"),
     listChannels
+);
+router.post(
+    "/resync",
+    allowRoles("inbox_reply", "Owner", "General Manager", "Sales Manager", "Sales"),
+    resyncChats
 );
 router.delete(
     "/channels/:id",

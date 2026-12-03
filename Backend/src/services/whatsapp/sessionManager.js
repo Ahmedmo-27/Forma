@@ -3,7 +3,11 @@ const WhatsAppSession = require("../../models/WhatsAppSession");
 const logger = require("../../utils/logger");
 const { toWhatsAppJid, phoneFromJid, resolveInboxSendJid } = require("./phone");
 const { extractInboundMessage } = require("./inboundMessage");
-const { attachWaMediaRefs, reviveWaMedia } = require("../inbox/mediaProxy");
+const {
+    attachWaMediaRefs,
+    reviveWaMedia,
+    DOWNLOADABLE_TYPES,
+} = require("../inbox/mediaProxy");
 const {
     useMongoAuthState,
     hasStoredCreds,
@@ -157,11 +161,23 @@ function createSessionManager(deps = {}) {
 
     async function onMessagesUpsert(entry, generation, event) {
         if (entry.generation !== generation || entry.userStopped) return;
-        // "append" carries history echoes and our own sends. Live traffic is "notify".
-        // Recent history is ingested from messaging-history.set instead.
-        if (event?.type !== "notify") return;
+        // Live customer traffic is "notify".
+        // "append" is mostly history/own-send echoes — normally skipped — but our
+        // outbound media sends need the echo so waMedia keys can merge onto the
+        // row we already stored (otherwise the bubble stays [image]/[voice]).
+        if (event?.type === "notify") {
+            for (const raw of event.messages || []) {
+                await forwardInbound(entry, raw, { history: false });
+            }
+            return;
+        }
+        if (event?.type !== "append") return;
         for (const raw of event.messages || []) {
-            await forwardInbound(entry, raw, { history: false });
+            if (!raw?.key?.fromMe) continue;
+            const preview = extractInboundMessage(raw);
+            const hasMedia = (preview?.attachments || []).some((att) => DOWNLOADABLE_TYPES.has(att?.type));
+            if (!hasMedia) continue;
+            await forwardInbound(entry, raw, { history: true });
         }
     }
 
@@ -488,6 +504,40 @@ function createSessionManager(deps = {}) {
         return publicState(entry, saved?.phone || null);
     }
 
+    /**
+     * Soft-reconnect a linked session (keeps auth) so WhatsApp re-sends RECENT /
+     * BOOTSTRAP history. Existing inbox rows are merged via externalMessageId —
+     * nothing is wiped.
+     */
+    async function resyncHistory({ tenantId, userId }) {
+        const key = sessionKey(tenantId, userId);
+        let entry = live.get(key);
+        const hasCredsAlready = await hasCreds({ tenantId, userId });
+        if (!hasCredsAlready) {
+            throw new WhatsAppSessionError(
+                NOT_CONNECTED,
+                "Connect WhatsApp before re-syncing chats."
+            );
+        }
+
+        if (entry) {
+            if (entry.reconnectTimer) clearTimeout(entry.reconnectTimer);
+            entry.reconnectTimer = null;
+            entry.userStopped = false;
+            entry.generation = (entry.generation || 0) + 1;
+            const sock = entry.sock;
+            entry.sock = null;
+            entry.status = "connecting";
+            entry.qr = null;
+            if (sock) {
+                try { sock.ev?.removeAllListeners?.(); } catch { /* ignore */ }
+                try { sock.end?.(undefined); } catch { /* ignore */ }
+            }
+        }
+
+        return start({ tenantId, userId });
+    }
+
     async function logout({ tenantId, userId }) {
         const key = sessionKey(tenantId, userId);
         const entry = live.get(key);
@@ -801,6 +851,7 @@ function createSessionManager(deps = {}) {
         sendImage,
         sendReplyImage,
         downloadInboxMedia,
+        resyncHistory,
         restoreConnected,
     };
 }
@@ -848,5 +899,6 @@ module.exports = {
     sendImage: (args) => sessions.sendImage(args),
     sendReplyImage: (args) => sessions.sendReplyImage(args),
     downloadInboxMedia: (args) => sessions.downloadInboxMedia(args),
+    resyncHistory: (args) => sessions.resyncHistory(args),
     restoreConnectedSessions: () => sessions.restoreConnected(),
 };

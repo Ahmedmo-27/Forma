@@ -278,6 +278,20 @@ const disconnectChannel = async (req, res, next) => {
     }
 };
 
+/**
+ * Soft-reconnect linked WhatsApp sessions so recent chat history re-ingests.
+ */
+const resyncChats = async (req, res, next) => {
+    try {
+        const result = await channelService.resyncConnectedChannels({
+            tenantId: tenantIdOf(req),
+        });
+        res.status(200).json(result);
+    } catch (error) {
+        next(error);
+    }
+};
+
 module.exports = {
     listConversations,
     getMessages,
@@ -287,4 +301,5 @@ module.exports = {
     patchConversation,
     listChannels,
     disconnectChannel,
+    resyncChats,
 };

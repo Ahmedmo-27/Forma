@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ImagePlus, MessageSquare, Send, X } from 'lucide-react';
+import { ArrowLeft, ImagePlus, MessageSquare, RefreshCw, Send, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Layout from '../../components/Layout';
 import usePageTitle from '../../hooks/usePageTitle';
@@ -14,8 +14,32 @@ import {
   sendInboxReply,
   sendInboxImageReply,
   updateInboxConversation,
+  resyncInboxChats,
 } from '../../api/endpoints';
 import { fetchInboxMessageMediaBlobUrl } from '../../api/axios';
+
+/** Survives poll/refetch so outbound image bubbles keep a preview without R2. */
+const localAttachmentPreviews = new Map();
+
+function rememberLocalPreview(messageId, index, blobUrl) {
+  if (!messageId || !blobUrl) return;
+  localAttachmentPreviews.set(`${messageId}:${index}`, blobUrl);
+}
+
+function localPreviewOf(messageId, index) {
+  if (!messageId) return null;
+  return localAttachmentPreviews.get(`${messageId}:${index}`) || null;
+}
+
+function attachmentPlayable(att, messageId, index) {
+  return Boolean(
+    att?.localUrl
+    || localPreviewOf(messageId, index)
+    || att?.media
+    || att?.url === 'proxy'
+    || att?.url === 'wa'
+  );
+}
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { tr } from '../../i18n/translate';
@@ -126,15 +150,17 @@ function ConversationRow({ conversation, active, onSelect }) {
 }
 
 function useInboxMediaSrc(message, att, index) {
-  const [src, setSrc] = useState(att?.localUrl || null);
+  const remembered = localPreviewOf(message?._id, index);
+  const [src, setSrc] = useState(att?.localUrl || remembered || null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (att?.localUrl) {
-      setSrc(att.localUrl);
+    const local = att?.localUrl || localPreviewOf(message?._id, index);
+    if (local) {
+      setSrc(local);
       setFailed(false);
       return undefined;
     }
-    const playable = att?.url === 'proxy' || att?.url === 'wa';
+    const playable = att?.media || att?.url === 'proxy' || att?.url === 'wa';
     if (!playable || !message?._id || !message?.conversationId) {
       setSrc(null);
       setFailed(false);
@@ -160,9 +186,12 @@ function useInboxMediaSrc(message, att, index) {
       });
     return () => {
       cancelled = true;
-      if (blobUrl) URL.revokeObjectURL(blobUrl);
+      // Keep remembered outbound previews; only revoke proxied fetches.
+      if (blobUrl && blobUrl !== localPreviewOf(message?._id, index)) {
+        URL.revokeObjectURL(blobUrl);
+      }
     };
-  }, [att?.localUrl, att?.url, message?._id, message?.conversationId, index]);
+  }, [att?.localUrl, att?.media, att?.url, message?._id, message?.conversationId, index]);
   return { src, failed };
 }
 
@@ -174,9 +203,17 @@ function AttachmentBlock({ message, att, index, outbound }) {
   const isImage = kind === 'image' || kind === 'sticker';
   const isVideo = kind === 'video';
   const linkColor = outbound ? 'inherit' : 'var(--navy)';
-  const playable = Boolean(att?.localUrl) || att?.url === 'proxy' || att?.url === 'wa';
+  const playable = attachmentPlayable(att, message?._id, index);
+  const mediaLike = isAudio || isImage || isVideo || kind === 'document';
 
   if (!playable) {
+    if (mediaLike) {
+      return (
+        <span style={{ fontSize: 13, opacity: 0.85 }}>
+          {t('Media unavailable — reconnect WhatsApp or tap Re-sync for new messages')}
+        </span>
+      );
+    }
     return <span style={{ fontSize: 13, opacity: 0.85 }}>[{kind}]</span>;
   }
   if (failed) {
@@ -394,9 +431,10 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
     },
     onSuccess: async (res) => {
       const message = res?.data?.message;
-      // Keep a short-lived local preview; we do not store outbound bytes in R2.
+      // Keep a local preview across poll/refetch; we do not store outbound bytes in R2.
       if (message && pendingImage) {
         const localUrl = URL.createObjectURL(pendingImage);
+        rememberLocalPreview(message._id, 0, localUrl);
         const attachments = (message.attachments?.length
           ? message.attachments
           : [{ type: 'image' }]
@@ -618,20 +656,57 @@ export default function Inbox() {
     return p;
   }, [status, channelType, assignee, debouncedSearch]);
 
+  const queryClient = useQueryClient();
   const listQuery = useQuery({
     queryKey: ['inbox', 'conversations', params],
     queryFn: async () => (await getInboxConversations(params)).data,
     refetchInterval: LIST_POLL_MS,
     staleTime: 0,
   });
-  const conversations = listQuery.data?.conversations || [];
+  const conversations = useMemo(() => {
+    const rows = [...(listQuery.data?.conversations || [])];
+    rows.sort((a, b) => {
+      const tb = new Date(b.lastMessageAt || 0).getTime();
+      const ta = new Date(a.lastMessageAt || 0).getTime();
+      if (tb !== ta) return tb - ta;
+      return String(b._id || '').localeCompare(String(a._id || ''));
+    });
+    return rows;
+  }, [listQuery.data?.conversations]);
   const selected = conversations.find((c) => c._id === selectedId) || null;
+
+  const resync = useMutation({
+    mutationFn: () => resyncInboxChats(),
+    onSuccess: async () => {
+      toast.success(t('Re-sync started. Recent chats will refresh shortly.'));
+      await queryClient.invalidateQueries({ queryKey: ['inbox'] });
+    },
+    onError: (err) => {
+      const code = err?.normalized?.code;
+      const presentation = (ERROR_MESSAGES[code] || ERROR_MESSAGES.INTERNAL_ERROR).presentation;
+      if (presentation === 'toast' || presentation === 'modal' || presentation === 'banner') return;
+      toast.error(err?.normalized?.message || err?.response?.data?.message || t('Could not re-sync chats'));
+    },
+  });
 
   return (
     <Layout>
       <div style={{ maxWidth: 1200, margin: '0 auto', padding: '16px 0' }}>
         <PageHeader walkthrough="inbox-header" title={t('Inbox')}>
-          <Link to="/account/channels" style={{ fontSize: 13, fontWeight: 600 }}>{t('Connected channels')}</Link>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            {canReply && (
+              <Btn
+                size="sm"
+                variant="outline"
+                disabled={resync.isPending}
+                onClick={() => resync.mutate()}
+              >
+                <RefreshCw size={14} style={{ marginInlineEnd: 6, verticalAlign: 'text-bottom' }} />
+                {resync.isPending ? t('Re-syncing…') : t('Re-sync chats')}
+              </Btn>
+            )}
+            <Link to="/account/channels" style={{ fontSize: 13, fontWeight: 600 }}>{t('Connected channels')}</Link>
+          </div>
         </PageHeader>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, margin: '8px 0 12px' }}>

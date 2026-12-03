@@ -80,9 +80,24 @@ describe("mediaProxy waMedia refs", () => {
             ],
         };
         expect(publicAttachments(message)).toEqual([
-            { type: "voice", mimeType: "audio/ogg", name: null, url: "proxy" },
-            { type: "location", mimeType: null, name: null, url: null },
+            { type: "voice", mimeType: "audio/ogg", name: null, url: "proxy", media: true },
+            { type: "location", mimeType: null, name: null, url: null, media: false },
         ]);
         expect(publicMessage(message).attachments[0].waMedia).toBeUndefined();
+    });
+
+    it("picks plain CDN fields from proto-like media objects", () => {
+        const { pickMediaPayload } = require("./mediaProxy");
+        const mediaKey = Buffer.from("0123456789abcdef0123456789abcdef");
+        const picked = pickMediaPayload({
+            mimetype: "audio/ogg; codecs=opus",
+            mediaKey,
+            directPath: "/v/t62/voice",
+            url: "https://mmg.whatsapp.net/v/t62/voice",
+            junk: { nested: true },
+        });
+        expect(picked.junk).toBeUndefined();
+        expect(Buffer.isBuffer(picked.mediaKey)).toBe(true);
+        expect(picked.directPath).toBe("/v/t62/voice");
     });
 });

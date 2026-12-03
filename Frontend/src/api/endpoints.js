@@ -233,6 +233,7 @@ export const sendInboxImageReply = (id, formData) => api.post(
 );
 export const updateInboxConversation = (id, data) => api.patch(`/inbox/conversations/${id}`, data);
 export const getInboxChannels = () => api.get('/inbox/channels');
+export const resyncInboxChats = () => api.post('/inbox/resync', null, { timeout: 70000 });
 export const disconnectInboxChannel = (id) => api.delete(`/inbox/channels/${id}`);
 export const sendWhatsAppMessage = (data) => api.post('/whatsapp/messages', data, { timeout: 110000 });
 export const getWhatsAppSendAsUsers = () => api.get('/whatsapp/send-as-users');
