@@ -46,6 +46,11 @@ function cleanAttachments(attachments) {
         } else {
             row.waMedia = null;
         }
+        if (item?.thumbnail) {
+            row.thumbnail = String(item.thumbnail).slice(0, 100000);
+        } else {
+            row.thumbnail = null;
+        }
         return row;
     });
 }

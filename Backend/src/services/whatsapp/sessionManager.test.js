@@ -194,16 +194,16 @@ describe("WhatsApp session manager", () => {
             version: [2, 3000, 1056491763],
         }));
         const shouldSync = makeWASocket.mock.calls[0][0].shouldSyncHistoryMessage;
+        // Baileys passes a HistorySyncNotification-like `{ syncType }`, not a WAMessage.
         expect(shouldSync()).toBe(false);
+        expect(shouldSync({ syncType: 0 })).toBe(true); // INITIAL_BOOTSTRAP
+        expect(shouldSync({ syncType: 3 })).toBe(true); // RECENT
+        expect(shouldSync({ syncType: 2 })).toBe(false); // FULL
+        expect(shouldSync({ syncType: 6 })).toBe(false); // ON_DEMAND (only during resync window)
+        // Legacy nested shape still accepted.
         expect(shouldSync({
             message: { protocolMessage: { historySyncNotification: { syncType: 0 } } },
         })).toBe(true);
-        expect(shouldSync({
-            message: { protocolMessage: { historySyncNotification: { syncType: 3 } } },
-        })).toBe(true);
-        expect(shouldSync({
-            message: { protocolMessage: { historySyncNotification: { syncType: 2 } } },
-        })).toBe(false);
 
         await handlers["connection.update"]({
             connection: "close",

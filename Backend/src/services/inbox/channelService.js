@@ -144,6 +144,7 @@ async function resyncConnectedChannels({ tenantId }) {
                 channelId: String(channel._id),
                 status: state?.status || "connecting",
                 phone: state?.phone || channel.externalId || null,
+                resync: state?.resync || null,
             });
         } catch (error) {
             if (error instanceof WhatsAppSessionError) {

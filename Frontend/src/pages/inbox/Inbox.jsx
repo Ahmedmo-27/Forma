@@ -38,7 +38,14 @@ function attachmentPlayable(att, messageId, index) {
     || att?.media
     || att?.url === 'proxy'
     || att?.url === 'wa'
+    || att?.thumbnail
   );
+}
+
+function thumbnailSrc(att) {
+  if (!att?.thumbnail) return null;
+  if (String(att.thumbnail).startsWith('data:')) return att.thumbnail;
+  return `data:image/jpeg;base64,${att.thumbnail}`;
 }
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
@@ -161,8 +168,14 @@ function useInboxMediaSrc(message, att, index) {
       return undefined;
     }
     const playable = att?.media || att?.url === 'proxy' || att?.url === 'wa';
-    if (!playable || !message?._id || !message?.conversationId) {
-      setSrc(null);
+    if (!playable) {
+      const thumb = thumbnailSrc(att);
+      setSrc(thumb);
+      setFailed(false);
+      return undefined;
+    }
+    if (!message?._id || !message?.conversationId) {
+      setSrc(thumbnailSrc(att));
       setFailed(false);
       return undefined;
     }
@@ -207,10 +220,13 @@ function AttachmentBlock({ message, att, index, outbound }) {
   const mediaLike = isAudio || isImage || isVideo || kind === 'document';
 
   if (!playable) {
+    if (kind === 'location') {
+      return <span style={{ fontSize: 13, opacity: 0.85 }}>[{t('location')}]</span>;
+    }
     if (mediaLike) {
       return (
         <span style={{ fontSize: 13, opacity: 0.85 }}>
-          {t('Media unavailable — reconnect WhatsApp or tap Re-sync for new messages')}
+          {t('Media unavailable — open WhatsApp on the phone or wait for a new message (old history may lack media keys)')}
         </span>
       );
     }
@@ -677,9 +693,18 @@ export default function Inbox() {
 
   const resync = useMutation({
     mutationFn: () => resyncInboxChats(),
-    onSuccess: async () => {
-      toast.success(t('Re-sync started. Recent chats will refresh shortly.'));
+    onSuccess: async (res) => {
+      const detail = res?.data?.channels?.[0] || res?.data;
+      const requested = detail?.resync?.onDemandRequested;
+      toast.success(
+        typeof requested === 'number' && requested > 0
+          ? t('Re-sync running — refreshing {count} recent threads from WhatsApp…', { count: requested })
+          : t('Re-sync running — reconnecting WhatsApp for recent chat history…')
+      );
+      // Give Baileys a moment to deliver history chunks, then refresh the list twice.
       await queryClient.invalidateQueries({ queryKey: ['inbox'] });
+      setTimeout(() => queryClient.invalidateQueries({ queryKey: ['inbox'] }), 4000);
+      setTimeout(() => queryClient.invalidateQueries({ queryKey: ['inbox'] }), 12000);
     },
     onError: (err) => {
       const code = err?.normalized?.code;

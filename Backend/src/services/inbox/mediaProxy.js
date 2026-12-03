@@ -179,6 +179,7 @@ function publicAttachments(message) {
         name: att.name || null,
         url: att.waMedia ? "proxy" : null,
         media: Boolean(att.waMedia),
+        thumbnail: att.thumbnail || null,
     }));
 }
 

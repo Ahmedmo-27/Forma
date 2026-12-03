@@ -198,6 +198,10 @@ const AR = {
   'Could not re-sync chats': 'تعذرت إعادة مزامنة المحادثات',
   'Re-syncing…': 'جارٍ إعادة المزامنة…',
   'Re-sync chats': 'إعادة مزامنة المحادثات',
+  'location': 'موقع جغرافي',
+  'Media unavailable — open WhatsApp on the phone or wait for a new message (old history may lack media keys)': 'الوسائط غير متاحة — افتح واتساب على الهاتف أو انتظر رسالة جديدة (قد تفتقر المحادثات القديمة لمفاتيح الوسائط)',
+  'Re-sync running — refreshing {count} recent threads from WhatsApp…': 'إعادة المزامنة قيد التشغيل — جارٍ تحديث {count} محادثة أخيرة من واتساب…',
+  'Re-sync running — reconnecting WhatsApp for recent chat history…': 'إعادة المزامنة قيد التشغيل — جارٍ إعادة ربط واتساب لسجل المحادثات الأخير…',
 };
 
 export default AR;

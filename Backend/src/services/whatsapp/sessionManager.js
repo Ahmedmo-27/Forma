@@ -18,10 +18,15 @@ const NOT_CONNECTED = "WHATSAPP_NOT_CONNECTED";
 const NOT_ON_WHATSAPP = "WHATSAPP_NOT_ON_WHATSAPP";
 const SEND_FAILED = "WHATSAPP_SEND_FAILED";
 const RESTORE_CONCURRENCY = Number(process.env.WHATSAPP_RESTORE_CONCURRENCY) || 10;
-// History sync types we accept for inbox seeding (proto.HistorySync.HistorySyncType).
+// History sync types (proto.HistorySync.HistorySyncType).
 const HISTORY_SYNC_INITIAL_BOOTSTRAP = 0;
+const HISTORY_SYNC_FULL = 2;
 const HISTORY_SYNC_RECENT = 3;
-const HISTORY_INGEST_CAP = 400;
+const HISTORY_SYNC_ON_DEMAND = 6;
+const HISTORY_INGEST_CAP = 500;
+const RESYNC_ON_DEMAND_MS = 120000;
+const RESYNC_CHAT_FETCH_LIMIT = 25;
+const RESYNC_HISTORY_COUNT = 40;
 const JID_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const MAX_JID_CACHE_SIZE = 1000;
 
@@ -182,12 +187,34 @@ function createSessionManager(deps = {}) {
     }
 
     /**
-     * Seed the shared inbox from WhatsApp's recent/bootstrap history chunk.
-     * Unread counters are not bumped for history (see inbox ingest) so reconnects
-     * do not mark hundreds of old messages unread.
+     * Seed the shared inbox from WhatsApp's recent/bootstrap/on-demand history.
+     * Also upserts 1:1 chats from the chats[] list (timestamps/names) — without
+     * this the conversation list stays stuck on whatever arrived at first pair.
      */
     async function onMessagingHistorySet(entry, generation, data) {
         if (entry.generation !== generation || entry.userStopped) return;
+        const phone = entry.phone || phoneFromJid(entry.sock?.user?.id);
+        if (!phone) return;
+
+        const chats = Array.isArray(data?.chats) ? data.chats : [];
+        const contacts = Array.isArray(data?.contacts) ? data.contacts : [];
+        if (chats.length || contacts.length) {
+            try {
+                await require("../inbox/whatsappInbound").handleWhatsAppChatSync({
+                    tenantId: entry.tenantId,
+                    userId: entry.userId,
+                    phone,
+                    chats,
+                    contacts,
+                });
+            } catch (error) {
+                logger.warn("whatsapp", "WhatsApp chat-list sync failed", {
+                    error: error.message,
+                    userId: String(entry.userId),
+                });
+            }
+        }
+
         const rows = Array.isArray(data?.messages) ? data.messages : [];
         if (!rows.length) return;
         const sorted = [...rows].sort((a, b) => {
@@ -201,12 +228,47 @@ function createSessionManager(deps = {}) {
         for (const raw of slice) {
             await forwardInbound(entry, raw, { history: true });
         }
+        entry.lastHistoryAt = now();
+        entry.lastHistoryMessages = (entry.lastHistoryMessages || 0) + slice.length;
+        entry.lastHistoryChats = (entry.lastHistoryChats || 0) + chats.length;
     }
 
-    function shouldSyncHistoryMessage(msg) {
-        const type = msg?.message?.protocolMessage?.historySyncNotification?.syncType;
-        // Only own-account recent/bootstrap chunks — refuse FULL / ON_DEMAND (GHSA-qvv5-jq5g-4cgg).
-        return type === HISTORY_SYNC_INITIAL_BOOTSTRAP || type === HISTORY_SYNC_RECENT;
+    /**
+     * Baileys calls this with a HistorySyncNotification-like object `{ syncType }`,
+     * NOT a full WAMessage. Reading nested message.protocolMessage was always
+     * undefined — which disabled history processing and marked sync disabled.
+     */
+    function shouldSyncHistoryMessage(notification) {
+        const type = notification?.syncType
+            ?? notification?.message?.protocolMessage?.historySyncNotification?.syncType;
+        if (type === HISTORY_SYNC_INITIAL_BOOTSTRAP || type === HISTORY_SYNC_RECENT) return true;
+        // Own-account on-demand only while an inbox Re-sync window is open.
+        // Still refuse FULL (GHSA-qvv5-jq5g-4cgg peer full-history risk).
+        if (type === HISTORY_SYNC_ON_DEMAND) {
+            return [...live.values()].some((entry) => entry.allowOnDemandUntil && now() < entry.allowOnDemandUntil);
+        }
+        if (type === HISTORY_SYNC_FULL) return false;
+        return false;
+    }
+
+    async function onChatsUpsert(entry, generation, chats) {
+        if (entry.generation !== generation || entry.userStopped) return;
+        const phone = entry.phone || phoneFromJid(entry.sock?.user?.id);
+        if (!phone || !Array.isArray(chats) || !chats.length) return;
+        try {
+            await require("../inbox/whatsappInbound").handleWhatsAppChatSync({
+                tenantId: entry.tenantId,
+                userId: entry.userId,
+                phone,
+                chats,
+                contacts: [],
+            });
+        } catch (error) {
+            logger.warn("whatsapp", "WhatsApp chats.upsert sync failed", {
+                error: error.message,
+                userId: String(entry.userId),
+            });
+        }
     }
 
     function settleWaiters(entry) {
@@ -358,6 +420,18 @@ function createSessionManager(deps = {}) {
                 userId: String(entry.userId),
             });
         }));
+        sock.ev.on("chats.upsert", (chats) => onChatsUpsert(entry, generation, chats).catch((error) => {
+            logger.error("whatsapp", "WhatsApp chats.upsert failed", {
+                error: error.message,
+                userId: String(entry.userId),
+            });
+        }));
+        sock.ev.on("chats.update", (chats) => onChatsUpsert(entry, generation, chats).catch((error) => {
+            logger.error("whatsapp", "WhatsApp chats.update failed", {
+                error: error.message,
+                userId: String(entry.userId),
+            });
+        }));
 
         return publicState(entry);
     }
@@ -505,9 +579,10 @@ function createSessionManager(deps = {}) {
     }
 
     /**
-     * Soft-reconnect a linked session (keeps auth) so WhatsApp re-sends RECENT /
-     * BOOTSTRAP history. Existing inbox rows are merged via externalMessageId —
-     * nothing is wiped.
+     * Re-sync inbox from WhatsApp:
+     * 1) Soft-reconnect so RECENT history can fire (requires correct shouldSyncHistoryMessage).
+     * 2) Open a short ON_DEMAND window and fetch recent pages for known 1:1 threads.
+     * Existing rows merge on externalMessageId — nothing is wiped.
      */
     async function resyncHistory({ tenantId, userId }) {
         const key = sessionKey(tenantId, userId);
@@ -525,6 +600,10 @@ function createSessionManager(deps = {}) {
             entry.reconnectTimer = null;
             entry.userStopped = false;
             entry.generation = (entry.generation || 0) + 1;
+            entry.lastHistoryAt = null;
+            entry.lastHistoryMessages = 0;
+            entry.lastHistoryChats = 0;
+            entry.allowOnDemandUntil = now() + RESYNC_ON_DEMAND_MS;
             const sock = entry.sock;
             entry.sock = null;
             entry.status = "connecting";
@@ -535,7 +614,80 @@ function createSessionManager(deps = {}) {
             }
         }
 
-        return start({ tenantId, userId });
+        await start({ tenantId, userId });
+        entry = await ensureConnected({ tenantId, userId });
+        entry.allowOnDemandUntil = now() + RESYNC_ON_DEMAND_MS;
+
+        let onDemandRequested = 0;
+        try {
+            onDemandRequested = await requestOnDemandHistoryForKnownChats(entry);
+        } catch (error) {
+            logger.warn("whatsapp", "On-demand history fetch failed during resync", {
+                error: error.message,
+                userId: String(userId),
+            });
+        }
+
+        return {
+            ...publicState(entry),
+            resync: {
+                mode: "reconnect+on_demand",
+                onDemandRequested,
+                note: "WhatsApp only re-sends recent history after reconnect; very old media keys may still be missing.",
+            },
+        };
+    }
+
+    async function requestOnDemandHistoryForKnownChats(entry) {
+        if (typeof entry.sock?.fetchMessageHistory !== "function") return 0;
+        const InboxChannel = require("../../models/InboxChannel");
+        const InboxConversation = require("../../models/InboxConversation");
+        const InboxMessage = require("../../models/InboxMessage");
+        const channel = await runWithTenant({ tenantId: String(entry.tenantId) }, () =>
+            InboxChannel.findOne({ type: "whatsapp", userId: entry.userId, status: "connected" }).select("_id").lean()
+        );
+        if (!channel) return 0;
+
+        const conversations = await runWithTenant({ tenantId: String(entry.tenantId) }, () =>
+            InboxConversation.find({ channelId: channel._id })
+                .sort({ lastMessageAt: -1, _id: -1 })
+                .limit(RESYNC_CHAT_FETCH_LIMIT)
+                .select("_id contactJid contactExternalId")
+                .lean()
+        );
+
+        let requested = 0;
+        for (const conversation of conversations) {
+            const jid = resolveInboxSendJid(conversation.contactJid || conversation.contactExternalId);
+            if (!jid || /@(g\.us|broadcast|newsletter)$/.test(jid)) continue;
+            const latest = await runWithTenant({ tenantId: String(entry.tenantId) }, () =>
+                InboxMessage.findOne({ conversationId: conversation._id })
+                    .sort({ timestamp: -1, _id: -1 })
+                    .select("externalMessageId direction timestamp")
+                    .lean()
+            );
+            if (!latest?.externalMessageId) continue;
+            const ts = latest.timestamp ? new Date(latest.timestamp).getTime() : Date.now();
+            try {
+                await entry.sock.fetchMessageHistory(
+                    RESYNC_HISTORY_COUNT,
+                    {
+                        remoteJid: jid,
+                        id: String(latest.externalMessageId),
+                        fromMe: latest.direction === "outbound",
+                    },
+                    ts
+                );
+                requested += 1;
+                await sleep(250);
+            } catch (error) {
+                logger.warn("whatsapp", "fetchMessageHistory failed", {
+                    error: error.message,
+                    jid,
+                });
+            }
+        }
+        return requested;
     }
 
     async function logout({ tenantId, userId }) {

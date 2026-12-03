@@ -12,6 +12,8 @@ const attachmentSchema = new mongoose.Schema(
         // Serialized Baileys media payload (BufferJSON) for on-demand CDN download.
         // Never returned to the browser — see mediaProxy.publicAttachments.
         waMedia: { type: String, default: null },
+        // Tiny JPEG preview from WhatsApp when full media keys are missing (history).
+        thumbnail: { type: String, default: null },
     },
     { _id: false }
 );

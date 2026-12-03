@@ -30,7 +30,7 @@ describe("extractInboundMessage", () => {
         expect(extractInboundMessage(msg({ message: { extendedTextMessage: { text: "Link" } } })).text).toBe("Link");
         const image = extractInboundMessage(msg({ message: { imageMessage: { caption: "Look", mimetype: "image/jpeg" } } }));
         expect(image.text).toBe("Look");
-        expect(image.attachments).toEqual([{ type: "image", mimeType: "image/jpeg" }]);
+        expect(image.attachments).toEqual([{ type: "image", mimeType: "image/jpeg", thumbnail: null }]);
         expect(extractInboundMessage(msg({
             message: { ephemeralMessage: { message: { conversation: "Disappearing" } } },
         })).text).toBe("Disappearing");

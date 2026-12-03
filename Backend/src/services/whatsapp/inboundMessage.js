@@ -44,10 +44,34 @@ function textOf(m) {
     );
 }
 
+function thumbnailOf(media) {
+    const raw = media?.jpegThumbnail;
+    if (!raw) return null;
+    try {
+        const buf = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
+        if (!buf.length || buf.length > 64_000) return null;
+        return buf.toString("base64");
+    } catch {
+        return null;
+    }
+}
+
 function attachmentsOf(m) {
     const files = [];
-    if (m.imageMessage) files.push({ type: "image", mimeType: m.imageMessage.mimetype || null });
-    if (m.videoMessage) files.push({ type: "video", mimeType: m.videoMessage.mimetype || null });
+    if (m.imageMessage) {
+        files.push({
+            type: "image",
+            mimeType: m.imageMessage.mimetype || null,
+            thumbnail: thumbnailOf(m.imageMessage),
+        });
+    }
+    if (m.videoMessage) {
+        files.push({
+            type: "video",
+            mimeType: m.videoMessage.mimetype || null,
+            thumbnail: thumbnailOf(m.videoMessage),
+        });
+    }
     if (m.audioMessage) files.push({ type: m.audioMessage.ptt ? "voice" : "audio", mimeType: m.audioMessage.mimetype || null });
     if (m.documentMessage) {
         files.push({
@@ -56,7 +80,13 @@ function attachmentsOf(m) {
             name: m.documentMessage.fileName || null,
         });
     }
-    if (m.stickerMessage) files.push({ type: "sticker", mimeType: m.stickerMessage.mimetype || null });
+    if (m.stickerMessage) {
+        files.push({
+            type: "sticker",
+            mimeType: m.stickerMessage.mimetype || null,
+            thumbnail: thumbnailOf(m.stickerMessage),
+        });
+    }
     if (m.locationMessage) files.push({ type: "location" });
     if (m.contactMessage || m.contactsArrayMessage) files.push({ type: "contact" });
     return files;
