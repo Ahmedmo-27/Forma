@@ -216,8 +216,27 @@ function scoreColumn(values, header, knownBranches = []) {
 
     scores.name = nameR * 0.7 + headerScore(header, "name") * 0.3;
     scores.offer = offerR * 0.75 + headerScore(header, "offer") * 0.25;
-    scores.branch = branchR * 0.55 + headerScore(header, "branch") * 0.25;
+    const branchHeader = headerScore(header, "branch");
+    scores.branch = branchR * 0.55 + branchHeader * 0.25;
     if (uniqueRatio(values) < 0.4 && nameR > 0.3 && offerR < 0.2) scores.branch += 0.2;
+    const matchedKnownBranch = branchSet.size > 0 && ratio(values, (v) => {
+        const key = String(v ?? "").trim().toLowerCase();
+        for (const b of branchSet) {
+            if (key.includes(b) || b.includes(key)) return true;
+        }
+        return false;
+    }) > 0.3;
+    if (!branchHeader && !matchedKnownBranch) {
+        scores.branch = Math.min(scores.branch, 0.55);
+    }
+    if (
+        headerScore(header, "packageName") > 0.5
+        || headerScore(header, "name") > 0.5
+        || headerScore(header, "className") > 0.5
+        || headerScore(header, "productName") > 0.5
+    ) {
+        scores.branch = Math.min(scores.branch, 0.25);
+    }
 
     scores.salesman = headerScore(header, "salesman");
     scores.coach = headerScore(header, "coach");

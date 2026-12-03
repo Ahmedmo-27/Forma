@@ -369,7 +369,7 @@ export default function MigrateReview() {
     <Layout>
       <PageHeader title={t('Review import')} backTo="/sales/import" backLabel={t('Import')} />
 
-      <div className="page-wrap" style={{ paddingTop: 16, paddingBottom: 48, display: 'grid', gap: 14 }}>
+      <div className="page-wrap" style={{ paddingTop: 16, paddingBottom: 48, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14 }}>
         <p style={{ fontSize: 12, color: 'var(--t4)', margin: 0 }}>
           {draft.fileName}
           {draft.globalSummary?.sectionCount != null && (
@@ -668,7 +668,7 @@ export default function MigrateReview() {
                   </Card>
                 )}
 
-                <Card>
+                <Card style={{ minWidth: 0, maxWidth: '100%' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                       <h3 style={{ fontSize: 14, fontWeight: 700 }}>{t('Rows')}</h3>
