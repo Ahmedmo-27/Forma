@@ -275,10 +275,14 @@
 .tbl-row:hover td { background: #F9FAFB; }
 
 /* ── Page wrappers ─────────────────────────────────────────── */
+/* Horizontal gutters live on .app-main-content (Layout shell).
+   .wrap / .page-wrap only constrain width — avoids flush edges when
+   page-header-inner or page-local styles zero padding. */
 .wrap, .page-wrap {
   max-width: 1600px;
   margin: 0 auto;
-  padding: 0 32px;
+  padding-left: 0;
+  padding-right: 0;
 }
 .page-wrap {
   display: flex;
@@ -444,16 +448,13 @@ input[type="datetime-local"]:hover::-webkit-calendar-picker-indicator {
   .grid-2-form { gap: 0; }
 }
 @media (max-width: 640px) {
-  .wrap, .page-wrap {
-    padding-left: max(16px, env(safe-area-inset-left));
-    padding-right: max(16px, env(safe-area-inset-right));
-  }
   .page-header-inner {
     flex-direction: column !important;
     align-items: stretch !important;
     height: auto !important;
     min-height: 0 !important;
-    padding: 0 !important;
+    /* Block only — inline gutters come from .app-main-content */
+    padding-block: 0 !important;
     gap: 10px !important;
   }
   .page-header-title {
@@ -503,17 +504,24 @@ input[type="datetime-local"]:hover::-webkit-calendar-picker-indicator {
   .grid-stats-4 { grid-template-columns: repeat(2, 1fr); gap: 10px; }
 }
 
-/* ── Mobile Bottom Navigation Bar & Content Padding ────────── */
+/* ── Layout shell gutters (tenant app main content) ────────── */
 .app-main-content {
   flex: 1;
+  box-sizing: border-box;
   padding-top: 8px;
   padding-bottom: 40px;
+  /* Desktop gutters — match prior .wrap / .page-wrap 32px */
+  padding-left: max(32px, env(safe-area-inset-left, 0px));
+  padding-right: max(32px, env(safe-area-inset-right, 0px));
 }
 @media (max-width: 1024px) {
   .app-main-content {
     /* PageHeader owns top spacing under the sticky topbar */
     padding-top: 0;
     padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    /* Tablet / mobile shell — 16px gutters, never flush to screen edge */
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
   }
   .page-header {
     padding: 12px 0 8px;

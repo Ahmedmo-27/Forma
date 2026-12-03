@@ -34,7 +34,7 @@ export default function ConnectChannels() {
 
   return (
     <Layout>
-      <div style={{ maxWidth: 720, margin: '0 auto', padding: '24px 16px' }}>
+      <div style={{ maxWidth: 720, margin: '0 auto', padding: '24px 0' }}>
         <PageHeader walkthrough="channels-header" title={t('Connected channels')}>
           <Link to="/inbox" style={{ fontSize: 13, fontWeight: 600 }}>{t('Open inbox')}</Link>
         </PageHeader>

@@ -623,7 +623,7 @@ export default function CheckIn() {
       <div style={{ minHeight: 'calc(100svh - 112px)', display: 'flex', flexDirection: 'column' }}>
 
         {/* ── Main content ─────────────────────────────────────── */}
-        <div style={{ flex: 1, background: 'var(--bg)', padding: 'clamp(14px, 3vw, 24px) clamp(12px, 3vw, 32px) 40px' }}>
+        <div style={{ flex: 1, background: 'var(--bg)', padding: 'clamp(14px, 3vw, 24px) 0 40px' }}>
           <div style={{ maxWidth: 1600, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
 
             {/* Title + controls | Scanner | Stats */}

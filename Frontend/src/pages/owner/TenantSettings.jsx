@@ -487,7 +487,7 @@ export default function TenantSettings() {
 
   return (
     <Layout>
-      <div style={{ maxWidth: 1040, margin: '0 auto', padding: '24px 16px' }}>
+      <div style={{ maxWidth: 1040, margin: '0 auto', padding: '24px 0' }}>
         <PageHeader
           walkthrough="settings-header"
           title={t('Gym & Tenant Settings')}

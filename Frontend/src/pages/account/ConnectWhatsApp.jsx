@@ -100,7 +100,7 @@ export default function ConnectWhatsApp() {
 
   return (
     <Layout>
-      <div style={{ maxWidth: 720, margin: '0 auto', padding: '24px 16px' }}>
+      <div style={{ maxWidth: 720, margin: '0 auto', padding: '24px 0' }}>
         <PageHeader
           walkthrough="wa-connect-header"
           title={t('Connect WhatsApp')}

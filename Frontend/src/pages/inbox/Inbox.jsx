@@ -337,7 +337,7 @@ export default function Inbox() {
 
   return (
     <Layout>
-      <div style={{ maxWidth: 1200, margin: '0 auto', padding: '16px 12px' }}>
+      <div style={{ maxWidth: 1200, margin: '0 auto', padding: '16px 0' }}>
         <PageHeader walkthrough="inbox-header" title={t('Inbox')}>
           <Link to="/account/channels" style={{ fontSize: 13, fontWeight: 600 }}>{t('Connected channels')}</Link>
         </PageHeader>
