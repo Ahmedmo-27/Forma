@@ -198,9 +198,9 @@ async function ingestMessage(input) {
  */
 async function recordOutbound({ conversation, text, userId, externalMessageId }) {
     const ts = new Date();
-    let message;
+    let messageId;
     try {
-        message = await InboxMessage.create({
+        const created = await InboxMessage.create({
             conversationId: conversation._id,
             channelId: conversation.channelId,
             channelType: conversation.channelType,
@@ -211,13 +211,15 @@ async function recordOutbound({ conversation, text, userId, externalMessageId })
             sentBy: userId,
             timestamp: ts,
         });
+        messageId = created._id;
     } catch (error) {
         if (error?.code !== 11000) throw error;
-        message = await InboxMessage.findOneAndUpdate(
+        const existing = await InboxMessage.findOneAndUpdate(
             { channelId: conversation.channelId, externalMessageId: String(externalMessageId) },
             { $set: { sentBy: userId } },
             { new: true }
         );
+        messageId = existing?._id;
     }
     await InboxConversation.updateOne(
         { _id: conversation._id },
@@ -232,7 +234,9 @@ async function recordOutbound({ conversation, text, userId, externalMessageId })
             },
         }
     );
-    return message;
+    // Populate sender so the UI can render the bubble immediately after send.
+    if (!messageId) return null;
+    return InboxMessage.findById(messageId).populate("sentBy", "name").lean();
 }
 
 async function listConversations({ filters = {}, userId, skip = 0, limit = 30 }) {
@@ -251,7 +255,12 @@ async function listConversations({ filters = {}, userId, skip = 0, limit = 30 })
     else if (filters.assignedTo) query.assignedTo = filters.assignedTo;
     if (filters.unread) query.unreadCount = { $gt: 0 };
     if (filters.search) {
-        query.contactName = { $regex: escapeRegex(filters.search), $options: "i" };
+        const rx = { $regex: escapeRegex(filters.search), $options: "i" };
+        query.$or = [
+            { contactName: rx },
+            { lastMessageText: rx },
+            { contactExternalId: rx },
+        ];
     }
 
     const [total, items] = await Promise.all([
@@ -281,8 +290,10 @@ async function getMessages({ conversationId, before, limit = 50 }) {
         const date = new Date(before);
         if (!Number.isNaN(date.getTime())) query.timestamp = { $lt: date };
     }
+    // Newest-first fetch, then reverse for chronological UI. Secondary _id keeps
+    // same-second messages stable so the latest page does not jitter on poll.
     const rows = await InboxMessage.find(query)
-        .sort({ timestamp: -1 })
+        .sort({ timestamp: -1, _id: -1 })
         .limit(limit + 1)
         .populate("sentBy", "name")
         .lean();

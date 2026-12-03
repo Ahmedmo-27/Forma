@@ -64,7 +64,8 @@ const listConversations = async (req, res, next) => {
 const getMessages = async (req, res, next) => {
     try {
         const requested = parseInt(req.query.limit, 10);
-        const limit = Math.min(100, Math.max(1, Number.isFinite(requested) ? requested : 50));
+        // Matches the inbox UI "Load earlier" window expansion (50 at a time).
+        const limit = Math.min(500, Math.max(1, Number.isFinite(requested) ? requested : 50));
         const result = await inboxService.getMessages({
             conversationId: req.params.id,
             before: typeof req.query.before === "string" ? req.query.before : undefined,

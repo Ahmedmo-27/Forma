@@ -177,6 +177,7 @@ const AR = {
   'Load earlier messages': 'تحميل الرسائل الأقدم',
   'Write a reply. Enter sends, Shift+Enter adds a line.': 'اكتب ردًا. Enter للإرسال، وShift+Enter لسطر جديد.',
   'Sending…': 'جارٍ الإرسال…',
+  'Failed to send message': 'فشل إرسال الرسالة',
   'You can read this conversation but not reply.': 'يمكنك قراءة هذه المحادثة دون الرد عليها.',
   'Search name or message…': 'ابحث بالاسم أو الرسالة…',
   'No conversations': 'لا توجد محادثات',

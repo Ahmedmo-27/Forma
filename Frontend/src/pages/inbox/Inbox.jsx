@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, MessageSquare, Send } from 'lucide-react';
+import toast from 'react-hot-toast';
 import Layout from '../../components/Layout';
 import usePageTitle from '../../hooks/usePageTitle';
 import { useAuth } from '../../context/AuthContext';
@@ -16,10 +17,13 @@ import {
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { tr } from '../../i18n/translate';
+import { ERROR_MESSAGES } from '../../lib/errorCatalog';
 
 const LIST_POLL_MS = 10000;
 const THREAD_POLL_MS = 5000;
 const PAGE = 50;
+const MAX_THREAD_LIMIT = 500;
+const NEAR_BOTTOM_PX = 96;
 const DATE_TIME_OPTIONS = {
   timeZone: CAIRO_ZONE,
   day: '2-digit',
@@ -155,13 +159,22 @@ function MessageBubble({ message }) {
   );
 }
 
+function messageTailKey(messages) {
+  const last = messages[messages.length - 1];
+  if (!last) return '';
+  return `${last._id}:${last.timestamp || ''}`;
+}
+
 function Thread({ conversation, canReply, currentUserId, onBack }) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const [limit, setLimit] = useState(PAGE);
   const [draft, setDraft] = useState('');
   const bottomRef = useRef(null);
-  const lastCount = useRef(0);
+  const scrollerRef = useRef(null);
+  const stickToBottom = useRef(true);
+  const prevTailKey = useRef('');
+  const forceScrollRef = useRef(true);
   const id = conversation._id;
 
   const messagesQuery = useQuery({
@@ -169,30 +182,89 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
     queryFn: async () => (await getInboxMessages(id, { limit })).data,
     refetchInterval: THREAD_POLL_MS,
     staleTime: 0,
+    // Keep the open thread visible while "Load earlier" bumps the limit/query key.
+    placeholderData: (previousData) => previousData,
   });
   const messages = messagesQuery.data?.messages || [];
+  const tailKey = messageTailKey(messages);
+
+  const updateStickToBottom = () => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
+  };
 
   useEffect(() => {
-    if (messages.length > lastCount.current && limit === PAGE) {
+    if (!tailKey) return;
+    const changed = tailKey !== prevTailKey.current;
+    prevTailKey.current = tailKey;
+    if (!changed) return;
+    if (forceScrollRef.current || stickToBottom.current) {
       bottomRef.current?.scrollIntoView({ block: 'end' });
+      forceScrollRef.current = false;
+      stickToBottom.current = true;
     }
-    lastCount.current = messages.length;
-  }, [messages.length, limit]);
+  }, [tailKey]);
 
-  const refreshAll = () => {
+  const refreshAll = async () => {
+    // Drop in-flight polls so a stale response cannot wipe a just-sent message.
+    await queryClient.cancelQueries({ queryKey: ['inbox', 'conversations'] });
+    await queryClient.cancelQueries({ queryKey: ['inbox', 'messages', id] });
     queryClient.invalidateQueries({ queryKey: ['inbox', 'conversations'] });
     queryClient.invalidateQueries({ queryKey: ['inbox', 'messages', id] });
   };
 
   const patch = useMutation({
     mutationFn: (data) => updateInboxConversation(id, data),
-    onSuccess: refreshAll,
+    onSuccess: () => { refreshAll(); },
   });
   const send = useMutation({
     mutationFn: (text) => sendInboxReply(id, text),
-    onSuccess: () => {
+    onSuccess: async (res) => {
       setDraft('');
+      const message = res?.data?.message;
+      await queryClient.cancelQueries({ queryKey: ['inbox', 'messages', id] });
+      await queryClient.cancelQueries({ queryKey: ['inbox', 'conversations'] });
+      if (message?._id) {
+        // Show the reply immediately; polling/invalidate then reconciles with the server page.
+        queryClient.setQueryData(['inbox', 'messages', id, limit], (old) => {
+          if (!old?.messages) {
+            return { messages: [message], hasMore: false };
+          }
+          if (old.messages.some((row) => String(row._id) === String(message._id))) return old;
+          return { ...old, messages: [...old.messages, message] };
+        });
+        // Keep the conversation list snippet/order in sync before the next poll.
+        queryClient.setQueriesData({ queryKey: ['inbox', 'conversations'] }, (old) => {
+          if (!old?.conversations) return old;
+          const next = old.conversations.map((row) => (
+            String(row._id) === String(id)
+              ? {
+                ...row,
+                lastMessageText: message.text || row.lastMessageText,
+                lastMessageDirection: 'outbound',
+                lastMessageAt: message.timestamp || new Date().toISOString(),
+                unreadCount: 0,
+              }
+              : row
+          ));
+          next.sort((a, b) => new Date(b.lastMessageAt || 0) - new Date(a.lastMessageAt || 0));
+          return { ...old, conversations: next };
+        });
+      }
+      forceScrollRef.current = true;
+      stickToBottom.current = true;
       refreshAll();
+      requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ block: 'end' }));
+    },
+    onError: (err) => {
+      // Axios already surfaces toast/modal/banner catalog presentations.
+      const code = err?.normalized?.code;
+      const presentation = (ERROR_MESSAGES[code] || ERROR_MESSAGES.INTERNAL_ERROR).presentation;
+      if (presentation === 'toast' || presentation === 'modal' || presentation === 'banner') return;
+      const status = err?.normalized?.status;
+      if (status === 403 || status === 429 || status >= 500) return;
+      toast.error(err?.normalized?.message || err?.response?.data?.message || t('Failed to send message'));
     },
   });
 
@@ -252,14 +324,25 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
         )}
       </div>
 
-      <div style={{ flex: 1, overflowY: 'auto', padding: 14, display: 'flex', flexDirection: 'column', gap: 8, minHeight: 0 }}>
-        {messagesQuery.isLoading ? (
+      <div
+        ref={scrollerRef}
+        onScroll={updateStickToBottom}
+        style={{ flex: 1, overflowY: 'auto', padding: 14, display: 'flex', flexDirection: 'column', gap: 8, minHeight: 0 }}
+      >
+        {messagesQuery.isLoading && messages.length === 0 ? (
           <div style={{ display: 'flex', justifyContent: 'center', padding: 24 }}><Spinner /></div>
         ) : (
           <>
-            {messagesQuery.data?.hasMore && (
+            {messagesQuery.data?.hasMore && limit < MAX_THREAD_LIMIT && (
               <div style={{ textAlign: 'center' }}>
-                <Btn size="sm" variant="outline" onClick={() => setLimit((n) => n + PAGE)}>{t('Load earlier messages')}</Btn>
+                <Btn
+                  size="sm"
+                  variant="outline"
+                  disabled={messagesQuery.isFetching}
+                  onClick={() => setLimit((n) => Math.min(MAX_THREAD_LIMIT, n + PAGE))}
+                >
+                  {t('Load earlier messages')}
+                </Btn>
               </div>
             )}
             {messages.map((m) => <MessageBubble key={m._id} message={m} />)}
@@ -284,6 +367,7 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
               rows={2}
               maxLength={4000}
               placeholder={t('Write a reply. Enter sends, Shift+Enter adds a line.')}
+              disabled={send.isPending}
               style={{ flex: 1, resize: 'none', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)', fontFamily: 'inherit', fontSize: 14, background: 'var(--card)', color: 'var(--t1)' }}
             />
             <Btn variant="primary" onClick={submit} disabled={!text || send.isPending}>
