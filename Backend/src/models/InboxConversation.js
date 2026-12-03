@@ -5,13 +5,17 @@ const CONVERSATION_STATUSES = ["open", "done", "snoozed"];
 
 /**
  * One thread between a gym and one contact on one channel.
- * `contactExternalId` is the phone digits (or raw JID) of the WhatsApp contact.
+ * `contactExternalId` is the stable id (prefer phone digits, else raw JID).
+ * `contactJid` is the last WhatsApp remoteJid used for sending (@lid or PN).
+ * `contactPhone` is the dialable number when Baileys exposes one.
  */
 const inboxConversationSchema = new mongoose.Schema(
     {
         channelId: { type: mongoose.Schema.Types.ObjectId, ref: "InboxChannel", required: true },
         channelType: { type: String, enum: ["whatsapp"], required: true },
         contactExternalId: { type: String, required: true, trim: true },
+        contactJid: { type: String, default: null, trim: true },
+        contactPhone: { type: String, default: null, trim: true },
         contactName: { type: String, default: "", trim: true },
         memberId: { type: mongoose.Schema.Types.ObjectId, ref: "Member", default: null },
         memberLinkAttempted: { type: Boolean, default: false },

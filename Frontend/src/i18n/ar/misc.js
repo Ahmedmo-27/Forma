@@ -183,6 +183,16 @@ const AR = {
   'No conversations': 'لا توجد محادثات',
   'New WhatsApp messages appear here.': 'تظهر رسائل واتساب الجديدة هنا.',
   'Select a conversation': 'اختر محادثة',
+  'Media unavailable — reconnect WhatsApp to play': 'الوسائط غير متاحة — أعد ربط واتساب للتشغيل',
+  'Loading media…': 'جارٍ تحميل الوسائط…',
+  'Audio not supported': 'الصوت غير مدعوم',
+  'Video not supported': 'الفيديو غير مدعوم',
+  'Choose a jpeg, png, or webp image.': 'اختر صورة بصيغة jpeg أو png أو webp.',
+  'Image is too large. Maximum size is 2 MB.': 'حجم الصورة كبير جدًا. الحد الأقصى 2 ميجابايت.',
+  'Selected image': 'الصورة المحددة',
+  'Remove image': 'إزالة الصورة',
+  'Attach image': 'إرفاق صورة',
+  'Add an optional caption, then send.': 'أضف تعليقًا اختياريًا ثم أرسل.',
 };
 
 export default AR;

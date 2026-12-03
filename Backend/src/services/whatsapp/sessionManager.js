@@ -1,8 +1,9 @@
 const { runAsPlatform, runWithTenant } = require("../../context/tenantContext");
 const WhatsAppSession = require("../../models/WhatsAppSession");
 const logger = require("../../utils/logger");
-const { toWhatsAppJid, phoneFromJid } = require("./phone");
+const { toWhatsAppJid, phoneFromJid, resolveInboxSendJid } = require("./phone");
 const { extractInboundMessage } = require("./inboundMessage");
+const { attachWaMediaRefs, reviveWaMedia } = require("../inbox/mediaProxy");
 const {
     useMongoAuthState,
     hasStoredCreds,
@@ -61,6 +62,8 @@ async function defaultLoadBaileys() {
         fetchLatestWaWebVersion: baileys.fetchLatestWaWebVersion,
         makeCacheableSignalKeyStore: baileys.makeCacheableSignalKeyStore,
         Browsers: baileys.Browsers,
+        downloadMediaMessage: baileys.downloadMediaMessage,
+        BufferJSON: baileys.BufferJSON,
         logger: createLogger({ level: "error" }),
     };
 }
@@ -131,6 +134,11 @@ function createSessionManager(deps = {}) {
         const message = extractInboundMessage(raw);
         if (!message) return;
         try {
+            // Keep Baileys media keys/paths on the attachment so the UI can
+            // stream on demand — no durable cloud copy of chat media.
+            if (message.attachments?.length && entry.BufferJSON) {
+                message.attachments = attachWaMediaRefs(raw, message.attachments, entry.BufferJSON);
+            }
             await onInbound({
                 tenantId: entry.tenantId,
                 userId: entry.userId,
@@ -286,6 +294,8 @@ function createSessionManager(deps = {}) {
 
         const baileys = await loadBaileys();
         entry.disconnect = baileys.DisconnectReason;
+        entry.downloadMediaMessage = baileys.downloadMediaMessage;
+        entry.BufferJSON = baileys.BufferJSON;
         // Prefer a live WhatsApp Web revision (cached for the process) so we
         // survive WA minimum-version cutoffs without waiting for a Baileys
         // release. Lookup is timed out; failures fall back to the bundled
@@ -658,24 +668,20 @@ function createSessionManager(deps = {}) {
     }
 
     /**
-     * Reply to a contact that already wrote to us (inbox). `to` is the stored
-     * contact id: phone digits, or a full JID such as "...@lid".
-     * Digit-only ids are verified with onWhatsApp so LID local-parts that were
-     * wrongly stored as phones cannot silently "send" to a fake PN JID.
+     * Reply to a contact that already wrote to us (inbox). `to` should be the
+     * conversation's contactJid when known (LID or PN). We deliberately do NOT
+     * call onWhatsApp here — Baileys USync often false-negatives real chats.
      */
     async function sendReply({ tenantId, userId, to, text }) {
         const entry = await ensureConnected({ tenantId, userId });
-        const raw = String(to || "").trim();
-        if (!raw) {
-            throw new WhatsAppSessionError("VALIDATION_FAILED", "This conversation has no WhatsApp contact id");
+        const jid = resolveInboxSendJid(to);
+        if (!jid) {
+            throw new WhatsAppSessionError(
+                "VALIDATION_FAILED",
+                "This conversation has no usable WhatsApp address. Wait for the contact to message again, then reply."
+            );
         }
         return enqueueSend(entry, async () => {
-            let jid;
-            if (raw.includes("@")) {
-                jid = raw;
-            } else {
-                jid = await resolveRecipient(entry, raw);
-            }
             return sendWithTimeout(entry, jid, { text }, "WhatsApp message send timed out.");
         }, replyGapMs);
     }
@@ -695,6 +701,77 @@ function createSessionManager(deps = {}) {
                 "WhatsApp image upload timed out. Media upload took too long."
             );
         }, minGapMs, { jitter: true, trackBatch: true });
+    }
+
+    /**
+     * Inbox image reply — same JID rules as sendReply (prefer @lid / contactJid;
+     * never onWhatsApp USync, which false-negatives real 1:1 chats).
+     */
+    async function sendReplyImage({ tenantId, userId, to, image, caption, mimetype }) {
+        const entry = await ensureConnected({ tenantId, userId });
+        const jid = resolveInboxSendJid(to);
+        if (!jid) {
+            throw new WhatsAppSessionError(
+                "VALIDATION_FAILED",
+                "This conversation has no usable WhatsApp address. Wait for the contact to message again, then reply."
+            );
+        }
+        return enqueueSend(entry, async () => {
+            return sendWithTimeout(
+                entry,
+                jid,
+                {
+                    image,
+                    ...(mimetype ? { mimetype } : {}),
+                    ...(caption ? { caption } : {}),
+                },
+                "WhatsApp image upload timed out. Media upload took too long."
+            );
+        }, replyGapMs);
+    }
+
+    /**
+     * On-demand download of inbox media via the linked Baileys session.
+     * Requires a connected session; CDN links may expire for very old messages.
+     */
+    async function downloadInboxMedia({ tenantId, userId, waMedia }) {
+        const entry = await ensureConnected({ tenantId, userId });
+        if (typeof entry.downloadMediaMessage !== "function" || !entry.BufferJSON) {
+            throw new WhatsAppSessionError(
+                SEND_FAILED,
+                "WhatsApp media download is unavailable. Reconnect WhatsApp and try again."
+            );
+        }
+        const raw = reviveWaMedia(waMedia, entry.BufferJSON);
+        if (!raw?.message) {
+            throw new WhatsAppSessionError(
+                "VALIDATION_FAILED",
+                "This message has no playable WhatsApp media."
+            );
+        }
+        let buffer;
+        try {
+            buffer = await entry.downloadMediaMessage(
+                raw,
+                "buffer",
+                {},
+                {
+                    reuploadRequest: entry.sock?.updateMediaMessage
+                        ? entry.sock.updateMediaMessage.bind(entry.sock)
+                        : undefined,
+                }
+            );
+        } catch (error) {
+            throw new WhatsAppSessionError(
+                SEND_FAILED,
+                error?.message || "Could not download this WhatsApp media. The file may have expired."
+            );
+        }
+        if (!Buffer.isBuffer(buffer)) {
+            if (buffer instanceof Uint8Array) buffer = Buffer.from(buffer);
+            else throw new WhatsAppSessionError(SEND_FAILED, "Could not download this WhatsApp media.");
+        }
+        return buffer;
     }
 
     async function restoreConnected() {
@@ -722,6 +799,8 @@ function createSessionManager(deps = {}) {
         sendText,
         sendReply,
         sendImage,
+        sendReplyImage,
+        downloadInboxMedia,
         restoreConnected,
     };
 }
@@ -767,5 +846,7 @@ module.exports = {
     sendText: (args) => sessions.sendText(args),
     sendReply: (args) => sessions.sendReply(args),
     sendImage: (args) => sessions.sendImage(args),
+    sendReplyImage: (args) => sessions.sendReplyImage(args),
+    downloadInboxMedia: (args) => sessions.downloadInboxMedia(args),
     restoreConnectedSessions: () => sessions.restoreConnected(),
 };

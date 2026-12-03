@@ -5,11 +5,14 @@ const { allowRoles } = require("../middleware/accessMiddleware");
 const { requireFeature } = require("../middleware/featureGating");
 const { enforceSubscriptionStatus } = require("../middleware/tenantStatus");
 const validate = require("../middleware/validate");
-const { inboxReplySchema, inboxConversationPatchSchema } = require("../validation/schemas");
+const { uploadWhatsAppImage } = require("../config/whatsappUpload");
+const { inboxReplySchema, inboxImageReplySchema, inboxConversationPatchSchema } = require("../validation/schemas");
 const {
     listConversations,
     getMessages,
     sendReply,
+    sendImageReply,
+    getMedia,
     patchConversation,
     listChannels,
     disconnectChannel,
@@ -29,11 +32,23 @@ router.get(
     allowRoles("inbox_view", "Owner", "General Manager", "Sales Manager", "Sales"),
     getMessages
 );
+router.get(
+    "/conversations/:id/messages/:messageId/media/:index",
+    allowRoles("inbox_view", "Owner", "General Manager", "Sales Manager", "Sales"),
+    getMedia
+);
 router.post(
     "/conversations/:id/messages",
     allowRoles("inbox_reply", "Owner", "General Manager", "Sales Manager", "Sales"),
     validate(inboxReplySchema),
     sendReply
+);
+router.post(
+    "/conversations/:id/messages/image",
+    allowRoles("inbox_reply", "Owner", "General Manager", "Sales Manager", "Sales"),
+    uploadWhatsAppImage,
+    validate(inboxImageReplySchema),
+    sendImageReply
 );
 router.patch(
     "/conversations/:id",

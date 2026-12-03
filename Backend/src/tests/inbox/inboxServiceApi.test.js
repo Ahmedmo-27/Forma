@@ -182,7 +182,7 @@ describe("recordOutbound", () => {
 
         expect(InboxMessage.findOneAndUpdate).toHaveBeenCalledWith(
             { channelId: conversation.channelId, externalMessageId: "wa.echo" },
-            { $set: { sentBy: userId } },
+            { $set: { sentBy: userId, text: "Echoed" } },
             { new: true }
         );
         expect(message._id).toEqual(existingId);

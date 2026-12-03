@@ -28,47 +28,126 @@ function snippetOf(text, attachments) {
 
 function cleanAttachments(attachments) {
     if (!Array.isArray(attachments)) return [];
-    return attachments.slice(0, MAX_ATTACHMENTS).map((item) => ({
-        type: String(item?.type || "file").slice(0, 40),
-        url: item?.url ? String(item.url).slice(0, 2000) : null,
-        mimeType: item?.mimeType ? String(item.mimeType).slice(0, 120) : null,
-        name: item?.name ? String(item.name).slice(0, 200) : null,
-    }));
+    return attachments.slice(0, MAX_ATTACHMENTS).map((item) => {
+        const row = {
+            type: String(item?.type || "file").slice(0, 40),
+            // Legacy R2 inbox-* urls are ignored; playable media uses waMedia + proxy.
+            url: item?.url && !String(item.url).startsWith("inbox-")
+                ? String(item.url).slice(0, 2000)
+                : null,
+            mimeType: item?.mimeType ? String(item.mimeType).slice(0, 120) : null,
+            name: item?.name ? String(item.name).slice(0, 200) : null,
+        };
+        if (item?.waMedia) {
+            const encoded = typeof item.waMedia === "string"
+                ? item.waMedia
+                : JSON.stringify(item.waMedia);
+            row.waMedia = encoded.slice(0, 120000);
+        } else {
+            row.waMedia = null;
+        }
+        return row;
+    });
 }
 
 function escapeRegex(value) {
     return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-async function migrateLegacyLidRow({ channelId, contactId }) {
-    // Older builds stored `@lid` local-parts as bare digits. Replies then went to
-    // a fake PN JID. When we now see the proper `digits@lid` id, reuse that row.
-    if (!String(contactId).endsWith("@lid")) return null;
-    const bare = String(contactId).slice(0, -4);
-    if (!/^\d{8,20}$/.test(bare)) return null;
-    const legacy = await InboxConversation.findOne({ channelId, contactExternalId: bare });
-    if (!legacy) return null;
-    try {
-        legacy.contactExternalId = contactId;
-        await legacy.save();
-        return legacy;
-    } catch (error) {
-        if (error?.code !== 11000) throw error;
-        return null;
+function contactAliases({ contactId, contactJid, contactPhone }) {
+    const aliases = new Set();
+    for (const value of [contactId, contactJid, contactPhone]) {
+        const raw = String(value || "").trim();
+        if (!raw) continue;
+        aliases.add(raw);
+        if (raw.endsWith("@lid")) {
+            const bare = raw.slice(0, -4);
+            if (/^\d{8,20}$/.test(bare)) aliases.add(bare);
+        }
     }
+    return [...aliases];
 }
 
-async function upsertConversation({ channel, contactId, contactName, timestamp }) {
-    const migrated = await migrateLegacyLidRow({ channelId: channel._id, contactId });
-    if (migrated) {
-        if (contactName) {
-            migrated.contactName = String(contactName).slice(0, 160);
-            await migrated.save();
+/**
+ * Reconnect/history often re-keys the same person as phone vs @lid.
+ * Fold those rows into one conversation so prior messages are not "lost".
+ */
+async function mergeConversations(keep, duplicates) {
+    let unreadExtra = 0;
+    for (const drop of duplicates) {
+        if (String(drop._id) === String(keep._id)) continue;
+        await InboxMessage.updateMany(
+            { conversationId: drop._id },
+            { $set: { conversationId: keep._id } }
+        );
+        unreadExtra += Number(drop.unreadCount) || 0;
+        const dropLast = drop.lastMessageAt ? new Date(drop.lastMessageAt) : null;
+        const keepLast = keep.lastMessageAt ? new Date(keep.lastMessageAt) : null;
+        if (dropLast && (!keepLast || dropLast > keepLast)) {
+            keep.lastMessageAt = drop.lastMessageAt;
+            keep.lastMessageText = drop.lastMessageText;
+            keep.lastMessageDirection = drop.lastMessageDirection;
         }
-        return { conversation: migrated, created: false };
+        if (!keep.contactName && drop.contactName) keep.contactName = drop.contactName;
+        if (!keep.memberId && drop.memberId) keep.memberId = drop.memberId;
+        if (!keep.assignedTo && drop.assignedTo) keep.assignedTo = drop.assignedTo;
+        await InboxConversation.deleteOne({ _id: drop._id });
+    }
+    if (unreadExtra > 0) {
+        keep.unreadCount = (Number(keep.unreadCount) || 0) + unreadExtra;
+    }
+    return keep;
+}
+
+async function upsertConversation({
+    channel,
+    contactId,
+    contactName,
+    contactJid,
+    contactPhone,
+    timestamp,
+}) {
+    const preferredExternal = String(contactPhone || contactId || "").trim();
+    if (!preferredExternal) return null;
+
+    const aliases = contactAliases({ contactId: preferredExternal, contactJid, contactPhone });
+    const existing = aliases.length
+        ? await InboxConversation.find({
+            channelId: channel._id,
+            contactExternalId: { $in: aliases },
+        }).sort({ createdAt: 1 })
+        : [];
+
+    if (existing.length) {
+        let keep = existing[0];
+        if (existing.length > 1) {
+            keep = await mergeConversations(keep, existing.slice(1));
+        }
+        keep.contactExternalId = preferredExternal;
+        if (contactJid) keep.contactJid = String(contactJid).slice(0, 200);
+        if (contactPhone) keep.contactPhone = String(contactPhone).slice(0, 32);
+        if (contactName) keep.contactName = String(contactName).slice(0, 160);
+        if (!keep.lastMessageAt) keep.lastMessageAt = timestamp;
+        try {
+            await keep.save();
+        } catch (error) {
+            // Unique race: another row already owns preferredExternal — use that row.
+            if (error?.code !== 11000) throw error;
+            const winner = await InboxConversation.findOne({
+                channelId: channel._id,
+                contactExternalId: preferredExternal,
+            });
+            if (!winner) throw error;
+            keep = await mergeConversations(winner, [keep]);
+            if (contactJid) keep.contactJid = String(contactJid).slice(0, 200);
+            if (contactPhone) keep.contactPhone = String(contactPhone).slice(0, 32);
+            if (contactName) keep.contactName = String(contactName).slice(0, 160);
+            await keep.save();
+        }
+        return { conversation: keep, created: false };
     }
 
-    const filter = { channelId: channel._id, contactExternalId: contactId };
+    const filter = { channelId: channel._id, contactExternalId: preferredExternal };
     const update = {
         $setOnInsert: {
             tenantId: channel.tenantId,
@@ -77,8 +156,12 @@ async function upsertConversation({ channel, contactId, contactName, timestamp }
             lastMessageAt: timestamp,
             unreadCount: 0,
         },
+        $set: {},
     };
-    if (contactName) update.$set = { contactName: String(contactName).slice(0, 160) };
+    if (contactName) update.$set.contactName = String(contactName).slice(0, 160);
+    if (contactJid) update.$set.contactJid = String(contactJid).slice(0, 200);
+    if (contactPhone) update.$set.contactPhone = String(contactPhone).slice(0, 32);
+    if (!Object.keys(update.$set).length) delete update.$set;
 
     // Two webhooks for a brand-new contact can race on the unique index.
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -102,7 +185,7 @@ async function upsertConversation({ channel, contactId, contactName, timestamp }
 }
 
 async function linkMemberByPhone(conversation) {
-    const contact = String(conversation.contactExternalId || "");
+    const contact = String(conversation.contactPhone || conversation.contactExternalId || "");
     // LID-only contacts have no phone to match.
     if (!contact || contact.includes("@")) {
         await InboxConversation.updateOne({ _id: conversation._id }, { $set: { memberLinkAttempted: true } });
@@ -127,6 +210,8 @@ async function ingestInTenant(input) {
     const {
         channel,
         contactExternalId,
+        contactJid,
+        contactPhone,
         contactName,
         direction,
         text,
@@ -151,6 +236,8 @@ async function ingestInTenant(input) {
     const upserted = await upsertConversation({
         channel,
         contactId,
+        contactJid: contactJid || null,
+        contactPhone: contactPhone || null,
         contactName: direction === "inbound" ? contactName : "",
         timestamp: ts,
     });
@@ -172,6 +259,21 @@ async function ingestInTenant(input) {
         });
     } catch (error) {
         if (error?.code === 11000) {
+            // Own-send echoes often arrive with media keys after we already stored
+            // the outbound row — fold waMedia in so the bubble becomes playable.
+            if (files.some((file) => file.waMedia) && externalMessageId) {
+                const existing = await InboxMessage.findOne({
+                    channelId: channel._id,
+                    externalMessageId: String(externalMessageId),
+                }).select("attachments").lean();
+                const hasMedia = (existing?.attachments || []).some((att) => att.waMedia);
+                if (existing && !hasMedia) {
+                    await InboxMessage.updateOne(
+                        { _id: existing._id },
+                        { $set: { attachments: files } }
+                    );
+                }
+            }
             return { conversation, message: null, duplicate: true, created: false };
         }
         throw error;
@@ -228,8 +330,10 @@ async function ingestMessage(input) {
  * Record a reply a staff member just sent. Runs inside the request's tenant
  * context. If the channel's echo arrived first, the existing row is reused.
  */
-async function recordOutbound({ conversation, text, userId, externalMessageId }) {
+async function recordOutbound({ conversation, text, userId, externalMessageId, attachments }) {
     const ts = new Date();
+    const files = cleanAttachments(attachments);
+    const cleanText = String(text || "").slice(0, MAX_TEXT_LENGTH);
     let messageId;
     try {
         const created = await InboxMessage.create({
@@ -237,7 +341,8 @@ async function recordOutbound({ conversation, text, userId, externalMessageId })
             channelId: conversation.channelId,
             channelType: conversation.channelType,
             direction: "outbound",
-            text: String(text || "").slice(0, MAX_TEXT_LENGTH),
+            text: cleanText,
+            attachments: files,
             externalMessageId: externalMessageId ? String(externalMessageId) : null,
             status: "sent",
             sentBy: userId,
@@ -248,7 +353,13 @@ async function recordOutbound({ conversation, text, userId, externalMessageId })
         if (error?.code !== 11000) throw error;
         const existing = await InboxMessage.findOneAndUpdate(
             { channelId: conversation.channelId, externalMessageId: String(externalMessageId) },
-            { $set: { sentBy: userId } },
+            {
+                $set: {
+                    sentBy: userId,
+                    ...(files.length ? { attachments: files } : {}),
+                    ...(cleanText ? { text: cleanText } : {}),
+                },
+            },
             { new: true }
         );
         messageId = existing?._id;
@@ -257,7 +368,7 @@ async function recordOutbound({ conversation, text, userId, externalMessageId })
         { _id: conversation._id },
         {
             $set: {
-                lastMessageText: snippetOf(text, []),
+                lastMessageText: snippetOf(cleanText, files),
                 lastMessageDirection: "outbound",
                 lastMessageAt: ts,
                 unreadCount: 0,
@@ -268,7 +379,9 @@ async function recordOutbound({ conversation, text, userId, externalMessageId })
     );
     // Populate sender so the UI can render the bubble immediately after send.
     if (!messageId) return null;
-    return InboxMessage.findById(messageId).populate("sentBy", "name").lean();
+    const { publicMessage } = require("./mediaProxy");
+    const row = await InboxMessage.findById(messageId).populate("sentBy", "name").lean();
+    return publicMessage(row);
 }
 
 async function listConversations({ filters = {}, userId, skip = 0, limit = 30 }) {
@@ -316,6 +429,7 @@ async function getConversationOrThrow(id) {
 }
 
 async function getMessages({ conversationId, before, limit = 50 }) {
+    const { publicMessage } = require("./mediaProxy");
     await getConversationOrThrow(conversationId);
     const query = { conversationId };
     if (before) {
@@ -331,7 +445,7 @@ async function getMessages({ conversationId, before, limit = 50 }) {
         .lean();
     const hasMore = rows.length > limit;
     const page = hasMore ? rows.slice(0, limit) : rows;
-    return { messages: page.reverse(), hasMore };
+    return { messages: page.reverse().map(publicMessage), hasMore };
 }
 
 async function updateConversation({ id, patch }) {

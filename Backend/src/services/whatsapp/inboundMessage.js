@@ -105,4 +105,4 @@ function extractInboundMessage(msg) {
     };
 }
 
-module.exports = { extractInboundMessage, timestampMs };
+module.exports = { extractInboundMessage, timestampMs, unwrap };

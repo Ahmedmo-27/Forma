@@ -155,6 +155,34 @@ describe("WhatsApp session manager", () => {
         );
     });
 
+    it("sends inbox reply images via LID jid without onWhatsApp", async () => {
+        const { manager, sock, handlers } = harness();
+        sock.sendMessage.mockResolvedValue({ key: { id: "IMG2" } });
+        await manager.start({ tenantId: "t1", userId: "u1" });
+        await connect(handlers);
+
+        const image = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+        const result = await manager.sendReplyImage({
+            tenantId: "t1",
+            userId: "u1",
+            to: "213756462260396@lid",
+            image,
+            mimetype: "image/jpeg",
+            caption: "From inbox",
+        });
+
+        expect(result).toMatchObject({ status: "sent", messageId: "IMG2" });
+        expect(sock.onWhatsApp).not.toHaveBeenCalled();
+        expect(sock.sendMessage).toHaveBeenCalledWith(
+            "213756462260396@lid",
+            {
+                image,
+                mimetype: "image/jpeg",
+                caption: "From inbox",
+            }
+        );
+    });
+
     it("identifies the linked device as Chrome and reuses that login after a scan", async () => {
         const { manager, handlers, macOS, makeWASocket, fetchLatestWaWebVersion, authLoads } = harness();
         await manager.start({ tenantId: "t1", userId: "u1" });

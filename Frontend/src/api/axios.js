@@ -30,6 +30,21 @@ export async function fetchProtectedUploadBlobUrl(filename) {
   return URL.createObjectURL(res.data);
 }
 
+/**
+ * On-demand WhatsApp inbox media (proxied via Baileys — not cloud storage).
+ */
+export async function fetchInboxMessageMediaBlobUrl(conversationId, messageId, index) {
+  const res = await api.get(
+    `/inbox/conversations/${conversationId}/messages/${messageId}/media/${index}`,
+    {
+      responseType: "blob",
+      skipGlobalError: true,
+      timeout: 90000,
+    }
+  );
+  return URL.createObjectURL(res.data);
+}
+
 const api = axios.create({
   baseURL: apiBaseURL,
   timeout: 15000,

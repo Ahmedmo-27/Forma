@@ -1,4 +1,4 @@
-const { toWhatsAppDigits, toWhatsAppJid, phoneFromJid } = require("./phone");
+const { toWhatsAppDigits, toWhatsAppJid, phoneFromJid, resolveInboxSendJid } = require("./phone");
 
 describe("WhatsApp phone normalization", () => {
     it("turns a local Egyptian mobile into a 20-prefixed number", () => {
@@ -31,5 +31,15 @@ describe("WhatsApp phone normalization", () => {
         expect(phoneFromJid("213756462260396@lid")).toBeNull();
         expect(phoneFromJid("98765@lid")).toBeNull();
         expect(phoneFromJid("213756462260396@hosted.lid")).toBeNull();
+    });
+
+    it("resolves inbox send targets without onWhatsApp", () => {
+        expect(resolveInboxSendJid("201001234567")).toBe("201001234567@s.whatsapp.net");
+        expect(resolveInboxSendJid("01001234567")).toBe("201001234567@s.whatsapp.net");
+        expect(resolveInboxSendJid("98765@lid")).toBe("98765@lid");
+        expect(resolveInboxSendJid("201001234567@s.whatsapp.net")).toBe("201001234567@s.whatsapp.net");
+        // Long bare digit ids are treated as LID local-parts, not E.164 phones.
+        expect(resolveInboxSendJid("213756462260396")).toBe("213756462260396@lid");
+        expect(resolveInboxSendJid("")).toBeNull();
     });
 });

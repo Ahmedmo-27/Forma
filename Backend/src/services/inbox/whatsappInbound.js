@@ -13,6 +13,8 @@ async function handleWhatsAppInbound({ tenantId, userId, phone, message, history
     return ingestMessage({
         channel,
         contactExternalId: message.contactExternalId,
+        contactJid: message.contactJid || null,
+        contactPhone: message.contactPhone || null,
         contactName: message.pushName,
         direction: message.fromMe ? "outbound" : "inbound",
         text: message.text,

@@ -37,6 +37,14 @@ describe("extractInboundMessage", () => {
         expect(extractInboundMessage(msg({
             message: { viewOnceMessageV2: { message: { imageMessage: { mimetype: "image/png" } } } },
         })).attachments[0].type).toBe("image");
+        const voice = extractInboundMessage(msg({
+            message: { audioMessage: { ptt: true, mimetype: "audio/ogg; codecs=opus" } },
+        }));
+        expect(voice.attachments).toEqual([{ type: "voice", mimeType: "audio/ogg; codecs=opus" }]);
+        const audio = extractInboundMessage(msg({
+            message: { audioMessage: { ptt: false, mimetype: "audio/mpeg" } },
+        }));
+        expect(audio.attachments[0].type).toBe("audio");
     });
 
     it("ignores groups, status, channels, reactions, protocol updates, and empty content", () => {
@@ -86,15 +94,18 @@ function harness(extra = {}) {
         onWhatsApp: vi.fn(async (jid) => [{ jid, exists: true }]),
     };
     let stored = false;
+    const { downloadMediaMessage, BufferJSON, loadBaileys: customLoad, ...rest } = extra;
     const manager = createSessionManager({
-        loadBaileys: async () => ({
+        loadBaileys: customLoad || (async () => ({
             makeWASocket: () => sock,
             DisconnectReason: { loggedOut: 401, badSession: 500, forbidden: 403, connectionReplaced: 440, restartRequired: 515 },
             fetchLatestWaWebVersion: async () => ({ version: [2, 3000, 1056491763] }),
             makeCacheableSignalKeyStore: (keys) => keys,
             Browsers: { macOS: (name) => ["Mac OS", name, "14.4.1"] },
+            downloadMediaMessage,
+            BufferJSON,
             logger: { level: "silent", child() { return this; }, trace() {}, debug() {}, info() {}, warn() {}, error() {} },
-        }),
+        })),
         useAuthState: async () => ({
             state: { creds: {}, keys: { get: async () => ({}), set: async () => {} } },
             saveCreds: async () => { stored = true; },
@@ -105,7 +116,7 @@ function harness(extra = {}) {
         sleep: async () => {},
         minGapMs: 0,
         replyGapMs: 0,
-        ...extra,
+        ...rest,
     });
     return { manager, sock, handlers };
 }
@@ -125,6 +136,57 @@ describe("session manager inbox hooks", () => {
             userId: "u1",
             phone: "201001234567",
             message: expect.objectContaining({ text: "Hello", contactExternalId: "201001234567" }),
+        }));
+    });
+
+    it("stores a waMedia ref for voice notes without downloading or uploading to cloud storage", async () => {
+        const onInbound = vi.fn(async () => {});
+        const downloadMediaMessage = vi.fn(async () => {
+            throw new Error("should not download on ingest");
+        });
+        const BufferJSON = {
+            replacer(_k, value) {
+                if (Buffer.isBuffer(value) || value instanceof Uint8Array || value?.type === "Buffer") {
+                    return { type: "Buffer", data: Buffer.from(value?.data || value).toString("base64") };
+                }
+                return value;
+            },
+            reviver(_k, value) {
+                if (value?.type === "Buffer" && typeof value.data === "string") {
+                    return Buffer.from(value.data, "base64");
+                }
+                return value;
+            },
+        };
+
+        const { manager, handlers } = harness({ onInbound, downloadMediaMessage, BufferJSON });
+        await manager.start({ tenantId: "t1", userId: "u1" });
+        await handlers["connection.update"]({ connection: "open" });
+
+        await handlers["messages.upsert"]({
+            type: "notify",
+            messages: [msg({
+                message: {
+                    audioMessage: {
+                        ptt: true,
+                        mimetype: "audio/ogg; codecs=opus",
+                        mediaKey: Buffer.from("0123456789abcdef0123456789abcdef"),
+                        directPath: "/v/t62/voice",
+                        url: "https://mmg.whatsapp.net/v/t62/voice",
+                    },
+                },
+            })],
+        });
+
+        expect(downloadMediaMessage).not.toHaveBeenCalled();
+        expect(onInbound).toHaveBeenCalledWith(expect.objectContaining({
+            message: expect.objectContaining({
+                attachments: [expect.objectContaining({
+                    type: "voice",
+                    mimeType: "audio/ogg; codecs=opus",
+                    waMedia: expect.stringContaining("audioMessage"),
+                })],
+            }),
         }));
     });
 
@@ -166,35 +228,34 @@ describe("session manager inbox hooks", () => {
         await vi.waitFor(() => expect(onSessionChange).toHaveBeenCalledWith(expect.objectContaining({ status: "disconnected" })));
     });
 
-    it("verifies digit contacts on WhatsApp and keeps LID jids as-is", async () => {
+    it("sends inbox replies without onWhatsApp (avoids USync false negatives)", async () => {
         const { manager, sock, handlers } = harness();
         await manager.start({ tenantId: "t1", userId: "u1" });
         await handlers["connection.update"]({ connection: "open" });
 
         const phoneReply = await manager.sendReply({ tenantId: "t1", userId: "u1", to: "201001234567", text: "Welcome" });
-        expect(sock.onWhatsApp).toHaveBeenCalledWith("201001234567@s.whatsapp.net");
+        expect(sock.onWhatsApp).not.toHaveBeenCalled();
         expect(sock.sendMessage).toHaveBeenCalledWith("201001234567@s.whatsapp.net", { text: "Welcome" });
         expect(phoneReply).toEqual({ status: "sent", messageId: "WAID1" });
 
-        sock.onWhatsApp.mockClear();
         await manager.sendReply({ tenantId: "t1", userId: "u1", to: "98765@lid", text: "Hi" });
         expect(sock.sendMessage).toHaveBeenLastCalledWith("98765@lid", { text: "Hi" });
         expect(sock.onWhatsApp).not.toHaveBeenCalled();
     });
 
-    it("rejects digit contacts that are not on WhatsApp (mis-stored LID local parts)", async () => {
+    it("addresses long bare digit ids as LID jids instead of fake PN numbers", async () => {
         const { manager, sock, handlers } = harness();
         await manager.start({ tenantId: "t1", userId: "u1" });
         await handlers["connection.update"]({ connection: "open" });
-        sock.onWhatsApp.mockResolvedValueOnce([]);
 
-        await expect(manager.sendReply({
+        await manager.sendReply({
             tenantId: "t1",
             userId: "u1",
             to: "213756462260396",
-            text: "ghost",
-        })).rejects.toMatchObject({ code: "WHATSAPP_NOT_ON_WHATSAPP" });
-        expect(sock.sendMessage).not.toHaveBeenCalled();
+            text: "ghost-fix",
+        });
+        expect(sock.onWhatsApp).not.toHaveBeenCalled();
+        expect(sock.sendMessage).toHaveBeenCalledWith("213756462260396@lid", { text: "ghost-fix" });
     });
 
     it("rejects a reply when WhatsApp is not linked", async () => {

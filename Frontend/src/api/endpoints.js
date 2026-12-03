@@ -223,6 +223,14 @@ export const logoutWhatsAppSession = () => api.post('/whatsapp/session/logout');
 export const getInboxConversations = (params) => api.get('/inbox/conversations', { params });
 export const getInboxMessages = (id, params) => api.get(`/inbox/conversations/${id}/messages`, { params });
 export const sendInboxReply = (id, text) => api.post(`/inbox/conversations/${id}/messages`, { text }, { timeout: 70000 });
+export const sendInboxImageReply = (id, formData) => api.post(
+  `/inbox/conversations/${id}/messages/image`,
+  formData,
+  {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 115000,
+  }
+);
 export const updateInboxConversation = (id, data) => api.patch(`/inbox/conversations/${id}`, data);
 export const getInboxChannels = () => api.get('/inbox/channels');
 export const disconnectInboxChannel = (id) => api.delete(`/inbox/channels/${id}`);

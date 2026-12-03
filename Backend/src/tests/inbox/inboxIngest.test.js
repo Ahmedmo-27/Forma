@@ -30,12 +30,19 @@ function conversationDoc(extra = {}) {
     };
 }
 
+function mockNoAliasMatches() {
+    vi.spyOn(InboxConversation, "find").mockReturnValue({
+        sort: vi.fn().mockResolvedValue([]),
+    });
+}
+
 afterEach(() => {
     vi.restoreAllMocks();
 });
 
 describe("inbox ingest", () => {
     it("stores a message and updates the conversation counters", async () => {
+        mockNoAliasMatches();
         const conversation = conversationDoc();
         const upsert = vi.spyOn(InboxConversation, "findOneAndUpdate");
         upsert.mockResolvedValueOnce({ value: conversation, lastErrorObject: { upserted: conversation._id } });
@@ -65,6 +72,7 @@ describe("inbox ingest", () => {
     });
 
     it("does not bump unread when history sync seeds a thread", async () => {
+        mockNoAliasMatches();
         const conversation = conversationDoc();
         const upsert = vi.spyOn(InboxConversation, "findOneAndUpdate");
         upsert.mockResolvedValueOnce({ value: conversation, lastErrorObject: {} });
@@ -87,6 +95,7 @@ describe("inbox ingest", () => {
     });
 
     it("treats a webhook retry (duplicate key) as already handled and changes no counters", async () => {
+        mockNoAliasMatches();
         const conversation = conversationDoc();
         const upsert = vi.spyOn(InboxConversation, "findOneAndUpdate")
             .mockResolvedValue({ value: conversation, lastErrorObject: {} });
@@ -107,6 +116,7 @@ describe("inbox ingest", () => {
     });
 
     it("runs inside the channel's gym context", async () => {
+        mockNoAliasMatches();
         const seen = [];
         vi.spyOn(InboxConversation, "findOneAndUpdate").mockImplementation(() => {
             seen.push(getTenantId());
@@ -125,6 +135,7 @@ describe("inbox ingest", () => {
     });
 
     it("reopens a finished thread when the contact writes again", async () => {
+        mockNoAliasMatches();
         const conversation = conversationDoc({ status: "done" });
         const upsert = vi.spyOn(InboxConversation, "findOneAndUpdate");
         upsert.mockResolvedValueOnce({ value: conversation, lastErrorObject: {} });
@@ -150,6 +161,7 @@ describe("inbox ingest", () => {
     });
 
     it("links a WhatsApp contact to a member by phone, once", async () => {
+        mockNoAliasMatches();
         const waChannel = { ...channel, type: "whatsapp" };
         const conversation = conversationDoc({ contactExternalId: "201001234567", memberLinkAttempted: false });
         const upsert = vi.spyOn(InboxConversation, "findOneAndUpdate");
@@ -172,6 +184,64 @@ describe("inbox ingest", () => {
             { _id: conversation._id },
             { $set: expect.objectContaining({ memberLinkAttempted: true, memberId, contactName: "Omar" }) }
         );
+    });
+
+    it("merges LID and phone aliases so reconnect history does not orphan prior messages", async () => {
+        const lidId = new mongoose.Types.ObjectId();
+        const phoneId = new mongoose.Types.ObjectId();
+        const lidRow = {
+            ...conversationDoc({
+                _id: lidId,
+                contactExternalId: "555@lid",
+                contactJid: "555@lid",
+                unreadCount: 2,
+                lastMessageAt: new Date("2024-01-01T00:00:00Z"),
+                lastMessageText: "older live",
+            }),
+            save: vi.fn(async function save() { return this; }),
+        };
+        const phoneRow = {
+            ...conversationDoc({
+                _id: phoneId,
+                contactExternalId: "201001234567",
+                contactPhone: "201001234567",
+                unreadCount: 1,
+                lastMessageAt: new Date("2024-06-01T00:00:00Z"),
+                lastMessageText: "history recent",
+            }),
+            save: vi.fn(async function save() { return this; }),
+        };
+        vi.spyOn(InboxConversation, "find").mockReturnValue({
+            sort: vi.fn().mockResolvedValue([lidRow, phoneRow]),
+        });
+        const move = vi.spyOn(InboxMessage, "updateMany").mockResolvedValue({});
+        const del = vi.spyOn(InboxConversation, "deleteOne").mockResolvedValue({});
+        vi.spyOn(InboxMessage, "create").mockResolvedValue({ _id: "m-merge" });
+        const leanRefresh = vi.fn().mockResolvedValue({ ...lidRow, contactExternalId: "201001234567", unreadCount: 3 });
+        vi.spyOn(InboxConversation, "findOneAndUpdate").mockReturnValue({ lean: leanRefresh });
+
+        const result = await inboxService.ingestMessage({
+            channel,
+            contactExternalId: "201001234567",
+            contactJid: "555@lid",
+            contactPhone: "201001234567",
+            direction: "inbound",
+            text: "after reconnect",
+            externalMessageId: "mid.merge",
+            timestamp: Date.now(),
+            countUnread: false,
+        });
+
+        expect(move).toHaveBeenCalledWith(
+            { conversationId: phoneId },
+            { $set: { conversationId: lidId } }
+        );
+        expect(del).toHaveBeenCalledWith({ _id: phoneId });
+        expect(lidRow.save).toHaveBeenCalled();
+        expect(lidRow.contactExternalId).toBe("201001234567");
+        expect(lidRow.contactJid).toBe("555@lid");
+        expect(lidRow.unreadCount).toBe(3);
+        expect(result.created).toBe(false);
     });
 });
 

@@ -1229,6 +1229,14 @@ const inboxReplySchema = z.object({
     text: plainText(4000),
 });
 
+/** Optional caption for multipart inbox image replies (field may be absent). */
+const inboxImageReplySchema = z.object({
+    caption: z.preprocess(
+        (value) => (value === undefined || value === null ? "" : String(value)),
+        z.string().trim().max(4000).transform(sanitizePlainText).default("")
+    ),
+});
+
 // emptyToNull would turn an omitted field into null and silently unassign or
 // unlink, so a patch must keep "missing" distinct from "clear".
 const clearableObjectId = z
@@ -1248,6 +1256,7 @@ const inboxConversationPatchSchema = z.object({
 
 module.exports = {
     inboxReplySchema,
+    inboxImageReplySchema,
     inboxConversationPatchSchema,
     loginSchema,
     selectTenantSchema,

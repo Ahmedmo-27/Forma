@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, MessageSquare, Send } from 'lucide-react';
+import { ArrowLeft, ImagePlus, MessageSquare, Send, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Layout from '../../components/Layout';
 import usePageTitle from '../../hooks/usePageTitle';
@@ -12,12 +12,17 @@ import {
   getInboxConversations,
   getInboxMessages,
   sendInboxReply,
+  sendInboxImageReply,
   updateInboxConversation,
 } from '../../api/endpoints';
+import { fetchInboxMessageMediaBlobUrl } from '../../api/axios';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { tr } from '../../i18n/translate';
 import { ERROR_MESSAGES } from '../../lib/errorCatalog';
+
+const IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp';
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 
 const LIST_POLL_MS = 10000;
 const THREAD_POLL_MS = 5000;
@@ -120,6 +125,108 @@ function ConversationRow({ conversation, active, onSelect }) {
   );
 }
 
+function useInboxMediaSrc(message, att, index) {
+  const [src, setSrc] = useState(att?.localUrl || null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (att?.localUrl) {
+      setSrc(att.localUrl);
+      setFailed(false);
+      return undefined;
+    }
+    const playable = att?.url === 'proxy' || att?.url === 'wa';
+    if (!playable || !message?._id || !message?.conversationId) {
+      setSrc(null);
+      setFailed(false);
+      return undefined;
+    }
+    let cancelled = false;
+    let blobUrl = null;
+    setFailed(false);
+    fetchInboxMessageMediaBlobUrl(message.conversationId, message._id, index)
+      .then((url) => {
+        if (cancelled) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        blobUrl = url;
+        setSrc(url);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSrc(null);
+          setFailed(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+      if (blobUrl) URL.revokeObjectURL(blobUrl);
+    };
+  }, [att?.localUrl, att?.url, message?._id, message?.conversationId, index]);
+  return { src, failed };
+}
+
+function AttachmentBlock({ message, att, index, outbound }) {
+  const { t } = useI18n();
+  const { src, failed } = useInboxMediaSrc(message, att, index);
+  const kind = att.type || 'attachment';
+  const isAudio = kind === 'voice' || kind === 'audio';
+  const isImage = kind === 'image' || kind === 'sticker';
+  const isVideo = kind === 'video';
+  const linkColor = outbound ? 'inherit' : 'var(--navy)';
+  const playable = Boolean(att?.localUrl) || att?.url === 'proxy' || att?.url === 'wa';
+
+  if (!playable) {
+    return <span style={{ fontSize: 13, opacity: 0.85 }}>[{kind}]</span>;
+  }
+  if (failed) {
+    return <span style={{ fontSize: 13, opacity: 0.85 }}>{t('Media unavailable — reconnect WhatsApp to play')}</span>;
+  }
+  if (!src) {
+    return <span style={{ fontSize: 13, opacity: 0.75 }}>{t('Loading media…')}</span>;
+  }
+  if (isAudio) {
+    return (
+      <audio
+        controls
+        preload="metadata"
+        src={src}
+        style={{ display: 'block', width: '100%', maxWidth: 280, height: 36 }}
+      >
+        {t('Audio not supported')}
+      </audio>
+    );
+  }
+  if (isImage) {
+    return (
+      <a href={src} target="_blank" rel="noreferrer">
+        <img
+          src={src}
+          alt={att.name || t('Attachment')}
+          style={{ maxWidth: '100%', maxHeight: 320, borderRadius: 8, display: 'block' }}
+        />
+      </a>
+    );
+  }
+  if (isVideo) {
+    return (
+      <video
+        controls
+        preload="metadata"
+        src={src}
+        style={{ display: 'block', maxWidth: '100%', maxHeight: 320, borderRadius: 8 }}
+      >
+        {t('Video not supported')}
+      </video>
+    );
+  }
+  return (
+    <a href={src} download={att.name || undefined} target="_blank" rel="noreferrer" style={{ color: linkColor, textDecoration: 'underline', fontSize: 13 }}>
+      {att.name || kind || t('Attachment')}
+    </a>
+  );
+}
+
 function MessageBubble({ message }) {
   const { t } = useI18n();
   const { fmtDateTime } = useFormat();
@@ -135,18 +242,8 @@ function MessageBubble({ message }) {
       }}>
         {message.text ? <div dir="auto">{message.text}</div> : null}
         {(message.attachments || []).map((att, i) => (
-          <div key={`${att.url || att.name || i}`} style={{ marginTop: message.text ? 6 : 0 }}>
-            {att.type === 'image' && att.url ? (
-              <a href={att.url} target="_blank" rel="noreferrer">
-                <img src={att.url} alt={att.name || t('Attachment')} style={{ maxWidth: '100%', borderRadius: 8, display: 'block' }} />
-              </a>
-            ) : att.url ? (
-              <a href={att.url} target="_blank" rel="noreferrer" style={{ color: 'inherit', textDecoration: 'underline', fontSize: 13 }}>
-                {att.name || att.type || t('Attachment')}
-              </a>
-            ) : (
-              <span style={{ fontSize: 13, opacity: 0.85 }}>[{att.type || t('attachment')}]</span>
-            )}
+          <div key={`${message._id}-${i}-${att.type || 'att'}`} style={{ marginTop: message.text || i > 0 ? 6 : 0 }}>
+            <AttachmentBlock message={message} att={att} index={i} outbound={out} />
           </div>
         ))}
         <div style={{ fontSize: 10, opacity: 0.65, marginTop: 4, textAlign: 'end' }}>
@@ -170,12 +267,25 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
   const queryClient = useQueryClient();
   const [limit, setLimit] = useState(PAGE);
   const [draft, setDraft] = useState('');
+  const [pendingImage, setPendingImage] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState(null);
+  const fileInputRef = useRef(null);
   const bottomRef = useRef(null);
   const scrollerRef = useRef(null);
   const stickToBottom = useRef(true);
   const prevTailKey = useRef('');
   const forceScrollRef = useRef(true);
   const id = conversation._id;
+
+  useEffect(() => {
+    if (!pendingImage) {
+      setPreviewUrl(null);
+      return undefined;
+    }
+    const url = URL.createObjectURL(pendingImage);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [pendingImage]);
 
   const messagesQuery = useQuery({
     queryKey: ['inbox', 'messages', id, limit],
@@ -218,55 +328,88 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
     mutationFn: (data) => updateInboxConversation(id, data),
     onSuccess: () => { refreshAll(); },
   });
+  const applySentMessage = async (message) => {
+    setDraft('');
+    setPendingImage(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    await queryClient.cancelQueries({ queryKey: ['inbox', 'messages', id] });
+    await queryClient.cancelQueries({ queryKey: ['inbox', 'conversations'] });
+    if (message?._id) {
+      // Show the reply immediately; polling/invalidate then reconciles with the server page.
+      queryClient.setQueryData(['inbox', 'messages', id, limit], (old) => {
+        if (!old?.messages) {
+          return { messages: [message], hasMore: false };
+        }
+        if (old.messages.some((row) => String(row._id) === String(message._id))) return old;
+        return { ...old, messages: [...old.messages, message] };
+      });
+      const snippet = message.text
+        || (message.attachments?.[0] ? `[${message.attachments[0].type || 'attachment'}]` : '');
+      // Keep the conversation list snippet/order in sync before the next poll.
+      queryClient.setQueriesData({ queryKey: ['inbox', 'conversations'] }, (old) => {
+        if (!old?.conversations) return old;
+        const next = old.conversations.map((row) => (
+          String(row._id) === String(id)
+            ? {
+              ...row,
+              lastMessageText: snippet || row.lastMessageText,
+              lastMessageDirection: 'outbound',
+              lastMessageAt: message.timestamp || new Date().toISOString(),
+              unreadCount: 0,
+            }
+            : row
+        ));
+        next.sort((a, b) => new Date(b.lastMessageAt || 0) - new Date(a.lastMessageAt || 0));
+        return { ...old, conversations: next };
+      });
+    }
+    forceScrollRef.current = true;
+    stickToBottom.current = true;
+    refreshAll();
+    requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ block: 'end' }));
+  };
+
+  const onSendError = (err) => {
+    // Axios already surfaces toast/modal/banner catalog presentations.
+    const code = err?.normalized?.code;
+    const presentation = (ERROR_MESSAGES[code] || ERROR_MESSAGES.INTERNAL_ERROR).presentation;
+    if (presentation === 'toast' || presentation === 'modal' || presentation === 'banner') return;
+    const status = err?.normalized?.status;
+    if (status === 403 || status === 429 || status >= 500) return;
+    toast.error(err?.normalized?.message || err?.response?.data?.message || t('Failed to send message'));
+  };
+
   const send = useMutation({
     mutationFn: (text) => sendInboxReply(id, text),
-    onSuccess: async (res) => {
-      setDraft('');
-      const message = res?.data?.message;
-      await queryClient.cancelQueries({ queryKey: ['inbox', 'messages', id] });
-      await queryClient.cancelQueries({ queryKey: ['inbox', 'conversations'] });
-      if (message?._id) {
-        // Show the reply immediately; polling/invalidate then reconciles with the server page.
-        queryClient.setQueryData(['inbox', 'messages', id, limit], (old) => {
-          if (!old?.messages) {
-            return { messages: [message], hasMore: false };
-          }
-          if (old.messages.some((row) => String(row._id) === String(message._id))) return old;
-          return { ...old, messages: [...old.messages, message] };
-        });
-        // Keep the conversation list snippet/order in sync before the next poll.
-        queryClient.setQueriesData({ queryKey: ['inbox', 'conversations'] }, (old) => {
-          if (!old?.conversations) return old;
-          const next = old.conversations.map((row) => (
-            String(row._id) === String(id)
-              ? {
-                ...row,
-                lastMessageText: message.text || row.lastMessageText,
-                lastMessageDirection: 'outbound',
-                lastMessageAt: message.timestamp || new Date().toISOString(),
-                unreadCount: 0,
-              }
-              : row
-          ));
-          next.sort((a, b) => new Date(b.lastMessageAt || 0) - new Date(a.lastMessageAt || 0));
-          return { ...old, conversations: next };
-        });
-      }
-      forceScrollRef.current = true;
-      stickToBottom.current = true;
-      refreshAll();
-      requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ block: 'end' }));
-    },
-    onError: (err) => {
-      // Axios already surfaces toast/modal/banner catalog presentations.
-      const code = err?.normalized?.code;
-      const presentation = (ERROR_MESSAGES[code] || ERROR_MESSAGES.INTERNAL_ERROR).presentation;
-      if (presentation === 'toast' || presentation === 'modal' || presentation === 'banner') return;
-      const status = err?.normalized?.status;
-      if (status === 403 || status === 429 || status >= 500) return;
-      toast.error(err?.normalized?.message || err?.response?.data?.message || t('Failed to send message'));
-    },
+    onSuccess: async (res) => applySentMessage(res?.data?.message),
+    onError: onSendError,
   });
+
+  const sendImage = useMutation({
+    mutationFn: ({ file, caption }) => {
+      const body = new FormData();
+      body.append('image', file);
+      if (caption) body.append('caption', caption);
+      return sendInboxImageReply(id, body);
+    },
+    onSuccess: async (res) => {
+      const message = res?.data?.message;
+      // Keep a short-lived local preview; we do not store outbound bytes in R2.
+      if (message && pendingImage) {
+        const localUrl = URL.createObjectURL(pendingImage);
+        const attachments = (message.attachments?.length
+          ? message.attachments
+          : [{ type: 'image' }]
+        ).map((att, i) => (i === 0 ? { ...att, localUrl } : att));
+        await applySentMessage({ ...message, attachments });
+        return;
+      }
+      await applySentMessage(message);
+    },
+    onError: onSendError,
+  });
+
+  const sending = send.isPending || sendImage.isPending;
 
   const unread = conversation.unreadCount;
   const markRead = patch.mutate;
@@ -279,8 +422,29 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
   const mine = conversation.assignedTo && String(conversation.assignedTo._id) === String(currentUserId);
   const text = draft.trim();
 
+  const pickImage = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+      toast.error(t('Choose a jpeg, png, or webp image.'));
+      event.target.value = '';
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      toast.error(t('Image is too large. Maximum size is 2 MB.'));
+      event.target.value = '';
+      return;
+    }
+    setPendingImage(file);
+  };
+
   const submit = () => {
-    if (!text || send.isPending) return;
+    if (sending) return;
+    if (pendingImage) {
+      sendImage.mutate({ file: pendingImage, caption: text });
+      return;
+    }
+    if (!text) return;
     send.mutate(text);
   };
 
@@ -353,7 +517,49 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
 
       {canReply ? (
         <div data-walkthrough="inbox-reply" style={{ borderTop: '1px solid var(--border)', padding: 10 }}>
+          {pendingImage && previewUrl && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, padding: 8, borderRadius: 8, border: '1px solid var(--border)', background: 'var(--card)' }}>
+              <img src={previewUrl} alt={t('Selected image')} style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 6 }} />
+              <div style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--t2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {pendingImage.name}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingImage(null);
+                  if (fileInputRef.current) fileInputRef.current.value = '';
+                }}
+                disabled={sending}
+                aria-label={t('Remove image')}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--t3)', padding: 4 }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+          )}
           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={IMAGE_ACCEPT}
+              onChange={pickImage}
+              style={{ display: 'none' }}
+            />
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => fileInputRef.current?.click()}
+              aria-label={t('Attach image')}
+              title={t('Attach image')}
+              style={{
+                flexShrink: 0, height: 40, width: 40, padding: 0, borderRadius: 8,
+                border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--t2)',
+                cursor: sending ? 'not-allowed' : 'pointer', opacity: sending ? 0.5 : 1,
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              }}
+            >
+              <ImagePlus size={16} />
+            </button>
             <textarea
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
@@ -366,13 +572,15 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
               dir="auto"
               rows={2}
               maxLength={4000}
-              placeholder={t('Write a reply. Enter sends, Shift+Enter adds a line.')}
-              disabled={send.isPending}
+              placeholder={pendingImage
+                ? t('Add an optional caption, then send.')
+                : t('Write a reply. Enter sends, Shift+Enter adds a line.')}
+              disabled={sending}
               style={{ flex: 1, resize: 'none', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)', fontFamily: 'inherit', fontSize: 14, background: 'var(--card)', color: 'var(--t1)' }}
             />
-            <Btn variant="primary" onClick={submit} disabled={!text || send.isPending}>
+            <Btn variant="primary" onClick={submit} disabled={(!text && !pendingImage) || sending}>
               <Send size={14} className="rtl-flip" style={{ marginInlineEnd: 6, verticalAlign: 'text-bottom' }} />
-              {send.isPending ? t('Sending…') : t('Send')}
+              {sending ? t('Sending…') : t('Send')}
             </Btn>
           </div>
         </div>

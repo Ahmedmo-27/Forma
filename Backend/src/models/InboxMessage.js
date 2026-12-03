@@ -9,6 +9,9 @@ const attachmentSchema = new mongoose.Schema(
         url: { type: String, default: null },
         mimeType: { type: String, default: null },
         name: { type: String, default: null },
+        // Serialized Baileys media payload (BufferJSON) for on-demand CDN download.
+        // Never returned to the browser — see mediaProxy.publicAttachments.
+        waMedia: { type: String, default: null },
     },
     { _id: false }
 );

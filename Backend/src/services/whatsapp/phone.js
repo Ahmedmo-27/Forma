@@ -39,8 +39,28 @@ function phoneFromJid(jid) {
     return /^\d{8,15}$/.test(user) ? user : null;
 }
 
+/**
+ * Build the JID used for an inbox reply.
+ * Prefer a stored full JID. Digit-only values that are long enough to be
+ * mis-stored LID local-parts are addressed as `@lid`, not `@s.whatsapp.net`.
+ * Does not call onWhatsApp — that USync check false-negatives real contacts.
+ */
+function resolveInboxSendJid(to) {
+    const raw = String(to || "").trim();
+    if (!raw) return null;
+    if (raw.includes("@")) return raw;
+    const digits = raw.replace(/\D/g, "");
+    if (!digits) return null;
+    // Bare LID local-parts are commonly 14–15+ digits and are not E.164 phones.
+    if (digits.length >= 14) return `${digits}@lid`;
+    const normalized = toWhatsAppDigits(raw);
+    if (!normalized) return null;
+    return `${normalized}@s.whatsapp.net`;
+}
+
 module.exports = {
     toWhatsAppDigits,
     toWhatsAppJid,
     phoneFromJid,
+    resolveInboxSendJid,
 };

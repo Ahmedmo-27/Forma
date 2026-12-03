@@ -21,7 +21,29 @@ const MIME_TO_EXT = {
     "image/webp": [".webp"],
     "image/svg+xml": [".svg"],
     "application/pdf": [".pdf"],
+    // WhatsApp inbox media (stored via R2; not part of staff upload ALLOWED set).
+    "audio/ogg": [".ogg", ".opus"],
+    "audio/mpeg": [".mp3"],
+    "audio/mp4": [".m4a", ".mp4"],
+    "audio/webm": [".webm"],
+    "video/mp4": [".mp4", ".m4v"],
+    "video/webm": [".webm"],
 };
+
+/** Types we may persist for WhatsApp inbox attachments (receive + outbound copies). */
+const INBOX_MEDIA_TYPES = new Set([
+    "image/jpeg",
+    "image/png",
+    "image/gif",
+    "image/webp",
+    "application/pdf",
+    "audio/ogg",
+    "audio/mpeg",
+    "audio/mp4",
+    "audio/webm",
+    "video/mp4",
+    "video/webm",
+]);
 
 const LOGO_TYPES = new Set([
     "image/jpeg",
@@ -49,8 +71,46 @@ function detectMimeFromBuffer(buf) {
     if (buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46) {
         return "application/pdf";
     }
+    // Ogg container (WhatsApp PTT / Opus voice notes).
+    if (buf[0] === 0x4f && buf[1] === 0x67 && buf[2] === 0x67 && buf[3] === 0x53) {
+        return "audio/ogg";
+    }
+    // MP3 with ID3 tag or MPEG frame sync.
+    if (buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) return "audio/mpeg";
+    if (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0) return "audio/mpeg";
+    // ISO BMFF (MP4 / M4A). Brand hints audio vs video when possible.
+    if (buf.length >= 12 && buf.toString("ascii", 4, 8) === "ftyp") {
+        const brand = buf.toString("ascii", 8, 12);
+        if (brand === "M4A " || brand === "M4B " || brand === "M4P ") return "audio/mp4";
+        return "video/mp4";
+    }
+    // EBML (WebM / Matroska) — WhatsApp rarely uses this; treat as video/webm.
+    if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) {
+        return "video/webm";
+    }
     if (looksLikeSvg(buf)) return "image/svg+xml";
     return null;
+}
+
+/** Strip codec parameters from a WhatsApp Content-Type hint. */
+function normalizeMimeHint(value) {
+    const raw = String(value || "").split(";")[0].trim().toLowerCase();
+    return raw || null;
+}
+
+/**
+ * Resolve a durable MIME for inbox media: magic bytes win; WhatsApp hint is a
+ * fallback when magic is ambiguous (e.g. audio/mp4 vs video/mp4).
+ */
+function resolveInboxMime(buffer, mimeHint, attachmentType) {
+    const detected = detectMimeFromBuffer(buffer);
+    const hint = normalizeMimeHint(mimeHint);
+    if (detected === "video/mp4" && (hint === "audio/mp4" || attachmentType === "voice" || attachmentType === "audio")) {
+        return "audio/mp4";
+    }
+    if (detected && INBOX_MEDIA_TYPES.has(detected)) return detected;
+    if (hint && INBOX_MEDIA_TYPES.has(hint)) return hint;
+    return detected && MIME_TO_EXT[detected] ? detected : null;
 }
 
 function looksLikeSvg(buf) {
@@ -161,8 +221,11 @@ module.exports = {
     assertAllowedImage,
     assertAllowedLogo,
     assertSafeSvg,
+    normalizeMimeHint,
+    resolveInboxMime,
     ALLOWED,
     IMAGE_ONLY,
     LOGO_TYPES,
+    INBOX_MEDIA_TYPES,
     MIME_TO_EXT,
 };
