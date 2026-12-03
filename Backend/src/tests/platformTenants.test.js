@@ -47,29 +47,6 @@ describe("Phase 2: Platform Subscriber (Tenant) Management", () => {
     });
 
     describe("Safe Tenant Onboarding", () => {
-        it("rejects onboarding when slug is a reserved keyword (e.g. 'api', 'platform')", async () => {
-            const req = {
-                body: {
-                    name: "API Gym",
-                    slug: "api",
-                    ownerName: "Coach John",
-                    ownerEmail: "john@gym.com",
-                },
-                platformUser: adminUser,
-            };
-            const res = {
-                status: vi.fn().mockReturnThis(),
-                json: vi.fn(),
-            };
-
-            await onboardTenant(req, res);
-
-            expect(res.status).toHaveBeenCalledWith(400);
-            expect(res.json).toHaveBeenCalledWith(
-                expect.objectContaining({ message: expect.stringContaining("reserved") })
-            );
-        });
-
         it("rejects invalid slug formats containing spaces or special characters", async () => {
             const req = {
                 body: {

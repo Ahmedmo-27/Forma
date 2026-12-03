@@ -35,30 +35,6 @@ function resolveSignupPeriodMonths({ periodMonths, cycle, intervalCount }) {
     return null;
 }
 
-const RESERVED_SLUGS = new Set([
-    "www",
-    "api",
-    "admin",
-    "platform",
-    "app",
-    "auth",
-    "support",
-    "billing",
-    "mail",
-    "portal",
-    "static",
-    "dashboard",
-    "leap",
-    "flamefactory",
-    "root",
-    "sys",
-    "system",
-    "forma",
-    "plans",
-    "checkout",
-    "get-started",
-]);
-
 /**
  * GET /api/public/site-config
  * Published flag for www. Optional Bearer platform JWT → canPreview for super_admin.
@@ -268,12 +244,6 @@ async function publicSignup(req, res) {
             const normalizedSlug = String(slug).trim().toLowerCase();
             if (!/^[a-z0-9-]+$/.test(normalizedSlug)) {
                 const error = new Error("Slug must contain only lowercase alphanumeric characters and hyphens");
-                error.statusCode = 400;
-                throw error;
-            }
-
-            if (RESERVED_SLUGS.has(normalizedSlug)) {
-                const error = new Error(`The slug '${normalizedSlug}' is reserved and cannot be used`);
                 error.statusCode = 400;
                 throw error;
             }

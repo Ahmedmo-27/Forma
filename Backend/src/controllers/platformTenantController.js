@@ -38,26 +38,6 @@ const { loadDunningSchedule } = require("../services/ownerMail");
 const { assessLimitChange, findOverages, overLimitResponse } = require("../services/planLimitService");
 const { isKnownFeature } = require("../config/featureRegistry");
 
-const RESERVED_SLUGS = new Set([
-    "www",
-    "api",
-    "admin",
-    "platform",
-    "app",
-    "auth",
-    "support",
-    "billing",
-    "mail",
-    "portal",
-    "static",
-    "dashboard",
-    "leap",
-    "flamefactory",
-    "root",
-    "sys",
-    "system",
-]);
-
 /**
  * Measure tenant storage in bytes (local directory or R2 prefix).
  */
@@ -394,10 +374,6 @@ async function onboardTenant(req, res) {
             return res.status(400).json({
                 message: "Slug must contain only lowercase alphanumeric characters and hyphens",
             });
-        }
-
-        if (RESERVED_SLUGS.has(normalizedSlug)) {
-            return res.status(400).json({ message: `The slug '${normalizedSlug}' is reserved and cannot be used` });
         }
 
         // Check uniqueness across slug and slugHistory
@@ -842,9 +818,6 @@ async function updateTenantLifecycle(req, res) {
                     return res.status(400).json({ message: "Valid slug format required" });
                 }
                 const normalized = newSlug.trim().toLowerCase();
-                if (RESERVED_SLUGS.has(normalized)) {
-                    return res.status(400).json({ message: "Slug is reserved" });
-                }
                 const existing = await Tenant.findOne({
                     _id: { $ne: tenant._id },
                     $or: [{ slug: normalized }, { "slugHistory.slug": normalized }],

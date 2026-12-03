@@ -88,28 +88,6 @@ describe("Public plans + signup", () => {
         );
     });
 
-    it("rejects reserved slugs on public signup", async () => {
-        const res = mockRes();
-        await publicSignup(
-            {
-                body: {
-                    name: "API Gym",
-                    slug: "www",
-                    ownerName: "Owner",
-                    ownerEmail: "owner@example.com",
-                    typeKey: "gym",
-                    periodMonths: 3,
-                },
-            },
-            res
-        );
-
-        expect(res.status).toHaveBeenCalledWith(400);
-        expect(res.json).toHaveBeenCalledWith(
-            expect.objectContaining({ message: expect.stringContaining("reserved") })
-        );
-    });
-
     it("rejects signup with missing required owner email / plan", async () => {
         const res = mockRes();
         await publicSignup(

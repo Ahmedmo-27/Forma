@@ -192,7 +192,7 @@ Follow the interactive prompts:
 
 ### Runbook 2: Onboarding a New Gym Tenant
 1. Navigate to `/platform/tenants` and click **+ Onboard Tenant**.
-2. Enter Gym Name, Slug (validates uniqueness and reserved keywords), Owner Name, and Owner Email.
+2. Enter Gym Name, Slug (validates uniqueness and format), Owner Name, and Owner Email.
 3. Select Plan (Starter, Professional, Enterprise) and Billing Cycle (Monthly, Yearly, Lifetime).
 4. Choose Initial State: Active or Trial (specify trial duration in days).
 5. Platform generates a secure one-time invite token and sends an activation email to the gym owner (plain passwords are never emailed).
