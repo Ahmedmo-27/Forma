@@ -40,7 +40,34 @@ function escapeRegex(value) {
     return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+async function migrateLegacyLidRow({ channelId, contactId }) {
+    // Older builds stored `@lid` local-parts as bare digits. Replies then went to
+    // a fake PN JID. When we now see the proper `digits@lid` id, reuse that row.
+    if (!String(contactId).endsWith("@lid")) return null;
+    const bare = String(contactId).slice(0, -4);
+    if (!/^\d{8,20}$/.test(bare)) return null;
+    const legacy = await InboxConversation.findOne({ channelId, contactExternalId: bare });
+    if (!legacy) return null;
+    try {
+        legacy.contactExternalId = contactId;
+        await legacy.save();
+        return legacy;
+    } catch (error) {
+        if (error?.code !== 11000) throw error;
+        return null;
+    }
+}
+
 async function upsertConversation({ channel, contactId, contactName, timestamp }) {
+    const migrated = await migrateLegacyLidRow({ channelId: channel._id, contactId });
+    if (migrated) {
+        if (contactName) {
+            migrated.contactName = String(contactName).slice(0, 160);
+            await migrated.save();
+        }
+        return { conversation: migrated, created: false };
+    }
+
     const filter = { channelId: channel._id, contactExternalId: contactId };
     const update = {
         $setOnInsert: {
@@ -107,6 +134,7 @@ async function ingestInTenant(input) {
         externalMessageId,
         timestamp,
         sentBy,
+        countUnread,
     } = input;
     const contactId = String(contactExternalId || "").trim();
     if (!contactId) return null;
@@ -115,6 +143,10 @@ async function ingestInTenant(input) {
     const cleanText = String(text || "").slice(0, MAX_TEXT_LENGTH);
     const files = cleanAttachments(attachments);
     if (!cleanText && !files.length) return null;
+    // Default: live inbound bumps unread. History sync / echoes pass false.
+    const shouldCountUnread = countUnread !== undefined
+        ? Boolean(countUnread)
+        : direction === "inbound";
 
     const upserted = await upsertConversation({
         channel,
@@ -152,7 +184,7 @@ async function ingestInTenant(input) {
     }
     const update = { $max: { lastMessageAt: ts } };
     if (direction === "inbound") {
-        update.$inc = { unreadCount: 1 };
+        if (shouldCountUnread) update.$inc = { unreadCount: 1 };
         update.$max.lastInboundAt = ts;
         // A new message from the contact reopens a finished or snoozed thread.
         if (conversation.status !== "open") {

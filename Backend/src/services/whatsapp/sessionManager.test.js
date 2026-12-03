@@ -11,7 +11,7 @@ function harness() {
         },
         logout: vi.fn(async () => {}),
         end: vi.fn(),
-        sendMessage: vi.fn(async () => ({})),
+        sendMessage: vi.fn(async () => ({ key: { id: "MID1" } })),
         onWhatsApp: vi.fn(async (jid) => [{ jid, exists: true }]),
     };
     let stored = false;
@@ -165,7 +165,17 @@ describe("WhatsApp session manager", () => {
             shouldSyncHistoryMessage: expect.any(Function),
             version: [2, 3000, 1056491763],
         }));
-        expect(makeWASocket.mock.calls[0][0].shouldSyncHistoryMessage()).toBe(false);
+        const shouldSync = makeWASocket.mock.calls[0][0].shouldSyncHistoryMessage;
+        expect(shouldSync()).toBe(false);
+        expect(shouldSync({
+            message: { protocolMessage: { historySyncNotification: { syncType: 0 } } },
+        })).toBe(true);
+        expect(shouldSync({
+            message: { protocolMessage: { historySyncNotification: { syncType: 3 } } },
+        })).toBe(true);
+        expect(shouldSync({
+            message: { protocolMessage: { historySyncNotification: { syncType: 2 } } },
+        })).toBe(false);
 
         await handlers["connection.update"]({
             connection: "close",

@@ -64,6 +64,28 @@ describe("inbox ingest", () => {
         expect(counterUpdate.$set.lastMessageText).toBe("Hello");
     });
 
+    it("does not bump unread when history sync seeds a thread", async () => {
+        const conversation = conversationDoc();
+        const upsert = vi.spyOn(InboxConversation, "findOneAndUpdate");
+        upsert.mockResolvedValueOnce({ value: conversation, lastErrorObject: {} });
+        upsert.mockReturnValueOnce({ lean: async () => conversation });
+        vi.spyOn(InboxMessage, "create").mockResolvedValue({ _id: "m-hist" });
+
+        await inboxService.ingestMessage({
+            channel,
+            contactExternalId: "201001234567",
+            direction: "inbound",
+            text: "Old hello",
+            externalMessageId: "mid.hist",
+            timestamp: Date.now(),
+            countUnread: false,
+        });
+
+        const counterUpdate = upsert.mock.calls[1][1];
+        expect(counterUpdate.$inc).toBeUndefined();
+        expect(counterUpdate.$max.lastInboundAt).toBeInstanceOf(Date);
+    });
+
     it("treats a webhook retry (duplicate key) as already handled and changes no counters", async () => {
         const conversation = conversationDoc();
         const upsert = vi.spyOn(InboxConversation, "findOneAndUpdate")

@@ -327,6 +327,20 @@ export const ERROR_MESSAGES = {
     presentation: "toast",
     primaryAction: { label: tr("Check Number"), action: "dismiss" },
   },
+  WHATSAPP_TIMEOUT: {
+    title: tr("WhatsApp Timed Out"),
+    message: tr("WhatsApp message send timed out. Try again in a moment."),
+    severity: "warning",
+    presentation: "toast",
+    primaryAction: { label: tr("Retry"), action: "retry" },
+  },
+  WHATSAPP_SEND_FAILED: {
+    title: tr("Message Not Sent"),
+    message: tr("WhatsApp did not confirm the message was sent. Reconnect WhatsApp and try again."),
+    severity: "warning",
+    presentation: "toast",
+    primaryAction: { label: tr("Reconnect"), action: "dismiss" },
+  },
   INBOX_CHANNEL_NOT_CONNECTED: {
     title: tr("Channel Not Connected"),
     message: tr("This inbox channel is not connected. Reconnect it from Connect Channels."),

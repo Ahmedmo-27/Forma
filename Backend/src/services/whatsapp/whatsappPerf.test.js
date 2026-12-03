@@ -117,7 +117,7 @@ describe("WhatsApp Performance & Safety Guard Suite", () => {
                             ev: { on: (event, fn) => { if (event === "connection.update") capturedSocket.connHandler = fn; } },
                             sendMessage: vi.fn(async (jid) => {
                                 assertAllowedRecipient(jid);
-                                return {};
+                                return { key: { id: "perf-msg-safety" } };
                             }),
                             onWhatsApp: vi.fn(async (jid) => {
                                 assertAllowedRecipient(jid);
@@ -182,7 +182,7 @@ describe("WhatsApp Performance & Safety Guard Suite", () => {
                             ev: { on: (event, fn) => { if (event === "connection.update") capturedSocket.connHandler = fn; } },
                             sendMessage: vi.fn(async () => {
                                 sendTimestamps.push(virtualClock);
-                                return {};
+                                return { key: { id: `perf-msg-${sendTimestamps.length}` } };
                             }),
                             onWhatsApp: vi.fn(async () => [{ jid: ALLOWED_JID, exists: true }]),
                         };
@@ -237,7 +237,7 @@ describe("WhatsApp Performance & Safety Guard Suite", () => {
                             ev: { on: (event, fn) => { if (event === "connection.update") capturedSocket.connHandler = fn; } },
                             sendMessage: vi.fn(async () => {
                                 sendTimestamps.push(virtualClock);
-                                return {};
+                                return { key: { id: `perf-msg-${sendTimestamps.length}` } };
                             }),
                             onWhatsApp: vi.fn(async () => [{ jid: ALLOWED_JID, exists: true }]),
                         };
@@ -293,7 +293,7 @@ describe("WhatsApp Performance & Safety Guard Suite", () => {
                         capturedSocket = {
                             user: { id: "201229004551:1@s.whatsapp.net" },
                             ev: { on: (event, fn) => { if (event === "connection.update") capturedSocket.connHandler = fn; } },
-                            sendMessage: vi.fn(async () => ({})),
+                            sendMessage: vi.fn(async () => ({ key: { id: "perf-msg-cache" } })),
                             onWhatsApp: vi.fn(async () => {
                                 onWhatsAppCalls += 1;
                                 return [{ jid: ALLOWED_JID, exists: true }];

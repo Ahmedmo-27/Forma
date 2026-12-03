@@ -21,9 +21,21 @@ function toWhatsAppJid(phone, defaultCountryCode = "20") {
     return `${digits}@s.whatsapp.net`;
 }
 
+/**
+ * Extract a real phone from a WhatsApp JID.
+ * Must NOT treat `@lid` user ids as phones — LID local parts are long digit
+ * strings and would otherwise be stored as fake numbers, so inbox replies go
+ * to `digits@s.whatsapp.net` and appear "sent" while WhatsApp never delivers.
+ */
 function phoneFromJid(jid) {
     if (!jid) return null;
-    const user = String(jid).split("@")[0].split(":")[0];
+    const raw = String(jid);
+    const at = raw.indexOf("@");
+    if (at < 0) return null;
+    const server = raw.slice(at + 1).toLowerCase();
+    // Only PN servers carry a dialable number. LID / hosted LID are opaque ids.
+    if (server !== "s.whatsapp.net" && server !== "c.us") return null;
+    const user = raw.slice(0, at).split(":")[0];
     return /^\d{8,15}$/.test(user) ? user : null;
 }
 

@@ -302,6 +302,22 @@ const ERROR_CODES = {
     message: "This phone number is not registered on WhatsApp.",
     userAction: "Check the member's phone number and try again.",
   },
+  WHATSAPP_TIMEOUT: {
+    code: "WHATSAPP_TIMEOUT",
+    status: 502,
+    category: "system",
+    retryable: true,
+    message: "WhatsApp message send timed out. Try again in a moment.",
+    userAction: "Retry the send. If it keeps failing, reconnect WhatsApp.",
+  },
+  WHATSAPP_SEND_FAILED: {
+    code: "WHATSAPP_SEND_FAILED",
+    status: 502,
+    category: "system",
+    retryable: true,
+    message: "WhatsApp did not confirm the message was sent. Reconnect WhatsApp and try again.",
+    userAction: "Reconnect WhatsApp from Connect Channels, then retry.",
+  },
   INBOX_CHANNEL_NOT_CONNECTED: {
     code: "INBOX_CHANNEL_NOT_CONNECTED",
     status: 409,

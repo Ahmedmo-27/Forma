@@ -11,7 +11,12 @@ const {
 
 const NOT_CONNECTED = "WHATSAPP_NOT_CONNECTED";
 const NOT_ON_WHATSAPP = "WHATSAPP_NOT_ON_WHATSAPP";
+const SEND_FAILED = "WHATSAPP_SEND_FAILED";
 const RESTORE_CONCURRENCY = Number(process.env.WHATSAPP_RESTORE_CONCURRENCY) || 10;
+// History sync types we accept for inbox seeding (proto.HistorySync.HistorySyncType).
+const HISTORY_SYNC_INITIAL_BOOTSTRAP = 0;
+const HISTORY_SYNC_RECENT = 3;
+const HISTORY_INGEST_CAP = 400;
 const JID_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const MAX_JID_CACHE_SIZE = 1000;
 
@@ -120,29 +125,64 @@ function createSessionManager(deps = {}) {
             });
     }
 
-    async function onMessagesUpsert(entry, generation, event) {
-        if (entry.generation !== generation || entry.userStopped) return;
-        // "append" carries history and our own sends. Only live arrivals are inbox traffic.
-        if (event?.type !== "notify") return;
+    async function forwardInbound(entry, raw, { history = false } = {}) {
         const phone = entry.phone || phoneFromJid(entry.sock?.user?.id);
         if (!phone) return;
-        for (const raw of event.messages || []) {
-            const message = extractInboundMessage(raw);
-            if (!message) continue;
-            try {
-                await onInbound({
-                    tenantId: entry.tenantId,
-                    userId: entry.userId,
-                    phone,
-                    message,
-                });
-            } catch (error) {
-                logger.error("whatsapp", "Could not store inbound WhatsApp message", {
-                    error: error.message,
-                    userId: String(entry.userId),
-                });
-            }
+        const message = extractInboundMessage(raw);
+        if (!message) return;
+        try {
+            await onInbound({
+                tenantId: entry.tenantId,
+                userId: entry.userId,
+                phone,
+                message,
+                history,
+            });
+        } catch (error) {
+            logger.error("whatsapp", "Could not store inbound WhatsApp message", {
+                error: error.message,
+                userId: String(entry.userId),
+                history,
+            });
         }
+    }
+
+    async function onMessagesUpsert(entry, generation, event) {
+        if (entry.generation !== generation || entry.userStopped) return;
+        // "append" carries history echoes and our own sends. Live traffic is "notify".
+        // Recent history is ingested from messaging-history.set instead.
+        if (event?.type !== "notify") return;
+        for (const raw of event.messages || []) {
+            await forwardInbound(entry, raw, { history: false });
+        }
+    }
+
+    /**
+     * Seed the shared inbox from WhatsApp's recent/bootstrap history chunk.
+     * Unread counters are not bumped for history (see inbox ingest) so reconnects
+     * do not mark hundreds of old messages unread.
+     */
+    async function onMessagingHistorySet(entry, generation, data) {
+        if (entry.generation !== generation || entry.userStopped) return;
+        const rows = Array.isArray(data?.messages) ? data.messages : [];
+        if (!rows.length) return;
+        const sorted = [...rows].sort((a, b) => {
+            const ta = Number(a?.messageTimestamp) || 0;
+            const tb = Number(b?.messageTimestamp) || 0;
+            return ta - tb;
+        });
+        const slice = sorted.length > HISTORY_INGEST_CAP
+            ? sorted.slice(sorted.length - HISTORY_INGEST_CAP)
+            : sorted;
+        for (const raw of slice) {
+            await forwardInbound(entry, raw, { history: true });
+        }
+    }
+
+    function shouldSyncHistoryMessage(msg) {
+        const type = msg?.message?.protocolMessage?.historySyncNotification?.syncType;
+        // Only own-account recent/bootstrap chunks — refuse FULL / ON_DEMAND (GHSA-qvv5-jq5g-4cgg).
+        return type === HISTORY_SYNC_INITIAL_BOOTSTRAP || type === HISTORY_SYNC_RECENT;
     }
 
     function settleWaiters(entry) {
@@ -260,9 +300,10 @@ function createSessionManager(deps = {}) {
             logger: baileys.logger,
             browser: baileys.Browsers.macOS("Chrome"),
             markOnlineOnConnect: false,
+            // Do not request multi-year FULL history; only accept RECENT/BOOTSTRAP below.
             syncFullHistory: false,
-            // GHSA-qvv5-jq5g-4cgg: do not auto-apply history sync payloads.
-            shouldSyncHistoryMessage: () => false,
+            // GHSA-qvv5-jq5g-4cgg: never auto-apply ON_DEMAND/FULL peer history payloads.
+            shouldSyncHistoryMessage,
             ...(version ? { version } : {}),
         });
         if (entry.generation !== generation || entry.userStopped) {
@@ -281,6 +322,12 @@ function createSessionManager(deps = {}) {
         }));
         sock.ev.on("messages.upsert", (event) => onMessagesUpsert(entry, generation, event).catch((error) => {
             logger.error("whatsapp", "WhatsApp inbound handler failed", {
+                error: error.message,
+                userId: String(entry.userId),
+            });
+        }));
+        sock.ev.on("messaging-history.set", (data) => onMessagingHistorySet(entry, generation, data).catch((error) => {
+            logger.error("whatsapp", "WhatsApp history ingest failed", {
                 error: error.message,
                 userId: String(entry.userId),
             });
@@ -546,6 +593,7 @@ function createSessionManager(deps = {}) {
     async function sendWithTimeout(entry, jid, payload, timeoutMessage) {
         let sendTimer;
         try {
+            if (!entry?.sock || entry.status !== "connected") throw notConnectedError();
             const result = await Promise.race([
                 withTypingPresence(entry, jid, () => entry.sock.sendMessage(jid, payload)),
                 new Promise((_, reject) => {
@@ -555,7 +603,16 @@ function createSessionManager(deps = {}) {
                     );
                 }),
             ]);
-            return { status: "sent", messageId: result?.key?.id || null };
+            const messageId = result?.key?.id || null;
+            // Baileys can resolve without a key when the socket is half-dead; never
+            // treat that as a successful inbox send.
+            if (!messageId) {
+                throw new WhatsAppSessionError(
+                    SEND_FAILED,
+                    "WhatsApp did not confirm the message was sent. Reconnect WhatsApp and try again."
+                );
+            }
+            return { status: "sent", messageId };
         } finally {
             if (sendTimer) clearTimeout(sendTimer);
         }
@@ -602,8 +659,9 @@ function createSessionManager(deps = {}) {
 
     /**
      * Reply to a contact that already wrote to us (inbox). `to` is the stored
-     * contact id: phone digits or a full JID such as "...@lid". It is used as-is,
-     * with no country-code guessing and no onWhatsApp lookup.
+     * contact id: phone digits, or a full JID such as "...@lid".
+     * Digit-only ids are verified with onWhatsApp so LID local-parts that were
+     * wrongly stored as phones cannot silently "send" to a fake PN JID.
      */
     async function sendReply({ tenantId, userId, to, text }) {
         const entry = await ensureConnected({ tenantId, userId });
@@ -611,8 +669,13 @@ function createSessionManager(deps = {}) {
         if (!raw) {
             throw new WhatsAppSessionError("VALIDATION_FAILED", "This conversation has no WhatsApp contact id");
         }
-        const jid = raw.includes("@") ? raw : `${raw}@s.whatsapp.net`;
         return enqueueSend(entry, async () => {
+            let jid;
+            if (raw.includes("@")) {
+                jid = raw;
+            } else {
+                jid = await resolveRecipient(entry, raw);
+            }
             return sendWithTimeout(entry, jid, { text }, "WhatsApp message send timed out.");
         }, replyGapMs);
     }

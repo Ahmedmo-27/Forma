@@ -5,7 +5,7 @@ const { ingestMessage } = require("./inboxService");
  * Entry point for the Baileys session manager. `phone` is the number linked to
  * the socket that received the message, which identifies the inbox channel.
  */
-async function handleWhatsAppInbound({ tenantId, userId, phone, message }) {
+async function handleWhatsAppInbound({ tenantId, userId, phone, message, history = false }) {
     if (!phone || !message) return null;
     const channel = await ensureWhatsAppChannel({ tenantId, userId, phone });
     if (!channel) return null;
@@ -19,6 +19,8 @@ async function handleWhatsAppInbound({ tenantId, userId, phone, message }) {
         attachments: message.attachments,
         externalMessageId: message.messageId,
         timestamp: message.timestamp,
+        // History reconnects must not flood unread badges.
+        countUnread: !history && !message.fromMe,
     });
 }
 

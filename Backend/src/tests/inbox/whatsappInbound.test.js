@@ -55,6 +55,13 @@ describe("extractInboundMessage", () => {
         expect(lid.contactPhone).toBeNull();
         expect(lid.contactExternalId).toBe("98765@lid");
 
+        // Long numeric LID local-parts must not be mistaken for E.164 phones.
+        const longLid = extractInboundMessage(msg({
+            key: { remoteJid: "213756462260396@lid", id: "L1b" },
+        }));
+        expect(longLid.contactPhone).toBeNull();
+        expect(longLid.contactExternalId).toBe("213756462260396@lid");
+
         const withPhone = extractInboundMessage(msg({
             key: { remoteJid: "98765@lid", remoteJidAlt: "201001234567@s.whatsapp.net", id: "L2" },
         }));
@@ -159,23 +166,59 @@ describe("session manager inbox hooks", () => {
         await vi.waitFor(() => expect(onSessionChange).toHaveBeenCalledWith(expect.objectContaining({ status: "disconnected" })));
     });
 
-    it("replies to a stored contact id without guessing a country code or looking the number up", async () => {
+    it("verifies digit contacts on WhatsApp and keeps LID jids as-is", async () => {
         const { manager, sock, handlers } = harness();
         await manager.start({ tenantId: "t1", userId: "u1" });
         await handlers["connection.update"]({ connection: "open" });
 
         const phoneReply = await manager.sendReply({ tenantId: "t1", userId: "u1", to: "201001234567", text: "Welcome" });
+        expect(sock.onWhatsApp).toHaveBeenCalledWith("201001234567@s.whatsapp.net");
         expect(sock.sendMessage).toHaveBeenCalledWith("201001234567@s.whatsapp.net", { text: "Welcome" });
         expect(phoneReply).toEqual({ status: "sent", messageId: "WAID1" });
 
+        sock.onWhatsApp.mockClear();
         await manager.sendReply({ tenantId: "t1", userId: "u1", to: "98765@lid", text: "Hi" });
         expect(sock.sendMessage).toHaveBeenLastCalledWith("98765@lid", { text: "Hi" });
         expect(sock.onWhatsApp).not.toHaveBeenCalled();
+    });
+
+    it("rejects digit contacts that are not on WhatsApp (mis-stored LID local parts)", async () => {
+        const { manager, sock, handlers } = harness();
+        await manager.start({ tenantId: "t1", userId: "u1" });
+        await handlers["connection.update"]({ connection: "open" });
+        sock.onWhatsApp.mockResolvedValueOnce([]);
+
+        await expect(manager.sendReply({
+            tenantId: "t1",
+            userId: "u1",
+            to: "213756462260396",
+            text: "ghost",
+        })).rejects.toMatchObject({ code: "WHATSAPP_NOT_ON_WHATSAPP" });
+        expect(sock.sendMessage).not.toHaveBeenCalled();
     });
 
     it("rejects a reply when WhatsApp is not linked", async () => {
         const { manager } = harness();
         await expect(manager.sendReply({ tenantId: "t1", userId: "u1", to: "201001234567", text: "x" }))
             .rejects.toMatchObject({ code: "WHATSAPP_NOT_CONNECTED" });
+    });
+
+    it("seeds inbox from recent history sync without treating append upserts as live", async () => {
+        const onInbound = vi.fn(async () => {});
+        const { manager, handlers } = harness({ onInbound });
+        await manager.start({ tenantId: "t1", userId: "u1" });
+        await handlers["connection.update"]({ connection: "open" });
+
+        await handlers["messaging-history.set"]({
+            messages: [msg({ key: { remoteJid: "201009998887@s.whatsapp.net", id: "H1" }, messageTimestamp: 1700000001 })],
+        });
+        expect(onInbound).toHaveBeenCalledWith(expect.objectContaining({
+            history: true,
+            message: expect.objectContaining({ contactExternalId: "201009998887", messageId: "H1" }),
+        }));
+
+        onInbound.mockClear();
+        await handlers["messages.upsert"]({ type: "append", messages: [msg()] });
+        expect(onInbound).not.toHaveBeenCalled();
     });
 });
