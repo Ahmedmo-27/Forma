@@ -7,6 +7,7 @@ import useDebounce from '../../hooks/useDebounce';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, EmptyState, Avatar, Badge, SearchInput, Btn, Pagination, CAIRO_ZONE, toLocalDateString, CardListSkeleton } from '../../components/ui';
+import DatePicker from '../../components/DatePicker';
 import { getAllNotes } from '../../api/endpoints';
 import { MessageCircle, X } from 'lucide-react';
 import { useI18n } from '../../i18n/useI18n';
@@ -15,13 +16,6 @@ import { useFormat } from '../../i18n/useFormat';
 const TODAY = toLocalDateString();
 const DEFAULT_PAGE_SIZE = 10;
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
-
-const inputStyle = {
-  padding: '7px 10px', fontSize: 13,
-  border: '1px solid var(--border)', borderRadius: 6,
-  background: 'var(--bg)', color: 'var(--t1)',
-  outline: 'none', fontFamily: 'inherit', width: 155,
-};
 
 export default function SalesCallCenter() {
   const { t } = useI18n();
@@ -115,16 +109,27 @@ export default function SalesCallCenter() {
           borderRadius: 10, padding: '14px 18px',
           display: 'flex', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap',
         }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flex: '1 1 140px' }}>
-            <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--t4)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>{t('From Date')}</label>
-            <input type="date" value={dateFrom} max={dateTo || TODAY}
-              onChange={e => setDateFrom(e.target.value)} style={{ ...inputStyle, width: '100%' }} />
+          <div style={{ flex: '1 1 140px' }}>
+            <DatePicker
+              label={t('From Date')}
+              value={dateFrom}
+              max={dateTo || TODAY}
+              onChange={(e) => setDateFrom(e.target.value)}
+              allowClear
+              fieldStyle={{ marginBottom: 0 }}
+            />
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flex: '1 1 140px' }}>
-            <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--t4)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>{t('To Date')}</label>
-            <input type="date" value={dateTo} min={dateFrom || undefined} max={TODAY}
-              onChange={e => setDateTo(e.target.value)} style={{ ...inputStyle, width: '100%' }} />
+          <div style={{ flex: '1 1 140px' }}>
+            <DatePicker
+              label={t('To Date')}
+              value={dateTo}
+              min={dateFrom || undefined}
+              max={TODAY}
+              onChange={(e) => setDateTo(e.target.value)}
+              allowClear
+              fieldStyle={{ marginBottom: 0 }}
+            />
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, paddingBottom: 2 }}>

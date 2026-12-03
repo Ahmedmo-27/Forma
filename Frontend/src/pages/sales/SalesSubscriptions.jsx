@@ -5,6 +5,7 @@ import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, EmptyState, Avatar, CAIRO_ZONE, toLocalDateString, StatCardSkeleton, Table } from '../../components/ui';
+import DatePicker from '../../components/DatePicker';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { getSalesMySubscriptions } from '../../api/endpoints';
@@ -55,17 +56,22 @@ export default function SalesSubscriptions() {
         <Card style={{ marginBottom: 20 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
             <div style={{ flex: 1, minWidth: 150 }}>
-              <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--t3)', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.4px' }}>{t('From')}</label>
-              <input type="date" value={dateFrom} max={dateTo || TODAY}
-                onChange={e => setDateFrom(e.target.value)}
-                style={{ width: '100%', padding: '7px 10px', fontSize: 13, border: '1px solid var(--border)', borderRadius: 6, fontFamily: 'inherit', color: 'var(--t1)', background: 'var(--card)' }}
+              <DatePicker
+                label={t('From')}
+                value={dateFrom}
+                max={dateTo || TODAY}
+                onChange={(e) => setDateFrom(e.target.value)}
+                fieldStyle={{ marginBottom: 0 }}
               />
             </div>
             <div style={{ flex: 1, minWidth: 150 }}>
-              <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--t3)', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.4px' }}>{t('To')}</label>
-              <input type="date" value={dateTo} min={dateFrom} max={TODAY}
-                onChange={e => setDateTo(e.target.value)}
-                style={{ width: '100%', padding: '7px 10px', fontSize: 13, border: '1px solid var(--border)', borderRadius: 6, fontFamily: 'inherit', color: 'var(--t1)', background: 'var(--card)' }}
+              <DatePicker
+                label={t('To')}
+                value={dateTo}
+                min={dateFrom}
+                max={TODAY}
+                onChange={(e) => setDateTo(e.target.value)}
+                fieldStyle={{ marginBottom: 0 }}
               />
             </div>
             {!isToday && (

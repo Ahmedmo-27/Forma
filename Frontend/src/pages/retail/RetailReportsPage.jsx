@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Download, Receipt } from 'lucide-react';
 import { Btn, EmptyState, MenuSelect, Spinner, StatCard } from '../../components/ui';
+import DatePicker from '../../components/DatePicker';
 import usePageTitle from '../../hooks/usePageTitle';
 import { getRetailSummary } from '../../api/endpoints';
 import { useI18n } from '../../i18n/useI18n';
@@ -45,21 +46,6 @@ const filterLabelStyle = {
   color: 'var(--t3)',
   marginBottom: 6,
   letterSpacing: '0.3px',
-};
-
-const filterControlStyle = {
-  width: '100%',
-  height: 40,
-  padding: '0 12px',
-  fontSize: 13,
-  fontWeight: 600,
-  border: '1px solid var(--border)',
-  borderRadius: 8,
-  background: 'var(--card)',
-  color: 'var(--t1)',
-  fontFamily: 'inherit',
-  outline: 'none',
-  boxSizing: 'border-box',
 };
 
 export default function RetailReportsPage() {
@@ -164,14 +150,24 @@ export default function RetailReportsPage() {
               })}
             </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', marginInlineStart: 'auto' }}>
-              <label style={{ width: 158 }}>
-                <span style={filterLabelStyle}>{t('From')}</span>
-                <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} style={filterControlStyle} />
-              </label>
-              <label style={{ width: 158 }}>
-                <span style={filterLabelStyle}>{t('To')}</span>
-                <input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} style={filterControlStyle} />
-              </label>
+              <div style={{ width: 158 }}>
+                <DatePicker
+                  label={t('From')}
+                  value={from}
+                  max={to}
+                  onChange={(e) => setFrom(e.target.value)}
+                  fieldStyle={{ marginBottom: 0 }}
+                />
+              </div>
+              <div style={{ width: 158 }}>
+                <DatePicker
+                  label={t('To')}
+                  value={to}
+                  min={from}
+                  onChange={(e) => setTo(e.target.value)}
+                  fieldStyle={{ marginBottom: 0 }}
+                />
+              </div>
               <div style={{ width: 210 }}>
                 <div style={filterLabelStyle}>{t('Vendor')}</div>
                 <MenuSelect

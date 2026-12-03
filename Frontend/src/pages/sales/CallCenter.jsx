@@ -6,6 +6,7 @@ import useDebounce from '../../hooks/useDebounce';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
 import { PageHeader, Btn, SearchInput, EmptyState, Avatar, Badge, CAIRO_ZONE, Pagination, CardListSkeleton } from '../../components/ui';
+import DatePicker from '../../components/DatePicker';
 import { getAllNotes, getSalesUsers } from '../../api/endpoints';
 import { Check, X } from 'lucide-react';
 import { useI18n } from '../../i18n/useI18n';
@@ -139,36 +140,22 @@ export default function CallCenter() {
                 {t('Filter by Date')}
               </div>
               <div style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--t4)', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.4px' }}>{t('From')}</label>
-                  <input
-                    type="date"
-                    value={dateFrom}
-                    max={dateTo || undefined}
-                    onChange={e => setDateFrom(e.target.value)}
-                    style={{
-                      width: '100%', padding: '7px 10px', fontSize: 12,
-                      border: '1px solid var(--border)', borderRadius: 6,
-                      background: 'var(--bg)', color: 'var(--t1)',
-                      outline: 'none', fontFamily: 'inherit',
-                    }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--t4)', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.4px' }}>{t('To')}</label>
-                  <input
-                    type="date"
-                    value={dateTo}
-                    min={dateFrom || undefined}
-                    onChange={e => setDateTo(e.target.value)}
-                    style={{
-                      width: '100%', padding: '7px 10px', fontSize: 12,
-                      border: '1px solid var(--border)', borderRadius: 6,
-                      background: 'var(--bg)', color: 'var(--t1)',
-                      outline: 'none', fontFamily: 'inherit',
-                    }}
-                  />
-                </div>
+                <DatePicker
+                  label={t('From')}
+                  value={dateFrom}
+                  max={dateTo || undefined}
+                  onChange={(e) => setDateFrom(e.target.value)}
+                  allowClear
+                  fieldStyle={{ marginBottom: 0 }}
+                />
+                <DatePicker
+                  label={t('To')}
+                  value={dateTo}
+                  min={dateFrom || undefined}
+                  onChange={(e) => setDateTo(e.target.value)}
+                  allowClear
+                  fieldStyle={{ marginBottom: 0 }}
+                />
                 {(dateFrom || dateTo) && (
                   <button
                     onClick={() => { setDateFrom(''); setDateTo(''); }}

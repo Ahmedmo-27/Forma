@@ -8,6 +8,7 @@ import {
   PageHeader, Card, Btn, Spinner, EmptyState, Badge, Avatar,
   Select, Tabs, FilterTabs, Table,
 } from '../../components/ui';
+import DatePicker from '../../components/DatePicker';
 import {
    getAssignedTaskHistory, completeMemberTask,
 } from '../../api/endpoints';
@@ -397,30 +398,22 @@ export default function AssignedTasksPage({ embedded = false }) {
                   </div>
 
                   <div style={{ flex: '1 1 140px', minWidth: 130 }}>
-                    <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--t3)', marginBottom: 4 }}>{t('From')}</label>
-                    <input
-                      type="date"
+                    <DatePicker
+                      label={t('From')}
                       value={historyDateFrom}
                       onChange={(e) => setHistoryDateFrom(e.target.value)}
-                      style={{
-                        width: '100%', padding: '6px 10px', borderRadius: 8,
-                        border: '1px solid var(--border)', background: 'var(--card)',
-                        color: 'var(--t1)', fontSize: 12, fontFamily: 'inherit',
-                      }}
+                      allowClear
+                      fieldStyle={{ marginBottom: 0 }}
                     />
                   </div>
 
                   <div style={{ flex: '1 1 140px', minWidth: 130 }}>
-                    <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--t3)', marginBottom: 4 }}>{t('To')}</label>
-                    <input
-                      type="date"
+                    <DatePicker
+                      label={t('To')}
                       value={historyDateTo}
                       onChange={(e) => setHistoryDateTo(e.target.value)}
-                      style={{
-                        width: '100%', padding: '6px 10px', borderRadius: 8,
-                        border: '1px solid var(--border)', background: 'var(--card)',
-                        color: 'var(--t1)', fontSize: 12, fontFamily: 'inherit',
-                      }}
+                      allowClear
+                      fieldStyle={{ marginBottom: 0 }}
                     />
                   </div>
 

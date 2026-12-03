@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Card, EmptyState } from '../../components/ui';
+import DatePicker from '../../components/DatePicker';
 import { getConversionFunnel } from '../../api/endpoints';
 import ReportFrame from './ReportFrame';
 import useAnalyticsReport from './useAnalyticsReport';
@@ -16,16 +17,6 @@ function todayKey() {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
-
-const inputStyle = {
-  padding: '8px 10px',
-  fontSize: 13,
-  border: '1px solid var(--border)',
-  borderRadius: 8,
-  background: 'var(--card)',
-  color: 'var(--t1)',
-  fontFamily: 'inherit',
-};
 
 const STAGE_LABELS = {
   created: tr('Created'),
@@ -50,15 +41,23 @@ export default function FunnelReport() {
   const hasRows = created > 0 || (data?.bySource || []).length > 0;
   const stageLabel = (key, fallback) => (STAGE_LABELS[key] ? t(STAGE_LABELS[key]) : fallback);
   const filters = (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', marginBottom: 16 }}>
-      <label style={{ fontSize: 12, color: 'var(--t3)' }}>
-        {t('From')}
-        <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} style={{ ...inputStyle, marginInlineStart: 8 }} />
-      </label>
-      <label style={{ fontSize: 12, color: 'var(--t3)' }}>
-        {t('To')}
-        <input type="date" value={to} onChange={(event) => setTo(event.target.value)} style={{ ...inputStyle, marginInlineStart: 8 }} />
-      </label>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', marginBottom: 16 }}>
+      <div style={{ minWidth: 160 }}>
+        <DatePicker
+          label={t('From')}
+          value={from}
+          onChange={(event) => setFrom(event.target.value)}
+          fieldStyle={{ marginBottom: 0 }}
+        />
+      </div>
+      <div style={{ minWidth: 160 }}>
+        <DatePicker
+          label={t('To')}
+          value={to}
+          onChange={(event) => setTo(event.target.value)}
+          fieldStyle={{ marginBottom: 0 }}
+        />
+      </div>
       <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--t2)' }}>
         <input
           type="checkbox"

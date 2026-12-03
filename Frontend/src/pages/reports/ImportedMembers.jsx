@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, EmptyState, Badge, Avatar, Btn, SearchInput, toLocalDateString, parseDateBoundary, formatSystemId, Table, MenuSelect } from '../../components/ui';
+import DatePicker from '../../components/DatePicker';
 import usePageTitle from '../../hooks/usePageTitle';
 import useDebounce from '../../hooks/useDebounce';
 import useLocationEffect from '../../hooks/useLocationEffect';
@@ -17,13 +18,6 @@ import { fetchAllMembersByParams } from '../../lib/memberReportFilters';
 const PAGE_SIZE = 25;
 const TODAY = toLocalDateString();
 const HEADERS = ['#', tr('Name'), tr('Phone'), tr('Status'), tr('Sales Rep'), tr('Imported On')];
-
-const inputStyle = {
-  padding: '8px 12px', fontSize: 13,
-  border: '1px solid var(--border)', borderRadius: 8,
-  background: 'var(--card)', color: 'var(--t1)',
-  outline: 'none', fontFamily: 'inherit',
-};
 
 export default function ImportedMembers() {
   const { t } = useI18n();
@@ -133,16 +127,27 @@ export default function ImportedMembers() {
         <Card>
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 14, flexWrap: 'wrap' }}>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flex: '1 1 140px' }}>
-              <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--t4)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>{t('From Date')}</label>
-              <input type="date" value={dateFrom} max={dateTo || TODAY}
-                onChange={e => setDateFrom(e.target.value)} style={{ ...inputStyle, width: '100%' }} />
+            <div style={{ flex: '1 1 140px' }}>
+              <DatePicker
+                label={t('From Date')}
+                value={dateFrom}
+                max={dateTo || TODAY}
+                onChange={(e) => setDateFrom(e.target.value)}
+                allowClear
+                fieldStyle={{ marginBottom: 0 }}
+              />
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flex: '1 1 140px' }}>
-              <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--t4)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>{t('To Date')}</label>
-              <input type="date" value={dateTo} min={dateFrom || undefined} max={TODAY}
-                onChange={e => setDateTo(e.target.value)} style={{ ...inputStyle, width: '100%' }} />
+            <div style={{ flex: '1 1 140px' }}>
+              <DatePicker
+                label={t('To Date')}
+                value={dateTo}
+                min={dateFrom || undefined}
+                max={TODAY}
+                onChange={(e) => setDateTo(e.target.value)}
+                allowClear
+                fieldStyle={{ marginBottom: 0 }}
+              />
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 5, flex: '1 1 160px' }}>

@@ -3,6 +3,7 @@ import { Calendar, ChevronDown, X } from "lucide-react";
 import { Popover } from "./Popover";
 import { Button } from "./Button";
 import { cn } from "../lib/utils/cn";
+import ThemedDatePicker from "../../components/DatePicker";
 
 export function DateRangePicker({
   fromDate,
@@ -111,28 +112,20 @@ export function DateRangePicker({
           </div>
 
           <div className="pt-2 border-t border-[var(--platform-border-subtle)] space-y-2">
-            <div>
-              <label className="block text-[11px] text-[var(--platform-text-muted)] mb-1">
-                From Date
-              </label>
-              <input
-                type="date"
-                value={tempFrom}
-                onChange={(e) => setTempFrom(e.target.value)}
-                className="w-full h-7 px-2 text-xs rounded-[var(--platform-radius-sm)] bg-[var(--platform-surface)] border border-[var(--platform-border-strong)] text-[var(--platform-text-primary)] outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] text-[var(--platform-text-muted)] mb-1">
-                To Date
-              </label>
-              <input
-                type="date"
-                value={tempTo}
-                onChange={(e) => setTempTo(e.target.value)}
-                className="w-full h-7 px-2 text-xs rounded-[var(--platform-radius-sm)] bg-[var(--platform-surface)] border border-[var(--platform-border-strong)] text-[var(--platform-text-primary)] outline-none"
-              />
-            </div>
+            <ThemedDatePicker
+              label="From Date"
+              value={tempFrom}
+              onChange={(e) => setTempFrom(e.target.value)}
+              allowClear
+              fieldStyle={{ marginBottom: 0 }}
+            />
+            <ThemedDatePicker
+              label="To Date"
+              value={tempTo}
+              onChange={(e) => setTempTo(e.target.value)}
+              allowClear
+              fieldStyle={{ marginBottom: 0 }}
+            />
           </div>
 
           <div className="flex justify-end gap-2 pt-2 border-t border-[var(--platform-border-subtle)]">

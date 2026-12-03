@@ -9,6 +9,7 @@ import { fetchProtectedUploadBlobUrl } from '../api/axios';
 import { useI18n } from '../i18n/useI18n';
 import { readStoredLanguage, translate, tr } from '../i18n/translate';
 import { formatDate, formatDateTime, formatTime } from '../i18n/format';
+import DatePicker from './DatePicker';
 
 /**
  * Active UI language for code that cannot call a hook (plain helpers, and
@@ -340,6 +341,20 @@ const inputBase = (error) => ({
 });
 
 export function Input({ label, error, hint, fieldStyle, ...props }) {
+  // Route native date inputs through the themed DayPicker-based DatePicker.
+  if (props.type === 'date') {
+    const { type: _type, style: _style, onFocus: _onFocus, onBlur: _onBlur, ...dateProps } = props;
+    return (
+      <DatePicker
+        label={label}
+        error={error}
+        hint={hint}
+        fieldStyle={fieldStyle}
+        {...dateProps}
+      />
+    );
+  }
+
   return (
     <Field label={label} error={error} hint={hint} style={fieldStyle}>
       <input

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, Btn, Spinner, EmptyState, Pagination, Avatar, toLocalDateString, Table, MenuSelect } from '../../components/ui';
+import DatePicker from '../../components/DatePicker';
 import usePageTitle from '../../hooks/usePageTitle';
 import { getAllMembers, getSalesUsers, getCoachTeam, getPackages } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
@@ -41,13 +42,6 @@ function FilterRow({ label, required, children }) {
     </div>
   );
 }
-
-const inputStyle = {
-  width: '100%', padding: '9px 12px', fontSize: 13,
-  border: '1px solid var(--border)', borderRadius: 8,
-  background: 'var(--card)', color: 'var(--t1)',
-  outline: 'none', fontFamily: 'inherit',
-};
 
 export default function ExpiredMembers() {
   const { t } = useI18n();
@@ -188,14 +182,23 @@ export default function ExpiredMembers() {
 
             {/* From Date */}
             <FilterRow label={t('From Date')} required>
-              <input type="date" value={fromDate} max={toDate || TODAY}
-                onChange={e => setFromDate(e.target.value)} style={inputStyle} />
+              <DatePicker
+                value={fromDate}
+                max={toDate || TODAY}
+                onChange={(e) => setFromDate(e.target.value)}
+                fieldStyle={{ marginBottom: 0 }}
+              />
             </FilterRow>
 
             {/* To Date */}
             <FilterRow label={t('To Date')} required>
-              <input type="date" value={toDate} min={fromDate} max={TODAY}
-                onChange={e => setToDate(e.target.value)} style={inputStyle} />
+              <DatePicker
+                value={toDate}
+                min={fromDate}
+                max={TODAY}
+                onChange={(e) => setToDate(e.target.value)}
+                fieldStyle={{ marginBottom: 0 }}
+              />
             </FilterRow>
 
             {/* Sales Man */}

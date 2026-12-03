@@ -8,6 +8,7 @@ import {
   PageHeader, Card, Btn, Spinner, EmptyState, Badge, Avatar,
   Select, Modal, FilterTabs, Pagination, Table, MenuSelect,
 } from '../../components/ui';
+import DatePicker from '../../components/DatePicker';
 import {
   getAllMembers, getSalesUsers, getCoachTeam, getPackages,
   bulkTransferSalesReps, bulkTransferCoach, switchSalesRep, switchCoach,
@@ -1150,48 +1151,22 @@ export default function AssigningTasksPage() {
                       </div>
 
                       <div style={{ flex: '1 1 160px', minWidth: 140 }}>
-                        <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--t3)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 6 }}>
-                          {t('From Date')}
-                        </label>
-                        <input
-                          type="date"
+                        <DatePicker
+                          label={t('From Date')}
                           value={dateFrom}
                           onChange={(e) => setDateFrom(e.target.value)}
-                          style={{
-                            width: '100%',
-                            height: 38,
-                            padding: '0 10px',
-                            borderRadius: 8,
-                            border: '1px solid var(--border)',
-                            background: 'var(--card)',
-                            color: 'var(--t1)',
-                            fontSize: 13,
-                            fontFamily: 'inherit',
-                            outline: 'none',
-                          }}
+                          allowClear
+                          fieldStyle={{ marginBottom: 0 }}
                         />
                       </div>
 
                       <div style={{ flex: '1 1 160px', minWidth: 140 }}>
-                        <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--t3)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 6 }}>
-                          {t('To Date')}
-                        </label>
-                        <input
-                          type="date"
+                        <DatePicker
+                          label={t('To Date')}
                           value={dateTo}
                           onChange={(e) => setDateTo(e.target.value)}
-                          style={{
-                            width: '100%',
-                            height: 38,
-                            padding: '0 10px',
-                            borderRadius: 8,
-                            border: '1px solid var(--border)',
-                            background: 'var(--card)',
-                            color: 'var(--t1)',
-                            fontSize: 13,
-                            fontFamily: 'inherit',
-                            outline: 'none',
-                          }}
+                          allowClear
+                          fieldStyle={{ marginBottom: 0 }}
                         />
                       </div>
 

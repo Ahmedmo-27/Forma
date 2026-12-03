@@ -4,6 +4,7 @@ import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, Table, EmptyState, Pagination, toLocalDateString, StatCardSkeleton, CAIRO_ZONE } from '../../components/ui';
+import DatePicker from '../../components/DatePicker';
 import { getContracts } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
@@ -98,24 +99,24 @@ export default function ContractHistory() {
         <Card style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
             <div style={{ flex: 1, minWidth: 150 }}>
-              <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--t3)', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.4px' }}>{t('From')}</label>
-              <input
-                type="date"
+              <DatePicker
+                label={t('From')}
                 value={dateFrom}
                 max={dateTo || TODAY}
                 onChange={(e) => { setPage(1); setDateFrom(e.target.value); }}
-                style={{ width: '100%', padding: '7px 10px', fontSize: 13, border: '1px solid var(--border)', borderRadius: 6, fontFamily: 'inherit', color: 'var(--t1)', background: 'var(--card)' }}
+                allowClear
+                fieldStyle={{ marginBottom: 0 }}
               />
             </div>
             <div style={{ flex: 1, minWidth: 150 }}>
-              <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: 'var(--t3)', marginBottom: 5, textTransform: 'uppercase', letterSpacing: '0.4px' }}>{t('To')}</label>
-              <input
-                type="date"
+              <DatePicker
+                label={t('To')}
                 value={dateTo}
                 min={dateFrom}
                 max={TODAY}
                 onChange={(e) => { setPage(1); setDateTo(e.target.value); }}
-                style={{ width: '100%', padding: '7px 10px', fontSize: 13, border: '1px solid var(--border)', borderRadius: 6, fontFamily: 'inherit', color: 'var(--t1)', background: 'var(--card)' }}
+                allowClear
+                fieldStyle={{ marginBottom: 0 }}
               />
             </div>
             <button

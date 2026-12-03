@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { CAIRO_ZONE } from '../ui';
 import { useTenant } from '../../context/TenantContext';
 import { useI18n } from '../../i18n/useI18n';
@@ -147,8 +148,40 @@ export default function PackageTermsGrid({ data, title, showEndDate = false }) {
           <DetailRow
             label={t('Shared')}
             value={t('Yes — {count} members', {
-              count: data.sharedMemberCount ?? pkg?.sharedMemberCount ?? (Array.isArray(data.sharedMembers) ? data.sharedMembers.length + 1 : 2),
+              count: data.sharedMemberCount
+                ?? pkg?.sharedMemberCount
+                ?? (Array.isArray(data.sharedMembers) ? data.sharedMembers.length + 1 : 2),
             })}
+          />
+        )}
+        {Array.isArray(data.sharedMembers) && data.sharedMembers.length > 0 && (
+          <DetailRow
+            label={t('Shared with')}
+            value={
+              <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {data.sharedMembers.map((person, index) => {
+                  const id = person?.systemId ?? person?._id;
+                  const name = person?.name ?? '—';
+                  const role = person?.shareRole === 'primary'
+                    ? ` (${t('Primary')})`
+                    : person?.shareRole === 'secondary'
+                      ? ` (${t('Secondary')})`
+                      : '';
+                  return (
+                    <span key={String(person?._id || person?.systemId || index)}>
+                      {id
+                        ? (
+                          <Link to={`/members/${id}`} style={{ color: 'var(--blue)', textDecoration: 'none' }}>
+                            <bdi>{name}</bdi>
+                          </Link>
+                        )
+                        : <bdi>{name}</bdi>}
+                      {role}
+                    </span>
+                  );
+                })}
+              </span>
+            }
           />
         )}
         {data.isRenewal != null && (

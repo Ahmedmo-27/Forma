@@ -8,6 +8,7 @@ import Layout from '../../components/Layout';
 import {
   PageHeader, Card, Spinner, FilterTabs, MenuSelect,
 } from '../../components/ui';
+import DatePicker from '../../components/DatePicker';
 import {
   getSalesUsers, getCoachTeam, getPackages,
 } from '../../api/endpoints';
@@ -321,14 +322,20 @@ export default function TaskFilterPage() {
                       <option value="transferDate">{t('Transfer Date')}</option>
                     </MenuSelect>
                   </div>
-                  <div>
-                    <label style={labelStyle}>{t('From Date')}</label>
-                    <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} style={inputStyle} />
-                  </div>
-                  <div>
-                    <label style={labelStyle}>{t('To Date')}</label>
-                    <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} style={inputStyle} />
-                  </div>
+                  <DatePicker
+                    label={t('From Date')}
+                    value={dateFrom}
+                    onChange={(e) => setDateFrom(e.target.value)}
+                    allowClear
+                    fieldStyle={{ marginBottom: 0 }}
+                  />
+                  <DatePicker
+                    label={t('To Date')}
+                    value={dateTo}
+                    onChange={(e) => setDateTo(e.target.value)}
+                    allowClear
+                    fieldStyle={{ marginBottom: 0 }}
+                  />
                 </div>
                 {/* Quick presets */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>

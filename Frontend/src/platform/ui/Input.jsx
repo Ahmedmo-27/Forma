@@ -1,5 +1,6 @@
 import { forwardRef } from "react";
 import { cn } from "../lib/utils/cn";
+import DatePicker from "../../components/DatePicker";
 
 export const Input = forwardRef(function Input(
   {
@@ -20,6 +21,23 @@ export const Input = forwardRef(function Input(
   ref
 ) {
   const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, "-") : undefined);
+
+  // Route native date inputs through the shared themed DatePicker.
+  if (type === "date") {
+    return (
+      <div className={cn("w-full", className)}>
+        <DatePicker
+          label={label}
+          error={error}
+          hint={helperText}
+          disabled={disabled}
+          fieldStyle={{ marginBottom: 0 }}
+          allowClear={!required}
+          {...props}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="w-full space-y-1.5 text-left">
