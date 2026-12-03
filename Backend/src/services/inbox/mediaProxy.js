@@ -79,6 +79,81 @@ function setCachedMedia(messageId, index, entry) {
     });
 }
 
+function clearCachedMedia(messageId, index) {
+    if (index === undefined || index === null) {
+        const prefix = `${String(messageId)}:`;
+        for (const key of [...mediaCache.keys()]) {
+            if (key.startsWith(prefix)) mediaCache.delete(key);
+        }
+        return;
+    }
+    mediaCache.delete(cacheKey(messageId, index));
+}
+
+/** True when buffer looks like a browser-playable audio container. */
+function isPlayableAudioBuffer(buffer) {
+    const detected = require("../../utils/fileMagic").detectMimeFromBuffer(buffer);
+    return detected === "audio/ogg"
+        || detected === "audio/mpeg"
+        || detected === "audio/mp4"
+        || detected === "video/webm";
+}
+
+/**
+ * Prepare voice/audio for Chrome/Edge: prefer MP3 via ffmpeg when the payload
+ * is Ogg/Opus (or undeclared). Returns { buffer, mimeType }.
+ */
+async function preparePlayableAudio(buffer, att = {}) {
+    const kind = String(att.type || "");
+    const declared = String(att.mimeType || "").trim();
+    const isAudio = kind === "voice" || kind === "audio" || declared.startsWith("audio/");
+    if (!isAudio || !Buffer.isBuffer(buffer) || !buffer.length) {
+        return { buffer, mimeType: responseContentType(buffer, att) };
+    }
+
+    const detected = require("../../utils/fileMagic").detectMimeFromBuffer(buffer);
+    if (!detected && !declared.startsWith("audio/")) {
+        throw Object.assign(new Error("Downloaded media is not valid audio."), {
+            code: "INBOX_MEDIA_INVALID",
+            statusCode: 502,
+        });
+    }
+
+    // Already browser-friendly.
+    if (detected === "audio/mpeg") {
+        return { buffer, mimeType: "audio/mpeg" };
+    }
+    if (detected === "audio/mp4") {
+        return { buffer, mimeType: "audio/mp4" };
+    }
+
+    const wantsTranscode = !detected
+        || detected === "audio/ogg"
+        || detected === "video/webm"
+        || declared.startsWith("audio/ogg")
+        || declared.startsWith("audio/webm");
+
+    if (wantsTranscode) {
+        try {
+            const { transcodeToMp3 } = require("./audioTranscode");
+            const mp3 = await transcodeToMp3(buffer);
+            if (mp3?.length) {
+                return { buffer: mp3, mimeType: "audio/mpeg" };
+            }
+        } catch (error) {
+            logger.warn("inbox", "Voice transcode threw", { error: error?.message || String(error) });
+        }
+    }
+
+    if (detected === "audio/ogg" || (!detected && declared.startsWith("audio/ogg"))) {
+        return { buffer, mimeType: "audio/ogg" };
+    }
+    if (detected === "video/webm" || declared.startsWith("audio/webm")) {
+        return { buffer, mimeType: "audio/webm" };
+    }
+    return { buffer, mimeType: responseContentType(buffer, att) };
+}
+
 function toPlainBytes(value) {
     if (value == null) return value;
     if (Buffer.isBuffer(value)) return value;
@@ -336,9 +411,12 @@ module.exports = {
     publicMessage,
     getCachedMedia,
     setCachedMedia,
+    clearCachedMedia,
     pickMediaPayload,
     responseContentType,
     ensureMediaUrl,
     mediaErrorStatus,
     asMediaBuffer,
+    isPlayableAudioBuffer,
+    preparePlayableAudio,
 };

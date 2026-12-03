@@ -12,6 +12,11 @@ const {
     responseContentType,
     ensureMediaUrl,
     mediaErrorStatus,
+    isPlayableAudioBuffer,
+    preparePlayableAudio,
+    setCachedMedia,
+    getCachedMedia,
+    clearCachedMedia,
 } = require("./mediaProxy");
 
 // Mirrors Baileys BufferJSON: Node's Buffer.toJSON runs before the replacer.
@@ -192,5 +197,26 @@ describe("mediaProxy waMedia refs", () => {
         expect(mediaErrorStatus({ output: { statusCode: 410 } })).toBe(410);
         expect(mediaErrorStatus({ status: 404 })).toBe(404);
         expect(mediaErrorStatus({ message: "nope" })).toBeNull();
+    });
+
+    it("sniffs playable audio magic bytes and rejects garbage", () => {
+        const ogg = Buffer.from([0x4f, 0x67, 0x67, 0x53, 0x00, 0x02, 0x00, 0x00]);
+        const mp3 = Buffer.from([0x49, 0x44, 0x33, 0x03, 0x00, 0x00, 0x00, 0x00]);
+        const junk = Buffer.from([0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07]);
+        expect(isPlayableAudioBuffer(ogg)).toBe(true);
+        expect(isPlayableAudioBuffer(mp3)).toBe(true);
+        expect(isPlayableAudioBuffer(junk)).toBe(false);
+    });
+
+    it("preparePlayableAudio keeps mp3 and clears cache entries on demand", async () => {
+        const mp3 = Buffer.from([0x49, 0x44, 0x33, 0x03, 0x00, 0x00, 0x00, 0x00, 0xff, 0xfb]);
+        const prepared = await preparePlayableAudio(mp3, { type: "voice", mimeType: "audio/ogg" });
+        expect(prepared.mimeType).toBe("audio/mpeg");
+        expect(prepared.buffer.equals(mp3)).toBe(true);
+
+        setCachedMedia("msgA", 0, { buffer: mp3, mimeType: "audio/mpeg" });
+        expect(getCachedMedia("msgA", 0)?.buffer).toBeTruthy();
+        clearCachedMedia("msgA", 0);
+        expect(getCachedMedia("msgA", 0)).toBeNull();
     });
 });

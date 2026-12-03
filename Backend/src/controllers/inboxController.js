@@ -5,7 +5,14 @@ const { writeAudit } = require("../utils/audit");
 const { invalidateTenantCache } = require("../utils/cacheInvalidator");
 const { assertMonthlyAllowance, incrementCachedAllowance } = require("../utils/whatsappTracking");
 const { detectMimeFromBuffer, IMAGE_ONLY, INBOX_MEDIA_TYPES } = require("../utils/fileMagic");
-const { getCachedMedia, setCachedMedia, responseContentType } = require("../services/inbox/mediaProxy");
+const {
+    getCachedMedia,
+    setCachedMedia,
+    clearCachedMedia,
+    responseContentType,
+    preparePlayableAudio,
+    isPlayableAudioBuffer,
+} = require("../services/inbox/mediaProxy");
 const { subscribe: subscribeInboxEvents } = require("../services/inbox/inboxEvents");
 const InboxMessage = require("../models/InboxMessage");
 const InboxChannel = require("../models/InboxChannel");
@@ -328,6 +335,10 @@ const getMedia = async (req, res, next) => {
             throw new ValidationError("Invalid media request.");
         }
 
+        const fresh = req.query?.fresh === "1" || req.query?.fresh === "true"
+            || req.headers["x-inbox-media-fresh"] === "1";
+        if (fresh) clearCachedMedia(messageId, index);
+
         const cached = getCachedMedia(messageId, index);
         if (cached?.buffer) {
             res.setHeader("Content-Type", cached.mimeType || "application/octet-stream");
@@ -392,7 +403,39 @@ const getMedia = async (req, res, next) => {
             );
         }
 
-        const mime = responseContentType(buffer, att);
+        const isVoice = att.type === "voice" || att.type === "audio"
+            || String(att.mimeType || "").startsWith("audio/");
+        if (isVoice && !isPlayableAudioBuffer(buffer)) {
+            const logger = require("../utils/logger");
+            logger.warn("inbox", "WhatsApp audio download failed magic-byte check", {
+                messageId,
+                index,
+                bytes: buffer?.length || 0,
+            });
+            throw new AppError(
+                "WHATSAPP_SEND_FAILED",
+                "Downloaded voice note was not valid audio. Tap Retry, or open WhatsApp on the phone so media can re-upload.",
+                502,
+                { messageId, index, code: "INBOX_MEDIA_INVALID" }
+            );
+        }
+
+        let mime = responseContentType(buffer, att);
+        if (isVoice) {
+            try {
+                const prepared = await preparePlayableAudio(buffer, att);
+                buffer = prepared.buffer;
+                mime = prepared.mimeType;
+            } catch (error) {
+                throw new AppError(
+                    "WHATSAPP_SEND_FAILED",
+                    error?.message || "Could not prepare this voice note for playback.",
+                    502,
+                    { messageId, index, code: "INBOX_MEDIA_INVALID" }
+                );
+            }
+        }
+
         setCachedMedia(messageId, index, { buffer, mimeType: mime });
 
         res.setHeader("Content-Type", mime);

@@ -11,6 +11,7 @@ const {
     getCachedMedia,
     setCachedMedia,
     responseContentType,
+    preparePlayableAudio,
     mediaErrorStatus,
 } = require("../inbox/mediaProxy");
 const {
@@ -260,17 +261,20 @@ function createSessionManager(deps = {}) {
             Promise.resolve()
                 .then(async () => {
                     // Prefetch: no phone reupload — keep it light; UI can still retry.
-                    const buffer = await downloadInboxMedia({
+                    let buffer = await downloadInboxMedia({
                         tenantId: entry.tenantId,
                         userId: entry.userId,
                         waMedia: att.waMedia,
                         allowReupload: false,
                     });
                     if (!Buffer.isBuffer(buffer) || !buffer.length) return;
-                    setCachedMedia(messageId, index, {
-                        buffer,
-                        mimeType: responseContentType(buffer, att),
-                    });
+                    let mimeType = responseContentType(buffer, att);
+                    if (att.type === "voice" || att.type === "audio") {
+                        const prepared = await preparePlayableAudio(buffer, att);
+                        buffer = prepared.buffer;
+                        mimeType = prepared.mimeType;
+                    }
+                    setCachedMedia(messageId, index, { buffer, mimeType });
                 })
                 .catch((error) => {
                     logger.warn("whatsapp", "Inbox media prefetch failed", {

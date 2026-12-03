@@ -84,6 +84,7 @@ async function withMediaFetchSlot(fn, signal) {
  */
 export async function fetchInboxMessageMediaBlobUrl(conversationId, messageId, index, mimeHint, options = {}) {
   const signal = options?.signal;
+  const fresh = Boolean(options?.fresh);
   return withMediaFetchSlot(async () => {
     if (signal?.aborted) throw mediaAbortError();
     let res;
@@ -96,6 +97,8 @@ export async function fetchInboxMessageMediaBlobUrl(conversationId, messageId, i
           // Match server media download + one reupload budget; fail soft in UI.
           timeout: 45000,
           signal,
+          params: fresh ? { fresh: 1, _t: Date.now() } : undefined,
+          headers: fresh ? { "X-Inbox-Media-Fresh": "1" } : undefined,
         }
       );
     } catch (err) {
@@ -133,17 +136,17 @@ export async function fetchInboxMessageMediaBlobUrl(conversationId, messageId, i
         throw new Error("Media proxy returned an error payload", { cause: inner });
       }
     }
-    // Blob MIME: keep container only. Putting `codecs=opus` on the Blob type has
-    // caused Chrome/Edge to refuse playback for some WhatsApp PTT payloads; the
-    // <source type="...; codecs=opus"> hint still guides decoding.
-    let type = mimeHint || headerType || res.data?.type || "application/octet-stream";
-    type = String(type).trim() || "application/octet-stream";
-    if (type.startsWith("audio/ogg")) {
-      type = "audio/ogg";
-    } else if (type.startsWith("audio/")) {
-      type = type.split(";")[0].trim();
+    // Prefer the server Content-Type (mp3 after transcode). Avoid codecs= on Blob.
+    let type = headerType || mimeHint || res.data?.type || "application/octet-stream";
+    type = String(type).split(";")[0].trim() || "application/octet-stream";
+    const raw = res.data instanceof Blob ? await res.data.arrayBuffer() : res.data;
+    const bytes = raw instanceof ArrayBuffer ? new Uint8Array(raw) : raw;
+    if (!bytes?.byteLength && !bytes?.length) throw new Error("Empty media payload");
+    // Reject JSON/HTML mistakenly labeled as audio.
+    if (bytes.length >= 1 && (bytes[0] === 0x7b || bytes[0] === 0x3c)) {
+      throw new Error("Media proxy returned a non-audio payload");
     }
-    const blob = new Blob([res.data], { type });
+    const blob = new Blob([bytes], { type });
     if (!blob.size) throw new Error("Empty media payload");
     return URL.createObjectURL(blob);
   }, signal);

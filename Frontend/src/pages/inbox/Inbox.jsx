@@ -11,6 +11,7 @@ import useInboxEvents from '../../hooks/useInboxEvents';
 import { useAuth } from '../../context/AuthContext';
 import { hasAccess } from '../../lib/access';
 import { PageHeader, Card, Btn, Spinner, EmptyState, FilterTabs, SearchInput, Avatar, CAIRO_ZONE } from '../../components/ui';
+import ExportExcelButton from '../../components/ExportExcelButton';
 import {
   getInboxConversations,
   getInboxMessages,
@@ -39,13 +40,24 @@ function localPreviewOf(messageId, index) {
   return localAttachmentPreviews.get(`${messageId}:${index}`) || null;
 }
 
+function attachmentHasRemoteMedia(att) {
+  return Boolean(att?.media || att?.url === 'proxy' || att?.url === 'wa');
+}
+
+/** Visual/playable media only — never treat plain-text bubbles as media errors. */
 function attachmentPlayable(att, messageId, index) {
+  const kind = att?.type || '';
+  const mediaKind = kind === 'voice' || kind === 'audio' || kind === 'image'
+    || kind === 'sticker' || kind === 'video' || kind === 'document';
+  if (!mediaKind) return false;
+  // Voice/audio need real media keys (or a local preview). Thumbnails alone are not playable audio.
+  if (kind === 'voice' || kind === 'audio') {
+    return Boolean(att?.localUrl || localPreviewOf(messageId, index) || attachmentHasRemoteMedia(att));
+  }
   return Boolean(
     att?.localUrl
     || localPreviewOf(messageId, index)
-    || att?.media
-    || att?.url === 'proxy'
-    || att?.url === 'wa'
+    || attachmentHasRemoteMedia(att)
     || att?.thumbnail
   );
 }
@@ -190,7 +202,8 @@ function useInboxMediaSrc(message, att, index, conversationId) {
   const [src, setSrc] = useState(att?.localUrl || remembered || null);
   const [failed, setFailed] = useState(false);
   const [errorText, setErrorText] = useState('');
-  const [retry, setRetry] = useState(0);
+  const [sessionHint, setSessionHint] = useState(false);
+  const [generation, setGeneration] = useState(0);
   const threadId = conversationId || message?.conversationId;
   useEffect(() => {
     const local = att?.localUrl || localPreviewOf(message?._id, index);
@@ -198,32 +211,39 @@ function useInboxMediaSrc(message, att, index, conversationId) {
       setSrc(local);
       setFailed(false);
       setErrorText('');
+      setSessionHint(false);
       return undefined;
     }
-    const playable = att?.media || att?.url === 'proxy' || att?.url === 'wa';
+    const playable = attachmentHasRemoteMedia(att);
     if (!playable) {
       const thumb = thumbnailSrc(att);
       setSrc(thumb);
       setFailed(false);
       setErrorText('');
+      setSessionHint(false);
       return undefined;
     }
     if (!message?._id || !threadId) {
       setSrc(thumbnailSrc(att));
       setFailed(Boolean(att?.media));
       setErrorText(att?.media ? tr('Missing conversation id for media fetch') : '');
+      setSessionHint(false);
       return undefined;
     }
     let cancelled = false;
     let blobUrl = null;
     let retryTimer = null;
     const controller = new AbortController();
+    // Drop the previous blob immediately so Retry cannot remount a bad URL.
+    setSrc(null);
     setFailed(false);
     setErrorText('');
+    setSessionHint(false);
     const mimeHint = att?.mimeType
-      || ((att?.type === 'voice' || att?.type === 'audio') ? 'audio/ogg; codecs=opus' : undefined);
+      || ((att?.type === 'voice' || att?.type === 'audio') ? 'audio/ogg' : undefined);
     const run = (attempt) => fetchInboxMessageMediaBlobUrl(threadId, message._id, index, mimeHint, {
       signal: controller.signal,
+      fresh: generation > 0 || attempt > 0,
     })
       .then((url) => {
         if (cancelled) {
@@ -232,6 +252,8 @@ function useInboxMediaSrc(message, att, index, conversationId) {
         }
         blobUrl = url;
         setSrc(url);
+        setFailed(false);
+        setErrorText('');
       })
       .catch((err) => {
         if (cancelled || err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || err?.name === 'AbortError') {
@@ -251,8 +273,15 @@ function useInboxMediaSrc(message, att, index, conversationId) {
         setSrc(null);
         setFailed(true);
         const status = err?.normalized?.status || err?.response?.status;
+        const code = err?.normalized?.code || '';
         const reason = err?.normalized?.message || err?.message || tr('Download failed');
         setErrorText(status ? tr('{reason} (HTTP {status})', { reason, status }) : reason);
+        setSessionHint(
+          status === 409
+          || code === 'WHATSAPP_NOT_CONNECTED'
+          || code === 'INBOX_CHANNEL_NOT_CONNECTED'
+          || /not connected|reconnect/i.test(String(reason))
+        );
       });
     run(0);
     return () => {
@@ -264,13 +293,28 @@ function useInboxMediaSrc(message, att, index, conversationId) {
         URL.revokeObjectURL(blobUrl);
       }
     };
-  }, [att?.localUrl, att?.media, att?.url, att?.mimeType, att?.type, message?._id, threadId, index, retry]);
-  return { src, failed, errorText, retry: () => setRetry((n) => n + 1) };
+  }, [att?.localUrl, att?.media, att?.url, att?.mimeType, att?.type, message?._id, threadId, index, generation]);
+  return {
+    src,
+    failed,
+    errorText,
+    sessionHint,
+    generation,
+    retry: () => {
+      setFailed(false);
+      setErrorText('');
+      setSessionHint(false);
+      setSrc(null);
+      setGeneration((n) => n + 1);
+    },
+  };
 }
 
 function AttachmentBlock({ message, att, index, outbound, conversationId }) {
   const { t } = useI18n();
-  const { src, failed, errorText, retry } = useInboxMediaSrc(message, att, index, conversationId);
+  const { src, failed, errorText, sessionHint, generation, retry } = useInboxMediaSrc(
+    message, att, index, conversationId
+  );
   const [decodeFailed, setDecodeFailed] = useState(false);
   const [decodeError, setDecodeError] = useState('');
   const kind = att.type || 'attachment';
@@ -281,44 +325,53 @@ function AttachmentBlock({ message, att, index, outbound, conversationId }) {
   const linkColor = outbound ? 'inherit' : 'var(--navy)';
   const playable = attachmentPlayable(att, message?._id, index);
   const mediaLike = isAudio || isImage || isVideo || isDocument;
-  const audioType = att.mimeType?.includes('codecs')
-    ? att.mimeType
-    : (att.mimeType || 'audio/ogg; codecs=opus');
   const failReason = errorText || decodeError;
 
   useEffect(() => {
     setDecodeFailed(false);
     setDecodeError('');
-  }, [src]);
+  }, [src, generation]);
 
-  if (!playable) {
+  if (!mediaLike) {
     if (kind === 'location') {
       return <span style={{ fontSize: 13, opacity: 0.85 }}>[{t('location')}]</span>;
     }
-    if (mediaLike) {
-      return (
-        <span style={{ fontSize: 13, opacity: 0.85 }}>
-          {t('Media unavailable — open WhatsApp on the phone or wait for a new message (old history may lack media keys)')}
-        </span>
-      );
-    }
     return <span style={{ fontSize: 13, opacity: 0.85 }}>[{kind}]</span>;
   }
-  if (failed || decodeFailed) {
+
+  if (!playable) {
     return (
       <span style={{ fontSize: 13, opacity: 0.85 }}>
-        {t('Could not play media')}
-        {failReason ? `: ${failReason}` : (decodeFailed ? `: ${t('browser could not decode this audio')}` : '')}
+        {t('Media unavailable — open WhatsApp on the phone or wait for a new message (old history may lack media keys)')}
+      </span>
+    );
+  }
+
+  // Download/decode errors are scoped to THIS attachment only (hook state is per block).
+  if (failed || decodeFailed) {
+    const label = isAudio ? t('Could not play media') : t('Could not load media');
+    const hint = sessionHint
+      ? t('reconnect WhatsApp and try again')
+      : (decodeFailed
+        ? t('download may be incomplete — try Retry')
+        : t('try Retry, or open the chat again'));
+    return (
+      <span style={{ fontSize: 13, opacity: 0.85 }}>
+        {label}
+        {failReason ? `: ${failReason}` : ''}
         {' — '}
         <button
           type="button"
-          onClick={() => { setDecodeFailed(false); setDecodeError(''); retry(); }}
+          onClick={() => {
+            setDecodeFailed(false);
+            setDecodeError('');
+            retry();
+          }}
           style={{ background: 'none', border: 'none', padding: 0, color: linkColor, textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}
         >
           {t('Retry')}
         </button>
-        {' · '}
-        {t('reconnect WhatsApp and try again')}
+        {hint ? <>{' · '}{hint}</> : null}
       </span>
     );
   }
@@ -326,26 +379,23 @@ function AttachmentBlock({ message, att, index, outbound, conversationId }) {
     return <span style={{ fontSize: 13, opacity: 0.75 }}>{t('Loading media…')}</span>;
   }
   if (isAudio) {
+    // Blob URL carries the MIME (mp3 after server transcode). No <source codecs=>
+    // and no dual sources — those remount races made Retry look dead.
     return (
       <audio
-        key={src}
+        key={`${message?._id || 'm'}-${index}-${generation}-${src}`}
         controls
         preload="auto"
+        src={src}
         style={{ display: 'block', width: '100%', maxWidth: 280, height: 36 }}
         onError={(event) => {
           const mediaError = event?.currentTarget?.error;
           const code = mediaError?.code;
-          const detail = code === 4
-            ? t('browser could not decode this audio')
-            : (mediaError?.message || t('browser could not decode this audio'));
+          const detail = t('browser could not decode this audio');
           setDecodeError(code ? `${detail} (MediaError ${code})` : detail);
           setDecodeFailed(true);
         }}
-      >
-        <source src={src} type={audioType} />
-        <source src={src} type="audio/ogg" />
-        {t('Audio not supported')}
-      </audio>
+      />
     );
   }
   if (isImage) {
@@ -355,6 +405,10 @@ function AttachmentBlock({ message, att, index, outbound, conversationId }) {
           src={src}
           alt={att.name || t('Attachment')}
           style={{ maxWidth: '100%', maxHeight: 320, borderRadius: 8, display: 'block' }}
+          onError={() => {
+            setDecodeError(t('Could not load media'));
+            setDecodeFailed(true);
+          }}
         />
       </a>
     );
@@ -362,10 +416,15 @@ function AttachmentBlock({ message, att, index, outbound, conversationId }) {
   if (isVideo) {
     return (
       <video
+        key={`${message?._id || 'm'}-${index}-${generation}-${src}`}
         controls
         preload="metadata"
         src={src}
         style={{ display: 'block', maxWidth: '100%', maxHeight: 320, borderRadius: 8 }}
+        onError={() => {
+          setDecodeError(t('Could not load media'));
+          setDecodeFailed(true);
+        }}
       >
         {t('Video not supported')}
       </video>
@@ -393,7 +452,10 @@ function MessageBubble({ message, conversationId }) {
       }}>
         {message.text ? <div dir="auto">{message.text}</div> : null}
         {(message.attachments || []).map((att, i) => (
-          <div key={`${message._id}-${i}-${att.type || 'att'}`} style={{ marginTop: message.text || i > 0 ? 6 : 0 }}>
+          <div
+            key={`${message._id}-${i}-${att.type || 'att'}-${att.media ? 'm' : 'x'}`}
+            style={{ marginTop: message.text || i > 0 ? 6 : 0 }}
+          >
             <AttachmentBlock
               message={message}
               att={att}
@@ -1240,6 +1302,15 @@ export default function Inbox() {
       <div style={{ maxWidth: 1200, margin: '0 auto', padding: '16px 0' }}>
         <PageHeader walkthrough="inbox-header" title={t('Inbox')}>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <ExportExcelButton
+              resource="inbox-conversations"
+              params={{
+                status: status && status !== 'all' ? status : undefined,
+                channelType: channelType && channelType !== 'all' ? channelType : undefined,
+                assignedTo: assignee && assignee !== 'all' ? assignee : undefined,
+                search: search || undefined,
+              }}
+            />
             {canReply && (
               <>
                 <Btn size="sm" variant="primary" onClick={() => setStartOpen(true)}>
