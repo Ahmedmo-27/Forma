@@ -30,69 +30,123 @@ export async function fetchProtectedUploadBlobUrl(filename) {
   return URL.createObjectURL(res.data);
 }
 
+/** Cap parallel inbox media proxy calls so opening a voice-heavy thread cannot storm the API. */
+const MEDIA_FETCH_CONCURRENCY = 2;
+let mediaFetchActive = 0;
+const mediaFetchWaiters = [];
+
+function mediaAbortError() {
+  const abortErr = new Error("Media fetch cancelled");
+  abortErr.name = "CanceledError";
+  abortErr.code = "ERR_CANCELED";
+  return abortErr;
+}
+
+async function withMediaFetchSlot(fn, signal) {
+  await new Promise((resolve, reject) => {
+    const tryRun = () => {
+      if (signal?.aborted) {
+        reject(mediaAbortError());
+        return;
+      }
+      if (mediaFetchActive < MEDIA_FETCH_CONCURRENCY) {
+        mediaFetchActive += 1;
+        resolve();
+        return;
+      }
+      mediaFetchWaiters.push(tryRun);
+    };
+    if (signal) {
+      signal.addEventListener(
+        "abort",
+        () => {
+          const idx = mediaFetchWaiters.indexOf(tryRun);
+          if (idx >= 0) mediaFetchWaiters.splice(idx, 1);
+          reject(mediaAbortError());
+        },
+        { once: true }
+      );
+    }
+    tryRun();
+  });
+  try {
+    return await fn();
+  } finally {
+    mediaFetchActive = Math.max(0, mediaFetchActive - 1);
+    const next = mediaFetchWaiters.shift();
+    if (next) next();
+  }
+}
+
 /**
  * On-demand WhatsApp inbox media (proxied via Baileys — not cloud storage).
  * Forces a playable Blob type so Chrome will decode Opus/Ogg voice notes.
  */
-export async function fetchInboxMessageMediaBlobUrl(conversationId, messageId, index, mimeHint) {
-  let res;
-  try {
-    res = await api.get(
-      `/inbox/conversations/${conversationId}/messages/${messageId}/media/${index}`,
-      {
-        responseType: "blob",
-        skipGlobalError: true,
-        timeout: 90000,
-      }
-    );
-  } catch (err) {
-    const data = err?.response?.data;
-    if (data instanceof Blob) {
-      try {
-        const parsed = JSON.parse(await data.text());
-        const mediaStatus = parsed?.mediaStatus || parsed?.details?.mediaStatus;
-        let message = parsed?.message || "Media download failed";
-        if (mediaStatus && !String(message).includes(String(mediaStatus))) {
-          message = `${message} (CDN ${mediaStatus})`;
-        }
-        const error = new Error(message);
-        error.normalized = {
-          message,
-          code: parsed?.code || err?.normalized?.code || "INBOX_MEDIA_FAILED",
-          status: err?.response?.status,
-          mediaStatus: mediaStatus || null,
-        };
-        throw error;
-      } catch (inner) {
-        if (inner?.normalized) throw inner;
-      }
-    }
-    throw err;
-  }
-  const headerType = String(res.headers?.["content-type"] || "").trim();
-  if (headerType.includes("application/json")) {
+export async function fetchInboxMessageMediaBlobUrl(conversationId, messageId, index, mimeHint, options = {}) {
+  const signal = options?.signal;
+  return withMediaFetchSlot(async () => {
+    if (signal?.aborted) throw mediaAbortError();
+    let res;
     try {
-      const text = await res.data.text();
-      const parsed = JSON.parse(text);
-      throw new Error(parsed?.message || "Media proxy returned an error payload");
-    } catch (inner) {
-      if (inner?.message && !String(inner.message).includes("JSON")) throw inner;
-      throw new Error("Media proxy returned an error payload", { cause: inner });
+      res = await api.get(
+        `/inbox/conversations/${conversationId}/messages/${messageId}/media/${index}`,
+        {
+          responseType: "blob",
+          skipGlobalError: true,
+          // Match server media download + one reupload budget; fail soft in UI.
+          timeout: 45000,
+          signal,
+        }
+      );
+    } catch (err) {
+      const data = err?.response?.data;
+      if (data instanceof Blob) {
+        try {
+          const parsed = JSON.parse(await data.text());
+          const mediaStatus = parsed?.mediaStatus || parsed?.details?.mediaStatus;
+          let message = parsed?.message || "Media download failed";
+          if (mediaStatus && !String(message).includes(String(mediaStatus))) {
+            message = `${message} (CDN ${mediaStatus})`;
+          }
+          const error = new Error(message);
+          error.normalized = {
+            message,
+            code: parsed?.code || err?.normalized?.code || "INBOX_MEDIA_FAILED",
+            status: err?.response?.status,
+            mediaStatus: mediaStatus || null,
+          };
+          throw error;
+        } catch (inner) {
+          if (inner?.normalized) throw inner;
+        }
+      }
+      throw err;
     }
-  }
-  // Blob MIME: keep container only. Putting `codecs=opus` on the Blob type has
-  // caused Chrome/Edge to refuse playback for some WhatsApp PTT payloads; the
-  // <source type="...; codecs=opus"> hint still guides decoding.
-  let type = mimeHint || headerType || res.data?.type || "application/octet-stream";
-  type = String(type).trim() || "application/octet-stream";
-  if (type.startsWith("audio/ogg")) {
-    type = "audio/ogg";
-  } else if (type.startsWith("audio/")) {
-    type = type.split(";")[0].trim();
-  }
-  const blob = new Blob([res.data], { type });
-  if (!blob.size) throw new Error("Empty media payload");
-  return URL.createObjectURL(blob);
+    const headerType = String(res.headers?.["content-type"] || "").trim();
+    if (headerType.includes("application/json")) {
+      try {
+        const text = await res.data.text();
+        const parsed = JSON.parse(text);
+        throw new Error(parsed?.message || "Media proxy returned an error payload");
+      } catch (inner) {
+        if (inner?.message && !String(inner.message).includes("JSON")) throw inner;
+        throw new Error("Media proxy returned an error payload", { cause: inner });
+      }
+    }
+    // Blob MIME: keep container only. Putting `codecs=opus` on the Blob type has
+    // caused Chrome/Edge to refuse playback for some WhatsApp PTT payloads; the
+    // <source type="...; codecs=opus"> hint still guides decoding.
+    let type = mimeHint || headerType || res.data?.type || "application/octet-stream";
+    type = String(type).trim() || "application/octet-stream";
+    if (type.startsWith("audio/ogg")) {
+      type = "audio/ogg";
+    } else if (type.startsWith("audio/")) {
+      type = type.split(";")[0].trim();
+    }
+    const blob = new Blob([res.data], { type });
+    if (!blob.size) throw new Error("Empty media payload");
+    return URL.createObjectURL(blob);
+  }, signal);
 }
 
 const api = axios.create({
@@ -134,6 +188,19 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** Prevent identical timeout/network toasts from stacking during poll storms. */
+const lastToastAtByKey = new Map();
+const TOAST_DEDUP_MS = 10000;
+
+function emitDedupedToast(code, message) {
+  const key = String(code || message || "toast");
+  const now = Date.now();
+  const last = lastToastAtByKey.get(key) || 0;
+  if (now - last < TOAST_DEDUP_MS) return;
+  lastToastAtByKey.set(key, now);
+  toast.error(message, { id: key });
+}
+
 api.interceptors.response.use(
   (res) => {
     logResponse(res);
@@ -143,9 +210,12 @@ api.interceptors.response.use(
     const config = err.config;
 
     // One GET retry after deploy/cold-start timeouts (idempotent only).
+    // Skip opt-out / media / elevated-timeout calls — those retry in the feature layer.
     if (
       config &&
       !config.__retried &&
+      !config.skipGlobalError &&
+      config.responseType !== "blob" &&
       String(config.method || "get").toLowerCase() === "get" &&
       isTimeoutError(err)
     ) {
@@ -190,7 +260,7 @@ api.interceptors.response.use(
     } else if (presentation === "banner") {
       emitErrorEvent(normalized, { banner: true });
     } else if (presentation === "toast") {
-      toast.error(normalized.message);
+      emitDedupedToast(normalized.code, normalized.message);
     }
 
     return Promise.reject(err);

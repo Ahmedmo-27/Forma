@@ -117,6 +117,25 @@ function createSessionManager(deps = {}) {
     const typingDelayMs = deps.typingDelayMs ?? (minGapMs === 0 ? 0 : 1200);
     const connectTimeoutMs = deps.connectTimeoutMs ?? 35000;
     const sendTimeoutMs = deps.sendTimeoutMs ?? 60000;
+    // Inbox media proxy + prefetch must not await Baileys forever (blocks Node
+    // and causes cascading client REQUEST_TIMEOUT toasts on list/message polls).
+    const mediaDownloadTimeoutMs = deps.mediaDownloadTimeoutMs
+        ?? (process.env.WHATSAPP_MEDIA_DOWNLOAD_TIMEOUT_MS
+            ? Number(process.env.WHATSAPP_MEDIA_DOWNLOAD_TIMEOUT_MS)
+            : 25000);
+    const mediaReuploadTimeoutMs = deps.mediaReuploadTimeoutMs
+        ?? (process.env.WHATSAPP_MEDIA_REUPLOAD_TIMEOUT_MS
+            ? Number(process.env.WHATSAPP_MEDIA_REUPLOAD_TIMEOUT_MS)
+            : 20000);
+    const mediaDownloadConcurrency = Math.max(
+        1,
+        deps.mediaDownloadConcurrency
+            ?? (process.env.WHATSAPP_MEDIA_DOWNLOAD_CONCURRENCY
+                ? Number(process.env.WHATSAPP_MEDIA_DOWNLOAD_CONCURRENCY)
+                : 2)
+    );
+    let mediaDownloadActive = 0;
+    const mediaDownloadWaiters = [];
     // Cap the live version lookup so a slow/blocked fetch cannot delay the
     // post-scan restart (515) long enough for the phone to reject the link.
     const versionLookupTimeoutMs = deps.versionLookupTimeoutMs ?? 8000;
@@ -176,9 +195,10 @@ function createSessionManager(deps = {}) {
                 message,
                 history,
             });
-            // Warm in-memory media cache so the first play/view does not race CDN.
-            // Also prefetch after media-key merge onto an existing outbound row.
-            if (ingested?.message || ingested?.mediaMerged) {
+            // Warm cache for live traffic / own-send media merges only.
+            // History packets can include dozens of media rows — prefetching them
+            // all blocked the event loop and timed out Inbox HTTP polls.
+            if (ingested?.mediaMerged || (ingested?.message && !history)) {
                 queuePrefetchMedia(entry, ingested, message.attachments);
             }
         } catch (error) {
@@ -188,6 +208,42 @@ function createSessionManager(deps = {}) {
                 history,
             });
         }
+    }
+
+    async function withMediaDownloadSlot(fn) {
+        await new Promise((resolve) => {
+            const tryRun = () => {
+                if (mediaDownloadActive < mediaDownloadConcurrency) {
+                    mediaDownloadActive += 1;
+                    resolve();
+                    return;
+                }
+                mediaDownloadWaiters.push(tryRun);
+            };
+            tryRun();
+        });
+        try {
+            return await fn();
+        } finally {
+            mediaDownloadActive = Math.max(0, mediaDownloadActive - 1);
+            const next = mediaDownloadWaiters.shift();
+            if (next) next();
+        }
+    }
+
+    function withTimeout(promise, ms, message) {
+        let timer = null;
+        return Promise.race([
+            Promise.resolve(promise).finally(() => {
+                if (timer) clearTimeout(timer);
+            }),
+            new Promise((_, reject) => {
+                timer = setTimeout(
+                    () => reject(new WhatsAppSessionError("WHATSAPP_TIMEOUT", message)),
+                    ms
+                );
+            }),
+        ]);
     }
 
     function queuePrefetchMedia(entry, ingested, attachments) {
@@ -203,11 +259,12 @@ function createSessionManager(deps = {}) {
 
             Promise.resolve()
                 .then(async () => {
-                    // Same download + reupload path as the media proxy.
+                    // Prefetch: no phone reupload — keep it light; UI can still retry.
                     const buffer = await downloadInboxMedia({
                         tenantId: entry.tenantId,
                         userId: entry.userId,
                         waMedia: att.waMedia,
+                        allowReupload: false,
                     });
                     if (!Buffer.isBuffer(buffer) || !buffer.length) return;
                     setCachedMedia(messageId, index, {
@@ -1295,18 +1352,25 @@ function createSessionManager(deps = {}) {
             }
         }
         if (media && typeof entry.downloadContentFromMessage === "function") {
-            const stream = await entry.downloadContentFromMessage(
-                {
-                    mediaKey: media.mediaKey,
-                    directPath: media.directPath,
-                    url: media.url,
-                },
-                mediaType,
-                {}
+            const readAll = async () => {
+                const stream = await entry.downloadContentFromMessage(
+                    {
+                        mediaKey: media.mediaKey,
+                        directPath: media.directPath,
+                        url: media.url,
+                    },
+                    mediaType,
+                    {}
+                );
+                const chunks = [];
+                for await (const chunk of stream) chunks.push(chunk);
+                return Buffer.concat(chunks);
+            };
+            return withTimeout(
+                readAll(),
+                mediaDownloadTimeoutMs,
+                "WhatsApp media download timed out. Try again shortly."
             );
-            const chunks = [];
-            for await (const chunk of stream) chunks.push(chunk);
-            return Buffer.concat(chunks);
         }
         if (typeof entry.downloadMediaMessage !== "function") {
             throw new WhatsAppSessionError(
@@ -1316,82 +1380,92 @@ function createSessionManager(deps = {}) {
         }
         // Baileys checks error.status, but Boom uses output.statusCode — so its
         // built-in reupload never fires. We retry ourselves below.
-        return entry.downloadMediaMessage(message, "buffer", {}, {
-            logger: entry.baileysLogger || { info() {}, debug() {}, warn() {}, error() {}, child() { return this; } },
-            reuploadRequest: entry.sock?.updateMediaMessage
-                ? entry.sock.updateMediaMessage.bind(entry.sock)
-                : undefined,
-        });
+        // Do not pass reuploadRequest here — unbounded updateMediaMessage hangs
+        // the process; downloadInboxMedia owns a timed reupload instead.
+        return withTimeout(
+            entry.downloadMediaMessage(message, "buffer", {}, {
+                logger: entry.baileysLogger || { info() {}, debug() {}, warn() {}, error() {}, child() { return this; } },
+            }),
+            mediaDownloadTimeoutMs,
+            "WhatsApp media download timed out. Try again shortly."
+        );
     }
 
     /**
      * On-demand download of inbox media via the linked Baileys session.
      * Requires a connected session; CDN links may expire for very old messages.
      */
-    async function downloadInboxMedia({ tenantId, userId, waMedia }) {
-        const entry = await ensureConnected({ tenantId, userId });
-        if (!entry.BufferJSON) {
-            throw new WhatsAppSessionError(
-                SEND_FAILED,
-                "WhatsApp media download is unavailable. Reconnect WhatsApp and try again."
-            );
-        }
-        let raw = reviveWaMedia(waMedia, entry.BufferJSON);
-        if (!raw?.message) {
-            throw new WhatsAppSessionError(
-                "VALIDATION_FAILED",
-                "This message has no playable WhatsApp media."
-            );
-        }
+    async function downloadInboxMedia({ tenantId, userId, waMedia, allowReupload = true }) {
+        return withMediaDownloadSlot(async () => {
+            const entry = await ensureConnected({ tenantId, userId });
+            if (!entry.BufferJSON) {
+                throw new WhatsAppSessionError(
+                    SEND_FAILED,
+                    "WhatsApp media download is unavailable. Reconnect WhatsApp and try again."
+                );
+            }
+            let raw = reviveWaMedia(waMedia, entry.BufferJSON);
+            if (!raw?.message) {
+                throw new WhatsAppSessionError(
+                    "VALIDATION_FAILED",
+                    "This message has no playable WhatsApp media."
+                );
+            }
 
-        const toBuffer = (value) => {
-            if (Buffer.isBuffer(value)) return value;
-            if (value instanceof Uint8Array) return Buffer.from(value);
-            return null;
-        };
+            const toBuffer = (value) => {
+                if (Buffer.isBuffer(value)) return value;
+                if (value instanceof Uint8Array) return Buffer.from(value);
+                return null;
+            };
 
-        let buffer;
-        try {
-            buffer = toBuffer(await downloadRevivedMedia(entry, raw));
-        } catch (error) {
-            const status = mediaErrorStatus(error);
-            // Fresh CDN misses and expired objects — ask the phone to re-upload.
-            const canReupload = status == null || status === 403 || status === 404 || status === 410;
-            if (canReupload && typeof entry.sock?.updateMediaMessage === "function") {
-                try {
-                    logger.info("whatsapp", "Requesting WhatsApp media reupload", {
-                        status,
-                        messageId: raw?.key?.id || null,
-                    });
-                    const refreshed = await entry.sock.updateMediaMessage(raw);
-                    if (refreshed?.message) {
-                        // Persist refreshed CDN fields onto the in-memory payload and retry.
-                        raw = reviveWaMedia(
-                            JSON.stringify(refreshed, entry.BufferJSON.replacer),
-                            entry.BufferJSON
-                        ) || refreshed;
-                        buffer = toBuffer(await downloadRevivedMedia(entry, raw));
+            let buffer;
+            try {
+                buffer = toBuffer(await downloadRevivedMedia(entry, raw));
+            } catch (error) {
+                const status = mediaErrorStatus(error);
+                // Fresh CDN misses and expired objects — ask the phone to re-upload.
+                const canReupload = allowReupload
+                    && (status == null || status === 403 || status === 404 || status === 410);
+                if (canReupload && typeof entry.sock?.updateMediaMessage === "function") {
+                    try {
+                        logger.info("whatsapp", "Requesting WhatsApp media reupload", {
+                            status,
+                            messageId: raw?.key?.id || null,
+                        });
+                        const refreshed = await withTimeout(
+                            entry.sock.updateMediaMessage(raw),
+                            mediaReuploadTimeoutMs,
+                            "WhatsApp media reupload timed out. Open WhatsApp on the phone and try again."
+                        );
+                        if (refreshed?.message) {
+                            // Persist refreshed CDN fields onto the in-memory payload and retry.
+                            raw = reviveWaMedia(
+                                JSON.stringify(refreshed, entry.BufferJSON.replacer),
+                                entry.BufferJSON
+                            ) || refreshed;
+                            buffer = toBuffer(await downloadRevivedMedia(entry, raw));
+                        }
+                    } catch (reuploadError) {
+                        throw new WhatsAppSessionError(
+                            SEND_FAILED,
+                            reuploadError?.message
+                                || error?.message
+                                || "Could not download this WhatsApp media. The file may have expired."
+                        );
                     }
-                } catch (reuploadError) {
+                }
+                if (!buffer) {
                     throw new WhatsAppSessionError(
                         SEND_FAILED,
-                        reuploadError?.message
-                            || error?.message
-                            || "Could not download this WhatsApp media. The file may have expired."
+                        error?.message || "Could not download this WhatsApp media. The file may have expired."
                     );
                 }
             }
-            if (!buffer) {
-                throw new WhatsAppSessionError(
-                    SEND_FAILED,
-                    error?.message || "Could not download this WhatsApp media. The file may have expired."
-                );
+            if (!buffer || !buffer.length) {
+                throw new WhatsAppSessionError(SEND_FAILED, "Could not download this WhatsApp media.");
             }
-        }
-        if (!buffer || !buffer.length) {
-            throw new WhatsAppSessionError(SEND_FAILED, "Could not download this WhatsApp media.");
-        }
-        return buffer;
+            return buffer;
+        });
     }
 
     async function restoreConnected() {

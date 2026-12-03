@@ -220,8 +220,12 @@ export const startWhatsAppSession = () => api.post('/whatsapp/session/start');
 export const logoutWhatsAppSession = () => api.post('/whatsapp/session/logout');
 
 // ── Unified inbox ─────────────────────────────────────────────────────────────
-export const getInboxConversations = (params) => api.get('/inbox/conversations', { params });
-export const getInboxMessages = (id, params) => api.get(`/inbox/conversations/${id}/messages`, { params });
+// Polls stay quiet on timeout (Inbox has its own empty/loading UI). Elevated
+// timeout avoids false REQUEST_TIMEOUT toasts when Baileys media work is busy.
+export const getInboxConversations = (params) =>
+  api.get('/inbox/conversations', { params, timeout: 30000, skipGlobalError: true });
+export const getInboxMessages = (id, params) =>
+  api.get(`/inbox/conversations/${id}/messages`, { params, timeout: 30000, skipGlobalError: true });
 export const syncInboxConversationHistory = (id) =>
   api.post(`/inbox/conversations/${id}/sync-history`, null, { timeout: 70000, skipGlobalError: true });
 export const sendInboxReply = (id, text) => api.post(`/inbox/conversations/${id}/messages`, { text }, { timeout: 70000 });

@@ -216,11 +216,15 @@ function useInboxMediaSrc(message, att, index, conversationId) {
     }
     let cancelled = false;
     let blobUrl = null;
+    let retryTimer = null;
+    const controller = new AbortController();
     setFailed(false);
     setErrorText('');
     const mimeHint = att?.mimeType
       || ((att?.type === 'voice' || att?.type === 'audio') ? 'audio/ogg; codecs=opus' : undefined);
-    const run = (attempt) => fetchInboxMessageMediaBlobUrl(threadId, message._id, index, mimeHint)
+    const run = (attempt) => fetchInboxMessageMediaBlobUrl(threadId, message._id, index, mimeHint, {
+      signal: controller.signal,
+    })
       .then((url) => {
         if (cancelled) {
           URL.revokeObjectURL(url);
@@ -230,10 +234,16 @@ function useInboxMediaSrc(message, att, index, conversationId) {
         setSrc(url);
       })
       .catch((err) => {
-        if (cancelled) return;
+        if (cancelled || err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || err?.name === 'AbortError') {
+          return;
+        }
         // One short retry — waMedia merge/prefetch may land just after first paint.
-        if (attempt < 1) {
-          setTimeout(() => {
+        // Do not retry hard timeouts; that only amplifies toast/load storms.
+        const timedOut = err?.code === 'ECONNABORTED'
+          || err?.normalized?.code === 'REQUEST_TIMEOUT'
+          || String(err?.message || '').toLowerCase().includes('timeout');
+        if (attempt < 1 && !timedOut) {
+          retryTimer = setTimeout(() => {
             if (!cancelled) run(attempt + 1);
           }, 1200);
           return;
@@ -247,6 +257,8 @@ function useInboxMediaSrc(message, att, index, conversationId) {
     run(0);
     return () => {
       cancelled = true;
+      controller.abort();
+      if (retryTimer) clearTimeout(retryTimer);
       // Keep remembered outbound previews; only revoke proxied fetches.
       if (blobUrl && blobUrl !== localPreviewOf(message?._id, index)) {
         URL.revokeObjectURL(blobUrl);
@@ -557,36 +569,27 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
   const messages = messagesQuery.data?.messages || [];
   const tailKey = messageTailKey(messages);
 
-  // Pull an older WhatsApp history page when opening a thread so Inbox catches
-  // up to the phone's recent window (results arrive async via history sync).
+  // Pull one older WhatsApp history page after the thread paints so we do not
+  // race media proxy + list/message polls on open (that was toast-spamming timeouts).
   useEffect(() => {
     if (conversation.channelType !== 'whatsapp') return undefined;
     let cancelled = false;
-    const run = async () => {
+    const start = setTimeout(async () => {
       try {
         await syncInboxConversationHistory(id);
       } catch {
         return;
       }
       if (cancelled) return;
-      await new Promise((resolve) => setTimeout(resolve, 2800));
+      await new Promise((resolve) => setTimeout(resolve, 3500));
       if (cancelled) return;
       queryClient.invalidateQueries({ queryKey: ['inbox', 'messages', id] });
       queryClient.invalidateQueries({ queryKey: ['inbox', 'conversations'] });
-      // Second page when the thread is still thin after the first on-demand pull.
-      try {
-        await syncInboxConversationHistory(id);
-      } catch {
-        return;
-      }
-      if (cancelled) return;
-      await new Promise((resolve) => setTimeout(resolve, 2800));
-      if (cancelled) return;
-      queryClient.invalidateQueries({ queryKey: ['inbox', 'messages', id] });
-      queryClient.invalidateQueries({ queryKey: ['inbox', 'conversations'] });
+    }, 1500);
+    return () => {
+      cancelled = true;
+      clearTimeout(start);
     };
-    run();
-    return () => { cancelled = true; };
   // Only when the open conversation changes — not on every poll.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, conversation.channelType]);
