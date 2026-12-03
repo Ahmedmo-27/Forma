@@ -1,4 +1,4 @@
-const { classifyColumns } = require("./columnClassifier");
+const { classifyColumns, parseAmountValue } = require("./columnClassifier");
 const { parseOfferText, packageKeyFromParsed, suggestPackageName } = require("./offerParser");
 const { splitSharedNames } = require("./nameSplitter");
 const { normalizeMigrationPhone } = require("./phoneNormalize");
@@ -136,9 +136,7 @@ function buildDraftFromSheet({
 
         const names = splitSharedNames(nameRaw);
         const phone = normalizeMigrationPhone(phoneRaw);
-        const amount = amountRaw == null || amountRaw === ""
-            ? null
-            : Number(String(amountRaw).replace(/,/g, ""));
+        const amount = parseAmountValue(amountRaw);
         const offer = parseOfferText(offerRaw, Number.isFinite(amount) ? amount : null);
         const dateIso = parseRowDate(dateRaw);
 

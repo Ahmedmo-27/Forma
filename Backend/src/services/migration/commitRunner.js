@@ -148,6 +148,29 @@ async function ensureLocations(branchMap, counters, jobFields, tenantId) {
     return resolved;
 }
 
+const VALID_PROMO_TYPES = new Set([
+    "package", "product", "freeze_days", "invitations", "pt_sessions", "class_credits",
+]);
+
+function parsePromotionsText(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return [];
+    const list = [];
+    for (const part of s.split(/[|,;]+/)) {
+        const seg = part.trim();
+        if (!seg) continue;
+        const chunks = seg.split(":").map((x) => x.trim());
+        const type = chunks[0]?.toLowerCase();
+        if (!VALID_PROMO_TYPES.has(type)) continue;
+        if (chunks.length >= 3) {
+            list.push({ type, name: chunks[1], quantity: Math.max(1, Number(chunks[2]) || 1) });
+        } else {
+            list.push({ type, name: "", quantity: Math.max(1, Number(chunks[1]) || 1) });
+        }
+    }
+    return list;
+}
+
 async function ensurePackages(packageMap, userId, counters) {
     const resolved = new Map();
     for (const entry of packageMap || []) {
@@ -163,17 +186,23 @@ async function ensurePackages(packageMap, userId, counters) {
                 || "1 month";
             const isSessions = parsed.kind === "session_pack"
                 || (parsed.sessionLimit > 0 && !parsed.durationMonths);
+            const promotions = Array.isArray(parsed.promotions)
+                ? parsed.promotions
+                : parsePromotionsText(parsed.promotions);
             const doc = await Package.create({
                 name: entry.label || "Imported package",
                 duration,
                 price: Number(parsed.price) || 0,
                 freezeLimitDays: Number(parsed.freezeDays) || 0,
+                invitationLimit: Number(parsed.invitationLimit) || 0,
+                renewalDiscountPercent: Math.min(100, Math.max(0, Number(parsed.renewalDiscountPercent) || 0)),
                 accessType: isSessions ? "sessions" : "unlimited",
                 sessionLimit: isSessions ? (Number(parsed.sessionLimit) || 0) : 0,
                 isShared: Boolean(parsed.shared),
                 sharedMemberCount: parsed.shared ? Math.max(2, Number(parsed.sharedMemberCount) || 2) : 2,
                 free_pt_sessions: Number(parsed.ptSessions) || 0,
-                description: `Auto-created from migration: ${entry.key}`,
+                promotions,
+                description: parsed.description || `Auto-created from migration: ${entry.key}`,
                 createdBy: userId,
                 isActive: true,
             });
@@ -291,6 +320,8 @@ async function upsertMember({
         gender: /^(male|m|ذكر)$/i.test(row.gender || "") ? "male"
             : /^(female|f|انثى|أنثى)$/i.test(row.gender || "") ? "female"
                 : undefined,
+        nationalId: row.nationalId || null,
+        birthdate: row.birthdate ? new Date(row.birthdate) : null,
         assignedSales: assigneeId || null,
         current_couch: coachId || null,
         couch_subscription_status: coachId ? "active" : null,
@@ -456,7 +487,7 @@ async function attachSubscription(member, {
         startDate: start,
         endDate,
         pricePaid,
-        discountPercent: 0,
+        discountPercent: Math.min(100, Math.max(0, Number(row.discountPercent) || 0)),
         sessionsUsed: 0,
         subscriptionStatus: isExpired ? "expired" : "active",
         reviewStatus: "accepted",
@@ -651,6 +682,11 @@ async function processSection(section, ctx) {
                         duration: row.duration,
                         freezeDays: row.freezeDays,
                         sessionLimit: row.sessionLimit,
+                        ptSessions: row.freePtSessions || 0,
+                        invitationLimit: row.invitationLimit || 0,
+                        renewalDiscountPercent: row.renewalDiscountPercent || 0,
+                        promotions: row.promotions || "",
+                        description: row.description || "",
                         price: row.amount,
                     },
                 }], userId, counters);

@@ -134,8 +134,30 @@ function refreshGlobalSummary(sections) {
 
 function patchSectionRows(section, rowPatches) {
     const byLine = new Map((section.rows || []).map((r) => [r.line, r]));
+    let maxLine = (section.rows || []).reduce((m, r) => Math.max(m, Number(r.line) || 0), 0);
     for (const patch of rowPatches) {
-        const current = byLine.get(patch.line);
+        let current = patch.line != null ? byLine.get(patch.line) : null;
+        if (!current && patch.isNew) {
+            maxLine += 1;
+            const newLine = patch.line || maxLine;
+            current = {
+                line: newLine,
+                include: true,
+                status: "needs_review",
+                confidence: "medium",
+                issues: [],
+                offerKind: section.entityType === "contracts" ? "membership"
+                    : section.entityType === "packages" ? "membership"
+                        : section.entityType === "members" ? "guest"
+                            : section.entityType === "staff" ? "staff"
+                                : section.entityType === "locations" ? "location"
+                                    : section.entityType === "classes" ? "class"
+                                        : section.entityType === "products" ? "product"
+                                            : section.entityType === "dropins" ? "dropin"
+                                                : "unknown",
+            };
+            byLine.set(newLine, current);
+        }
         if (!current) continue;
         if (patch.include != null) current.include = Boolean(patch.include);
         if (patch.name != null) current.name = String(patch.name).trim();
@@ -147,13 +169,13 @@ function patchSectionRows(section, rowPatches) {
             current.phoneKey = normalized.phoneKey;
             current.phone = normalized.display || current.phone;
         }
-        if (patch.amount != null) current.amount = Number(patch.amount);
+        if (patch.amount !== undefined) current.amount = patch.amount === "" || patch.amount == null ? null : Number(patch.amount);
         if (patch.branch != null) {
             current.branch = String(patch.branch).trim();
             current.branchKey = current.branch.toLowerCase().replace(/\s+/g, " ");
         }
-        if (patch.date != null) current.date = patch.date || null;
-        if (patch.endDate != null) current.endDate = patch.endDate || null;
+        if (patch.date !== undefined) current.date = patch.date || null;
+        if (patch.endDate !== undefined) current.endDate = patch.endDate || null;
         if (patch.paymentMethod != null) current.paymentMethod = String(patch.paymentMethod).toLowerCase();
         if (patch.salesman != null) current.salesman = String(patch.salesman).trim();
         if (patch.salesmanId !== undefined) current.salesmanId = patch.salesmanId || null;
@@ -164,15 +186,36 @@ function patchSectionRows(section, rowPatches) {
         if (patch.receipt != null) current.receipt = String(patch.receipt);
         if (patch.items != null) current.items = String(patch.items);
         if (patch.sku != null) current.sku = String(patch.sku);
+        if (patch.locationCode != null) current.locationCode = String(patch.locationCode).trim();
+        if (patch.freezeDays !== undefined) current.freezeDays = Number(patch.freezeDays) || 0;
+        if (patch.sessionLimit !== undefined) current.sessionLimit = Number(patch.sessionLimit) || 0;
+        if (patch.freePtSessions !== undefined) current.freePtSessions = Number(patch.freePtSessions) || 0;
+        if (patch.invitationLimit !== undefined) current.invitationLimit = Number(patch.invitationLimit) || 0;
+        if (patch.renewalDiscountPercent !== undefined) current.renewalDiscountPercent = Number(patch.renewalDiscountPercent) || 0;
+        if (patch.discountPercent !== undefined) current.discountPercent = Number(patch.discountPercent) || 0;
+        if (patch.promotions != null) current.promotions = String(patch.promotions).trim();
+        if (patch.description != null) current.description = String(patch.description).trim();
+        if (patch.notes != null) current.notes = String(patch.notes).trim();
+        if (patch.gender != null) current.gender = String(patch.gender).trim();
+        if (patch.birthdate !== undefined) current.birthdate = patch.birthdate || null;
+        if (patch.nationalId != null) current.nationalId = String(patch.nationalId).trim();
+        if (patch.source != null) current.source = String(patch.source).trim();
+        if (patch.stock !== undefined) current.stock = patch.stock === "" || patch.stock == null ? null : Number(patch.stock);
+        if (patch.capacity !== undefined) current.capacity = Number(patch.capacity) || 0;
         if (patch.offerKind != null) current.offerKind = patch.offerKind;
         if (patch.offerRaw != null) {
             current.offerRaw = String(patch.offerRaw);
             const offer = parseOfferText(current.offerRaw, current.amount);
             current.offer = offer;
             current.offerKind = patch.offerKind || offer.kind;
-            current.packageKey = packageKeyFromParsed(offer);
+            current.packageKey = packageKeyFromParsed(offer) || `name:${current.offerRaw.toLowerCase()}`;
             current.paymentMethod = offer.paymentMethod || current.paymentMethod || "cash";
         }
+        if (section.entityType === "packages" && current.name) {
+            current.offerKind = Number(current.sessionLimit) > 0 ? "session_pack" : "membership";
+            current.packageKey = `pkg:${current.name.toLowerCase()}|${current.duration || ""}|${current.amount ?? ""}`;
+        }
+
         if (patch.include === false || patch.status === "excluded") {
             current.include = false;
             current.status = "excluded";
@@ -183,12 +226,26 @@ function patchSectionRows(section, rowPatches) {
             current.issues = next.issues;
         } else {
             const issues = [];
-            if (section.entityType === "staff" && !current.email) issues.push("Missing email");
-            if ((section.entityType === "members" || section.entityType === "staff") && !current.name) {
-                issues.push("Missing name");
-            }
-            if (section.entityType === "members" && !current.phoneKey && !current.phone) {
-                issues.push("Missing phone");
+            if (section.entityType === "staff") {
+                if (!current.name) issues.push("Missing name");
+                if (!current.email) issues.push("Missing email");
+            } else if (section.entityType === "members") {
+                if (!current.name) issues.push("Missing name");
+                if (!current.phoneKey && !current.phone) issues.push("Missing phone");
+            } else if (section.entityType === "packages") {
+                if (!current.name) issues.push("Missing package name");
+                if (!current.duration && !(Number(current.sessionLimit) > 0)) issues.push("Missing duration");
+                if (current.amount == null || !Number.isFinite(Number(current.amount))) issues.push("Missing price");
+            } else if (section.entityType === "locations") {
+                if (!current.name) issues.push("Missing location name");
+            } else if (section.entityType === "classes") {
+                if (!current.name) issues.push("Missing class name");
+            } else if (section.entityType === "products") {
+                if (!current.name) issues.push("Missing product name");
+                if (current.amount == null || !Number.isFinite(Number(current.amount))) issues.push("Missing price");
+            } else if (section.entityType === "retail_sales") {
+                if (!current.items && !current.name) issues.push("Missing item");
+                if (current.amount == null || !Number.isFinite(Number(current.amount))) issues.push("Missing amount");
             }
             current.issues = issues;
             current.status = issues.length ? "needs_review" : "ready";
@@ -196,6 +253,29 @@ function patchSectionRows(section, rowPatches) {
         }
     }
     section.rows = [...byLine.values()].sort((a, b) => a.line - b.line);
+    if (section.entityType === "packages") {
+        section.packageMap = section.rows
+            .filter((r) => r.include !== false && r.status !== "excluded" && r.name)
+            .map((r) => ({
+                key: r.packageKey,
+                label: r.name,
+                action: "create",
+                packageId: null,
+                parsed: {
+                    kind: r.offerKind || (Number(r.sessionLimit) > 0 ? "session_pack" : "membership"),
+                    duration: r.duration || "1 month",
+                    freezeDays: r.freezeDays || 0,
+                    sessionLimit: r.sessionLimit || 0,
+                    ptSessions: r.freePtSessions || 0,
+                    invitationLimit: r.invitationLimit || 0,
+                    renewalDiscountPercent: r.renewalDiscountPercent || 0,
+                    promotions: r.promotions || "",
+                    description: r.description || "",
+                    price: r.amount,
+                    shared: false,
+                },
+            }));
+    }
     section.summary = summarizeRows(section.rows);
     return recomputeSectionStatus(section);
 }

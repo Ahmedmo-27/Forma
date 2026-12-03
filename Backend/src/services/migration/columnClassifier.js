@@ -30,6 +30,13 @@ const ROLES = [
     "items",
     "className",
     "capacity",
+    "promotions",
+    "freePt",
+    "invitations",
+    "discount",
+    "nationalId",
+    "birthdate",
+    "notes",
     "ignore",
 ];
 
@@ -63,6 +70,13 @@ const HEADER_ALIASES = {
     items: ["items", "lines", "اصناف"],
     className: ["class", "class name", "حصة", "كلاس"],
     capacity: ["capacity", "seats", "سعه", "سعة"],
+    promotions: ["promotions", "promotion", "promo", "gifts", "additions", "عروض", "هدايا", "اضافات"],
+    freePt: ["free pt", "pt sessions", "free pt sessions", "جلسات pt"],
+    invitations: ["invitations", "invitation limit", "invites", "دعوات"],
+    discount: ["discount", "discount percent", "discount %", "خصم"],
+    nationalId: ["national id", "id number", "nid", "الرقم القومي"],
+    birthdate: ["birthdate", "dob", "date of birth", "birthday", "تاريخ الميلاد"],
+    notes: ["notes", "note", "remarks", "ملاحظات"],
 };
 
 function normalizeHeader(value) {
@@ -102,15 +116,24 @@ function isDateLike(value) {
     return Number.isFinite(parsed) && /\d{4}|\d{1,2}[/-]\d{1,2}/.test(s);
 }
 
-function isAmountLike(value) {
+function parseAmountValue(value) {
     if (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 500000) {
-        if (value >= 1e8) return false;
-        return true;
+        if (value >= 1e8) return null;
+        return value;
     }
-    const s = String(value ?? "").trim().replace(/,/g, "");
-    if (!/^\d+(\.\d{1,2})?$/.test(s)) return false;
-    const n = Number(s);
-    return Number.isFinite(n) && n >= 0 && n < 1e7;
+    const stripped = String(value ?? "")
+        .trim()
+        .replace(/,/g, "")
+        .replace(/^(?:egp|l\.?e\.?|usd|sar|aed|eur|[$£€]|ج\.?م\.?|جنيه|ريال|درهم)\s*/i, "")
+        .replace(/\s*(?:egp|l\.?e\.?|usd|sar|aed|eur|[$£€]|ج\.?م\.?|جنيه|ريال|درهم)$/i, "")
+        .trim();
+    if (!/^\d+(\.\d{1,2})?$/.test(stripped)) return null;
+    const n = Number(stripped);
+    return Number.isFinite(n) && n >= 0 && n < 1e7 ? n : null;
+}
+
+function isAmountLike(value) {
+    return parseAmountValue(value) !== null;
 }
 
 function isNameLike(value) {
@@ -118,7 +141,7 @@ function isNameLike(value) {
     const s = String(value).trim();
     if (s.length < 2 || s.length > 80) return false;
     if (looksLikePhone(s)) return false;
-    if (isAmountLike(s) && !/[a-zA-Z\u0600-\u06FF]/.test(s)) return false;
+    if (isAmountLike(s)) return false;
     if (/@/.test(s)) return false;
     const letters = (s.match(/[a-zA-Z\u0600-\u06FF]/g) || []).length;
     return letters >= 2;
@@ -222,6 +245,13 @@ function scoreColumn(values, header, knownBranches = []) {
     scores.items = headerScore(header, "items");
     scores.className = headerScore(header, "className");
     scores.capacity = headerScore(header, "capacity");
+    scores.promotions = headerScore(header, "promotions");
+    scores.freePt = headerScore(header, "freePt");
+    scores.invitations = headerScore(header, "invitations");
+    scores.discount = headerScore(header, "discount");
+    scores.nationalId = headerScore(header, "nationalId");
+    scores.birthdate = headerScore(header, "birthdate");
+    scores.notes = headerScore(header, "notes");
 
     // Disambiguate name vs packageName/productName/className when header-driven
     if (headerScore(header, "packageName") > 0.5) scores.name = Math.min(scores.name, 0.3);
@@ -305,6 +335,7 @@ module.exports = {
     HEADER_ALIASES,
     classifyColumns,
     scoreColumn,
+    parseAmountValue,
     isDateLike,
     isAmountLike,
     isNameLike,

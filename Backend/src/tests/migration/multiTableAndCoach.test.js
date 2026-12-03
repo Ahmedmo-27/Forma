@@ -148,6 +148,40 @@ describe("multi-table onboarding, coach resolution, and full commit", () => {
         expect(memberRows[1].issues).toContain("Unmatched coach: Ghost Coach");
     });
 
+    it("parses currency-formatted prices like '4,500 EGP' as amount rather than name", async () => {
+        const cls = classifyColumns({
+            headers: ["Package Name", "Duration", "Price", "Promotions"],
+            dataRows: [
+                ["1 Month Gold", "1 month", "4,500 EGP", "freeze_days:7"],
+                ["3 Months VIP", "3 months", "10,500 EGP", "pt_sessions:2"],
+            ],
+        });
+        expect(cls.columnMap.packageName).toBe(0);
+        expect(cls.columnMap.duration).toBe(1);
+        expect(cls.columnMap.amount).toBe(2);
+        expect(cls.columnMap.name).toBeUndefined();
+
+        const pkgBuf = await makeXlsxBuffer(
+            ["Package Name", "Duration", "Price", "Promotions"],
+            [
+                ["1 Month Gold", "1 month", "4,500 EGP", "freeze_days:7"],
+                ["3 Months VIP", "3 months", "10,500 EGP", "pt_sessions:2"],
+            ]
+        );
+        const draft = await buildDraftFromWorkbook({
+            buffer: pkgBuf,
+            fileName: "packages.xlsx",
+            forcedEntityType: "packages",
+        });
+        const rows = draft.sections[0].rows;
+        expect(rows).toHaveLength(2);
+        expect(rows[0].name).toBe("1 Month Gold");
+        expect(rows[0].amount).toBe(4500);
+        expect(rows[0].duration).toBe("1 month");
+        expect(rows[0].promotions).toBe("freeze_days:7");
+        expect(rows[0].status).toBe("ready");
+    });
+
     it("buildTemplateWorkbookBuffer generates valid xlsx buffers for core tables", async () => {
         for (const entity of ["locations", "staff", "packages", "members", "contracts"]) {
             const { buffer, fileName } = await buildTemplateWorkbookBuffer(entity);

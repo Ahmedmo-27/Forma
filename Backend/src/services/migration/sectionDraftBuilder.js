@@ -12,6 +12,7 @@ const {
 } = require("./draftBuilder");
 const { normalizeMigrationPhone } = require("./phoneNormalize");
 const { parseOfferText, packageKeyFromParsed, suggestPackageName } = require("./offerParser");
+const { parseAmountValue } = require("./columnClassifier");
 const { formatPackageDuration } = require("../../utils/packageDuration");
 const { resolveSalesUserByLabel } = require("./resolveSalesUserByLabel");
 const { resolveCoachUserByLabel } = require("./resolveCoachUserByLabel");
@@ -91,6 +92,9 @@ function buildGenericPeopleRows(ctx, { requirePhone = true } = {}) {
         const branch = String(cellAt(rawRow, columnMap, "branch") || "").trim();
         const salesman = String(cellAt(rawRow, columnMap, "salesman") || "").trim();
         const coach = String(cellAt(rawRow, columnMap, "coach") || "").trim();
+        const nationalId = String(cellAt(rawRow, columnMap, "nationalId") || "").trim();
+        const birthdate = parseRowDate(cellAt(rawRow, columnMap, "birthdate"));
+        const notes = String(cellAt(rawRow, columnMap, "notes") || "").trim();
         if (!name && !phone.phoneKey) return;
         const branchKey = registerBranch(branchValues, branch, locations);
         const issues = [];
@@ -108,6 +112,9 @@ function buildGenericPeopleRows(ctx, { requirePhone = true } = {}) {
             gender,
             source,
             statusValue,
+            nationalId,
+            birthdate,
+            notes,
             branch,
             branchKey,
             salesman,
@@ -144,9 +151,7 @@ function buildContractsSection(ctx) {
             || ""
         ).trim();
         const amountRaw = cellAt(rawRow, columnMap, "amount");
-        const amount = amountRaw == null || amountRaw === ""
-            ? null
-            : Number(String(amountRaw).replace(/,/g, ""));
+        const amount = parseAmountValue(amountRaw);
         const start = parseRowDate(cellAt(rawRow, columnMap, "startDate") || cellAt(rawRow, columnMap, "date"));
         const end = parseRowDate(cellAt(rawRow, columnMap, "endDate"));
         const branch = String(cellAt(rawRow, columnMap, "branch") || "").trim();
@@ -154,6 +159,9 @@ function buildContractsSection(ctx) {
         const coach = String(cellAt(rawRow, columnMap, "coach") || "").trim();
         const payRaw = String(cellAt(rawRow, columnMap, "paymentMethod") || "").trim().toLowerCase();
         const paymentMethod = ["cash", "card", "wallet"].includes(payRaw) ? payRaw : "cash";
+        const discountPercent = Number(cellAt(rawRow, columnMap, "discount")) || 0;
+        const promotions = String(cellAt(rawRow, columnMap, "promotions") || "").trim();
+        const notes = String(cellAt(rawRow, columnMap, "notes") || "").trim();
         if (!name && !phone.phoneKey && !packageName) return;
 
         const branchKey = registerBranch(branchValues, branch, locations);
@@ -205,6 +213,9 @@ function buildContractsSection(ctx) {
             branchKey,
             salesman,
             coach,
+            discountPercent,
+            promotions,
+            notes,
             packageKey,
             paymentMethod,
         });
@@ -230,19 +241,24 @@ function buildPackagesSection(ctx) {
         ).trim();
         const durationRaw = String(cellAt(rawRow, columnMap, "duration") || "").trim();
         const amountRaw = cellAt(rawRow, columnMap, "amount");
-        const price = amountRaw == null || amountRaw === ""
-            ? null
-            : Number(String(amountRaw).replace(/,/g, ""));
+        const price = parseAmountValue(amountRaw);
         const freeze = Number(cellAt(rawRow, columnMap, "freeze")) || 0;
         const sessions = Number(cellAt(rawRow, columnMap, "sessions")) || 0;
+        const freePtSessions = Number(cellAt(rawRow, columnMap, "freePt")) || 0;
+        const invitationLimit = Number(cellAt(rawRow, columnMap, "invitations")) || 0;
+        const renewalDiscountPercent = Number(cellAt(rawRow, columnMap, "discount")) || 0;
+        const promotions = String(cellAt(rawRow, columnMap, "promotions") || "").trim();
+        const description = String(cellAt(rawRow, columnMap, "notes") || "").trim();
         if (!name) return;
+        const inferredDuration = !durationRaw && !sessions ? parseOfferText(name, price)?.packageDuration : "";
+        const duration = durationRaw
+            || inferredDuration
+            || (sessions ? formatPackageDuration(Math.max(1, Math.ceil(sessions / 12))) : "");
         const issues = [];
         if (!name) issues.push("Missing package name");
-        if (!durationRaw && !sessions) issues.push("Missing duration");
+        if (!duration && !sessions) issues.push("Missing duration");
         if (price == null || !Number.isFinite(price)) issues.push("Missing price");
         const st = baseRowStatus(issues);
-        const duration = durationRaw
-            || (sessions ? formatPackageDuration(Math.max(1, Math.ceil(sessions / 12))) : "1 month");
         rows.push({
             line: index + 1,
             include: true,
@@ -252,6 +268,11 @@ function buildPackagesSection(ctx) {
             amount: price,
             freezeDays: freeze,
             sessionLimit: sessions,
+            freePtSessions,
+            invitationLimit,
+            renewalDiscountPercent,
+            promotions,
+            description,
             offerKind: sessions ? "session_pack" : "membership",
             packageKey: `pkg:${name.toLowerCase()}|${duration}|${price}`,
         });
@@ -268,7 +289,11 @@ function buildPackagesSection(ctx) {
             sessionLimit: r.sessionLimit,
             price: r.amount,
             shared: false,
-            ptSessions: 0,
+            ptSessions: r.freePtSessions || 0,
+            invitationLimit: r.invitationLimit || 0,
+            renewalDiscountPercent: r.renewalDiscountPercent || 0,
+            promotions: r.promotions || "",
+            description: r.description || "",
         },
     }));
     return {
@@ -374,9 +399,7 @@ function buildDropinsSection(ctx) {
         const name = String(cellAt(rawRow, columnMap, "name") || "").trim();
         const phone = normalizeMigrationPhone(cellAt(rawRow, columnMap, "phone"));
         const amountRaw = cellAt(rawRow, columnMap, "amount");
-        const amount = amountRaw == null || amountRaw === ""
-            ? null
-            : Number(String(amountRaw).replace(/,/g, ""));
+        const amount = parseAmountValue(amountRaw);
         const branchText = String(cellAt(rawRow, columnMap, "branch") || "").trim();
         const date = parseRowDate(cellAt(rawRow, columnMap, "date"));
         const offerRaw = String(cellAt(rawRow, columnMap, "offer") || "dropin").trim();
@@ -434,9 +457,7 @@ function buildProductsSection(ctx) {
             || ""
         ).trim();
         const amountRaw = cellAt(rawRow, columnMap, "amount");
-        const price = amountRaw == null || amountRaw === ""
-            ? null
-            : Number(String(amountRaw).replace(/,/g, ""));
+        const price = parseAmountValue(amountRaw);
         const sku = String(cellAt(rawRow, columnMap, "sku") || "").trim();
         const stock = Number(cellAt(rawRow, columnMap, "stock"));
         const category = String(cellAt(rawRow, columnMap, "category") || "").trim();
@@ -473,9 +494,7 @@ function buildRetailSalesSection(ctx) {
     dataRows.forEach((rawRow, index) => {
         const receipt = String(cellAt(rawRow, columnMap, "receipt") || "").trim();
         const amountRaw = cellAt(rawRow, columnMap, "amount");
-        const amount = amountRaw == null || amountRaw === ""
-            ? null
-            : Number(String(amountRaw).replace(/,/g, ""));
+        const amount = parseAmountValue(amountRaw);
         const date = parseRowDate(cellAt(rawRow, columnMap, "date"));
         const items = String(cellAt(rawRow, columnMap, "items") || "").trim();
         const paymentMethod = String(cellAt(rawRow, columnMap, "paymentMethod") || "cash").trim();
