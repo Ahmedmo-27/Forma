@@ -15,6 +15,7 @@ const {
     tenantHasSharedPackages,
     applyGroupPoolToMember,
     burnSharedClassCredit,
+    closeSharedGroupWithPartner,
 } = require("../utils/sharedPackageUtils");
 const { buildPackageSnapshot } = require("../utils/packageSnapshot");
 const { FEATURE_KEYS } = require("../config/featureRegistry");
@@ -562,6 +563,145 @@ describe("burnSharedClassCredit", () => {
         expect(updatedGroup.subscriptionStatus).toBe("completed");
         expect(updatedGroup.save).toHaveBeenCalled();
         expect(member.subscriptions[0].subscriptionStatus).toBe("completed");
+    });
+});
+
+describe("closeSharedGroupWithPartner settles all holders", () => {
+    beforeEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("reverts every secondary (+ keeps skip) to guest when the shared sub was their only package", async () => {
+        const primaryId = new mongoose.Types.ObjectId();
+        const secondaryAId = new mongoose.Types.ObjectId();
+        const secondaryBId = new mongoose.Types.ObjectId();
+        const groupId = new mongoose.Types.ObjectId();
+        const now = new Date();
+        const actorId = new mongoose.Types.ObjectId();
+
+        const makeHolder = (id, subscriptionId, role) => ({
+            _id: id,
+            status: "active",
+            isMember: true,
+            PT_sessions: 2,
+            subscriptions: [{
+                subscriptionId,
+                sharedGroupId: groupId,
+                shareRole: role,
+                subscriptionStatus: "active",
+                startDate: new Date(now.getTime() - 86400000),
+                endDate: new Date(now.getTime() + 86400000 * 30),
+                packageSnapshot: { name: "Duo+", free_pt_sessions: 2, isShared: true, sharedMemberCount: 3 },
+            }],
+            userlog: [],
+            freeze: [],
+            markModified: vi.fn(),
+            save: vi.fn().mockResolvedValue(true),
+        });
+
+        const secondaryA = makeHolder(secondaryAId, 201, "secondary");
+        const secondaryB = makeHolder(secondaryBId, 202, "secondary");
+        const group = {
+            _id: groupId,
+            subscriptionStatus: "active",
+            holders: [
+                { member: primaryId, shareRole: "primary", subscriptionId: 200 },
+                { member: secondaryAId, shareRole: "secondary", subscriptionId: 201 },
+                { member: secondaryBId, shareRole: "secondary", subscriptionId: 202 },
+            ],
+            save: vi.fn().mockResolvedValue(true),
+        };
+
+        vi.spyOn(SharedPackageGroup, "findById").mockResolvedValue(group);
+        vi.spyOn(Member, "findById").mockImplementation(async (id) => {
+            if (String(id) === String(secondaryAId)) return secondaryA;
+            if (String(id) === String(secondaryBId)) return secondaryB;
+            return null;
+        });
+
+        const result = await closeSharedGroupWithPartner(
+            { sharedGroupId: groupId, subscriptionId: 200 },
+            {
+                actorId,
+                now,
+                cancelReason: "refunded",
+                skipMemberId: primaryId,
+                markRefunded: true,
+                clawbackFreePt: true,
+            }
+        );
+
+        expect(result.handled).toBe(true);
+        expect(group.subscriptionStatus).toBe("cancelled");
+        expect(group.save).toHaveBeenCalled();
+
+        for (const partner of [secondaryA, secondaryB]) {
+            expect(partner.status).toBe("guest");
+            expect(partner.isMember).toBe(false);
+            expect(partner.subscriptions[0].cancelled).toBe(true);
+            expect(partner.subscriptions[0].refunded).toBe(true);
+            expect(partner.subscriptions[0].subscriptionStatus).toBe("cancelled");
+            expect(partner.PT_sessions).toBe(0);
+            expect(partner.save).toHaveBeenCalled();
+        }
+    });
+
+    it("sets expired (not guest) when a secondary still has prior subscriptions", async () => {
+        const primaryId = new mongoose.Types.ObjectId();
+        const secondaryId = new mongoose.Types.ObjectId();
+        const groupId = new mongoose.Types.ObjectId();
+        const now = new Date();
+        const pastEnd = new Date(now.getTime() - 86400000);
+
+        const secondary = {
+            _id: secondaryId,
+            status: "active",
+            isMember: true,
+            PT_sessions: 0,
+            subscriptions: [
+                {
+                    subscriptionId: 1,
+                    subscriptionStatus: "expired",
+                    startDate: new Date(pastEnd.getTime() - 86400000 * 30),
+                    endDate: pastEnd,
+                    packageSnapshot: { name: "Old" },
+                },
+                {
+                    subscriptionId: 302,
+                    sharedGroupId: groupId,
+                    shareRole: "secondary",
+                    subscriptionStatus: "active",
+                    startDate: new Date(now.getTime() - 86400000),
+                    endDate: new Date(now.getTime() + 86400000 * 30),
+                    packageSnapshot: { name: "Shared", free_pt_sessions: 0, isShared: true },
+                },
+            ],
+            userlog: [],
+            freeze: [],
+            markModified: vi.fn(),
+            save: vi.fn().mockResolvedValue(true),
+        };
+        const group = {
+            _id: groupId,
+            subscriptionStatus: "active",
+            holders: [
+                { member: primaryId, shareRole: "primary", subscriptionId: 301 },
+                { member: secondaryId, shareRole: "secondary", subscriptionId: 302 },
+            ],
+            save: vi.fn().mockResolvedValue(true),
+        };
+
+        vi.spyOn(SharedPackageGroup, "findById").mockResolvedValue(group);
+        vi.spyOn(Member, "findById").mockResolvedValue(secondary);
+
+        await closeSharedGroupWithPartner(
+            { sharedGroupId: groupId },
+            { actorId: new mongoose.Types.ObjectId(), now, skipMemberId: primaryId }
+        );
+
+        expect(secondary.status).toBe("expired");
+        expect(secondary.isMember).toBe(true);
+        expect(secondary.subscriptions[1].cancelled).toBe(true);
     });
 });
 

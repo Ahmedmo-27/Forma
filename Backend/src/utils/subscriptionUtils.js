@@ -266,6 +266,36 @@ function closeRefundedSubscription(subscription, refundedAt = new Date()) {
     return subscription;
 }
 
+function endOpenFreezes(member, at, userId) {
+    for (const freeze of member.freeze || []) {
+        if (!freeze.endedBy && new Date(freeze.endDate) > at) {
+            freeze.endDate = at;
+            freeze.endedBy = userId;
+        }
+    }
+}
+
+/**
+ * After a package is voided (refund/cancel), keep coverage if another sub is still active;
+ * otherwise drop to guest (sole package) or expired (had prior packages).
+ */
+function settleMembershipAfterPackageClose(member, now, userId) {
+    if (findActiveSubscription(member.subscriptions, now)) {
+        member.status = "active";
+        member.isMember = true;
+        return;
+    }
+
+    if ((member.subscriptions || []).length <= 1) {
+        member.status = "guest";
+        member.isMember = false;
+    } else {
+        member.status = "expired";
+        member.isMember = true;
+    }
+    endOpenFreezes(member, now, userId);
+}
+
 module.exports = {
     findActiveSubscription,
     findActiveSubscriptions,
@@ -282,6 +312,8 @@ module.exports = {
     matchesActivityType,
     resolveNextPackageStart,
     closeRefundedSubscription,
+    settleMembershipAfterPackageClose,
+    endOpenFreezes,
     subscriptionActivityType,
     subscriptionPackageTerms,
     isSessionPackage,

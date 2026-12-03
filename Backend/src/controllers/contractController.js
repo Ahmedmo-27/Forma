@@ -2,6 +2,7 @@ const Member = require("../models/Member");
 const PackageExceptionRequest = require("../models/PackageExceptionRequest");
 const User = require("../models/User");
 const ContractSignature = require("../models/ContractSignature");
+const SharedPackageGroup = require("../models/SharedPackageGroup");
 const { parsePagination, buildPagination } = require("../utils/pagination");
 const { isSameDay, zonedMidnightUtc, addLocalDays, CAIRO_ZONE, subscriptionSalePrice } = require("../utils/revenueUtils");
 const { resolveSubscriptionPackage } = require("../utils/packageSnapshot");
@@ -168,6 +169,11 @@ const getContracts = async (req, res) => {
                 const purchasedPkg = resolveSubscriptionPackage(sub);
                 const refundAmount = Number(sub.refundAmount) || 0;
                 const paymentPlan = serializeContractPaymentPlan(sub.paymentPlan);
+                const sharedGroupId = sub.sharedGroupId || null;
+                const sharedMemberCount = Number(
+                    sub.packageSnapshot?.sharedMemberCount
+                    ?? purchasedPkg?.sharedMemberCount
+                ) || null;
                 contracts.push({
                     _id: sub._id,
                     subscriptionId: sub.subscriptionId,
@@ -197,6 +203,15 @@ const getContracts = async (req, res) => {
                     source: meta.source,
                     paymentPlan,
                     paymentMethod: paymentPlan?.primaryMethod || null,
+                    sharedGroupId,
+                    shareRole: sub.shareRole || null,
+                    isShared: Boolean(
+                        sharedGroupId
+                        || sub.packageSnapshot?.isShared
+                        || purchasedPkg?.isShared
+                    ),
+                    sharedMemberCount,
+                    sharedMembers: [],
                 });
             });
         });
@@ -217,6 +232,63 @@ const getContracts = async (req, res) => {
             item.signed = Boolean(signature);
             item.signedAt = signature?.signedAt || null;
             item.signerName = signature?.signerName || null;
+        }
+
+        const sharedGroupIds = [
+            ...new Set(
+                pageItems
+                    .filter((item) => item.sharedGroupId)
+                    .map((item) => String(item.sharedGroupId))
+            ),
+        ];
+        if (sharedGroupIds.length) {
+            const groups = await SharedPackageGroup.find({ _id: { $in: sharedGroupIds } })
+                .select("holders sharedMemberCount")
+                .lean();
+            const holderIds = [
+                ...new Set(
+                    groups.flatMap((group) =>
+                        (group.holders || []).map((holder) => String(holder.member))
+                    )
+                ),
+            ];
+            const holderMembers = holderIds.length
+                ? await Member.find({ _id: { $in: holderIds } })
+                    .select("name systemId memberId status")
+                    .lean()
+                : [];
+            const holdersById = new Map(
+                holderMembers.map((m) => [String(m._id), m])
+            );
+            const holdersByGroup = new Map(
+                groups.map((group) => [
+                    String(group._id),
+                    (group.holders || []).map((holder) => {
+                        const m = holdersById.get(String(holder.member));
+                        if (!m) return null;
+                        return {
+                            _id: m._id,
+                            name: m.name,
+                            systemId: m.systemId,
+                            memberId: m.memberId,
+                            status: m.status,
+                            shareRole: holder.shareRole || null,
+                        };
+                    }).filter(Boolean),
+                ])
+            );
+
+            for (const item of pageItems) {
+                if (!item.sharedGroupId) continue;
+                const holders = holdersByGroup.get(String(item.sharedGroupId)) || [];
+                const selfId = String(item.member?._id || "");
+                item.sharedMembers = holders.filter(
+                    (holder) => String(holder._id) !== selfId
+                );
+                if (!item.sharedMemberCount && holders.length) {
+                    item.sharedMemberCount = holders.length;
+                }
+            }
         }
 
         const currency = req.tenant?.settings?.locale?.currency || "EGP";

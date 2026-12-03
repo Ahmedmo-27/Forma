@@ -9,6 +9,8 @@ const {
     subscriptionSessionLimit,
     subscriptionPackageTerms,
     isClosedSubscription,
+    settleMembershipAfterPackageClose,
+    closeRefundedSubscription,
 } = require("./subscriptionUtils");
 const {
     hasClassPool,
@@ -340,49 +342,84 @@ async function getSharedPoolUsage(sub) {
 }
 
 /**
- * Close the shared group and the partner's matching subscription.
+ * Close the shared group and every other holder's matching subscription.
  * Caller still cancels the acting member's subscription.
+ * Settles membership (guest/expired/active) for each linked holder so N
+ * secondaries + primary all drop correctly when this was their only package.
  */
 async function closeSharedGroupWithPartner(sub, {
     actorId,
     now = new Date(),
     cancelReason = null,
     skipMemberId = null,
+    markRefunded = false,
+    clawbackFreePt = false,
 } = {}) {
     if (!isSharedSubscription(sub)) return { handled: false };
     const group = await SharedPackageGroup.findById(sub.sharedGroupId);
-    if (!group || isClosedSubscription({
+    if (!group) return { handled: true, group: null };
+
+    const groupAlreadyClosed = isClosedSubscription({
         cancelled: group.subscriptionStatus === "cancelled",
         subscriptionStatus: group.subscriptionStatus,
-    })) {
-        return { handled: true, group };
-    }
+    });
 
-    group.subscriptionStatus = "cancelled";
-    group.cancelledAt = now;
-    group.cancelledBy = actorId || null;
-    await group.save();
+    if (!groupAlreadyClosed) {
+        group.subscriptionStatus = "cancelled";
+        group.cancelledAt = now;
+        group.cancelledBy = actorId || null;
+        await group.save();
+    }
 
     for (const holder of group.holders || []) {
         if (skipMemberId && String(holder.member) === String(skipMemberId)) continue;
         const other = await Member.findById(holder.member);
         if (!other) continue;
+
         const otherSub = (other.subscriptions || []).find(
             (s) => Number(s.subscriptionId) === Number(holder.subscriptionId)
         );
+        let mutated = false;
+
         if (otherSub && !isClosedSubscription(otherSub)) {
             otherSub.cancelled = true;
             otherSub.cancelledAt = now;
             otherSub.cancelledBy = actorId || null;
             otherSub.subscriptionStatus = "cancelled";
             if (cancelReason) otherSub.cancelReason = cancelReason;
-            if (typeof other.markModified === "function") other.markModified("subscriptions");
+            if (markRefunded) {
+                otherSub.refunded = true;
+                otherSub.refundedAt = now;
+                otherSub.refundedBy = actorId || null;
+                if (!otherSub.refundReason && cancelReason) {
+                    otherSub.refundReason = cancelReason;
+                }
+            }
+            closeRefundedSubscription(otherSub, now);
+            mutated = true;
             other.userlog = other.userlog || [];
             other.userlog.push({
                 type: "other",
-                text: "Shared package cancelled with linked member",
+                text: markRefunded
+                    ? "Shared package refunded with linked member"
+                    : "Shared package cancelled with linked member",
                 createdBy: actorId || null,
             });
+        }
+
+        if (otherSub && clawbackFreePt) {
+            const freePt = Number(otherSub.packageSnapshot?.free_pt_sessions) || 0;
+            if (freePt > 0) {
+                other.PT_sessions = Math.max(0, (other.PT_sessions || 0) - freePt);
+                mutated = true;
+            }
+        }
+
+        settleMembershipAfterPackageClose(other, now, actorId);
+        mutated = true;
+
+        if (mutated) {
+            if (typeof other.markModified === "function") other.markModified("subscriptions");
             await other.save();
         }
     }
