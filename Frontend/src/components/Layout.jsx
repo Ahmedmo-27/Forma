@@ -1085,7 +1085,7 @@ export default function Layout({ children }) {
           }
           .topbar-actions { gap: 4px !important; }
           .topbar-actions > button:not(.topbar-profile),
-          .topbar-notif button {
+          .topbar-notif > div > button.notif-bell-trigger {
             width: 36px !important;
             height: 36px !important;
             min-height: 36px !important;

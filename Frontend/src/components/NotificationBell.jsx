@@ -134,6 +134,8 @@ export default function NotificationBell({ variant = 'bar' }) {
   return (
     <div ref={ref} style={{ position: 'relative', width: isDrawer ? '100%' : 'auto' }}>
       <button
+        type="button"
+        className="notif-bell-trigger"
         onClick={handleOpen}
         aria-label={t('Notifications')}
         style={{
@@ -179,22 +181,27 @@ export default function NotificationBell({ variant = 'bar' }) {
         <div className="overlay-in notif-panel dropdown-panel" style={{
           position: 'absolute', top: 'calc(100% + 8px)', insetInlineEnd: isDrawer ? 'auto' : 0, insetInlineStart: isDrawer ? 0 : 'auto',
           background: 'var(--card)', border: '1px solid var(--border)',
-          borderRadius: 8, width: 320, maxHeight: 400,
+          borderRadius: 8, width: 320, maxWidth: 'calc(100vw - 24px)', maxHeight: 400,
           boxShadow: '0 4px 20px rgba(0,0,0,0.12)',
           zIndex: 100, overflow: 'hidden',
           display: 'flex', flexDirection: 'column',
+          boxSizing: 'border-box',
         }}>
           <div style={{
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            padding: '10px 14px', borderBottom: '1px solid var(--border)',
+            gap: 8, padding: '10px 14px', borderBottom: '1px solid var(--border)',
+            flexShrink: 0,
           }}>
             <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--t1)' }}>{t('Notifications')}</span>
             {count > 0 && (
               <button
+                type="button"
+                className="notif-mark-all"
                 onClick={handleMarkAll}
                 style={{
                   background: 'none', border: 'none', cursor: 'pointer',
                   fontSize: 11, fontWeight: 600, color: 'var(--blue)', fontFamily: 'inherit',
+                  flexShrink: 0, padding: 0, height: 'auto', width: 'auto',
                 }}
               >
                 {t('Mark all read')}
@@ -202,7 +209,7 @@ export default function NotificationBell({ variant = 'bar' }) {
             )}
           </div>
 
-          <div style={{ overflowY: 'auto', flex: 1 }}>
+          <div className="notif-list" style={{ overflowY: 'auto', flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             {loading ? (
               <div style={{ padding: 24, textAlign: 'center', fontSize: 12, color: 'var(--t4)' }}>{t('Loading…')}</div>
             ) : !notifications.length ? (
@@ -212,20 +219,24 @@ export default function NotificationBell({ variant = 'bar' }) {
                 const copy = localizeNotification(n, t);
                 return (
                 <button
+                  type="button"
                   key={n._id}
+                  className="notif-item"
                   onClick={() => handleClick(n)}
                   style={{
-                    width: '100%', textAlign: 'start', padding: '10px 14px',
+                    display: 'block', width: '100%', maxWidth: '100%', boxSizing: 'border-box',
+                    textAlign: 'start', padding: '10px 14px',
                     border: 'none', borderBottom: '1px solid var(--border)',
                     background: n.read ? 'var(--card)' : 'color-mix(in srgb, var(--navy) 6%, transparent)',
                     cursor: 'pointer', fontFamily: 'inherit',
                     transition: 'background 0.1s',
+                    height: 'auto', minHeight: 0, flexShrink: 0,
                   }}
                   onMouseEnter={e => e.currentTarget.style.background = 'color-mix(in srgb, var(--navy) 25%, transparent)'}
                   onMouseLeave={e => e.currentTarget.style.background = n.read ? 'var(--card)' : 'color-mix(in srgb, var(--navy) 6%, transparent)'}
                 >
-                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t1)', marginBottom: 2 }}>{copy.title}</div>
-                  <div style={{ fontSize: 12, color: 'var(--t3)', marginBottom: 4 }}>{copy.message}</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t1)', marginBottom: 2, wordBreak: 'break-word' }}>{copy.title}</div>
+                  <div style={{ fontSize: 12, color: 'var(--t3)', marginBottom: 4, wordBreak: 'break-word', whiteSpace: 'normal' }}>{copy.message}</div>
                   <div style={{ fontSize: 10, color: 'var(--t4)' }}>{timeAgo(n.createdAt, t)}</div>
                 </button>
                 );

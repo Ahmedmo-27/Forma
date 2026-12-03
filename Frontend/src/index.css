@@ -488,7 +488,23 @@ input[type="datetime-local"]:hover::-webkit-calendar-picker-indicator {
     animation-name: modalSheetIn;
   }
   .dropdown-panel { width: min(360px,calc(100vw - 24px)) !important; max-width: calc(100vw - 24px) !important; }
-  .notif-panel { width: min(320px,calc(100vw - 24px)) !important; inset-inline-end: 0 !important; }
+  .notif-panel {
+    width: min(320px, calc(100vw - 24px)) !important;
+    max-width: calc(100vw - 24px) !important;
+    inset-inline-end: 0 !important;
+  }
+  .notif-panel .notif-item,
+  .notif-panel .notif-mark-all {
+    height: auto !important;
+    min-height: 0 !important;
+  }
+  .notif-panel .notif-item {
+    width: 100% !important;
+    display: block !important;
+  }
+  .notif-panel .notif-mark-all {
+    width: auto !important;
+  }
   .global-search-wrap { flex: 1 1 auto !important; min-width: 0 !important; max-width: 100% !important; }
   .global-search-dropdown { width: 100% !important; left: 0 !important; right: 0 !important; }
   .mob-hide-kbd { display: none !important; }
