@@ -106,6 +106,7 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
   if (!open || !contract) return null;
 
   const memberId = contract.member?.systemId ?? contract.member?._id;
+  const sharedMembers = Array.isArray(contract.sharedMembers) ? contract.sharedMembers : [];
   const isDirect = contract.source === 'direct_assignment';
   const isClosed = Boolean(contract.refunded || contract.cancelled || Number(contract.refundAmount) > 0);
   const canEdit = EDIT_ROLES.has(user?.role) && !isClosed;
@@ -115,6 +116,15 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
   const canSettle = SETTLE_ROLES.has(user?.role) && needsSettlement;
   const money = (n) => `${currency} ${fmtNumber(n ?? 0)}`;
   const payments = Array.isArray(plan?.payments) ? [...plan.payments].reverse() : [];
+  const memberProfileLink = (person) => {
+    const id = person?.systemId ?? person?._id;
+    if (!id) return <bdi>{person?.name ?? '—'}</bdi>;
+    return (
+      <Link to={`/members/${id}`} style={{ color: 'var(--blue)', textDecoration: 'none' }}>
+        <bdi>{person?.name ?? '—'}</bdi>
+      </Link>
+    );
+  };
 
   const set = (key) => (e) => {
     const value = e.target.value;
@@ -263,7 +273,7 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
               background: 'var(--amber-bg)', border: '1px solid var(--amber-bd)',
               padding: '2px 8px', borderRadius: 4,
             }}>
-              {plan?.status === 'overdue' ? t('overdue') : t('Balance due')}
+              {plan?.status === 'overdue' ? t('Late on 2nd deposit') : t('Balance due')}
             </span>
           )}
         </div>
@@ -272,12 +282,14 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
           <div style={{ marginBottom: 16 }}>
             <Alert type={plan?.status === 'overdue' || plan?.restriction?.blockedForPayment ? 'danger' : 'warning'}>
               {plan?.status === 'overdue' || plan?.restriction?.blockedForPayment
-                ? t('Package payment is overdue. Check-in is blocked until the remaining balance is settled.')
-                : t('This member has an open package payment balance. Settle before the due date to avoid a hard stop.')}
+                ? t('Late on 2nd deposit. Package cannot be used until the remaining balance is settled.')
+                : plan?.mode === 'deposit'
+                  ? t('Package is not usable until the 2nd deposit is paid. Start date will be the day the package is fully settled.')
+                  : t('This member has an open package payment balance. Settle before the due date to avoid a hard stop.')}
               {canSettle && (
                 <div style={{ marginTop: 10 }}>
                   <Btn size="xs" onClick={() => setSettleOpen(true)}>
-                    {plan?.mode === 'installments' ? t('Manage installments') : t('Settle payment plan')}
+                    {plan?.mode === 'installments' ? t('Manage installments') : t('Settle 2nd deposit')}
                   </Btn>
                 </div>
               )}
@@ -295,6 +307,21 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
               ? <Link to={`/members/${memberId}`} style={{ color: 'var(--blue)', textDecoration: 'none' }}><bdi>{contract.member?.name ?? '—'}</bdi></Link>
               : (contract.member?.name ?? '—')
           } />
+          {sharedMembers.length > 0 && (
+            <DetailRow
+              label={t('Shared with')}
+              value={
+                <span style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 10px' }}>
+                  {sharedMembers.map((person, index) => (
+                    <span key={String(person._id || person.systemId || index)}>
+                      {memberProfileLink(person)}
+                      {person.shareRole === 'primary' ? ` (${t('Primary')})` : null}
+                    </span>
+                  ))}
+                </span>
+              }
+            />
+          )}
           <DetailRow label={t('Contract #')} value={contract.subscriptionId ?? '—'} />
           <DetailRow label={t('Price Paid')} value={contract.pricePaid != null ? contract.pricePaid : '—'} />
           <DetailRow label={t('Payment method')} value={formatPaymentMethods(plan || { method: contract.paymentMethod }, t)} />

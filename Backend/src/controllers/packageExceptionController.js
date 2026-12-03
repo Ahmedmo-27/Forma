@@ -236,11 +236,17 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
         sharedMemberCount,
     });
     const hadSubscription = member.subscriptions?.length > 0;
-    const startsNowOrPast = startDate <= new Date();
 
     let paymentPlan;
     if (request.paymentPlan?.mode === "deposit") {
         const { buildDepositPaymentPlan } = require("../services/billing/memberPaymentPlan");
+        const initialPaidAtRaw = request.paymentPlan.deposit?.initialPaidAt;
+        const initialPaidAt = initialPaidAtRaw ? new Date(initialPaidAtRaw) : new Date();
+        if (Number.isNaN(initialPaidAt.getTime())) {
+            const error = new Error("Invalid first deposit date");
+            error.statusCode = 400;
+            throw error;
+        }
         paymentPlan = buildDepositPaymentPlan({
             listPrice: request.paymentPlan.listPrice ?? request.price,
             amountPaid: request.paymentPlan.deposit?.initialPaid ?? request.pricePaid,
@@ -250,6 +256,7 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
             periodDays: request.paymentPlan.deposit?.periodDays,
             method: request.paymentPlan.method,
             recordedBy: reviewerId,
+            now: initialPaidAt,
         });
     } else if (request.paymentPlan?.mode === "installments") {
         const { buildInstallmentPaymentPlan } = require("../services/billing/memberPaymentPlan");
@@ -278,6 +285,11 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
     }
 
     const cashPaid = paymentPlan ? paymentPlan.amountPaidTotal : request.pricePaid;
+    // Deposit packages only become usable after the 2nd deposit settles.
+    const depositPending = paymentPlan?.mode === "deposit"
+        && !["settled", "waived"].includes(paymentPlan.status)
+        && (Number(paymentPlan.balanceDue) || 0) > 0.001;
+    const startsNowOrPast = !depositPending && startDate <= new Date();
     const snapshot = buildPackageSnapshot({
         ...snapshotSource,
         isShared: wantsShared || Boolean(snapshotSource?.isShared),
@@ -669,6 +681,9 @@ const createException = async (req, res) => {
                     deposit: {
                         initialPaid: paymentPlanInput.deposit?.initialPaid ?? pricePaid ?? null,
                         initialPercent: paymentPlanInput.deposit?.initialPercent ?? null,
+                        initialPaidAt: paymentPlanInput.deposit?.initialPaidAt
+                            ? new Date(paymentPlanInput.deposit.initialPaidAt)
+                            : null,
                         settleBy: paymentPlanInput.deposit?.settleBy
                             ? new Date(paymentPlanInput.deposit.settleBy)
                             : null,

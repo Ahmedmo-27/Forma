@@ -161,10 +161,11 @@ const packageSnapshotSchema = new mongoose.Schema({
 /**
  * Optional member payment plan (deposit / installments). Missing = full payment
  * at assign time (legacy). pricePaid remains cash collected so far (revenue).
- * Member deposit overdue = hard stop on settleBy (no +14d member grace).
- * Zero deposit not allowed when mode is deposit. Assign roles stay
- * Accountant/Owner/GM; Sales/Receptionist may request deposit/installment
- * exceptions later (same pattern as package exception requests — Phase 3–4).
+ * Deposit packages stay unusable until fully settled; settleBy = expected 2nd
+ * deposit date (late when past that with balance due). Package start date is the
+ * actual 2nd-deposit payment date. Zero deposit not allowed when mode is deposit.
+ * Assign roles stay Accountant/Owner/GM; Sales/Receptionist may request
+ * deposit/installment exceptions (same pattern as package exception requests).
  */
 const paymentPlanAdjustmentSchema = new mongoose.Schema(
     {
@@ -235,6 +236,7 @@ const paymentPlanSchema = new mongoose.Schema(
         deposit: {
             initialPaid: { type: Number, min: 0, default: null },
             initialPercent: { type: Number, min: 0, max: 100, default: null },
+            initialPaidAt: { type: Date, default: null },
             settleBy: { type: Date, default: null },
             settleByMode: {
                 type: String,

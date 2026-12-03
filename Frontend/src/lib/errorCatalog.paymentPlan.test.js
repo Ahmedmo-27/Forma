@@ -44,6 +44,16 @@ describe('payment-plan check-in error catalog', () => {
       { dueDate: '2026-03-10' },
       null,
     );
-    expect(msg).toMatch(/package deposit is overdue \(due 2026-03-10\)/);
+    expect(msg).toMatch(/2nd deposit is late \(expected 2026-03-10\)/);
+  });
+
+  it('localizes PACKAGE_DEPOSIT_UNSETTLED', () => {
+    const msg = formatErrorMessage(
+      'PACKAGE_DEPOSIT_UNSETTLED',
+      {},
+      'English API message should be ignored',
+    );
+    expect(msg).toMatch(/عربون|الحضور|مسوّى/);
+    expect(msg).not.toMatch(/Cannot check in/);
   });
 });

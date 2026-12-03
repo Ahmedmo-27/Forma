@@ -58,7 +58,7 @@ function checkInDeniedPayload(member, now = new Date()) {
             paymentBlockedPayload,
         } = require("../services/billing/memberPaymentPlan");
         const blockedSub = findActivePaymentBlockedSubscription(member?.subscriptions, now);
-        if (blockedSub) return paymentBlockedPayload(blockedSub);
+        if (blockedSub) return paymentBlockedPayload(blockedSub, now);
     } catch (_) {
         // Helper load failure must not break check-in for unrelated members.
     }

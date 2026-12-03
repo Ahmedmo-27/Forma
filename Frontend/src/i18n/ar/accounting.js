@@ -43,6 +43,8 @@ const AR = {
   'Who should be credited for this contract': 'من يجب احتساب هذا العقد له',
   'This contract is signed. You can still change the sales person, but package terms are locked.': 'هذا العقد موقَّع. يمكنك تغيير مندوب المبيعات، لكن شروط الباقة مقفلة.',
   'Attributed sale': 'بيعة منسوبة',
+  'Shared with': 'مشتركة مع',
+  'Yes — {count} members': 'نعم — {count} أعضاء',
 
   // Package requests
   'Package Exception Request': 'طلب باقة استثنائية',

@@ -1,5 +1,6 @@
 const {
     effectivePaymentPlan,
+    isMemberDepositUnsettled,
     isMemberDepositOverdue,
     isMemberInstallmentOverdue,
     isMemberPaymentBlocked,
@@ -17,6 +18,7 @@ const {
     markInstallmentOverdue,
     paymentBlockedMessage,
     paymentBlockedPayload,
+    applyDepositSettlementStart,
 } = require("./memberPaymentPlan");
 
 const NOW = new Date("2026-03-10T12:00:00.000Z");
@@ -50,7 +52,7 @@ describe("memberPaymentPlan helpers", () => {
         })).toThrow(/payment method/i);
     });
 
-    it("hard-stops member deposit on settleBy with no extra grace", () => {
+    it("marks late on expected 2nd deposit (settleBy) with no extra grace", () => {
         const sub = {
             paymentPlan: {
                 mode: "deposit",
@@ -60,16 +62,18 @@ describe("memberPaymentPlan helpers", () => {
             },
         };
         expect(isMemberDepositOverdue(sub, NOW)).toBe(true);
+        expect(isMemberDepositUnsettled(sub)).toBe(true);
         expect(isMemberPaymentBlocked(sub, NOW)).toBe(true);
-        expect(paymentBlockedMessage(sub)).toMatch(/deposit is overdue/i);
-        const payload = paymentBlockedPayload(sub);
+        expect(paymentBlockedMessage(sub, NOW)).toMatch(/2nd deposit is late/i);
+        const payload = paymentBlockedPayload(sub, NOW);
         expect(payload.code).toBe("PACKAGE_DEPOSIT_OVERDUE");
         expect(payload.details.kind).toBe("deposit");
+        expect(payload.details.late).toBe(true);
         expect(payload.details.dueDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
         expect(payload.message).toContain(payload.details.dueDate);
     });
 
-    it("does not block deposit before settleBy", () => {
+    it("blocks unsettled deposit even before expected 2nd deposit date", () => {
         const sub = {
             paymentPlan: {
                 mode: "deposit",
@@ -79,7 +83,29 @@ describe("memberPaymentPlan helpers", () => {
             },
         };
         expect(isMemberDepositOverdue(sub, NOW)).toBe(false);
-        expect(isMemberPaymentBlocked(sub, NOW)).toBe(false);
+        expect(isMemberDepositUnsettled(sub)).toBe(true);
+        expect(isMemberPaymentBlocked(sub, NOW)).toBe(true);
+        const payload = paymentBlockedPayload(sub, NOW);
+        expect(payload.code).toBe("PACKAGE_DEPOSIT_UNSETTLED");
+        expect(payload.details.late).toBe(false);
+    });
+
+    it("starts package window on 2nd deposit settlement date", () => {
+        const settledAt = new Date("2026-04-15T10:00:00.000Z");
+        const sub = {
+            packageSnapshot: { duration: "1 month", accessType: "unlimited" },
+            startDate: new Date("2026-03-01T00:00:00.000Z"),
+            endDate: new Date("2026-04-01T00:00:00.000Z"),
+            paymentPlan: {
+                mode: "deposit",
+                status: "settled",
+                balanceDue: 0,
+            },
+        };
+        const calcEndDate = (start) => new Date(start.getTime() + 30 * 24 * 60 * 60 * 1000);
+        const result = applyDepositSettlementStart(sub, { settledAt, calcEndDate });
+        expect(new Date(sub.startDate).toISOString()).toBe(settledAt.toISOString());
+        expect(result.endDate.getTime()).toBe(calcEndDate(settledAt).getTime());
     });
 
     it("extends settleBy and clears payment block", () => {

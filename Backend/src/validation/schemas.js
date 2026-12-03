@@ -250,6 +250,9 @@ const memberPaymentPlanInputSchema = z.object({
     deposit: z.object({
         initialPaid: z.coerce.number().positive("Deposit must be greater than zero").optional(),
         initialPercent: z.coerce.number().gt(0).max(100).optional(),
+        /** Date the first deposit was collected (defaults to assign time). */
+        initialPaidAt: z.string().max(40).nullable().optional(),
+        /** Expected 2nd deposit date (stored as settleBy). */
         settleBy: z.string().max(40).nullable().optional(),
         settleByMode: z.enum(["date", "period_days"]).optional(),
         periodDays: z.coerce.number().int().positive().optional(),
@@ -275,6 +278,8 @@ const recordPaymentPlanPaymentSchema = z.object({
     installmentIndex: z.coerce.number().int().positive().optional(),
     method: paymentMethodSchema.optional(),
     note: z.string().trim().max(500).nullable().optional(),
+    /** Actual date of this settlement payment (defaults to now). Becomes package start when deposit settles. */
+    paidAt: z.string().max(40).nullable().optional(),
     settleBy: z.string().max(40).nullable().optional(),
     dueAt: z.string().max(40).nullable().optional(),
     periodDays: z.coerce.number().int().positive().optional(),

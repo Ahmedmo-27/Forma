@@ -63,7 +63,7 @@ const EMPTY_FORM = {
   accessType: 'unlimited', sessionLimit: '',
   price: '', freezeLimitDays: '0', invitationLimit: '0', renewalDiscountPercent: '0',
   description: '', pricePaid: '', discountPercent: '0', startDate: '', endDate: '', reason: '',
-  paymentMode: 'full', settleBy: '', depositPercent: '', paymentMethod: 'cash',
+  paymentMode: 'full', settleBy: '', depositPaidAt: '', depositPercent: '', paymentMethod: 'cash',
   installmentDueMode: 'equal_splits', installmentDayOfMonth: '1', installmentCount: '2',
   installmentRows: [
     { agreedPercent: '50', agreedAmount: '' },
@@ -233,6 +233,7 @@ function buildPaymentPlanPayload(form) {
       method: form.paymentMethod || undefined,
       deposit: {
         initialPaid: Number(form.pricePaid) || undefined,
+        initialPaidAt: form.depositPaidAt || undefined,
         settleByMode: 'date',
         settleBy: form.settleBy || undefined,
       },
@@ -718,7 +719,9 @@ function PackagesContent({ member, user, onRefresh }) {
   const [loadingPending, setLoadingPending] = useState(true);
   const [showAddPackage, setShowAddPackage] = useState(false);
   const [packageMode, setPackageMode] = useState('add');
-  useTourReveal('add-package', () => setShowAddPackage(true), () => setShowAddPackage(false));
+  useTourReveal('add-package', () => { setPackageMode('add'); setShowAddPackage(true); }, () => setShowAddPackage(false));
+  useTourReveal('upgrade-package', () => { setPackageMode('upgrade'); setShowAddPackage(true); }, () => setShowAddPackage(false));
+  useTourReveal('refund-package', () => setShowRefundModal(true), () => setShowRefundModal(false));
   const [showAcceptModal, setShowAcceptModal] = useState(false);
   const [confirm, setConfirm] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
@@ -933,8 +936,17 @@ function PackagesContent({ member, user, onRefresh }) {
       ...(sub.paymentPlan?.mode === 'deposit' ? [
         { label: t('Payment plan'), value: t('Deposit') },
         { label: t('Balance due'), value: money(sub.paymentPlan.balanceDue ?? 0) },
-        { label: t('Settle by'), value: fmtDate(sub.paymentPlan.deposit?.settleBy) },
-        { label: t('Deposit status'), value: planStatusLabel(t, sub.paymentPlan.status) },
+        {
+          label: t('1st deposit date'),
+          value: fmtDate(sub.paymentPlan.deposit?.initialPaidAt || sub.paymentPlan.payments?.find((p) => p.kind === 'deposit_initial')?.at),
+        },
+        { label: t('Expected 2nd deposit'), value: fmtDate(sub.paymentPlan.deposit?.settleBy) },
+        {
+          label: t('Deposit status'),
+          value: sub.paymentPlan.status === 'overdue'
+            ? t('Late on 2nd deposit')
+            : planStatusLabel(t, sub.paymentPlan.status),
+        },
         { label: t('Payment method'), value: paymentMethodLabel(sub.paymentPlan.payments?.[0]?.method, t) },
       ] : []),
       ...(sub.paymentPlan?.mode === 'installments' ? [
@@ -982,21 +994,30 @@ function PackagesContent({ member, user, onRefresh }) {
   const canUpgrade = canAddPackage && !loadingPending && !member.isBlocked && Boolean(activeSub);
   const pkg     = purchasedPkg(activeSub);
 
-  const openPaymentPlans = activeSubs.filter(
-    (s) => s.paymentPlan
+  const openPaymentPlans = subs.filter(
+    (s) => !isClosedSubscription(s)
+      && s.paymentPlan
       && ['deposit', 'installments'].includes(s.paymentPlan.mode)
       && !['settled', 'waived', 'cancelled'].includes(s.paymentPlan.status)
   );
   const hasPaymentPlanOverdue = openPaymentPlans.some(
-    (s) => s.paymentPlan.status === 'overdue' || s.paymentPlan.restriction?.blockedForPayment
+    (s) => s.paymentPlan.status === 'overdue'
+      || (s.paymentPlan.mode === 'deposit'
+        && s.paymentPlan.deposit?.settleBy
+        && new Date(s.paymentPlan.deposit.settleBy) <= now
+        && Number(s.paymentPlan.balanceDue) > 0)
   );
   const hasOpenPaymentPlan = openPaymentPlans.some(
-    (s) => s.paymentPlan.status === 'active' && Number(s.paymentPlan.balanceDue) > 0
+    (s) => Number(s.paymentPlan.balanceDue) > 0
   );
+  const managePlanSub = openPaymentPlans[openPaymentPlans.length - 1]
+    || (activeSub?.paymentPlan && ['deposit', 'installments'].includes(activeSub.paymentPlan.mode)
+      ? activeSub
+      : null);
   const canManagePaymentPlan = canManageDeposit
-    && activeSub?.paymentPlan
-    && ['deposit', 'installments'].includes(activeSub.paymentPlan.mode)
-    && !['settled', 'waived', 'cancelled'].includes(activeSub.paymentPlan.status);
+    && managePlanSub?.paymentPlan
+    && ['deposit', 'installments'].includes(managePlanSub.paymentPlan.mode)
+    && !['settled', 'waived', 'cancelled'].includes(managePlanSub.paymentPlan.status);
 
   // Find upcoming/scheduled package (start date is in the future)
   const upcomingSub = subs.find(s => !isClosedSubscription(s) && new Date(s.startDate) > now);
@@ -1010,12 +1031,12 @@ function PackagesContent({ member, user, onRefresh }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {hasPaymentPlanOverdue && (
         <Alert type="danger">
-          {t('Package payment is overdue. Check-in is blocked until the remaining balance is settled.')}
+          {t('Late on 2nd deposit. Package cannot be used until the remaining balance is settled.')}
         </Alert>
       )}
       {hasOpenPaymentPlan && !hasPaymentPlanOverdue && (
         <Alert type="warning">
-          {t('This member has an open package payment balance. Settle before the due date to avoid a hard stop.')}
+          {t('Package is not usable until the 2nd deposit is paid. Start date will be the day the package is fully settled.')}
         </Alert>
       )}
 
@@ -1060,7 +1081,9 @@ function PackagesContent({ member, user, onRefresh }) {
         <CardHeader title={activeSubs.length > 1 ? t('Active Packages ({count})', { count: activeSubs.length }) : t('Active Package')}>
           <div data-walkthrough="package-actions" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             {canRefund && (member.subscriptions?.length ?? 0) > 0 && !lastSaleForfeited && !lastSaleTransferred && (
-              <Btn variant="outline" size="xs" onClick={() => setShowRefundModal(true)}><Banknote size={14} aria-hidden /> {t('Refund')}</Btn>
+              <span data-walkthrough="refund-package-btn">
+                <Btn variant="outline" size="xs" onClick={() => setShowRefundModal(true)}><Banknote size={14} aria-hidden /> {t('Refund')}</Btn>
+              </span>
             )}
             {canTransfer && activeSub && !activeSub.sharedGroupId && member.status !== 'frozen' && !member.isBlocked && (
               <span data-walkthrough="transfer-package-btn">
@@ -1073,17 +1096,19 @@ function PackagesContent({ member, user, onRefresh }) {
               </span>
             )}
             {canUpgrade && (
-              <Btn variant="outline" size="xs" onClick={() => { setPackageMode('upgrade'); setShowAddPackage(true); }}>{t('Upgrade')}</Btn>
+              <span data-walkthrough="upgrade-package-btn">
+                <Btn variant="outline" size="xs" onClick={() => { setPackageMode('upgrade'); setShowAddPackage(true); }}>{t('Upgrade')}</Btn>
+              </span>
             )}
-            {canManagePaymentPlan && (
+            {canManagePaymentPlan && managePlanSub && (
               <span data-walkthrough="settle-payment-plan-btn">
                 <Btn
                   variant="outline"
                   size="xs"
                   disabled={actionLoading}
-                  onClick={() => setSettlementSub(activeSub)}
+                  onClick={() => setSettlementSub(managePlanSub)}
                 >
-                  {activeSub.paymentPlan.mode === 'installments' ? t('Manage installments') : t('Settle payment plan')}
+                  {managePlanSub.paymentPlan.mode === 'installments' ? t('Manage installments') : t('Settle 2nd deposit')}
                 </Btn>
               </span>
             )}
@@ -1359,6 +1384,7 @@ function PackagesContent({ member, user, onRefresh }) {
           </Btn>
         </>}
       >
+        <div data-walkthrough="refund-package-form">
         <p style={{ fontSize: 13, color: 'var(--t3)', marginBottom: 14, lineHeight: 1.6 }}>
           {t('Any amount cancels the last package. If an earlier package still covers today, the member stays active. Otherwise they become expired, or guest when this was their only package. Another refund on the same sale only returns money still left.')}
         </p>
@@ -1392,6 +1418,7 @@ function PackagesContent({ member, user, onRefresh }) {
         <Input label={t('Reason (optional)')}
           value={refundReason} onChange={e => setRefundReason(e.target.value)}
           placeholder={t('e.g. Member cancelled')} />
+        </div>
       </Modal>
 
       <Modal open={showCancelModal} onClose={() => !cancelling && setShowCancelModal(false)} title={t('Cancel package')} size="sm"
@@ -1517,6 +1544,7 @@ function requestToForm(request) {
     reason: request.reason ?? '',
     paymentMode: plan?.mode === 'installments' || plan?.mode === 'deposit' ? plan.mode : 'full',
     settleBy: plan?.deposit?.settleBy ? toLocalDateString(plan.deposit.settleBy) : '',
+    depositPaidAt: plan?.deposit?.initialPaidAt ? toLocalDateString(plan.deposit.initialPaidAt) : '',
     depositPercent: plan?.deposit?.initialPercent != null ? String(plan.deposit.initialPercent) : '',
     paymentMethod: plan?.method || 'cash',
     installmentDueMode: plan?.installmentScheduleMeta?.dueMode || 'equal_splits',
@@ -1651,12 +1679,20 @@ function PackageFormFields({ form, set, readOnly, makeException, allEditable, lo
         </Select>
       )}
       {form.paymentMode === 'deposit' && !readOnly && set && (
-        <DatePicker
-          label={t('Settle by')}
-          value={form.settleBy || ''}
-          onChange={(e) => set('settleBy', e.target.value)}
-          hint={t('Hard stop on this date — check-in blocks if unpaid. Zero deposit is not allowed.')}
-        />
+        <>
+          <DatePicker
+            label={t('1st deposit date')}
+            value={form.depositPaidAt || ''}
+            onChange={(e) => set('depositPaidAt', e.target.value)}
+            hint={t('Date the first deposit was collected. Defaults to today if left blank.')}
+          />
+          <DatePicker
+            label={t('Expected 2nd deposit')}
+            value={form.settleBy || ''}
+            onChange={(e) => set('settleBy', e.target.value)}
+            hint={t('If unpaid after this date the member is marked late. Package starts only when the 2nd deposit is paid.')}
+          />
+        </>
       )}
       {!readOnly && set && (
         <Select
@@ -1774,7 +1810,23 @@ function PackageFormFields({ form, set, readOnly, makeException, allEditable, lo
       <Input label={t('Freeze Limit (days)')} type="number" value={form.freezeLimitDays} onChange={e => set?.('freezeLimitDays', e.target.value)} disabled={fieldDisabled('freezeLimitDays')} readOnly={readOnly} />
       <Input label={t('Invitation Slots')} type="number" value={form.invitationLimit} onChange={e => set?.('invitationLimit', e.target.value)} disabled={fieldDisabled('invitationLimit')} readOnly={readOnly} />
       <Input label={t('Renewal Discount %')} type="number" min="0" max="100" value={form.renewalDiscountPercent} onChange={e => set?.('renewalDiscountPercent', e.target.value)} disabled={fieldDisabled('renewalDiscountPercent')} readOnly={readOnly} />
-      <Input label={t('Start Date')} type="date" value={form.startDate} onChange={e => set?.('startDate', e.target.value)} hint={lockStartDate ? t('Upgrade starts today. The current package keeps its end date and price.') : allEditable && !showEndDate ? t('Defaults to current package end date if active, otherwise today') : undefined} disabled={lockStartDate || fieldDisabled('startDate')} readOnly={readOnly || lockStartDate} />
+      <Input
+        label={t('Start Date')}
+        type="date"
+        value={form.startDate}
+        onChange={e => set?.('startDate', e.target.value)}
+        hint={
+          form.paymentMode === 'deposit'
+            ? t('Ignored for deposits — package starts on the actual 2nd deposit payment date.')
+            : lockStartDate
+              ? t('Upgrade starts today. The current package keeps its end date and price.')
+              : allEditable && !showEndDate
+                ? t('Defaults to current package end date if active, otherwise today')
+                : undefined
+        }
+        disabled={lockStartDate || fieldDisabled('startDate') || form.paymentMode === 'deposit'}
+        readOnly={readOnly || lockStartDate || form.paymentMode === 'deposit'}
+      />
       {showEndDate && (
         <Input
           label={t('End Date')}
@@ -2131,7 +2183,11 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       return;
     }
     if (form.paymentMode === 'deposit' && !form.settleBy) {
-      toast.error(t('Deposit requires a settle-by date.'));
+      toast.error(t('Deposit requires an expected 2nd deposit date.'));
+      return;
+    }
+    if (form.paymentMode === 'deposit' && form.depositPaidAt && isNaN(Date.parse(form.depositPaidAt))) {
+      toast.error(t('Invalid first deposit date.'));
       return;
     }
     const installmentError = validateInstallmentForm(form, t);
@@ -2230,7 +2286,11 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       return;
     }
     if (form.paymentMode === 'deposit' && !form.settleBy) {
-      toast.error(t('Deposit requires a settle-by date.'));
+      toast.error(t('Deposit requires an expected 2nd deposit date.'));
+      return;
+    }
+    if (form.paymentMode === 'deposit' && form.depositPaidAt && isNaN(Date.parse(form.depositPaidAt))) {
+      toast.error(t('Invalid first deposit date.'));
       return;
     }
     if (form.paymentMode === 'installments' && !(Number(form.pricePaid) > 0)) {
@@ -2481,7 +2541,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
 
       {form.basePackageId && (
         <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ padding: '12px 14px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8 }}>
+          <div data-walkthrough="package-make-exception" style={{ padding: '12px 14px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 8 }}>
             <Switch
               label={t('Make Exception')}
               hint={

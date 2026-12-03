@@ -466,6 +466,7 @@ function buildDepositPaymentPlan({
         deposit: {
             initialPaid: paid,
             initialPercent: pct || null,
+            initialPaidAt: now,
             settleBy: settle.settleBy,
             settleByMode: settle.settleByMode,
             periodDays: settle.periodDays,
@@ -477,7 +478,7 @@ function buildDepositPaymentPlan({
             kind: "deposit_initial",
             installmentIndex: null,
             recordedBy,
-            note: "Initial deposit",
+            note: "Initial (1st) deposit",
         }],
         restriction: {
             blockedForPayment: false,
@@ -501,7 +502,18 @@ function findOverdueInstallment(plan, now = new Date()) {
     return null;
 }
 
-/** Member deposit overdue = hard stop on settleBy (no member +14d grace). */
+/** Open deposit with remaining balance (package must not start / be usable yet). */
+function isMemberDepositUnsettled(subscription) {
+    const plan = subscription?.paymentPlan;
+    if (!plan || plan.mode !== "deposit") return false;
+    if (plan.status === "settled" || plan.status === "waived" || plan.status === "cancelled") return false;
+    return (Number(plan.balanceDue) || 0) > 0.001;
+}
+
+/**
+ * Member deposit late = past expected 2nd deposit (settleBy) with balance still due.
+ * No member +14d grace.
+ */
 function isMemberDepositOverdue(subscription, now = new Date()) {
     const plan = subscription?.paymentPlan;
     if (!plan || plan.mode !== "deposit") return false;
@@ -520,11 +532,15 @@ function isMemberInstallmentOverdue(subscription, now = new Date()) {
     return Boolean(findOverdueInstallment(plan, now));
 }
 
+/**
+ * Check-in / access blocked when deposit is not fully settled (even before the
+ * expected 2nd-deposit date), or when an installment is overdue.
+ */
 function isMemberPaymentBlocked(subscription, now = new Date()) {
     const plan = effectivePaymentPlan(subscription);
     if (plan.restriction?.blockedForPayment) return true;
     if (plan.status === "overdue") return true;
-    if (isMemberDepositOverdue(subscription, now)) return true;
+    if (isMemberDepositUnsettled(subscription)) return true;
     if (isMemberInstallmentOverdue(subscription, now)) return true;
     return false;
 }
@@ -616,6 +632,7 @@ function settleDeposit(subscription, {
     method = null,
     recordedBy = null,
     now = new Date(),
+    paidAt = null,
     note = null,
 } = {}) {
     const plan = subscription?.paymentPlan;
@@ -628,6 +645,17 @@ function settleDeposit(subscription, {
         return plan;
     }
 
+    let paymentAt = now;
+    if (paidAt) {
+        paymentAt = new Date(paidAt);
+        if (Number.isNaN(paymentAt.getTime())) {
+            const error = new Error("Invalid payment date");
+            error.statusCode = 400;
+            error.code = "INVALID_PAYMENT_DATE";
+            throw error;
+        }
+    }
+
     const cash = roundMoney(Number(amountPaid) || 0);
     if (cash > 0) {
         const paymentMethod = normalizePaymentMethod(method, { required: true });
@@ -635,13 +663,13 @@ function settleDeposit(subscription, {
         plan.balanceDue = roundMoney(Math.max(0, (Number(plan.listPrice) || 0) - plan.amountPaidTotal));
         plan.payments = Array.isArray(plan.payments) ? plan.payments : [];
         plan.payments.push({
-            at: now,
+            at: paymentAt,
             amount: cash,
             method: paymentMethod,
             kind: "deposit_settlement",
             installmentIndex: null,
             recordedBy,
-            note: note || "Deposit settlement",
+            note: note || "2nd deposit settlement",
         });
     }
 
@@ -935,10 +963,10 @@ function formatDueLabel(value, fallback) {
  * Stable API shape for check-in payment blocks so the client can localize via errorCatalog.
  * English `message` remains for logs / unknown clients; `code` + `details.dueDate` drive i18n.
  */
-function paymentBlockedPayload(subscription) {
+function paymentBlockedPayload(subscription, now = new Date()) {
     const plan = subscription?.paymentPlan;
     if (plan?.mode === "installments") {
-        const row = findOverdueInstallment(plan) || (plan.installments || []).find((r) => r.status === "overdue");
+        const row = findOverdueInstallment(plan, now) || (plan.installments || []).find((r) => r.status === "overdue");
         const dueDate = formatDueLabel(row?.dueAt, "the installment due date");
         return {
             code: "PACKAGE_INSTALLMENT_OVERDUE",
@@ -946,16 +974,61 @@ function paymentBlockedPayload(subscription) {
             details: { kind: "installments", dueDate },
         };
     }
-    const dueDate = formatDueLabel(plan?.deposit?.settleBy, "the settle-by date");
+    const dueDate = formatDueLabel(plan?.deposit?.settleBy, "the expected 2nd deposit date");
+    if (isMemberDepositOverdue(subscription, now)) {
+        return {
+            code: "PACKAGE_DEPOSIT_OVERDUE",
+            message: `Cannot check in — package 2nd deposit is late (expected ${dueDate}). Settle the remaining balance to start the package.`,
+            details: { kind: "deposit", dueDate, late: true },
+        };
+    }
     return {
-        code: "PACKAGE_DEPOSIT_OVERDUE",
-        message: `Cannot check in — package deposit is overdue (due ${dueDate}). Settle the remaining balance to restore access.`,
-        details: { kind: "deposit", dueDate },
+        code: "PACKAGE_DEPOSIT_UNSETTLED",
+        message: `Cannot check in — package deposit is not fully settled${dueDate && dueDate !== "the expected 2nd deposit date" ? ` (2nd deposit expected by ${dueDate})` : ""}. Pay the remaining balance to start the package.`,
+        details: { kind: "deposit", dueDate: dueDate === "the expected 2nd deposit date" ? null : dueDate, late: false },
     };
 }
 
-function paymentBlockedMessage(subscription) {
-    return paymentBlockedPayload(subscription).message;
+/**
+ * When a deposit plan becomes fully settled/waived, package window starts on the
+ * actual 2nd-deposit payment date (settledAt).
+ */
+function applyDepositSettlementStart(subscription, {
+    settledAt = new Date(),
+    calcEndDate,
+    resolveSharedEndDate = null,
+} = {}) {
+    if (!subscription) return null;
+    const start = new Date(settledAt);
+    if (Number.isNaN(start.getTime())) {
+        const error = new Error("Invalid settlement date");
+        error.statusCode = 400;
+        error.code = "INVALID_SETTLEMENT_DATE";
+        throw error;
+    }
+    const terms = subscription.packageSnapshot
+        || (subscription.package && typeof subscription.package === "object" ? subscription.package : null);
+    const duration = terms?.duration;
+    if (typeof calcEndDate !== "function" || !duration) {
+        const error = new Error("Package duration is required to start the deposit package");
+        error.statusCode = 400;
+        error.code = "DURATION_REQUIRED";
+        throw error;
+    }
+    let endDate = calcEndDate(start, duration);
+    if (typeof resolveSharedEndDate === "function") {
+        endDate = resolveSharedEndDate({ startDate: start, fullEndDate: endDate }) || endDate;
+    }
+    subscription.startDate = start;
+    subscription.endDate = endDate;
+    if (subscription.subscriptionStatus === "expired") {
+        subscription.subscriptionStatus = "active";
+    }
+    return { startDate: start, endDate };
+}
+
+function paymentBlockedMessage(subscription, now = new Date()) {
+    return paymentBlockedPayload(subscription, now).message;
 }
 
 function currentInstallment(subscription, now = new Date()) {
@@ -979,6 +1052,7 @@ module.exports = {
     buildFullPaymentPlan,
     buildInstallmentPaymentPlan,
     buildDepositPaymentPlan,
+    isMemberDepositUnsettled,
     isMemberDepositOverdue,
     isMemberInstallmentOverdue,
     isMemberPaymentBlocked,
@@ -995,4 +1069,5 @@ module.exports = {
     markPaymentPlanOverdue,
     paymentBlockedMessage,
     paymentBlockedPayload,
+    applyDepositSettlementStart,
 };

@@ -238,9 +238,16 @@ export const ERROR_MESSAGES = {
     primaryAction: { label: tr("Grant Permission"), action: "request_camera" },
   },
   PACKAGE_DEPOSIT_OVERDUE: {
-    title: tr("Package payment overdue"),
-    message: tr("Cannot check in — package deposit is overdue (due {dueDate}). Settle the remaining balance to restore access."),
+    title: tr("Late on 2nd deposit"),
+    message: tr("Cannot check in — package 2nd deposit is late (expected {dueDate}). Settle the remaining balance to start the package."),
     severity: "danger",
+    presentation: "toast",
+    preferCatalog: true,
+  },
+  PACKAGE_DEPOSIT_UNSETTLED: {
+    title: tr("Deposit not settled"),
+    message: tr("Cannot check in — package deposit is not fully settled. Pay the remaining balance to start the package."),
+    severity: "warning",
     presentation: "toast",
     preferCatalog: true,
   },

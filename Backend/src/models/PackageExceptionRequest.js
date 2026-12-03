@@ -84,6 +84,7 @@ const packageExceptionRequestSchema = new mongoose.Schema({
         deposit: {
             initialPaid: { type: Number, default: null },
             initialPercent: { type: Number, default: null },
+            initialPaidAt: { type: Date, default: null },
             settleBy: { type: Date, default: null },
             settleByMode: { type: String, enum: ["date", "period_days"], default: "date" },
             periodDays: { type: Number, default: null },

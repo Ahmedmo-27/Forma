@@ -107,6 +107,7 @@ const {
     validateNoOverlappingSubscription,
     resolveNextPackageStart,
     closeRefundedSubscription,
+    settleMembershipAfterPackageClose,
     findActiveSubscription,
     findActiveSubscriptions,
     currentPackageSubscription,
@@ -332,31 +333,9 @@ function finiteNumber(value) {
     return Number.isFinite(amount) ? amount : null;
 }
 
-function endOpenFreezes(member, at, userId) {
-    for (const freeze of member.freeze || []) {
-        if (!freeze.endedBy && new Date(freeze.endDate) > at) {
-            freeze.endDate = at;
-            freeze.endedBy = userId;
-        }
-    }
-}
-
 /** After the latest sale is voided, keep a package that still covers today. */
 function settleMembershipAfterPackageRefund(member, now, userId) {
-    if (findActiveSubscription(member.subscriptions, now)) {
-        member.status = "active";
-        member.isMember = true;
-        return;
-    }
-
-    if ((member.subscriptions || []).length <= 1) {
-        member.status = "guest";
-        member.isMember = false;
-    } else {
-        member.status = "expired";
-        member.isMember = true;
-    }
-    endOpenFreezes(member, now, userId);
+    settleMembershipAfterPackageClose(member, now, userId);
 }
 
 const refId = (value) => {
@@ -2613,6 +2592,13 @@ const assignPackage = async (req, res) => {
         let builtPaymentPlan = undefined;
         if (paymentMode === "deposit") {
             try {
+                const initialPaidAtRaw = paymentPlanInput?.deposit?.initialPaidAt;
+                const initialPaidAt = initialPaidAtRaw
+                    ? new Date(initialPaidAtRaw)
+                    : now;
+                if (Number.isNaN(initialPaidAt.getTime())) {
+                    return res.status(400).json({ message: "Invalid first deposit date" });
+                }
                 builtPaymentPlan = buildDepositPaymentPlan({
                     listPrice: paymentPlanInput?.listPrice ?? terms.price,
                     amountPaid: paymentPlanInput?.deposit?.initialPaid ?? pricePaid,
@@ -2622,6 +2608,7 @@ const assignPackage = async (req, res) => {
                     periodDays: paymentPlanInput?.deposit?.periodDays,
                     method: paymentPlanInput?.method,
                     recordedBy: req.user.id,
+                    now: initialPaidAt,
                 });
             } catch (planErr) {
                 return res.status(planErr.statusCode || 400).json({
@@ -2769,7 +2756,11 @@ const assignPackage = async (req, res) => {
         const cashPaid = builtPaymentPlan
             ? Number(builtPaymentPlan.amountPaidTotal)
             : Number(pricePaid);
-        const startsNowOrPast = start <= new Date();
+        // Deposit packages only become usable after the 2nd deposit settles.
+        const depositPending = builtPaymentPlan?.mode === "deposit"
+            && !["settled", "waived"].includes(builtPaymentPlan.status)
+            && (Number(builtPaymentPlan.balanceDue) || 0) > 0.001;
+        const startsNowOrPast = !depositPending && start <= new Date();
         const assignmentLabel = upgrading ? "upgraded" : "assigned";
         const snapshot = buildPackageSnapshot({
             ...snapshotSource,
@@ -4053,6 +4044,8 @@ const refund = async (req, res) => {
             now: refundAt,
             cancelReason: reason || "refunded",
             skipMemberId: member._id,
+            markRefunded: true,
+            clawbackFreePt: firstRefund,
         });
 
         settleMembershipAfterPackageRefund(member, refundAt, req.user.id);
@@ -4154,6 +4147,7 @@ const cancelPackage = async (req, res) => {
             now,
             cancelReason: reason,
             skipMemberId: member._id,
+            clawbackFreePt: true,
         });
 
         settleMembershipAfterPackageRefund(member, now, req.user.id);
@@ -4836,6 +4830,7 @@ const settleMemberDeposit = async (req, res) => {
             note,
             installmentIndex,
             method,
+            paidAt,
         } = req.body || {};
         const cash = Number(amountPaid) || 0;
         if (cash <= 0 && !waiveRemainder) {
@@ -4852,10 +4847,19 @@ const settleMemberDeposit = async (req, res) => {
         const sub = findSubscriptionOnMember(memberDoc, req.params.subscriptionId);
         if (!sub) return res.status(404).json({ message: "Subscription not found" });
 
+        const wasOpenDeposit = sub.paymentPlan?.mode === "deposit"
+            && !["settled", "waived", "cancelled"].includes(sub.paymentPlan?.status);
+
         const {
             settleDeposit,
             recordInstallmentPayment,
+            applyDepositSettlementStart,
         } = require("../services/billing/memberPaymentPlan");
+        const paymentMoment = paidAt ? new Date(paidAt) : new Date();
+        if (paidAt && Number.isNaN(paymentMoment.getTime())) {
+            return res.status(400).json({ message: "Invalid payment date" });
+        }
+
         try {
             if (sub.paymentPlan?.mode === "installments") {
                 recordInstallmentPayment(sub, {
@@ -4865,6 +4869,7 @@ const settleMemberDeposit = async (req, res) => {
                     method,
                     recordedBy: req.user.id,
                     note,
+                    now: paymentMoment,
                 });
             } else {
                 settleDeposit(sub, {
@@ -4873,6 +4878,8 @@ const settleMemberDeposit = async (req, res) => {
                     method,
                     recordedBy: req.user.id,
                     note,
+                    paidAt: paymentMoment,
+                    now: paymentMoment,
                 });
             }
         } catch (err) {
@@ -4884,19 +4891,87 @@ const settleMemberDeposit = async (req, res) => {
             sub.pricePaid = Number(sub.paymentPlan.amountPaidTotal) || (Number(sub.pricePaid) + cash);
         }
 
+        // Deposit packages start only when fully settled — start date = 2nd deposit payment date.
+        const depositJustSettled = wasOpenDeposit
+            && ["settled", "waived"].includes(sub.paymentPlan?.status);
+        if (depositJustSettled) {
+            try {
+                const terms = sub.packageSnapshot
+                    || (sub.package && typeof sub.package === "object" ? sub.package : null);
+                applyDepositSettlementStart(sub, {
+                    settledAt: paymentMoment,
+                    calcEndDate,
+                    resolveSharedEndDate: ({ startDate: s, fullEndDate }) => resolveSharedSaleEndDate({
+                        startDate: s,
+                        fullEndDate,
+                        wantsShared: Boolean(sub.sharedGroupId),
+                        accessType: terms?.accessType,
+                        sharedMemberCount: terms?.sharedMemberCount || 2,
+                    }),
+                });
+                memberDoc.isMember = true;
+                if (new Date(sub.startDate) <= new Date()) {
+                    memberDoc.status = "active";
+                    memberDoc.freezeDaysUsed = 0;
+                    memberDoc.invitationsUsed = 0;
+                }
+                if (sub.sharedGroupId) {
+                    const SharedPackageGroup = require("../models/SharedPackageGroup");
+                    const Member = require("../models/Member");
+                    const group = await SharedPackageGroup.findById(sub.sharedGroupId);
+                    if (group) {
+                        group.startDate = sub.startDate;
+                        group.endDate = sub.endDate;
+                        if (group.subscriptionStatus === "expired") {
+                            group.subscriptionStatus = "active";
+                        }
+                        await group.save();
+                        for (const holder of group.holders || []) {
+                            if (String(holder.member) === String(memberDoc._id)) continue;
+                            const partner = await Member.findById(holder.member);
+                            if (!partner) continue;
+                            const partnerSub = (partner.subscriptions || []).find(
+                                (row) => String(row.subscriptionId) === String(holder.subscriptionId)
+                                    || (row.sharedGroupId && String(row.sharedGroupId) === String(group._id))
+                            );
+                            if (!partnerSub) continue;
+                            partnerSub.startDate = sub.startDate;
+                            partnerSub.endDate = sub.endDate;
+                            if (partnerSub.subscriptionStatus === "expired") {
+                                partnerSub.subscriptionStatus = "active";
+                            }
+                            partner.isMember = true;
+                            if (new Date(sub.startDate) <= new Date()) {
+                                partner.status = "active";
+                            }
+                            partner.markModified("subscriptions");
+                            await partner.save();
+                        }
+                    }
+                }
+            } catch (err) {
+                return res.status(err.statusCode || 400).json({ code: err.code, message: err.message });
+            }
+        }
+
         clearPaymentPlanAlert(memberDoc, sub);
 
         const modeLabel = sub.paymentPlan?.mode === "installments" ? "Installment" : "Deposit";
+        const startNote = depositJustSettled
+            ? ` · package started ${new Date(sub.startDate).toISOString().slice(0, 10)}`
+            : "";
         memberDoc.userlog.push({
             type: "other",
             text: waiveRemainder && cash <= 0
-                ? `${modeLabel} remainder waived`
-                : `${modeLabel} payment recorded${cash > 0 ? ` (+${cash} collected)` : ""}${waiveRemainder ? " (remainder waived)" : ""}`,
+                ? `${modeLabel} remainder waived${startNote}`
+                : `${modeLabel} payment recorded${cash > 0 ? ` (+${cash} collected)` : ""}${waiveRemainder ? " (remainder waived)" : ""}${startNote}`,
             createdBy: req.user.id,
         });
         await memberDoc.save();
         res.json({
-            message: `${modeLabel} payment recorded`,
+            message: depositJustSettled
+                ? `${modeLabel} settled — package started`
+                : `${modeLabel} payment recorded`,
             subscription: sub,
             member: memberDoc,
         });

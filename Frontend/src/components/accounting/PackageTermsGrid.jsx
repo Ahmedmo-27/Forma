@@ -128,12 +128,29 @@ export default function PackageTermsGrid({ data, title, showEndDate = false }) {
             value={num(plan.balanceDue ?? 0)}
           />
         )}
+        {plan?.mode === 'deposit' && plan?.deposit?.settleBy && (
+          <DetailRow
+            label={t('Expected 2nd deposit')}
+            value={fmtDate(plan.deposit.settleBy)}
+          />
+        )}
+        {plan?.mode === 'deposit' && plan?.status === 'overdue' && (
+          <DetailRow label={t('Deposit status')} value={t('Late on 2nd deposit')} />
+        )}
         <DetailRow label={t('Discount %')} value={discountPercent ? `${discountPercent}%` : '0%'} />
         <DetailRow label={t('Freeze Limit')} value={t('{count} days', { count: freezeLimitDays ?? 0 })} />
         <DetailRow label={t('Invitation Slots')} value={invitationLimit ?? 0} />
         <DetailRow label={t('Renewal Discount')} value={renewalDiscountPercent ? `${renewalDiscountPercent}%` : t('None')} />
         <DetailRow label={t('Start Date')} value={startDate ? fmtDate(startDate) : t('Today')} />
         {showEndDate && endDate && <DetailRow label={t('End Date')} value={fmtDate(endDate)} />}
+        {(data.isShared || pkg?.isShared) && (
+          <DetailRow
+            label={t('Shared')}
+            value={t('Yes — {count} members', {
+              count: data.sharedMemberCount ?? pkg?.sharedMemberCount ?? (Array.isArray(data.sharedMembers) ? data.sharedMembers.length + 1 : 2),
+            })}
+          />
+        )}
         {data.isRenewal != null && (
           <DetailRow label={t('Type')} value={data.isRenewal ? t('Renewal') : t('New subscription')} />
         )}

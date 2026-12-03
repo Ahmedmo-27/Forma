@@ -68,6 +68,7 @@ export default function PaymentPlanSettlementModal({
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState('cash');
   const [note, setNote] = useState('');
+  const [paidAt, setPaidAt] = useState('');
   const [waiveRemainder, setWaiveRemainder] = useState(false);
   const [extendDate, setExtendDate] = useState('');
   const [agreedAmount, setAgreedAmount] = useState('');
@@ -75,12 +76,21 @@ export default function PaymentPlanSettlementModal({
   const [terminateReason, setTerminateReason] = useState('');
   const [loading, setLoading] = useState(false);
 
+  const isLateOnSecondDeposit = !isInstallments
+    && plan
+    && Number(plan.balanceDue) > 0
+    && (
+      plan.status === 'overdue'
+      || (plan.deposit?.settleBy && new Date(plan.deposit.settleBy) <= new Date())
+    );
+
   useEffect(() => {
     if (!open) return;
     setTab('pay');
     setAmount(String(isInstallments ? (currentOwed || '') : (remaining || '')));
     setMethod('cash');
     setNote('');
+    setPaidAt(new Date().toISOString().slice(0, 10));
     setWaiveRemainder(false);
     setExtendDate('');
     setAgreedAmount(current ? String(current.agreedAmount ?? '') : '');
@@ -110,8 +120,13 @@ export default function PaymentPlanSettlementModal({
         method: cash > 0 ? method : undefined,
         note: note.trim() || undefined,
         installmentIndex: current?.index,
+        paidAt: paidAt || undefined,
       });
-      toast.success(isInstallments ? t('Payment recorded.') : t('Deposit settled.'));
+      toast.success(isInstallments
+        ? t('Payment recorded.')
+        : (cash >= remaining || waiveRemainder
+          ? t('2nd deposit settled. Package started.')
+          : t('Deposit payment recorded.')));
       onSuccess?.();
       onClose?.();
     } catch (e) {
@@ -196,7 +211,7 @@ export default function PaymentPlanSettlementModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={isInstallments ? t('Installment settlement') : t('Deposit settlement')}
+      title={isInstallments ? t('Installment settlement') : t('2nd deposit settlement')}
       size="lg"
       footer={(
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
@@ -219,9 +234,14 @@ export default function PaymentPlanSettlementModal({
       )}
     >
       <div data-walkthrough="settle-payment-plan-form">
-      {(plan.status === 'overdue' || plan.restriction?.blockedForPayment) && (
+      {isLateOnSecondDeposit && (
         <Alert type="danger">
-          {t('Package payment is overdue. Check-in is blocked until the remaining balance is settled.')}
+          {t('Late on 2nd deposit. Package cannot be used until the remaining balance is settled.')}
+        </Alert>
+      )}
+      {!isInstallments && !isLateOnSecondDeposit && remaining > 0 && (
+        <Alert type="warning">
+          {t('Package is not usable until the 2nd deposit is paid. Start date will be the payment date below.')}
         </Alert>
       )}
 
@@ -229,9 +249,18 @@ export default function PaymentPlanSettlementModal({
         <div><strong>{t('List price')}:</strong> {money(plan.listPrice ?? 0)}</div>
         <div><strong>{t('Cash collected')}:</strong> {money(plan.amountPaidTotal ?? 0)}</div>
         <div><strong>{t('Balance due')}:</strong> {money(remaining)}</div>
-        <div><strong>{t('Status')}:</strong> {planStatusLabel(t, plan.status)}</div>
+        <div>
+          <strong>{t('Status')}:</strong>{' '}
+          {isLateOnSecondDeposit ? t('Late on 2nd deposit') : planStatusLabel(t, plan.status)}
+        </div>
+        {!isInstallments && (plan.deposit?.initialPaidAt || plan.payments?.find((p) => p.kind === 'deposit_initial')?.at) && (
+          <div>
+            <strong>{t('1st deposit date')}:</strong>{' '}
+            {fmtDate(plan.deposit?.initialPaidAt || plan.payments.find((p) => p.kind === 'deposit_initial')?.at)}
+          </div>
+        )}
         {!isInstallments && plan.deposit?.settleBy && (
-          <div><strong>{t('Settle by')}:</strong> {fmtDate(plan.deposit.settleBy)}</div>
+          <div><strong>{t('Expected 2nd deposit')}:</strong> {fmtDate(plan.deposit.settleBy)}</div>
         )}
         {isInstallments && current && (
           <div style={{
@@ -332,7 +361,16 @@ export default function PaymentPlanSettlementModal({
             onChange={(e) => setAmount(e.target.value)}
             hint={isInstallments
               ? t('May be more or less than the agreed installment — surplus rolls forward.')
-              : t('Cash collected now. Revenue = cash only.')}
+              : t('Cash collected for the 2nd deposit. When balance hits zero the package starts on the payment date.')}
+          />
+          <Input
+            label={isInstallments ? t('Payment date') : t('2nd deposit payment date')}
+            type="date"
+            value={paidAt}
+            onChange={(e) => setPaidAt(e.target.value)}
+            hint={!isInstallments
+              ? t('Becomes the package start date when the deposit is fully settled.')
+              : undefined}
           />
           <Select
             label={t('Payment method')}
@@ -363,11 +401,11 @@ export default function PaymentPlanSettlementModal({
 
       {tab === 'extend' && (
         <Input
-          label={isInstallments ? t('New installment due date') : t('New settle-by date')}
+          label={isInstallments ? t('New installment due date') : t('New expected 2nd deposit date')}
           type="date"
           value={extendDate}
           onChange={(e) => setExtendDate(e.target.value)}
-          hint={t('Hard stop moves to this date. Check-in unblocks if previously overdue.')}
+          hint={t('Moves the expected 2nd deposit date. Clears the late flag if previously overdue.')}
         />
       )}
 
