@@ -23,6 +23,7 @@ const {
     invitationSchema,
     assignPackageSchema,
     updateSubscriptionSchema,
+    reviewSubscriptionSchema,
     recordPaymentPlanPaymentSchema,
     adjustInstallmentSchema,
     blockMemberSchema,
@@ -53,6 +54,7 @@ const {
     switchCoach,
     assignPackage,
     updateSubscription,
+    reviewSubscription,
     extendDepositSettleBy,
     settleMemberDeposit,
     adjustMemberInstallment,
@@ -158,6 +160,21 @@ router.patch(
     validate(updateSubscriptionSchema),
     autoInvalidate(["members", "revenue", "contracts"]),
     updateSubscription
+);
+router.post(
+    "/:memberId/subscriptions/:subscriptionId/review",
+    protect,
+    allowAnyFeature(
+        ["packages", "contracts", "package_approvals"],
+        "Owner",
+        "General Manager",
+        "Sales Manager",
+        "Accountant"
+    ),
+    requireFeature("packages"),
+    validate(reviewSubscriptionSchema),
+    autoInvalidate(["members", "revenue", "contracts"]),
+    reviewSubscription
 );
 // Payment-plan settle/extend: package managers (packages) + accountants (refunds).
 const paymentPlanAccess = allowAnyFeature(

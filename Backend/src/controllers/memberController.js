@@ -118,6 +118,8 @@ const {
     currentPackageSubscription,
     latestOpenSubscription,
     isClosedSubscription,
+    getReviewStatus,
+    isUnderReview,
     isForfeitedCancellation,
     isTransferredAway,
     isSessionPackage,
@@ -3133,6 +3135,7 @@ const assignPackage = async (req, res) => {
                 discountPercent: Number(discountPercent) || 0,
                 sessionsUsed: 0,
                 subscriptionStatus: "active",
+                reviewStatus: "under_review",
                 isRenewal: hadSubscription,
                 isUpgrade: upgrading,
                 createdBy: req.user.id,
@@ -3518,6 +3521,163 @@ const updateSubscription = async (req, res) => {
         });
 
         res.status(200).json({ message: "Package updated successfully", member });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+/** Managerial accept/deny after a package is already on the member. */
+const reviewSubscription = async (req, res) => {
+    try {
+        const { decision, reason } = req.body;
+        const reviewReason = String(reason || "").trim() || null;
+
+        const memberDoc = await findMember(req.params.memberId);
+        if (!memberDoc) {
+            return res.status(404).json({ message: "Member not found" });
+        }
+        const memberForbidden = forbidIfOutOfLocationScope(req, memberDoc);
+        if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
+        const member = memberDoc;
+
+        const ref = String(req.params.subscriptionId);
+        const sub = (member.subscriptions || []).find(
+            (s) => String(s._id) === ref || (s.subscriptionId != null && String(s.subscriptionId) === ref)
+        );
+        if (!sub) {
+            return res.status(404).json({ message: "Subscription not found" });
+        }
+        if (!isUnderReview(sub)) {
+            return res.status(400).json({
+                message: "This contract is not awaiting review",
+                reviewStatus: getReviewStatus(sub),
+            });
+        }
+        if (isClosedSubscription(sub) || isTransferredAway(sub)) {
+            return res.status(400).json({
+                message: "Cannot review a refunded, cancelled, or transferred package",
+            });
+        }
+
+        const now = new Date();
+        const pkgName = sub.packageSnapshot?.name || "Package";
+        member.userlog = member.userlog || [];
+
+        if (decision === "accept") {
+            sub.reviewStatus = "accepted";
+            sub.reviewedBy = req.user.id;
+            sub.reviewedAt = now;
+            sub.reviewReason = reviewReason;
+            if (typeof member.markModified === "function") member.markModified("subscriptions");
+
+            member.userlog.push({
+                type: "other",
+                text: reviewReason
+                    ? `Contract review accepted: ${pkgName} — ${reviewReason}`
+                    : `Contract review accepted: ${pkgName}`,
+                createdBy: req.user.id,
+            });
+
+            await member.save();
+
+            await writeAudit({
+                action: "subscription_review_accepted",
+                actor: req.user.id,
+                actorRole: req.user.role,
+                targetType: "member",
+                targetId: member._id,
+                meta: {
+                    subscriptionId: sub.subscriptionId ?? String(sub._id),
+                    packageName: pkgName,
+                    reason: reviewReason,
+                },
+                req,
+            });
+
+            return res.status(200).json({
+                message: "Contract accepted",
+                reviewStatus: sub.reviewStatus,
+                member,
+            });
+        }
+
+        // deny → close like a full remaining refund
+        const currency = req.tenant?.settings?.locale?.currency || "EGP";
+        const pricePaid = finiteNumber(sub.pricePaid) ?? 0;
+        const alreadyRefunded = finiteNumber(sub.refundAmount) ?? 0;
+        const refundAmount = Math.max(0, pricePaid - alreadyRefunded);
+        const firstRefund = alreadyRefunded <= 0 && !sub.refunded;
+        const denyReason = reviewReason || "Contract review denied";
+
+        sub.reviewStatus = "denied";
+        sub.reviewedBy = req.user.id;
+        sub.reviewedAt = now;
+        sub.reviewReason = denyReason;
+
+        if (refundAmount > 0) {
+            sub.refundAmount = alreadyRefunded + refundAmount;
+        }
+        sub.refundReason = denyReason;
+        sub.refundedBy = req.user.id;
+        sub.refundedAt = now;
+        sub.refunded = true;
+        sub.cancelled = true;
+        sub.cancelledAt = now;
+        sub.cancelledBy = req.user.id;
+        sub.subscriptionStatus = "cancelled";
+        closeRefundedSubscription(sub, now);
+        if (typeof member.markModified === "function") member.markModified("subscriptions");
+
+        await closeSharedGroupWithPartner(sub, {
+            actorId: req.user.id,
+            now,
+            cancelReason: denyReason,
+            skipMemberId: member._id,
+            markRefunded: true,
+            clawbackFreePt: firstRefund,
+        });
+
+        settleMembershipAfterPackageRefund(member, now, req.user.id);
+
+        if (firstRefund) {
+            const freePt = Number(sub.packageSnapshot?.free_pt_sessions) || 0;
+            if (freePt > 0) {
+                member.PT_sessions = Math.max(0, (member.PT_sessions || 0) - freePt);
+            }
+        }
+
+        member.userlog.push({
+            type: "other",
+            text: refundAmount > 0
+                ? `Contract review denied: ${pkgName}. Treated as refund ${refundAmount} ${currency}: ${denyReason}`
+                : `Contract review denied: ${pkgName}: ${denyReason}`,
+            createdBy: req.user.id,
+        });
+
+        await member.save();
+
+        await writeAudit({
+            action: "subscription_review_denied",
+            actor: req.user.id,
+            actorRole: req.user.role,
+            targetType: "member",
+            targetId: member._id,
+            meta: {
+                subscriptionId: sub.subscriptionId ?? String(sub._id),
+                packageName: pkgName,
+                refundAmount,
+                reason: denyReason,
+                currency,
+            },
+            req,
+        });
+
+        return res.status(200).json({
+            message: "Contract denied",
+            reviewStatus: sub.reviewStatus,
+            refundAmount: sub.refundAmount,
+            member,
+        });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
@@ -4607,6 +4767,10 @@ const transferPackage = async (req, res) => {
             discountPercent: Number(target.discountPercent) || 0,
             sessionsUsed: Number(target.sessionsUsed) || 0,
             subscriptionStatus: target.subscriptionStatus === "completed" ? "completed" : "active",
+            reviewStatus: getReviewStatus(target),
+            reviewedBy: target.reviewedBy || null,
+            reviewedAt: target.reviewedAt || null,
+            reviewReason: target.reviewReason || null,
             isRenewal: false,
             isUpgrade: false,
             createdBy: req.user.id,
@@ -5319,6 +5483,7 @@ module.exports = {
     getAllNotes,
     assignPackage,
     updateSubscription,
+    reviewSubscription,
     extendDepositSettleBy,
     settleMemberDeposit,
     adjustMemberInstallment,

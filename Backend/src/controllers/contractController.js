@@ -7,7 +7,7 @@ const SharedPackageGroup = require("../models/SharedPackageGroup");
 const { parsePagination, buildPagination } = require("../utils/pagination");
 const { isSameDay, zonedMidnightUtc, addLocalDays, CAIRO_ZONE, subscriptionSalePrice } = require("../utils/revenueUtils");
 const { resolveSubscriptionPackage } = require("../utils/packageSnapshot");
-const { isForfeitedCancellation } = require("../utils/subscriptionUtils");
+const { isForfeitedCancellation, getReviewStatus } = require("../utils/subscriptionUtils");
 
 const FINANCE_ROLES = ["Accountant", "Owner", "General Manager", "Sales Manager"];
 
@@ -148,7 +148,8 @@ const getContracts = async (req, res) => {
                 .populate(`subscriptions.package`, PACKAGE_FIELDS)
                 .populate("subscriptions.createdBy", "name email role")
                 .populate("subscriptions.approvedBy", "name email role")
-                .populate("subscriptions.salesManager", "name email role"),
+                .populate("subscriptions.salesManager", "name email role")
+                .populate("subscriptions.reviewedBy", "name email role"),
             PackageExceptionRequest.find({ status: "accepted" })
                 .populate("proposedBy", "name email role")
                 .populate("reviewedBy", "name email role"),
@@ -194,6 +195,10 @@ const getContracts = async (req, res) => {
                     refunded: Boolean(sub.refunded) || refundAmount > 0,
                     cancelled: isForfeitedCancellation(sub),
                     cancelReason: sub.cancelReason || null,
+                    reviewStatus: getReviewStatus(sub),
+                    reviewedBy: sub.reviewedBy || null,
+                    reviewedAt: sub.reviewedAt || null,
+                    reviewReason: sub.reviewReason || null,
                     netPaid: subscriptionSalePrice(sub),
                     discountPercent: sub.discountPercent,
                     isRenewal: sub.isRenewal,

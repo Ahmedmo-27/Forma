@@ -336,7 +336,9 @@ function sessionProgress(sub) {
 
 function subscriptionDisplayStatus(sub, now = new Date()) {
   if (!sub) return 'expired';
-  if (Number(sub.refundAmount) > 0 || sub.refunded) return 'expired';
+  if (sub.reviewStatus === 'denied' || Number(sub.refundAmount) > 0 || sub.refunded) {
+    return sub.reviewStatus === 'denied' ? 'denied' : 'expired';
+  }
   if (sub.cancelled || sub.subscriptionStatus === 'cancelled') return 'cancelled';
   if (sub.subscriptionStatus === 'completed') return 'completed';
   if (sub.subscriptionStatus === 'expired') return 'expired';
@@ -345,6 +347,7 @@ function subscriptionDisplayStatus(sub, now = new Date()) {
     const progress = sessionProgress(sub);
     if (progress && progress.left <= 0) return 'completed';
   }
+  if (sub.reviewStatus === 'under_review') return 'under_review';
   return sub.subscriptionStatus || 'active';
 }
 
@@ -792,7 +795,7 @@ function PackagesContent({ member, user, onRefresh }) {
   const canReviewException = hasAccess(user, 'package_approvals')
     || isAccountant || isOwner || isGM;
   const canAssignPackageDirectly = isAccountant || isOwner || isGM || canBypassPackageApproval;
-  const canCreateCatalogPackage = hasAccess(user, 'packages') && (isSalesManager || isOwner || isGM);
+  const canCreateCatalogPackage = hasAccess(user, 'packages_create');
   const canAddPackage = canRequestPackage || isAccountant || isOwner || isGM || canBypassPackageApproval;
   const requestOnly = canRequestPackage && !canAssignPackageDirectly;
   const canRefund = isOwner || isAccountant || isGM;

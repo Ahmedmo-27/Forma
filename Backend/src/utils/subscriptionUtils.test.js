@@ -10,6 +10,8 @@ const {
     subscriptionSessionsLeft,
     lazyExpireSubscription,
     isClosedSubscription,
+    getReviewStatus,
+    isUnderReview,
 } = require("./subscriptionUtils");
 
 function sub(overrides = {}) {
@@ -370,5 +372,19 @@ describe("subscriptionUtils", () => {
         expect(lazyExpireSubscription(past, now)).toBe(true);
         expect(past.subscriptionStatus).toBe("expired");
         expect(findActiveSubscription([past], now)).toBeNull();
+    });
+
+    it("treats missing reviewStatus as accepted and under_review as usable", () => {
+        expect(getReviewStatus({})).toBe("accepted");
+        expect(getReviewStatus({ reviewStatus: "under_review" })).toBe("under_review");
+        expect(isUnderReview({ reviewStatus: "under_review" })).toBe(true);
+        expect(isUnderReview({ reviewStatus: "accepted" })).toBe(false);
+        expect(isClosedSubscription({
+            reviewStatus: "under_review",
+            subscriptionStatus: "active",
+            refunded: false,
+            refundAmount: 0,
+        })).toBe(false);
+        expect(findActiveSubscription([sub({ reviewStatus: "under_review" })], now)).toBeTruthy();
     });
 });

@@ -368,6 +368,27 @@ const subscriptionSchema = new mongoose.Schema({
     cancelReason: { type: String, default: null, trim: true, maxlength: 500 },
     // completed = all sessions used; expired = endDate passed with sessions left (or time package ended)
     subscriptionStatus: { type: String, enum: ["active", "cancelled", "expired", "completed"], default: "active" },
+    // Post-create managerial review. Legacy rows without this field are treated as accepted.
+    reviewStatus: {
+        type: String,
+        enum: ["under_review", "accepted", "denied"],
+        default: "under_review",
+    },
+    reviewedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null,
+    },
+    reviewedAt: {
+        type: Date,
+        default: null,
+    },
+    reviewReason: {
+        type: String,
+        default: null,
+        trim: true,
+        maxlength: 500,
+    },
     // Check-ins consumed on session packages (ignored for unlimited)
     sessionsUsed: { type: Number, default: 0, min: 0 },
     // Class attendances consumed from packageSnapshot.classCredits

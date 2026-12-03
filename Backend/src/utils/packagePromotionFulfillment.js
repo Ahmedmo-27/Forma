@@ -241,6 +241,7 @@ async function createGiftPackageSubscriptions({
                 discountPercent: 0,
                 sessionsUsed: 0,
                 subscriptionStatus: "active",
+                reviewStatus: "under_review",
                 isRenewal: false,
                 isUpgrade: false,
                 createdBy: actorId,

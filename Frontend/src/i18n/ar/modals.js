@@ -297,6 +297,7 @@ const AR = {
   'Net': 'الصافي',
   'Date Added': 'تاريخ الإضافة',
   'Processed By': 'تمت المعالجة بواسطة',
+  'Review status': 'حالة المراجعة',
   'Package Terms': 'شروط الباقة',
   'Approve Package Exception': 'اعتماد استثناء الباقة',
   'Approve Package Request': 'اعتماد طلب الباقة',

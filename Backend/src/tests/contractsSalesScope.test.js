@@ -22,8 +22,9 @@ function mockRes() {
 
 function memberFindChain(members) {
     const chain = { populate: vi.fn().mockReturnThis() };
-    // package → createdBy → approvedBy → salesManager (resolves)
+    // package → createdBy → approvedBy → salesManager → reviewedBy (resolves)
     chain.populate
+        .mockReturnValueOnce(chain)
         .mockReturnValueOnce(chain)
         .mockReturnValueOnce(chain)
         .mockReturnValueOnce(chain)

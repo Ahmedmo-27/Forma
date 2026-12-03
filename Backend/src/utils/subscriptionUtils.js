@@ -13,6 +13,19 @@ function isClosedSubscription(sub) {
     );
 }
 
+/** Effective contract review status. Missing/legacy rows count as already accepted. */
+function getReviewStatus(sub) {
+    const status = sub?.reviewStatus;
+    if (status === "under_review" || status === "accepted" || status === "denied") {
+        return status;
+    }
+    return "accepted";
+}
+
+function isUnderReview(sub) {
+    return getReviewStatus(sub) === "under_review";
+}
+
 /** Resolve purchase-time package terms from snapshot or populated package. */
 function subscriptionPackageTerms(sub) {
     if (!sub) return null;
@@ -303,6 +316,8 @@ module.exports = {
     onOrAfterCalendarDay,
     validateNoOverlappingSubscription,
     isClosedSubscription,
+    getReviewStatus,
+    isUnderReview,
     isForfeitedCancellation,
     isTransferredAway,
     latestOpenSubscription,

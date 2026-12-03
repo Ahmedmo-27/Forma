@@ -423,6 +423,12 @@ const manualPaymentKindSchema = z.object({
     method: paymentMethodSchema.optional(),
 });
 
+/** Managerial accept/deny for a post-create contract review. */
+const reviewSubscriptionSchema = z.object({
+    decision: z.enum(["accept", "deny"]),
+    reason: z.string().trim().max(500).nullable().optional(),
+});
+
 /** Partial update of an already-assigned subscription (Owner / GM / Sales Manager). */
 const updateSubscriptionSchema = z.object({
     name: z.string().trim().min(1).max(120).optional(),
@@ -1314,6 +1320,7 @@ module.exports = {
     adjustInstallmentSchema,
     manualPaymentKindSchema,
     updateSubscriptionSchema,
+    reviewSubscriptionSchema,
     createExceptionSchema,
     exceptionStatusSchema,
     salesRequestSchema,

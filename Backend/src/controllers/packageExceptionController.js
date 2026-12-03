@@ -385,6 +385,7 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
             discountPercent: request.discountPercent ?? 0,
             sessionsUsed: 0,
             subscriptionStatus: "active",
+            reviewStatus: "under_review",
             isRenewal: hadSubscription,
             isUpgrade: upgrading,
             createdBy: request.proposedBy,

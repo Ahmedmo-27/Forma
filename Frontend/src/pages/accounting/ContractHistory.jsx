@@ -9,6 +9,7 @@ import { getContracts } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
 import ContractDetailModal from '../../components/accounting/ContractDetailModal';
+import ExportExcelButton from '../../components/ExportExcelButton';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { hasAccess } from '../../lib/access';
@@ -94,7 +95,15 @@ export default function ContractHistory() {
         title={t('Contract History')}
         backTo={showManagementBack ? '/management' : undefined}
         backLabel={showManagementBack ? t('Management') : undefined}
-      />
+      >
+        <ExportExcelButton
+          resource="contracts"
+          params={{
+            dateFrom: dateFrom || undefined,
+            dateTo: dateTo || undefined,
+          }}
+        />
+      </PageHeader>
       <div className="page-wrap" data-walkthrough="contracts-board" style={{ paddingTop: 20, paddingBottom: 32 }}>
         <Card style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
@@ -175,6 +184,12 @@ export default function ContractHistory() {
                     </td>
                     <td style={{ padding: '10px 14px', fontSize: 12, fontWeight: 700, color: 'var(--green)' }}>
                       <bdi>EGP {c.netPaid ?? c.pricePaid}</bdi>
+                      {c.reviewStatus === 'under_review' && !c.refunded && !c.cancelled && (
+                        <div style={{ fontSize: 10, color: 'var(--amber)', fontWeight: 600, marginTop: 2 }}>{t('Under review')}</div>
+                      )}
+                      {c.reviewStatus === 'denied' && (
+                        <div style={{ fontSize: 10, color: 'var(--red)', fontWeight: 600, marginTop: 2 }} title={c.reviewReason || undefined}>{t('Review denied')}</div>
+                      )}
                       {c.refunded && (
                         <div style={{ fontSize: 10, color: 'var(--red)', fontWeight: 600, marginTop: 2 }}>{t('Refunded')}</div>
                       )}

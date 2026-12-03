@@ -394,6 +394,14 @@ async function closeSharedGroupWithPartner(sub, {
                 if (!otherSub.refundReason && cancelReason) {
                     otherSub.refundReason = cancelReason;
                 }
+                if (otherSub.reviewStatus === "under_review") {
+                    otherSub.reviewStatus = "denied";
+                    otherSub.reviewedBy = actorId || null;
+                    otherSub.reviewedAt = now;
+                    if (!otherSub.reviewReason && cancelReason) {
+                        otherSub.reviewReason = cancelReason;
+                    }
+                }
             }
             closeRefundedSubscription(otherSub, now);
             mutated = true;
@@ -705,6 +713,7 @@ async function enrollSharedOnMembers({
         sessionsUsed: 0,
         classCreditsUsed: 0,
         subscriptionStatus: "active",
+        reviewStatus: "under_review",
         isUpgrade: Boolean(isUpgrade),
         createdBy,
         approvedBy: approvedBy || createdBy,

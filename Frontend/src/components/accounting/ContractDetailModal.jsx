@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Modal, Btn, Badge, CAIRO_ZONE, Input, Select, Spinner, Alert, toLocalDateString } from '../ui';
+import { Modal, Btn, Badge, CAIRO_ZONE, Input, Select, Spinner, Alert, ConfirmDialog, toLocalDateString } from '../ui';
 import SalesManagerSection from './SalesManagerSection';
 import PackageTermsGrid from './PackageTermsGrid';
 import PaymentPlanSettlementModal from '../PaymentPlanSettlementModal';
-import { getSalesUsers, getClassCategories, updateMemberSubscription } from '../../api/endpoints';
+import { getSalesUsers, getClassCategories, updateMemberSubscription, reviewMemberSubscription } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
 import { useI18n } from '../../i18n/useI18n';
@@ -20,7 +20,14 @@ import {
 
 const ACTIVITY_TYPES = ['gym', 'classes'];
 const EDIT_ROLES = new Set(['Owner', 'General Manager', 'Sales Manager']);
+const REVIEW_ROLES = new Set(['Owner', 'General Manager', 'Sales Manager', 'Accountant']);
 const SETTLE_ROLES = new Set(['Owner', 'General Manager', 'Sales Manager', 'Accountant']);
+
+function contractReviewStatus(contract) {
+  const status = contract?.reviewStatus;
+  if (status === 'under_review' || status === 'accepted' || status === 'denied') return status;
+  return 'accepted';
+}
 
 function DetailRow({ label, value }) {
   return (
@@ -72,11 +79,17 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
   const [salesUsers, setSalesUsers] = useState([]);
   const [categories, setCategories] = useState([]);
   const [settleOpen, setSettleOpen] = useState(false);
+  const [reviewAction, setReviewAction] = useState(null);
+  const [reviewReason, setReviewReason] = useState('');
+  const [reviewing, setReviewing] = useState(false);
 
   useEffect(() => {
     if (!open) {
       setEditing(false);
       setSettleOpen(false);
+      setReviewAction(null);
+      setReviewReason('');
+      setReviewing(false);
       return;
     }
     setForm(formFromContract(contract));
@@ -106,10 +119,13 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
   if (!open || !contract) return null;
 
   const memberId = contract.member?.systemId ?? contract.member?._id;
+  const subscriptionRef = contract._id ?? contract.subscriptionId;
   const sharedMembers = Array.isArray(contract.sharedMembers) ? contract.sharedMembers : [];
   const isDirect = contract.source === 'direct_assignment';
   const isClosed = Boolean(contract.refunded || contract.cancelled || Number(contract.refundAmount) > 0);
+  const reviewStatus = contractReviewStatus(contract);
   const canEdit = EDIT_ROLES.has(user?.role) && !isClosed;
+  const canReview = REVIEW_ROLES.has(user?.role) && reviewStatus === 'under_review' && !isClosed;
   const termsLocked = Boolean(contract.signed);
   const plan = contract.paymentPlan;
   const needsSettlement = isOpenPaymentPlan(plan) && !isClosed;
@@ -208,6 +224,26 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
     }
   };
 
+  const handleReview = async () => {
+    if (!reviewAction || !memberId || !subscriptionRef) return;
+    setReviewing(true);
+    try {
+      await reviewMemberSubscription(memberId, subscriptionRef, {
+        decision: reviewAction,
+        reason: reviewReason.trim() || undefined,
+      });
+      toast.success(reviewAction === 'accept' ? t('Contract accepted.') : t('Contract denied.'));
+      setReviewAction(null);
+      setReviewReason('');
+      onSaved?.();
+      onClose?.();
+    } catch (e) {
+      toast.error(e.response?.data?.message ?? t('Failed to review contract.'));
+    } finally {
+      setReviewing(false);
+    }
+  };
+
   const footer = editing ? (
     <>
       <Btn variant="ghost" size="sm" onClick={() => { setEditing(false); setForm(formFromContract(contract)); }} disabled={saving}>
@@ -223,6 +259,16 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
         <Btn size="sm" onClick={() => setSettleOpen(true)}>
           {plan?.mode === 'installments' ? t('Manage installments') : t('Settle payment plan')}
         </Btn>
+      )}
+      {canReview && (
+        <>
+          <Btn variant="success" size="sm" onClick={() => { setReviewReason(''); setReviewAction('accept'); }} disabled={reviewing}>
+            {t('Accept')}
+          </Btn>
+          <Btn variant="danger" size="sm" onClick={() => { setReviewReason(''); setReviewAction('deny'); }} disabled={reviewing}>
+            {t('Deny')}
+          </Btn>
+        </>
       )}
       {canEdit && (
         <Btn variant="outline" size="sm" onClick={() => setEditing(true)}>{t('Edit')}</Btn>
@@ -242,6 +288,8 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
       >
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 16 }}>
           <Badge status={isDirect ? 'active' : 'accepted'} />
+          {reviewStatus === 'under_review' && <Badge status="under_review" />}
+          {reviewStatus === 'denied' && <Badge status="denied" />}
           <span style={{
             fontSize: 11, fontWeight: 600, color: 'var(--t3)',
             background: 'var(--bg)', border: '1px solid var(--border)',
@@ -484,6 +532,43 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
           }}
         />
       )}
+
+      <ConfirmDialog
+        open={reviewAction === 'accept'}
+        onClose={() => !reviewing && setReviewAction(null)}
+        onConfirm={handleReview}
+        title={t('Accept contract')}
+        message={t('Accept this contract? The member can keep using the package.')}
+        confirmLabel={t('Accept')}
+        loading={reviewing}
+      />
+
+      <Modal
+        open={reviewAction === 'deny'}
+        onClose={() => !reviewing && setReviewAction(null)}
+        title={t('Deny contract')}
+        size="sm"
+        footer={(
+          <>
+            <Btn variant="ghost" size="sm" onClick={() => setReviewAction(null)} disabled={reviewing}>
+              {t('Cancel')}
+            </Btn>
+            <Btn variant="danger" size="sm" onClick={handleReview} disabled={reviewing}>
+              {reviewing ? <Spinner size="sm" /> : t('Deny')}
+            </Btn>
+          </>
+        )}
+      >
+        <p style={{ fontSize: 13, color: 'var(--t2)', lineHeight: 1.6, marginBottom: 12 }}>
+          {t('Deny this contract? The package will be treated as refunded and the member will lose access.')}
+        </p>
+        <Input
+          label={t('Optional reason')}
+          value={reviewReason}
+          onChange={(e) => setReviewReason(e.target.value)}
+          maxLength={500}
+        />
+      </Modal>
     </>
   );
 }

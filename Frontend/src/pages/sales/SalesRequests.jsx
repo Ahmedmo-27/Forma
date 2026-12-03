@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import usePageTitle from '../../hooks/usePageTitle';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, Table, Badge, Btn, Modal, Input, Spinner, EmptyState, ConfirmDialog, Pagination, MenuSelect, CAIRO_ZONE } from '../../components/ui';
+import ExportExcelButton from '../../components/ExportExcelButton';
 import { hasAccess } from '../../lib/access';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
@@ -107,6 +108,12 @@ export default function SalesRequests() {
         backTo={showManagementBack ? '/management' : undefined}
         backLabel={showManagementBack ? t('Management') : undefined}
       >
+        <ExportExcelButton
+          resource="requests"
+          params={{
+            ...(repFilter !== 'all' ? { requestedBy: repFilter } : {}),
+          }}
+        />
         {user?.role === 'Sales' && <Btn size="sm" onClick={() => setShowNew(true)}>{t('+ New Request')}</Btn>}
       </PageHeader>
 
