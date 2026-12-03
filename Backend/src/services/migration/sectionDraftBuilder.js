@@ -550,6 +550,9 @@ function buildSectionPayload(rawSection, meta, built) {
         : rows.some((r) => r.include !== false && r.status === "needs_review")
             ? "needs_review"
             : "ready";
+    const dataRows = rawSection.dataRows?.length
+        ? rawSection.dataRows
+        : trimMatrix(rawSection.matrix || []);
 
     return {
         id: sectionId(),
@@ -566,9 +569,97 @@ function buildSectionPayload(rawSection, meta, built) {
         columns: built.columns || meta.columns,
         columnMap: built.columnMap || meta.columnMap,
         rows,
+        rowsPreview: rows.slice(0, 20),
+        sourceHeaders: rawSection.headers || null,
+        sourceRows: dataRows,
+        columnCount: rawSection.columnCount || dataRows.reduce((m, r) => Math.max(m, (r || []).length), 0),
         branchMap: built.branchMap || [],
         packageMap: built.packageMap || [],
         summary: built.summary || summarizeRows(rows),
+    };
+}
+
+/**
+ * Rebuild a section's columns/rows/maps after entity type or column remap.
+ * Keeps id + sheet coordinates; requires sourceRows persisted at analyze time.
+ */
+function rebuildSection({
+    section,
+    entityType,
+    columns = null,
+    locations = [],
+    packages = [],
+    defaultAssigneeUserId = null,
+    fileName = "",
+    forceInclude = true,
+}) {
+    const nextType = entityType || section.entityType || "unknown";
+    const dataRows = Array.isArray(section.sourceRows) ? section.sourceRows : [];
+    const headers = section.sourceHeaders || null;
+    const columnCount = section.columnCount
+        || dataRows.reduce((m, r) => Math.max(m, (r || []).length), 0)
+        || (section.columns || []).length;
+
+    let metaColumns = columns;
+    let metaColumnMap = null;
+
+    if (Array.isArray(columns) && columns.length) {
+        const map = {};
+        for (const col of columns) {
+            if (col.role !== "ignore" && !col.excluded) map[col.role] = col.index;
+        }
+        metaColumns = columns;
+        metaColumnMap = map;
+    } else {
+        const { classifyColumns } = require("./columnClassifier");
+        const classified = classifyColumns({
+            dataRows,
+            headers,
+            columnCount,
+            knownBranches: (locations || []).map((l) => l.name),
+        });
+        metaColumns = classified.columns;
+        metaColumnMap = classified.columnMap;
+    }
+
+    const ctx = {
+        fileName,
+        headers,
+        dataRows,
+        columnCount,
+        columns: metaColumns,
+        columnMap: metaColumnMap,
+        locations,
+        packages,
+        defaultAssigneeUserId,
+    };
+
+    const builder = BUILDERS[nextType] || buildUnknownSection;
+    const built = builder(ctx);
+    const rows = built.rows || [];
+    const include = nextType === "unknown"
+        ? false
+        : (forceInclude || section.include !== false);
+    const needs = rows.some((r) => r.include !== false && r.status === "needs_review");
+
+    return {
+        ...section,
+        entityType: nextType,
+        entityConfidence: nextType === "unknown"
+            ? "low"
+            : (section.entityConfidence === "low" ? "medium" : (section.entityConfidence || "medium")),
+        include,
+        status: !include ? "excluded" : (needs ? "needs_review" : "ready"),
+        detection: built.detectionOverride || section.detection,
+        columns: built.columns || metaColumns,
+        columnMap: built.columnMap || metaColumnMap,
+        rows,
+        rowsPreview: rows.slice(0, 20),
+        branchMap: built.branchMap || [],
+        packageMap: built.packageMap || [],
+        summary: built.summary || summarizeRows(rows),
+        roleBlocked: false,
+        roleBlockReason: "",
     };
 }
 
@@ -659,6 +750,7 @@ function recomputeSectionStatus(section) {
 
 module.exports = {
     buildDraftFromWorkbook,
+    rebuildSection,
     recomputeSectionStatus,
     recomputeRowStatus,
     BUILDERS,

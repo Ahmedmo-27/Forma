@@ -133,6 +133,9 @@ export default function MigrateReview() {
     try {
       const res = await patchMigrationDraft(draftId, patch);
       setDraft(res.data);
+      if (patch.entityType || patch.columns) {
+        toast.success(t('Rebuilt rows for this section'));
+      }
       return res.data;
     } catch (err) {
       toast.error(err.response?.data?.message || t('Could not save changes'));
@@ -140,6 +143,22 @@ export default function MigrateReview() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const updateLocalRow = (line, fields) => {
+    setDraft((prev) => {
+      if (!prev) return prev;
+      const targetId = activeSectionId || prev.sections?.[0]?.id;
+      if (!targetId) return prev;
+      const sections = (prev.sections || []).map((s) => {
+        if (s.id !== targetId) return s;
+        return {
+          ...s,
+          rows: (s.rows || []).map((r) => (r.line === line ? { ...r, ...fields } : r)),
+        };
+      });
+      return { ...prev, sections };
+    });
   };
 
   const section = useMemo(
@@ -231,10 +250,13 @@ export default function MigrateReview() {
     { key: 'importing', label: t('Importing') },
     { key: 'done', label: t('Finished') },
   ];
-  const entityTypes = draft.entityTypes || [
-    'sales_ledger', 'members', 'contracts', 'packages', 'locations', 'staff',
-    'dropins', 'products', 'retail_sales', 'classes', 'unknown',
-  ];
+  const entityTypes = (draft.allowedEntityTypes?.length
+    ? [...draft.allowedEntityTypes, 'unknown']
+    : (draft.entityTypes || [
+      'sales_ledger', 'members', 'contracts', 'packages', 'locations', 'staff',
+      'dropins', 'products', 'retail_sales', 'classes', 'unknown',
+    ]));
+  const rowRevision = `${section?.id || ''}-${draft.updatedAt || draft.createdAt || ''}`;
 
   return (
     <Layout>
@@ -582,7 +604,7 @@ export default function MigrateReview() {
                       </thead>
                       <tbody>
                         {filteredRows.map((row) => (
-                          <tr key={row.line} style={{ borderBottom: '1px solid var(--border)' }}>
+                          <tr key={`${rowRevision}-${row.line}`} style={{ borderBottom: '1px solid var(--border)' }}>
                             <td style={{ padding: '6px' }}>
                               <input
                                 type="checkbox"
@@ -599,19 +621,24 @@ export default function MigrateReview() {
                             <td style={{ padding: '6px' }}>
                               <input
                                 value={row.name || ''}
+                                onChange={(e) => updateLocalRow(row.line, { name: e.target.value })}
                                 onBlur={async (e) => {
                                   await savePatch({ sectionId: section.id, rows: [{ line: row.line, name: e.target.value }] });
                                 }}
-                                defaultValue={row.name || ''}
-                                key={`name-${section.id}-${row.line}-${row.name}`}
                                 style={{ width: '100%', minWidth: 110, fontFamily: 'inherit', fontSize: 12, padding: '4px 6px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)' }}
                               />
                             </td>
                             <td style={{ padding: '6px' }}>
                               <input
-                                defaultValue={row.phone || row.email || ''}
+                                value={row.phone || row.email || ''}
                                 dir="ltr"
-                                key={`phone-${section.id}-${row.line}-${row.phone}-${row.email}`}
+                                onChange={(e) => {
+                                  if (section.entityType === 'staff' && e.target.value.includes('@')) {
+                                    updateLocalRow(row.line, { email: e.target.value });
+                                  } else {
+                                    updateLocalRow(row.line, { phone: e.target.value });
+                                  }
+                                }}
                                 onBlur={async (e) => {
                                   const patch = section.entityType === 'staff'
                                     ? { line: row.line, email: e.target.value.includes('@') ? e.target.value : row.email, phone: e.target.value }
@@ -623,8 +650,8 @@ export default function MigrateReview() {
                             </td>
                             <td style={{ padding: '6px', maxWidth: 220 }}>
                               <input
-                                defaultValue={row.offerRaw || row.duration || row.receipt || row.items || row.category || ''}
-                                key={`detail-${section.id}-${row.line}`}
+                                value={row.offerRaw || row.duration || row.receipt || row.items || row.category || ''}
+                                onChange={(e) => updateLocalRow(row.line, { offerRaw: e.target.value })}
                                 onBlur={async (e) => {
                                   await savePatch({
                                     sectionId: section.id,
@@ -659,8 +686,10 @@ export default function MigrateReview() {
                             <td style={{ padding: '6px' }}>
                               <input
                                 type="number"
-                                defaultValue={row.amount ?? ''}
-                                key={`amt-${section.id}-${row.line}-${row.amount}`}
+                                value={row.amount ?? ''}
+                                onChange={(e) => updateLocalRow(row.line, {
+                                  amount: e.target.value === '' ? null : Number(e.target.value),
+                                })}
                                 onBlur={async (e) => {
                                   await savePatch({
                                     sectionId: section.id,

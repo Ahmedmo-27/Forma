@@ -5,8 +5,10 @@ const { buildDraftFromSheet } = require("./draftBuilder");
 const { buildDraftFromWorkbook } = require("./sectionDraftBuilder");
 const { splitWorkbookSections } = require("./sectionSplitter");
 const { classifySectionEntity } = require("./sectionClassifier");
-const { startMigrationJob, presentMigrationJob, failInterruptedMigrations } = require("./commitRunner");
+const { startMigrationJob, presentMigrationJob, failInterruptedMigrations, resumeStaleMigrationJobs } = require("./commitRunner");
 const { ENTITY_TYPES, COMMIT_ORDER } = require("./entityRegistry");
+const { rebuildSection } = require("./sectionDraftBuilder");
+const { namesSoftMatch } = require("./namesSoftMatch");
 
 module.exports = {
     readSpreadsheetBuffer,
@@ -15,11 +17,14 @@ module.exports = {
     parseOfferText,
     buildDraftFromSheet,
     buildDraftFromWorkbook,
+    rebuildSection,
     splitWorkbookSections,
     classifySectionEntity,
     startMigrationJob,
     presentMigrationJob,
     failInterruptedMigrations,
+    resumeStaleMigrationJobs,
+    namesSoftMatch,
     ENTITY_TYPES,
     COMMIT_ORDER,
 };

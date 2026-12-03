@@ -94,7 +94,14 @@ const sectionSchema = new mongoose.Schema({
     columns: { type: [columnSchema], default: [] },
     branchMap: { type: [branchMapSchema], default: [] },
     packageMap: { type: [packageMapSchema], default: [] },
+    /** Parsed rows may live in MigrationDraftRows chunks; keep empty or preview here. */
     rows: { type: [rowSchema], default: [] },
+    rowsPreview: { type: [rowSchema], default: [] },
+    sourceHeaders: { type: [mongoose.Schema.Types.Mixed], default: null },
+    sourceRows: { type: [mongoose.Schema.Types.Mixed], default: [] },
+    columnCount: { type: Number, default: 0 },
+    roleBlocked: { type: Boolean, default: false },
+    roleBlockReason: { type: String, default: "" },
     summary: { type: mongoose.Schema.Types.Mixed, default: {} },
 }, { _id: false });
 

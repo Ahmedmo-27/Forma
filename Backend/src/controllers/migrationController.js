@@ -3,7 +3,13 @@ const Package = require("../models/Package");
 const User = require("../models/User");
 const MigrationDraft = require("../models/MigrationDraft");
 const MigrationJob = require("../models/MigrationJob");
-const { buildDraftFromWorkbook, recomputeSectionStatus, recomputeRowStatus, summarizeRows } = require("../services/migration/sectionDraftBuilder");
+const {
+    buildDraftFromWorkbook,
+    rebuildSection,
+    recomputeSectionStatus,
+    recomputeRowStatus,
+    summarizeRows,
+} = require("../services/migration/sectionDraftBuilder");
 const { normalizeMigrationPhone } = require("../services/migration/phoneNormalize");
 const {
     parseOfferText,
@@ -15,14 +21,40 @@ const {
     presentMigrationJob,
     startMigrationJob,
 } = require("../services/migration/commitRunner");
+const {
+    applyRoleEntityGates,
+    roleCanUseEntity,
+    allowedEntityTypesForRole,
+} = require("../services/migration/roleEntityAllow");
+const {
+    replaceAllSectionRows,
+    replaceSectionRows,
+    hydrateDraftSections,
+    loadSectionRows,
+} = require("../services/migration/draftRowsStore");
 const { getTenantId } = require("../context/tenantContext");
 
 const IMPORT_ROLES = ["Owner", "General Manager", "Sales Manager", "Sales"];
 
-function presentDraft(draft, { role } = {}) {
+function stripRowsForDraftDoc(section) {
+    const plain = typeof section.toObject === "function" ? section.toObject() : { ...section };
+    const rows = plain.rows || [];
+    return {
+        ...plain,
+        rows: [],
+        rowsPreview: rows.slice(0, 20),
+        summary: plain.summary || summarizeRows(rows),
+    };
+}
+
+async function presentDraft(draft, { role, hydrate = true } = {}) {
     const assigneeLocked = role === "Sales";
-    const sections = (draft.sections || []).map((s) => ({
-        ...((typeof s.toObject === "function") ? s.toObject() : s),
+    let sections = hydrate
+        ? await hydrateDraftSections(draft, { fullRows: true })
+        : (draft.sections || []).map((s) => (typeof s.toObject === "function" ? s.toObject() : { ...s }));
+
+    sections = sections.map((s) => ({
+        ...s,
         lowConfidenceColumns: (s.columns || []).filter(
             (c) => c.role !== "ignore" && (c.confidence !== "high" || c.excluded)
         ),
@@ -59,11 +91,11 @@ function presentDraft(draft, { role } = {}) {
         status: draft.status,
         fileName: draft.fileName,
         createdAt: draft.createdAt,
+        updatedAt: draft.updatedAt,
         assigneeUserId: draft.assigneeUserId ? String(draft.assigneeUserId) : null,
         assigneeLocked,
         sections,
         globalSummary: draft.globalSummary || {},
-        // Compat: first included section flattened for older clients
         columnMap: sections[0]?.columnMap || {},
         columns: sections[0]?.columns || [],
         branchMap: sections[0]?.branchMap || [],
@@ -72,6 +104,7 @@ function presentDraft(draft, { role } = {}) {
         summary: sections[0]?.summary || {},
         jobId: draft.jobId ? String(draft.jobId) : null,
         entityTypes: ENTITY_TYPES,
+        allowedEntityTypes: allowedEntityTypesForRole(role),
     };
 }
 
@@ -141,7 +174,6 @@ function patchSectionRows(section, rowPatches) {
             current.confidence = next.confidence;
             current.issues = next.issues;
         } else {
-            // Generic readiness
             const issues = [];
             if (section.entityType === "staff" && !current.email) issues.push("Missing email");
             if ((section.entityType === "members" || section.entityType === "staff") && !current.name) {
@@ -179,21 +211,25 @@ const analyzeMigration = async (req, res) => {
             defaultAssigneeUserId: defaultAssigneeFor(req.user),
         });
 
+        const gated = applyRoleEntityGates(built.sections, req.user.role);
         const assigneeUserId = req.user.role === "Sales"
             ? (req.user._id || req.user.id)
             : (built.defaultAssigneeUserId || null);
 
+        const sectionsForDoc = gated.map(stripRowsForDraftDoc);
         const draft = await MigrationDraft.create({
             status: "review",
             fileName: built.fileName,
             createdBy: req.user._id || req.user.id,
             assigneeUserId,
-            sections: built.sections,
-            globalSummary: built.globalSummary,
-            summary: built.globalSummary,
+            sections: sectionsForDoc,
+            globalSummary: refreshGlobalSummary(gated),
+            summary: refreshGlobalSummary(gated),
         });
 
-        res.status(201).json(presentDraft(draft, { role: req.user.role }));
+        await replaceAllSectionRows(draft._id, gated);
+
+        res.status(201).json(await presentDraft(draft, { role: req.user.role }));
     } catch (err) {
         const status = err.statusCode || 500;
         res.status(status).json({ message: err.message || "Could not analyze spreadsheet" });
@@ -207,7 +243,7 @@ const getMigrationDraft = async (req, res) => {
         if (req.user.role === "Sales" && String(draft.createdBy) !== String(req.user._id || req.user.id)) {
             return res.status(403).json({ message: "You can only open your own import drafts" });
         }
-        res.json(presentDraft(draft, { role: req.user.role }));
+        res.json(await presentDraft(draft, { role: req.user.role }));
     } catch (err) {
         res.status(500).json({ message: err.message });
     }
@@ -225,6 +261,10 @@ const patchMigrationDraft = async (req, res) => {
         }
 
         const body = req.body || {};
+        const locations = await Location.find({}).select("_id name locationId").lean();
+        const packages = await Package.find({ isActive: { $ne: false }, hasException: { $ne: true } })
+            .select("_id name duration price freezeLimitDays isShared accessType sessionLimit")
+            .lean();
 
         if (body.assigneeUserId !== undefined) {
             if (req.user.role === "Sales") {
@@ -238,84 +278,130 @@ const patchMigrationDraft = async (req, res) => {
             }
         }
 
-        // Full sections replace (from UI)
         if (Array.isArray(body.sections)) {
-            draft.sections = body.sections.map((s) => recomputeSectionStatus(s));
+            const rebuilt = body.sections.map((s) => recomputeSectionStatus(s));
+            for (const s of rebuilt) {
+                await replaceSectionRows(draft._id, s.id, s.rows || []);
+            }
+            draft.sections = rebuilt.map(stripRowsForDraftDoc);
         }
 
-        // Patch one section by id
         if (body.sectionId && draft.sections?.length) {
             const idx = draft.sections.findIndex((s) => s.id === body.sectionId);
             if (idx < 0) return res.status(404).json({ message: "Section not found" });
-            let section = draft.sections[idx];
 
-            if (body.include != null) {
-                section.include = Boolean(body.include);
-            }
-            if (body.entityType && ENTITY_TYPES.includes(body.entityType)) {
-                section.entityType = body.entityType;
-                if (body.entityType !== "unknown") {
-                    section.entityConfidence = section.entityConfidence === "low" ? "medium" : section.entityConfidence;
-                    if (section.include == null) section.include = true;
+            let section = typeof draft.sections[idx].toObject === "function"
+                ? draft.sections[idx].toObject()
+                : { ...draft.sections[idx] };
+            const storedRows = await loadSectionRows(draft._id, section.id);
+            if (storedRows.length) section.rows = storedRows;
+
+            const entityChanging = body.entityType
+                && ENTITY_TYPES.includes(body.entityType)
+                && body.entityType !== section.entityType;
+            const columnsChanging = Array.isArray(body.columns);
+
+            if (entityChanging || columnsChanging) {
+                if (entityChanging && !roleCanUseEntity(req.user.role, body.entityType)) {
+                    return res.status(403).json({
+                        message: `Your role cannot import ${body.entityType} tables`,
+                    });
                 }
-            }
 
-            if (Array.isArray(body.columns)) {
-                const forceInclude = new Set(
-                    Array.isArray(body.forceIncludeColumns)
-                        ? body.forceIncludeColumns.map(Number)
-                        : []
-                );
-                section.columns = body.columns.map((col) => {
-                    const role = col.role || "ignore";
-                    let excluded = Boolean(col.excluded) || role === "ignore";
-                    if (forceInclude.has(Number(col.index)) && role !== "ignore") excluded = false;
-                    if (
-                        !forceInclude.has(Number(col.index))
-                        && role !== "ignore"
-                        && col.confidence === "low"
-                        && col.excluded !== false
-                    ) {
-                        excluded = true;
-                    }
-                    return {
-                        index: col.index,
-                        header: col.header ?? null,
-                        role,
-                        score: Number(col.score) || 0,
-                        confidence: col.confidence || "low",
-                        excluded,
-                        sampleValues: col.sampleValues || [],
-                    };
+                let nextColumns = null;
+                if (columnsChanging) {
+                    const forceInclude = new Set(
+                        Array.isArray(body.forceIncludeColumns)
+                            ? body.forceIncludeColumns.map(Number)
+                            : []
+                    );
+                    nextColumns = body.columns.map((col) => {
+                        const role = col.role || "ignore";
+                        let excluded = Boolean(col.excluded) || role === "ignore";
+                        if (forceInclude.has(Number(col.index)) && role !== "ignore") excluded = false;
+                        if (
+                            !forceInclude.has(Number(col.index))
+                            && role !== "ignore"
+                            && col.confidence === "low"
+                            && col.excluded !== false
+                        ) {
+                            excluded = true;
+                        }
+                        return {
+                            index: col.index,
+                            header: col.header ?? null,
+                            role,
+                            score: Number(col.score) || 0,
+                            confidence: col.confidence || "low",
+                            excluded,
+                            sampleValues: col.sampleValues || [],
+                        };
+                    });
+                }
+
+                section = rebuildSection({
+                    section,
+                    entityType: entityChanging ? body.entityType : section.entityType,
+                    columns: nextColumns,
+                    locations,
+                    packages,
+                    defaultAssigneeUserId: draft.assigneeUserId,
+                    fileName: draft.fileName,
+                    forceInclude: body.include != null ? Boolean(body.include) : true,
                 });
-                const map = {};
-                for (const col of section.columns) {
-                    if (col.role !== "ignore" && !col.excluded) map[col.role] = col.index;
+
+                if (body.include != null) section.include = Boolean(body.include);
+                if (!roleCanUseEntity(req.user.role, section.entityType) && section.entityType !== "unknown") {
+                    section.include = false;
+                    section.status = "excluded";
+                    section.roleBlocked = true;
+                    section.roleBlockReason = `Your role cannot import ${section.entityType} tables`;
                 }
-                section.columnMap = map;
+
+                await replaceSectionRows(draft._id, section.id, section.rows || []);
+                draft.sections[idx] = stripRowsForDraftDoc(recomputeSectionStatus(section));
+            } else {
+                if (body.include != null) {
+                    section.include = Boolean(body.include);
+                }
+                if (body.entityType && ENTITY_TYPES.includes(body.entityType)) {
+                    if (!roleCanUseEntity(req.user.role, body.entityType) && body.entityType !== "unknown") {
+                        return res.status(403).json({
+                            message: `Your role cannot import ${body.entityType} tables`,
+                        });
+                    }
+                }
+                if (Array.isArray(body.branchMap)) section.branchMap = body.branchMap;
+                if (Array.isArray(body.packageMap)) section.packageMap = body.packageMap;
+                if (Array.isArray(body.rows)) {
+                    section = patchSectionRows(section, body.rows);
+                    await replaceSectionRows(draft._id, section.id, section.rows || []);
+                }
+                section = recomputeSectionStatus(section);
+                draft.sections[idx] = stripRowsForDraftDoc(section);
             }
-
-            if (Array.isArray(body.branchMap)) section.branchMap = body.branchMap;
-            if (Array.isArray(body.packageMap)) section.packageMap = body.packageMap;
-            if (Array.isArray(body.rows)) section = patchSectionRows(section, body.rows);
-
-            section = recomputeSectionStatus(section);
-            draft.sections[idx] = section;
         }
 
-        // Legacy flat row patches → first section
         if (Array.isArray(body.rows) && !body.sectionId && draft.sections?.length) {
-            draft.sections[0] = patchSectionRows(draft.sections[0], body.rows);
+            const first = typeof draft.sections[0].toObject === "function"
+                ? draft.sections[0].toObject()
+                : { ...draft.sections[0] };
+            first.rows = await loadSectionRows(draft._id, first.id);
+            const patched = patchSectionRows(first, body.rows);
+            await replaceSectionRows(draft._id, patched.id, patched.rows || []);
+            draft.sections[0] = stripRowsForDraftDoc(patched);
         }
 
-        draft.globalSummary = refreshGlobalSummary(draft.sections);
+        draft.globalSummary = refreshGlobalSummary(
+            await hydrateDraftSections(draft, { fullRows: true })
+        );
         draft.summary = draft.globalSummary;
         draft.markModified("sections");
         draft.markModified("globalSummary");
         draft.markModified("summary");
         await draft.save();
 
-        res.json(presentDraft(draft, { role: req.user.role }));
+        res.json(await presentDraft(draft, { role: req.user.role }));
     } catch (err) {
         res.status(500).json({ message: err.message });
     }
@@ -336,8 +422,8 @@ const confirmMigrationDraft = async (req, res) => {
             draft.assigneeUserId = req.user._id || req.user.id;
         }
 
-        const sections = draft.sections?.length
-            ? draft.sections
+        let sections = draft.sections?.length
+            ? await hydrateDraftSections(draft, { fullRows: true })
             : [{
                 id: "legacy",
                 include: true,
@@ -349,9 +435,22 @@ const confirmMigrationDraft = async (req, res) => {
                 branchMap: draft.branchMap || [],
             }];
 
-        const included = sections.filter((s) => s.include !== false && s.status !== "excluded" && s.entityType !== "unknown");
+        sections = applyRoleEntityGates(sections, req.user.role);
+
+        const included = sections.filter(
+            (s) => s.include !== false && s.status !== "excluded" && s.entityType !== "unknown"
+        );
         if (!included.length) {
             return res.status(400).json({ message: "No sections selected to import" });
+        }
+
+        for (const section of included) {
+            if (!roleCanUseEntity(req.user.role, section.entityType)) {
+                return res.status(403).json({
+                    message: `Your role cannot import ${section.entityType} tables`,
+                    sectionId: section.id,
+                });
+            }
         }
 
         const needsAssignee = included.some((s) => ["sales_ledger", "members", "contracts", "dropins"].includes(s.entityType));
@@ -389,11 +488,14 @@ const confirmMigrationDraft = async (req, res) => {
                 });
             }
 
-            // Ensure sales_ledger package map coverage
             if (section.entityType === "sales_ledger" || section.entityType === "contracts") {
                 const packageByKey = new Map((section.packageMap || []).map((p) => [p.key, p]));
                 for (const row of (section.rows || []).filter((r) => r.include !== false)) {
-                    if (row.offerKind !== "membership" && row.offerKind !== "session_pack") continue;
+                    if (
+                        row.offerKind !== "membership"
+                        && row.offerKind !== "session_pack"
+                        && row.offerKind !== "deposit"
+                    ) continue;
                     let key = row.packageKey;
                     if (!key) {
                         const offer = parseOfferText(row.offerRaw || "", row.amount);
@@ -422,6 +524,7 @@ const confirmMigrationDraft = async (req, res) => {
                     }
                 }
                 section.packageMap = [...packageByKey.values()];
+                await replaceSectionRows(draft._id, section.id, section.rows || []);
             }
         }
 
@@ -435,7 +538,7 @@ const confirmMigrationDraft = async (req, res) => {
             0
         );
 
-        draft.sections = sections;
+        draft.sections = sections.map(stripRowsForDraftDoc);
         draft.markModified("sections");
 
         const job = await MigrationJob.create({
@@ -448,6 +551,9 @@ const confirmMigrationDraft = async (req, res) => {
             processedRows: 0,
             createdBy: req.user._id || req.user.id,
             assigneeUserId: draft.assigneeUserId,
+            sectionIndex: 0,
+            rowIndex: 0,
+            heartbeatAt: new Date(),
         });
 
         draft.status = "confirmed";

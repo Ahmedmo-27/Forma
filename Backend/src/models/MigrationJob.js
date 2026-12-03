@@ -41,6 +41,11 @@ const migrationJobSchema = new mongoose.Schema({
     errorMessage: { type: String, default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     assigneeUserId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    /** Resume cursor */
+    sectionIndex: { type: Number, default: 0 },
+    rowIndex: { type: Number, default: 0 },
+    heartbeatAt: { type: Date, default: null },
+    leaseOwner: { type: String, default: null },
 }, { timestamps: true });
 
 migrationJobSchema.plugin(tenantPlugin);

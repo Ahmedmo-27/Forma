@@ -1,5 +1,5 @@
 const mongoose = require("mongoose");
-const crypto = require("crypto");
+const os = require("os");
 const Member = require("../../models/Member");
 const Package = require("../../models/Package");
 const Location = require("../../models/Location");
@@ -13,20 +13,31 @@ const ClassModel = require("../../models/Class");
 const ClassCategory = require("../../models/ClassCategory");
 const MigrationDraft = require("../../models/MigrationDraft");
 const MigrationJob = require("../../models/MigrationJob");
-const { runWithTenant, getTenantId } = require("../../context/tenantContext");
+const MigrationAppliedRow = require("../../models/MigrationAppliedRow");
+const { runWithTenant, runAsPlatform, getTenantId } = require("../../context/tenantContext");
 const { nextSystemId, nextMemberId, nextSubscriptionId, nextSequence } = require("../../utils/sequence");
 const { generateBarcode } = require("../../utils/barcodeHelper");
 const { buildPackageSnapshot } = require("../../utils/packageSnapshot");
 const { calcEndDate, formatPackageDuration } = require("../../utils/packageDuration");
 const { normalizeMigrationPhone } = require("./phoneNormalize");
+const { namesSoftMatch } = require("./namesSoftMatch");
+const { resolveSalesUserByLabel } = require("./resolveSalesUserByLabel");
+const { importStaffUser } = require("./importStaffUser");
 const { remainingCapacity } = require("../planLimitService");
 const { writeAudit } = require("../../utils/audit");
 const { invalidateTenantCache } = require("../../utils/cacheInvalidator");
 const { COMMIT_ORDER } = require("./entityRegistry");
-const { hashPassword, normalizeEmail } = require("../../utils/passwordUtils");
+const { loadSectionRows } = require("./draftRowsStore");
+const {
+    enrollSharedOnMembers,
+    resolveSharedSaleEndDate,
+} = require("../../utils/sharedPackageUtils");
+const { buildDepositPaymentPlan } = require("../billing/memberPaymentPlan");
 const logger = require("../../utils/logger");
 
 const MAX_STORED_ERRORS = 40;
+const HEARTBEAT_STALE_MS = 2 * 60 * 1000;
+const LEASE_OWNER = `${os.hostname()}:${process.pid}`;
 
 function presentMigrationJob(job) {
     const total = job.totalRows || 0;
@@ -75,8 +86,32 @@ function rememberError(jobFields, entry) {
     }
 }
 
-async function ensureLocations(branchMap, counters) {
+async function wasRowApplied(jobId, sectionId, line) {
+    const hit = await MigrationAppliedRow.findOne({ jobId, sectionId, line }).select("_id").lean();
+    return Boolean(hit);
+}
+
+async function markRowApplied(jobId, sectionId, line) {
+    try {
+        await MigrationAppliedRow.create({ jobId, sectionId, line });
+    } catch (err) {
+        if (err?.code !== 11000) throw err;
+    }
+}
+
+async function heartbeat(jobId, patch = {}) {
+    await MigrationJob.updateOne({ _id: jobId }, {
+        $set: {
+            heartbeatAt: new Date(),
+            leaseOwner: LEASE_OWNER,
+            ...patch,
+        },
+    });
+}
+
+async function ensureLocations(branchMap, counters, jobFields, tenantId) {
     const resolved = new Map();
+    let capacity = await remainingCapacity(tenantId, "maxBranches");
     for (const entry of branchMap || []) {
         if (!entry || entry.action === "ignore") continue;
         if (entry.action === "match" && entry.locationId) {
@@ -93,10 +128,19 @@ async function ensureLocations(branchMap, counters) {
                 resolved.set(entry.key, String(existing._id));
                 continue;
             }
+            if (capacity && capacity.remaining <= 0) {
+                if (jobFields) {
+                    rememberError(jobFields, {
+                        line: null, name, sectionId: "", reason: `Plan limit of ${capacity.max} branches reached.`,
+                    });
+                }
+                continue;
+            }
             const seq = await nextSequence("locationId", 1);
             const locationId = `LOC-${String(seq).padStart(3, "0")}`;
             const created = await Location.create({ name, locationId });
             counters.createdLocations += 1;
+            if (capacity) capacity.remaining -= 1;
             resolved.set(entry.key, String(created._id));
         }
     }
@@ -144,12 +188,30 @@ async function findMemberByPhoneKey(phoneKey) {
     return Member.findOne({ phoneKey }).exec();
 }
 
+async function resolveRowAssignee(row, fallbackAssigneeId, salesmanCache, jobFields, sectionId) {
+    if (row.salesman) {
+        const resolved = await resolveSalesUserByLabel(row.salesman, { cache: salesmanCache });
+        if (resolved) return resolved;
+        if (jobFields.rowErrors.length < MAX_STORED_ERRORS) {
+            jobFields.rowErrors.push({
+                line: row.line,
+                name: row.name,
+                phone: row.phone,
+                sectionId,
+                reason: `Salesman "${row.salesman}" not matched; using default assignee`,
+            });
+        }
+    }
+    return fallbackAssigneeId || null;
+}
+
 async function upsertMember({
     row, assigneeId, locationObjectId, userId, capacity, counters, jobFields, sectionId,
+    allowEmptyPhone = false,
 }) {
     const phoneInfo = normalizeMigrationPhone(row.phone || row.phoneKey);
-    const phoneKey = phoneInfo.phoneKey || row.phoneKey;
-    if (!phoneKey) {
+    const phoneKey = phoneInfo.phoneKey || row.phoneKey || "";
+    if (!phoneKey && !allowEmptyPhone) {
         rememberError(jobFields, {
             line: row.line, name: row.name, phone: row.phone, sectionId,
             reason: "Invalid phone number",
@@ -157,21 +219,30 @@ async function upsertMember({
         return null;
     }
 
-    let member = await findMemberByPhoneKey(phoneKey);
-    if (member) {
-        let dirty = false;
-        if (!member.assignedSales && assigneeId) {
-            member.assignedSales = assigneeId;
-            dirty = true;
+    if (phoneKey) {
+        let member = await findMemberByPhoneKey(phoneKey);
+        if (member) {
+            if (!namesSoftMatch(member.name, row.name)) {
+                rememberError(jobFields, {
+                    line: row.line, name: row.name, phone: row.phone, sectionId,
+                    reason: "Phone matches existing member with different name",
+                });
+                return null;
+            }
+            let dirty = false;
+            if (!member.assignedSales && assigneeId) {
+                member.assignedSales = assigneeId;
+                dirty = true;
+            }
+            if (locationObjectId && !member.locationId) {
+                member.locationId = locationObjectId;
+                member.locationIds = [locationObjectId];
+                dirty = true;
+            }
+            if (dirty) await member.save();
+            counters.updatedMembers += 1;
+            return member;
         }
-        if (locationObjectId && !member.locationId) {
-            member.locationId = locationObjectId;
-            member.locationIds = [locationObjectId];
-            dirty = true;
-        }
-        if (dirty) await member.save();
-        counters.updatedMembers += 1;
-        return member;
     }
 
     if (capacity && capacity.remaining <= 0) {
@@ -183,11 +254,11 @@ async function upsertMember({
     }
 
     const systemId = await nextSystemId();
-    member = await Member.create({
+    const member = await Member.create({
         systemId,
         name: row.name,
-        phones: phoneInfo.display || row.phone,
-        phoneKey,
+        phones: phoneInfo.display || row.phone || "",
+        phoneKey: phoneKey || "",
         photo: null,
         status: "guest",
         isMember: false,
@@ -205,17 +276,133 @@ async function upsertMember({
     return member;
 }
 
+async function findOrCreateCoHolder(name, { userId, locationObjectId, assigneeId, capacity, counters }) {
+    const trimmed = String(name || "").trim();
+    if (!trimmed) return null;
+    let member = await Member.findOne({
+        name: new RegExp(`^${trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
+        phoneKey: { $in: ["", null] },
+    }).exec();
+    if (member) return member;
+
+    if (capacity && capacity.remaining <= 0) return null;
+
+    const systemId = await nextSystemId();
+    member = await Member.create({
+        systemId,
+        name: trimmed,
+        phones: "",
+        phoneKey: "",
+        photo: null,
+        status: "guest",
+        isMember: false,
+        source: "data entry",
+        assignedSales: assigneeId || null,
+        locationId: locationObjectId || null,
+        locationIds: locationObjectId ? [locationObjectId] : [],
+        createdBy: userId,
+    });
+    counters.createdMembers += 1;
+    if (capacity) capacity.remaining -= 1;
+    return member;
+}
+
+function paymentMethodFromRow(row) {
+    const m = String(row.paymentMethod || "").toLowerCase();
+    return ["cash", "card", "wallet"].includes(m) ? m : "cash";
+}
+
 async function attachSubscription(member, {
-    packageId, row, assigneeId, userId, counters,
+    packageId, row, assigneeId, userId, counters, capacity, locationObjectId,
 }) {
     const pkg = await Package.findById(packageId);
     if (!pkg) return;
 
     const start = row.date ? new Date(row.date) : new Date();
     if (Number.isNaN(start.getTime())) start.setTime(Date.now());
-    const endDate = row.endDate ? new Date(row.endDate) : calcEndDate(start, pkg.duration);
+    let endDate = row.endDate ? new Date(row.endDate) : calcEndDate(start, pkg.duration);
     const snapshot = buildPackageSnapshot(pkg);
-    const pricePaid = Number(row.amount != null ? row.amount : pkg.price) || 0;
+    const method = paymentMethodFromRow(row);
+    const amount = Number(row.amount != null ? row.amount : pkg.price) || 0;
+
+    let paymentPlan = null;
+    let pricePaid = amount;
+    const isDeposit = row.offerKind === "deposit" || row.offer?.kind === "deposit";
+    if (isDeposit) {
+        const listPrice = Math.max(Number(pkg.price) || 0, amount);
+        paymentPlan = buildDepositPaymentPlan({
+            listPrice,
+            amountPaid: amount,
+            method,
+            recordedBy: userId,
+            now: start,
+            periodDays: 30,
+        });
+        pricePaid = Number(paymentPlan.amountPaidTotal) || amount;
+    }
+
+    const otherNames = Array.isArray(row.otherNames) ? row.otherNames.filter(Boolean) : [];
+    const wantsShared = otherNames.length > 0 || Boolean(pkg.isShared && otherNames.length);
+
+    if (wantsShared && otherNames.length) {
+        const primarySubscriptionId = await nextSubscriptionId();
+        const secondaries = [];
+        for (const coName of otherNames) {
+            const partner = await findOrCreateCoHolder(coName, {
+                userId, locationObjectId, assigneeId, capacity, counters,
+            });
+            if (!partner) continue;
+            secondaries.push({
+                member: partner,
+                subscriptionId: await nextSubscriptionId(),
+            });
+        }
+
+        if (secondaries.length) {
+            const sharedEnd = resolveSharedSaleEndDate({
+                startDate: start,
+                fullEndDate: endDate,
+                wantsShared: true,
+                accessType: pkg.accessType || "unlimited",
+                sharedMemberCount: secondaries.length + 1,
+            });
+            endDate = sharedEnd;
+
+            if (assigneeId) member.assignedSales = assigneeId;
+
+            await enrollSharedOnMembers({
+                primaryMember: member,
+                secondaryMembers: secondaries,
+                packageToAssign: pkg._id,
+                snapshot,
+                startDate: start,
+                endDate,
+                cashPaid: pricePaid,
+                paymentPlan,
+                createdBy: userId,
+                approvedBy: userId,
+                salesManager: assigneeId || null,
+                primarySubscriptionId,
+                startsNowOrPast: true,
+                generateMemberId: nextMemberId,
+                generateBarcode,
+            });
+
+            member.userlog.push({
+                type: "other",
+                text: `Migration shared import: ${row.offerRaw || pkg.name} with ${otherNames.join(", ")}`,
+                createdBy: userId,
+            });
+
+            for (const s of secondaries) {
+                await s.member.save();
+            }
+            await member.save();
+            counters.createdSubscriptions += 1 + secondaries.length;
+            return;
+        }
+    }
+
     const subscriptionId = await nextSubscriptionId();
 
     if (!member.memberId) {
@@ -226,7 +413,7 @@ async function attachSubscription(member, {
     member.status = "active";
     if (assigneeId) member.assignedSales = assigneeId;
 
-    member.subscriptions.push({
+    const subDoc = {
         subscriptionId,
         package: pkg._id,
         packageSnapshot: snapshot,
@@ -242,12 +429,16 @@ async function attachSubscription(member, {
         createdBy: userId,
         approvedBy: userId,
         salesManager: assigneeId || null,
-    });
+    };
+    if (paymentPlan) subDoc.paymentPlan = paymentPlan;
 
-    if (row.offerRaw || row.otherNames?.length) {
+    member.subscriptions.push(subDoc);
+
+    if (row.offerRaw || otherNames.length) {
         const noteParts = [];
         if (row.offerRaw) noteParts.push(row.offerRaw);
-        if (row.otherNames?.length) noteParts.push(`Shared with: ${row.otherNames.join(", ")}`);
+        if (otherNames.length) noteParts.push(`Shared with: ${otherNames.join(", ")}`);
+        if (isDeposit) noteParts.push("Deposit payment plan");
         member.userlog.push({
             type: "other",
             text: `Migration import: ${noteParts.join(" | ")}`,
@@ -274,7 +465,7 @@ async function createDropInRow(member, {
         return;
     }
     const amount = Number(row.amount) || 0;
-    const method = ["cash", "card", "wallet"].includes(row.paymentMethod) ? row.paymentMethod : "cash";
+    const method = paymentMethodFromRow(row);
     const createdAt = row.date ? new Date(row.date) : new Date();
 
     await DropIn.create({
@@ -294,11 +485,14 @@ async function createDropInRow(member, {
     counters.createdDropIns += 1;
 }
 
-async function ensureImportVendorAndCategory(locationObjectId, userId) {
-    let category = await ProductCategory.findOne({ name: "Imported" }).lean();
+async function ensureImportVendorAndCategory(locationObjectId, userId, categoryName = "Imported") {
+    const catName = String(categoryName || "Imported").trim() || "Imported";
+    let category = await ProductCategory.findOne({
+        name: new RegExp(`^${catName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
+    }).lean();
     if (!category) {
         category = await ProductCategory.create({
-            name: "Imported",
+            name: catName,
             section: "retail",
             sortOrder: 999,
             active: true,
@@ -318,30 +512,98 @@ async function ensureImportVendorAndCategory(locationObjectId, userId) {
     return { categoryId: category._id || category.id, vendor };
 }
 
+async function resolveLocationForRow(row, locationByKey, fallbackLocation) {
+    if (row.branchKey && locationByKey.has(row.branchKey)) {
+        return new mongoose.Types.ObjectId(locationByKey.get(row.branchKey));
+    }
+    if (row.branch) {
+        const key = String(row.branch).toLowerCase().replace(/\s+/g, " ");
+        if (locationByKey.has(key)) {
+            return new mongoose.Types.ObjectId(locationByKey.get(key));
+        }
+        const loc = await Location.findOne({
+            name: new RegExp(`^${String(row.branch).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
+        }).select("_id").lean();
+        if (loc) return loc._id;
+    }
+    return fallbackLocation?._id || null;
+}
+
+async function upsertProductAtLocation({
+    locationId, name, sku, price, stock, categoryId, vendor, userId, counters,
+}) {
+    const productName = String(name || "Imported sale item").trim() || "Imported sale item";
+    let product = null;
+    if (sku) {
+        product = await Product.findOne({ locationId, sku: String(sku).trim() });
+    }
+    if (!product) {
+        product = await Product.findOne({
+            locationId,
+            name: new RegExp(`^${productName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
+        });
+    }
+    if (product) return product;
+
+    product = await Product.create({
+        locationId,
+        name: productName,
+        categoryId,
+        vendorId: vendor._id,
+        price: Number(price) || 0,
+        sku: sku ? String(sku).trim() : "",
+        trackStock: stock != null,
+        stockQty: Number(stock) || 0,
+        active: true,
+        createdBy: userId,
+    });
+    counters.createdProducts += 1;
+    return product;
+}
+
 async function processSection(section, ctx) {
     const {
         assigneeId, userId, capacity, counters, jobFields,
-        locationByKey, packageByKey, fallbackLocation,
+        locationByKey, packageByKey, fallbackLocation, salesmanCache,
+        jobId, sectionOrdinal, startRowIndex = 0,
     } = ctx;
     const sectionId = section.id;
-    const rows = (section.rows || []).filter((r) => r.include !== false && r.status !== "excluded");
+    let rows = section.rows || [];
+    if ((!rows.length) && sectionId && ctx.draftId) {
+        rows = await loadSectionRows(ctx.draftId, sectionId);
+    }
+    rows = rows.filter((r) => r.include !== false && r.status !== "excluded");
 
-    // Merge section maps into shared maps
-    const locMap = await ensureLocations(section.branchMap, counters);
+    const locMap = await ensureLocations(section.branchMap, counters, jobFields, getTenantId());
     for (const [k, v] of locMap) locationByKey.set(k, v);
     const pkgMap = await ensurePackages(section.packageMap, userId, counters);
     for (const [k, v] of pkgMap) packageByKey.set(k, v);
 
     if (section.entityType === "locations") {
-        for (const row of rows) {
+        for (let i = startRowIndex; i < rows.length; i += 1) {
+            const row = rows[i];
+            if (await wasRowApplied(jobId, sectionId, row.line)) {
+                jobFields.processedRows += 1;
+                continue;
+            }
             jobFields.processedRows += 1;
-            // already created via branchMap
+            await markRowApplied(jobId, sectionId, row.line);
+            await heartbeat(jobId, {
+                sectionIndex: sectionOrdinal,
+                rowIndex: i + 1,
+                processedRows: jobFields.processedRows,
+            });
         }
         return;
     }
 
     if (section.entityType === "packages") {
-        for (const row of rows) {
+        for (let i = startRowIndex; i < rows.length; i += 1) {
+            const row = rows[i];
+            if (await wasRowApplied(jobId, sectionId, row.line)) {
+                jobFields.processedRows += 1;
+                continue;
+            }
             jobFields.processedRows += 1;
             if (row.packageKey && !packageByKey.has(row.packageKey)) {
                 const created = await ensurePackages([{
@@ -358,55 +620,70 @@ async function processSection(section, ctx) {
                 }], userId, counters);
                 for (const [k, v] of created) packageByKey.set(k, v);
             }
+            await markRowApplied(jobId, sectionId, row.line);
+            await heartbeat(jobId, {
+                sectionIndex: sectionOrdinal,
+                rowIndex: i + 1,
+                processedRows: jobFields.processedRows,
+            });
         }
         return;
     }
 
     if (section.entityType === "staff") {
-        for (const row of rows) {
+        for (let i = startRowIndex; i < rows.length; i += 1) {
+            const row = rows[i];
+            if (await wasRowApplied(jobId, sectionId, row.line)) {
+                jobFields.processedRows += 1;
+                continue;
+            }
             jobFields.processedRows += 1;
             try {
-                const email = normalizeEmail(row.email);
-                if (!email) {
-                    rememberError(jobFields, {
-                        line: row.line, name: row.name, sectionId, reason: "Missing email",
-                    });
-                    continue;
-                }
-                const existing = await User.findOne({ email }).select("_id").lean();
-                if (existing) {
-                    jobFields.skippedCount += 1;
-                    continue;
-                }
-                const role = row.role && [
-                    "Owner", "General Manager", "Receptionist", "Coach", "Head Coach",
-                    "Accountant", "Sales", "Sales Manager", "Retail",
-                ].includes(row.role) ? row.role : "Sales";
-                const temp = crypto.randomBytes(12).toString("hex") + "Aa1!";
-                const username = String(email.split("@")[0] || "staff")
-                    .toLowerCase()
-                    .replace(/[^a-z0-9._-]/g, "")
-                    .slice(0, 32) || "staff";
-                await User.create({
-                    name: row.name || email,
-                    email,
-                    username: `${username}_${crypto.randomBytes(2).toString("hex")}`,
-                    password: await hashPassword(temp),
-                    role,
-                    mobile_number: row.phone || "",
+                const result = await importStaffUser({
+                    name: row.name,
+                    email: row.email,
+                    phone: row.phone,
+                    role: row.role,
+                    createdBy: userId,
                 });
-                counters.createdStaff += 1;
+                if (result.skipped) {
+                    if (result.reason && !/already exists/i.test(result.reason)) {
+                        rememberError(jobFields, {
+                            line: row.line, name: row.name, sectionId, reason: result.reason,
+                        });
+                    } else {
+                        jobFields.skippedCount += 1;
+                    }
+                } else {
+                    counters.createdStaff += 1;
+                    if (result.warning) {
+                        jobFields.rowErrors.push({
+                            line: row.line, name: row.name, sectionId, reason: result.warning,
+                        });
+                    }
+                }
             } catch (err) {
                 rememberError(jobFields, {
                     line: row.line, name: row.name, sectionId, reason: err.message || "Staff create failed",
                 });
             }
+            await markRowApplied(jobId, sectionId, row.line);
+            await heartbeat(jobId, {
+                sectionIndex: sectionOrdinal,
+                rowIndex: i + 1,
+                processedRows: jobFields.processedRows,
+            });
         }
         return;
     }
 
     if (section.entityType === "classes") {
-        for (const row of rows) {
+        for (let i = startRowIndex; i < rows.length; i += 1) {
+            const row = rows[i];
+            if (await wasRowApplied(jobId, sectionId, row.line)) {
+                jobFields.processedRows += 1;
+                continue;
+            }
             jobFields.processedRows += 1;
             try {
                 let categoryId = null;
@@ -428,151 +705,180 @@ async function processSection(section, ctx) {
                 }).select("_id").lean();
                 if (exists) {
                     jobFields.skippedCount += 1;
-                    continue;
+                } else {
+                    await ClassModel.create({
+                        name: row.name,
+                        categoryId,
+                        defaultDurationMinutes: Number(row.duration) || 60,
+                        defaultCapacity: Number(row.capacity) || 20,
+                        isActive: true,
+                        createdBy: userId,
+                    });
+                    counters.createdClasses += 1;
                 }
-                await ClassModel.create({
-                    name: row.name,
-                    categoryId,
-                    defaultDurationMinutes: Number(row.duration) || 60,
-                    defaultCapacity: Number(row.capacity) || 20,
-                    isActive: true,
-                });
-                counters.createdClasses += 1;
             } catch (err) {
                 rememberError(jobFields, {
                     line: row.line, name: row.name, sectionId, reason: err.message || "Class create failed",
                 });
             }
+            await markRowApplied(jobId, sectionId, row.line);
+            await heartbeat(jobId, {
+                sectionIndex: sectionOrdinal,
+                rowIndex: i + 1,
+                processedRows: jobFields.processedRows,
+            });
         }
         return;
     }
 
     if (section.entityType === "products") {
-        const locId = fallbackLocation?._id;
-        if (!locId) {
-            for (const row of rows) {
+        for (let i = startRowIndex; i < rows.length; i += 1) {
+            const row = rows[i];
+            if (await wasRowApplied(jobId, sectionId, row.line)) {
                 jobFields.processedRows += 1;
-                rememberError(jobFields, {
-                    line: row.line, name: row.name, sectionId, reason: "No location for products",
-                });
+                continue;
             }
-            return;
-        }
-        const { categoryId, vendor } = await ensureImportVendorAndCategory(locId, userId);
-        for (const row of rows) {
             jobFields.processedRows += 1;
             try {
-                await Product.create({
-                    locationId: locId,
-                    name: row.name,
-                    categoryId,
-                    vendorId: vendor._id,
-                    price: Number(row.amount) || 0,
-                    sku: row.sku || "",
-                    trackStock: row.stock != null,
-                    stockQty: Number(row.stock) || 0,
-                    active: true,
-                    createdBy: userId,
-                });
-                counters.createdProducts += 1;
+                const locId = await resolveLocationForRow(row, locationByKey, fallbackLocation);
+                if (!locId) {
+                    rememberError(jobFields, {
+                        line: row.line, name: row.name, sectionId, reason: "No location for products",
+                    });
+                } else {
+                    const { categoryId, vendor } = await ensureImportVendorAndCategory(
+                        locId, userId, row.category || "Imported"
+                    );
+                    await upsertProductAtLocation({
+                        locationId: locId,
+                        name: row.name,
+                        sku: row.sku,
+                        price: row.amount,
+                        stock: row.stock,
+                        categoryId,
+                        vendor,
+                        userId,
+                        counters,
+                    });
+                }
             } catch (err) {
                 rememberError(jobFields, {
                     line: row.line, name: row.name, sectionId, reason: err.message || "Product create failed",
                 });
             }
+            await markRowApplied(jobId, sectionId, row.line);
+            await heartbeat(jobId, {
+                sectionIndex: sectionOrdinal,
+                rowIndex: i + 1,
+                processedRows: jobFields.processedRows,
+            });
         }
         return;
     }
 
     if (section.entityType === "retail_sales") {
-        const locId = fallbackLocation?._id;
-        if (!locId) {
-            for (const row of rows) {
+        for (let i = startRowIndex; i < rows.length; i += 1) {
+            const row = rows[i];
+            if (await wasRowApplied(jobId, sectionId, row.line)) {
                 jobFields.processedRows += 1;
-                rememberError(jobFields, {
-                    line: row.line, name: row.name, sectionId, reason: "No location for retail sales",
-                });
+                continue;
             }
-            return;
-        }
-        const { categoryId, vendor } = await ensureImportVendorAndCategory(locId, userId);
-        let product = await Product.findOne({ locationId: locId, name: "Imported sale item" });
-        if (!product) {
-            product = await Product.create({
-                locationId: locId,
-                name: "Imported sale item",
-                categoryId,
-                vendorId: vendor._id,
-                price: 0,
-                active: true,
-                createdBy: userId,
-            });
-        }
-        for (const row of rows) {
             jobFields.processedRows += 1;
             try {
-                const total = Number(row.amount) || 0;
-                const receiptNumber = Number(String(row.receipt || "").replace(/\D/g, ""))
-                    || await nextSequence("retailReceipt", 1000);
-                const method = ["cash", "card", "wallet"].includes(String(row.paymentMethod || "").toLowerCase())
-                    ? String(row.paymentMethod).toLowerCase()
-                    : "cash";
-                await Sale.create({
-                    locationId: locId,
-                    receiptNumber,
-                    items: [{
-                        productId: product._id,
-                        name: row.items || product.name,
+                const locId = await resolveLocationForRow(row, locationByKey, fallbackLocation);
+                if (!locId) {
+                    rememberError(jobFields, {
+                        line: row.line, name: row.name, sectionId, reason: "No location for retail sales",
+                    });
+                } else {
+                    const itemName = String(row.items || row.name || "Imported sale item").trim()
+                        || "Imported sale item";
+                    const { categoryId, vendor } = await ensureImportVendorAndCategory(
+                        locId, userId, row.category || "Imported"
+                    );
+                    const product = await upsertProductAtLocation({
+                        locationId: locId,
+                        name: itemName,
+                        sku: row.sku,
+                        price: row.amount,
+                        stock: null,
                         categoryId,
-                        vendorId: vendor._id,
-                        vendorName: vendor.name,
-                        unitPrice: total,
-                        qty: 1,
-                        trackedStock: false,
-                        commissionPercent: 100,
-                        lineTotal: total,
+                        vendor,
+                        userId,
+                        counters,
+                    });
+                    const total = Number(row.amount) || 0;
+                    const receiptNumber = Number(String(row.receipt || "").replace(/\D/g, ""))
+                        || await nextSequence("retailReceipt", 1000);
+                    const method = paymentMethodFromRow(row);
+                    await Sale.create({
+                        locationId: locId,
+                        receiptNumber,
+                        items: [{
+                            productId: product._id,
+                            name: itemName,
+                            categoryId,
+                            vendorId: vendor._id,
+                            vendorName: vendor.name,
+                            unitPrice: total,
+                            qty: 1,
+                            trackedStock: false,
+                            commissionPercent: 100,
+                            lineTotal: total,
+                            gymShare: total,
+                            vendorShare: 0,
+                        }],
+                        subtotal: total,
+                        discount: 0,
+                        total,
                         gymShare: total,
                         vendorShare: 0,
-                    }],
-                    subtotal: total,
-                    discount: 0,
-                    total,
-                    gymShare: total,
-                    vendorShare: 0,
-                    paymentMethod: method,
-                    memberName: row.name || "",
-                    note: "Migration import",
-                    cashier: userId,
-                    status: "completed",
-                    createdAt: row.date ? new Date(row.date) : undefined,
-                });
-                counters.createdSales += 1;
+                        paymentMethod: method,
+                        memberName: row.name || "",
+                        note: "Migration import",
+                        cashier: userId,
+                        status: "completed",
+                        createdAt: row.date ? new Date(row.date) : undefined,
+                    });
+                    counters.createdSales += 1;
+                }
             } catch (err) {
                 rememberError(jobFields, {
                     line: row.line, name: row.name, sectionId, reason: err.message || "Sale create failed",
                 });
             }
+            await markRowApplied(jobId, sectionId, row.line);
+            await heartbeat(jobId, {
+                sectionIndex: sectionOrdinal,
+                rowIndex: i + 1,
+                processedRows: jobFields.processedRows,
+            });
         }
         return;
     }
 
     // members / contracts / dropins / sales_ledger
-    for (const row of rows) {
+    for (let i = startRowIndex; i < rows.length; i += 1) {
+        const row = rows[i];
+        if (await wasRowApplied(jobId, sectionId, row.line)) {
+            jobFields.processedRows += 1;
+            continue;
+        }
         jobFields.processedRows += 1;
+
         if (row.status === "needs_review" || row.status === "error") {
             rememberError(jobFields, {
                 line: row.line, name: row.name, phone: row.phone, sectionId,
                 reason: (row.issues && row.issues[0]) || "Row still needs review",
             });
+            await markRowApplied(jobId, sectionId, row.line);
             continue;
         }
 
-        let locationObjectId = null;
-        if (row.branchKey && locationByKey.has(row.branchKey)) {
-            locationObjectId = new mongoose.Types.ObjectId(locationByKey.get(row.branchKey));
-        } else if (fallbackLocation) {
-            locationObjectId = fallbackLocation._id;
-        }
+        const locationObjectId = await resolveLocationForRow(row, locationByKey, fallbackLocation);
+        const rowAssignee = await resolveRowAssignee(
+            row, assigneeId, salesmanCache, jobFields, sectionId
+        );
 
         try {
             const kind = section.entityType === "dropins" ? "dropin"
@@ -582,42 +888,44 @@ async function processSection(section, ctx) {
 
             if (kind === "dropin") {
                 const member = await upsertMember({
-                    row, assigneeId, locationObjectId, userId, capacity, counters, jobFields, sectionId,
+                    row, assigneeId: rowAssignee, locationObjectId, userId, capacity, counters, jobFields, sectionId,
                 });
                 await createDropInRow(member, {
                     row, locationObjectId, userId, counters, jobFields, sectionId,
                 });
-            } else if (kind === "membership" || kind === "session_pack") {
+            } else if (kind === "membership" || kind === "session_pack" || kind === "deposit") {
                 const member = await upsertMember({
-                    row, assigneeId, locationObjectId, userId, capacity, counters, jobFields, sectionId,
+                    row, assigneeId: rowAssignee, locationObjectId, userId, capacity, counters, jobFields, sectionId,
                 });
-                if (!member) continue;
+                if (!member) {
+                    await markRowApplied(jobId, sectionId, row.line);
+                    continue;
+                }
                 const pkgId = row.packageKey ? packageByKey.get(row.packageKey) : null;
-                if (!pkgId) {
+                if (!pkgId && kind !== "deposit") {
                     rememberError(jobFields, {
                         line: row.line, name: row.name, phone: row.phone, sectionId,
                         reason: "No package mapping for this offer",
                     });
-                    continue;
-                }
-                await attachSubscription(member, {
-                    packageId: pkgId, row, assigneeId, userId, counters,
-                });
-            } else if (kind === "deposit") {
-                const member = await upsertMember({
-                    row, assigneeId, locationObjectId, userId, capacity, counters, jobFields, sectionId,
-                });
-                if (member) {
-                    member.userlog.push({
-                        type: "other",
-                        text: `Migration deposit note: ${row.offerRaw || row.amount || ""}`,
-                        createdBy: userId,
+                } else if (!pkgId && kind === "deposit") {
+                    rememberError(jobFields, {
+                        line: row.line, name: row.name, phone: row.phone, sectionId,
+                        reason: "Deposit needs a package mapping for list price",
                     });
-                    await member.save();
+                } else {
+                    await attachSubscription(member, {
+                        packageId: pkgId,
+                        row: { ...row, offerKind: kind === "deposit" ? "deposit" : row.offerKind },
+                        assigneeId: rowAssignee,
+                        userId,
+                        counters,
+                        capacity,
+                        locationObjectId,
+                    });
                 }
             } else {
                 const member = await upsertMember({
-                    row, assigneeId, locationObjectId, userId, capacity, counters, jobFields, sectionId,
+                    row, assigneeId: rowAssignee, locationObjectId, userId, capacity, counters, jobFields, sectionId,
                 });
                 if (!member) jobFields.skippedCount += 1;
             }
@@ -627,36 +935,52 @@ async function processSection(section, ctx) {
                 reason: err.message || "Could not import row",
             });
         }
+
+        await markRowApplied(jobId, sectionId, row.line);
+        if (i % 5 === 0) {
+            await heartbeat(jobId, {
+                sectionIndex: sectionOrdinal,
+                rowIndex: i + 1,
+                processedRows: jobFields.processedRows,
+                ...Object.fromEntries(Object.entries(counters)),
+                skippedCount: jobFields.skippedCount,
+                errorCount: jobFields.errorCount,
+                rowErrors: jobFields.rowErrors,
+            });
+        }
     }
 }
 
-async function runMigrationJob(jobId, draftId, tenantId) {
+async function runMigrationJob(jobId, draftId, tenantId, { resume = false } = {}) {
     await runWithTenant({ tenantId: String(tenantId) }, async () => {
         const job = await MigrationJob.findById(jobId);
         const draft = await MigrationDraft.findById(draftId);
         if (!job || !draft) return;
 
         const counters = {
-            createdMembers: 0,
-            updatedMembers: 0,
-            createdSubscriptions: 0,
-            createdDropIns: 0,
-            createdPackages: 0,
-            createdLocations: 0,
-            createdStaff: 0,
-            createdProducts: 0,
-            createdSales: 0,
-            createdClasses: 0,
+            createdMembers: job.createdMembers || 0,
+            updatedMembers: job.updatedMembers || 0,
+            createdSubscriptions: job.createdSubscriptions || 0,
+            createdDropIns: job.createdDropIns || 0,
+            createdPackages: job.createdPackages || 0,
+            createdLocations: job.createdLocations || 0,
+            createdStaff: job.createdStaff || 0,
+            createdProducts: job.createdProducts || 0,
+            createdSales: job.createdSales || 0,
+            createdClasses: job.createdClasses || 0,
         };
         const jobFields = {
-            errorCount: 0,
-            rowErrors: [],
-            skippedCount: 0,
-            processedRows: 0,
+            errorCount: job.errorCount || 0,
+            rowErrors: [...(job.rowErrors || [])],
+            skippedCount: job.skippedCount || 0,
+            processedRows: job.processedRows || 0,
         };
 
         try {
-            const sections = (draft.sections?.length
+            await heartbeat(jobId, { stage: resume ? "Resuming import" : "Importing sections" });
+
+            const sections = [];
+            const rawSections = (draft.sections?.length
                 ? draft.sections
                 : [{
                     id: "legacy",
@@ -667,45 +991,59 @@ async function runMigrationJob(jobId, draftId, tenantId) {
                     packageMap: draft.packageMap || [],
                 }]).filter((s) => s.include !== false && s.status !== "excluded" && s.entityType !== "unknown");
 
+            for (const s of rawSections) {
+                const plain = typeof s.toObject === "function" ? s.toObject() : { ...s };
+                if (!plain.rows?.length) {
+                    plain.rows = await loadSectionRows(draft._id, plain.id);
+                }
+                sections.push(plain);
+            }
+
             const ordered = [...sections].sort((a, b) => {
                 const ai = COMMIT_ORDER.indexOf(a.entityType);
                 const bi = COMMIT_ORDER.indexOf(b.entityType);
                 return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
             });
 
-            await MigrationJob.updateOne({ _id: jobId }, { $set: { stage: "Importing sections" } });
-
             const fallbackLocation = await Location.findOne({}).sort({ createdAt: 1 }).select("_id").lean();
             const assigneeId = draft.assigneeUserId || null;
             const capacity = await remainingCapacity(getTenantId(), "maxMembers");
             const locationByKey = new Map();
             const packageByKey = new Map();
+            const salesmanCache = new Map();
 
-            const ctx = {
-                assigneeId,
-                userId: draft.createdBy,
-                capacity,
-                counters,
-                jobFields,
-                locationByKey,
-                packageByKey,
-                fallbackLocation,
-            };
+            const startSection = resume ? (job.sectionIndex || 0) : 0;
 
-            for (const section of ordered) {
-                await MigrationJob.updateOne({ _id: jobId }, {
-                    $set: {
-                        stage: `Importing ${section.entityType} (${section.sheetName})`,
-                        processedRows: jobFields.processedRows,
-                        ...Object.fromEntries(
-                            Object.entries(counters).map(([k, v]) => [k, v])
-                        ),
-                        skippedCount: jobFields.skippedCount,
-                        errorCount: jobFields.errorCount,
-                        rowErrors: jobFields.rowErrors,
-                    },
+            for (let si = startSection; si < ordered.length; si += 1) {
+                const section = ordered[si];
+                const startRowIndex = (resume && si === startSection) ? (job.rowIndex || 0) : 0;
+
+                await heartbeat(jobId, {
+                    stage: `Importing ${section.entityType} (${section.sheetName})`,
+                    sectionIndex: si,
+                    rowIndex: startRowIndex,
+                    processedRows: jobFields.processedRows,
+                    ...Object.fromEntries(Object.entries(counters)),
+                    skippedCount: jobFields.skippedCount,
+                    errorCount: jobFields.errorCount,
+                    rowErrors: jobFields.rowErrors,
                 });
-                await processSection(section, ctx);
+
+                await processSection(section, {
+                    assigneeId,
+                    userId: draft.createdBy,
+                    capacity,
+                    counters,
+                    jobFields,
+                    locationByKey,
+                    packageByKey,
+                    fallbackLocation,
+                    salesmanCache,
+                    jobId,
+                    draftId: draft._id,
+                    sectionOrdinal: si,
+                    startRowIndex,
+                });
             }
 
             await MigrationJob.updateOne({ _id: jobId }, {
@@ -726,6 +1064,7 @@ async function runMigrationJob(jobId, draftId, tenantId) {
                     skippedCount: jobFields.skippedCount,
                     errorCount: jobFields.errorCount,
                     rowErrors: jobFields.rowErrors,
+                    heartbeatAt: new Date(),
                 },
             });
 
@@ -757,6 +1096,7 @@ async function runMigrationJob(jobId, draftId, tenantId) {
                     processedRows: jobFields.processedRows,
                     errorCount: jobFields.errorCount,
                     rowErrors: jobFields.rowErrors,
+                    heartbeatAt: new Date(),
                 },
             });
             await MigrationDraft.updateOne({ _id: draftId }, { $set: { status: "review" } });
@@ -764,25 +1104,63 @@ async function runMigrationJob(jobId, draftId, tenantId) {
     });
 }
 
-function startMigrationJob(jobId, draftId, tenantId) {
+function startMigrationJob(jobId, draftId, tenantId, opts = {}) {
     setImmediate(() => {
-        runMigrationJob(jobId, draftId, tenantId).catch((err) => {
+        runMigrationJob(jobId, draftId, tenantId, opts).catch((err) => {
             logger.error("migration job crashed", { error: err.message });
         });
     });
 }
 
-async function failInterruptedMigrations() {
-    await MigrationJob.updateMany(
-        { status: "processing" },
-        {
-            $set: {
-                status: "failed",
-                stage: "Interrupted",
-                errorMessage: "Server restarted while this import was running. Please confirm the draft again.",
-            },
+/**
+ * On boot: resume jobs with stale heartbeat, fail only those with no draft.
+ */
+async function resumeStaleMigrationJobs() {
+    const cutoff = new Date(Date.now() - HEARTBEAT_STALE_MS);
+    const stale = await runAsPlatform(() => MigrationJob.find({
+        status: "processing",
+        $or: [
+            { heartbeatAt: { $lte: cutoff } },
+            { heartbeatAt: null },
+        ],
+    }).select("_id draftId tenantId sectionIndex rowIndex").lean());
+
+    for (const job of stale) {
+        if (!job.draftId) {
+            await runWithTenant({ tenantId: String(job.tenantId) }, () =>
+                MigrationJob.updateOne({ _id: job._id }, {
+                    $set: {
+                        status: "failed",
+                        stage: "Interrupted",
+                        errorMessage: "Server restarted while this import was running. Please confirm the draft again.",
+                    },
+                })
+            );
+            continue;
         }
-    );
+        const draft = await runWithTenant({ tenantId: String(job.tenantId) }, () =>
+            MigrationDraft.findById(job.draftId).select("_id status").lean()
+        );
+        if (!draft) {
+            await runWithTenant({ tenantId: String(job.tenantId) }, () =>
+                MigrationJob.updateOne({ _id: job._id }, {
+                    $set: {
+                        status: "failed",
+                        stage: "Interrupted",
+                        errorMessage: "Draft missing after restart.",
+                    },
+                })
+            );
+            continue;
+        }
+        logger.info("migration", "Resuming stale migration job", { jobId: String(job._id) });
+        startMigrationJob(job._id, job.draftId, job.tenantId, { resume: true });
+    }
+}
+
+/** @deprecated Prefer resumeStaleMigrationJobs — kept for boot compatibility */
+async function failInterruptedMigrations() {
+    await resumeStaleMigrationJobs();
 }
 
 module.exports = {
@@ -790,4 +1168,6 @@ module.exports = {
     startMigrationJob,
     runMigrationJob,
     failInterruptedMigrations,
+    resumeStaleMigrationJobs,
+    namesSoftMatch,
 };
