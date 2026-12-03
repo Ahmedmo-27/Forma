@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Mail, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Lock, Mail, Plus, Trash2 } from "lucide-react";
 import {
   apiCreateTenantStaff,
   apiDeleteTenantStaff,
+  apiGetTenantRoleAccess,
   apiGetTenantStaffAccess,
   apiListTenantLocations,
   apiListTenantStaff,
+  apiLockTenantStaff,
   apiResendTenantStaffInvite,
+  apiSuspendTenantStaff,
+  apiUnlockTenantStaff,
+  apiUpdateTenantRoleAccess,
   apiUpdateTenantStaff,
   apiUpdateTenantStaffAccess,
 } from "../../lib/api/endpoints";
@@ -213,6 +218,19 @@ export default function TenantStaffAccess({ tenantId }) {
   const [deleting, setDeleting] = useState(false);
   const [resendingInvite, setResendingInvite] = useState(false);
   const [lastInvite, setLastInvite] = useState(null);
+  const [roleChoice, setRoleChoice] = useState("General Manager");
+  const [roleDraft, setRoleDraft] = useState([]);
+  const [roleLocationDraft, setRoleLocationDraft] = useState({
+    canAccessAll: true,
+    locationIds: [],
+  });
+  const [savingRole, setSavingRole] = useState(false);
+  const [lockOpen, setLockOpen] = useState(false);
+  const [suspendOpen, setSuspendOpen] = useState(false);
+  const [lockReason, setLockReason] = useState("");
+  const [suspendUntil, setSuspendUntil] = useState("");
+  const [suspendReason, setSuspendReason] = useState("");
+  const [restricting, setRestricting] = useState(false);
 
   const staffQuery = useQuery({
     queryKey: ["tenant-staff", tenantId],
@@ -226,6 +244,15 @@ export default function TenantStaffAccess({ tenantId }) {
     queryKey: ["tenant-locations", tenantId],
     queryFn: async () => {
       const res = await apiListTenantLocations(tenantId);
+      return res.data;
+    },
+    enabled: Boolean(tenantId),
+  });
+
+  const roleAccessQuery = useQuery({
+    queryKey: ["tenant-role-access", tenantId],
+    queryFn: async () => {
+      const res = await apiGetTenantRoleAccess(tenantId);
       return res.data;
     },
     enabled: Boolean(tenantId),
@@ -245,6 +272,34 @@ export default function TenantStaffAccess({ tenantId }) {
   const groups = useMemo(() => accessQuery.data?.groups || [], [accessQuery.data]);
   const selected = users.find((person) => person._id === selectedId) || null;
   const accessUser = accessQuery.data?.user || selected;
+  const checklistRoles = roleAccessQuery.data?.checklistRoles || ROLE_ORDER.filter((r) => r !== "Owner");
+  const accessCatalog = roleAccessQuery.data?.accessCatalog || [];
+  const roleAccessMap = roleAccessQuery.data?.roleAccess || {};
+  const roleLocationAccessMap = roleAccessQuery.data?.roleLocationAccess || {};
+  const roleDefaultsMap = roleAccessQuery.data?.roleDefaults || {};
+
+  useEffect(() => {
+    if (checklistRoles.length && !checklistRoles.includes(roleChoice)) {
+      setRoleChoice(checklistRoles[0]);
+    }
+  }, [checklistRoles, roleChoice]);
+
+  useEffect(() => {
+    const saved = Object.prototype.hasOwnProperty.call(roleAccessMap, roleChoice)
+      ? roleAccessMap[roleChoice]
+      : null;
+    const base = Array.isArray(saved) ? saved : (roleDefaultsMap[roleChoice] || []);
+    setRoleDraft([...base]);
+  }, [roleChoice, roleAccessMap, roleDefaultsMap]);
+
+  useEffect(() => {
+    const saved = roleLocationAccessMap?.[roleChoice];
+    if (!Array.isArray(saved) || saved.length === 0) {
+      setRoleLocationDraft({ canAccessAll: true, locationIds: [] });
+    } else {
+      setRoleLocationDraft({ canAccessAll: false, locationIds: saved.map(String) });
+    }
+  }, [roleChoice, roleLocationAccessMap]);
 
   useEffect(() => {
     setProfile(profileFromPerson(selected));
@@ -559,6 +614,82 @@ export default function TenantStaffAccess({ tenantId }) {
   };
 
   const lockedAllLocations = selected?.isPrimaryOwner || selected?.role === "Owner" || accessUser?.role === "Owner";
+  const selectedRestricted = Boolean(selected?.isBlocked);
+  const selectedSuspended = selectedRestricted && selected?.restrictionType === "suspend";
+  const savedRoleList = Object.prototype.hasOwnProperty.call(roleAccessMap, roleChoice)
+    ? roleAccessMap[roleChoice]
+    : null;
+
+  const saveRoleDefaults = async () => {
+    if (!canWrite || savingRole) return;
+    setSavingRole(true);
+    try {
+      const areas = roleDraft.filter((key) => accessCatalog.some((area) => area.key === key));
+      const locationIds = roleLocationDraft.canAccessAll ? [] : roleLocationDraft.locationIds;
+      await apiUpdateTenantRoleAccess(tenantId, roleChoice, { areas, locationIds });
+      await queryClient.invalidateQueries({ queryKey: ["tenant-role-access", tenantId] });
+      platformToast.success(`Role defaults updated for ${roleChoice}`);
+    } catch (error) {
+      platformToast.error(error.response?.data?.message || "Could not save role defaults");
+    } finally {
+      setSavingRole(false);
+    }
+  };
+
+  const handleLockStaff = async () => {
+    if (!selectedId || !canWrite) return;
+    setRestricting(true);
+    try {
+      const res = await apiLockTenantStaff(tenantId, selectedId, {
+        reason: lockReason.trim() || undefined,
+      });
+      patchStaffCache(res.data.user);
+      setLockOpen(false);
+      setLockReason("");
+      platformToast.success("Staff account locked");
+    } catch (error) {
+      platformToast.error(error.response?.data?.message || "Could not lock staff");
+    } finally {
+      setRestricting(false);
+    }
+  };
+
+  const handleSuspendStaff = async () => {
+    if (!selectedId || !canWrite || !suspendUntil) {
+      platformToast.error("Select a suspension end date");
+      return;
+    }
+    setRestricting(true);
+    try {
+      const res = await apiSuspendTenantStaff(tenantId, selectedId, {
+        suspendedUntil: suspendUntil,
+        reason: suspendReason.trim() || undefined,
+      });
+      patchStaffCache(res.data.user);
+      setSuspendOpen(false);
+      setSuspendUntil("");
+      setSuspendReason("");
+      platformToast.success("Staff account suspended");
+    } catch (error) {
+      platformToast.error(error.response?.data?.message || "Could not suspend staff");
+    } finally {
+      setRestricting(false);
+    }
+  };
+
+  const handleUnlockStaff = async () => {
+    if (!selectedId || !canWrite) return;
+    setRestricting(true);
+    try {
+      const res = await apiUnlockTenantStaff(tenantId, selectedId);
+      patchStaffCache(res.data.user);
+      platformToast.success(selectedSuspended ? "Staff account unsuspended" : "Staff account unlocked");
+    } catch (error) {
+      platformToast.error(error.response?.data?.message || "Could not unlock staff");
+    } finally {
+      setRestricting(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -574,6 +705,97 @@ export default function TenantStaffAccess({ tenantId }) {
           </div>
         </div>
       )}
+
+      <div className="rounded-[var(--platform-radius-lg)] border border-[var(--platform-border)] bg-[var(--platform-surface)] p-4 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-[var(--platform-text-primary)]">Role Defaults</h3>
+            <p className="mt-1 text-[11px] text-[var(--platform-text-muted)]">
+              Live baseline checklist for this gym. Changes apply to staff without personal overrides.
+              {!canWrite && " Saving requires tenant write permission."}
+            </p>
+          </div>
+          <div className="min-w-[180px]">
+            <Select
+              aria-label="Role defaults role"
+              value={roleChoice}
+              onChange={(event) => setRoleChoice(event.target.value)}
+              options={checklistRoles.map((role) => ({ value: role, label: role }))}
+            />
+          </div>
+        </div>
+
+        {roleAccessQuery.isLoading && (
+          <p className="text-xs text-[var(--platform-text-muted)]">Loading role defaults…</p>
+        )}
+        {roleAccessQuery.isError && (
+          <p className="text-xs text-[var(--platform-danger)]">Could not load role defaults.</p>
+        )}
+        {!roleAccessQuery.isLoading && !roleAccessQuery.isError && (
+          <>
+            <p className="text-[11px] text-[var(--platform-text-muted)]">
+              {!savedRoleList
+                ? "This role is using factory defaults until you save a custom baseline."
+                : `Editing the saved baseline for ${roleChoice}.`}
+            </p>
+            <div className="space-y-2">
+              {accessCatalog.map((area) => {
+                const on = roleDraft.includes(area.key);
+                return (
+                  <div
+                    key={area.key}
+                    className="flex items-center justify-between gap-3 rounded-[var(--platform-radius-md)] border border-[var(--platform-border)] px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[var(--platform-text-primary)]">{area.label}</div>
+                      <div className="text-[11px] text-[var(--platform-text-muted)]">{area.description}</div>
+                    </div>
+                    <Toggle
+                      checked={on}
+                      disabled={!canWrite || savingRole}
+                      onChange={() => setRoleDraft((prev) => (
+                        prev.includes(area.key)
+                          ? prev.filter((key) => key !== area.key)
+                          : [...prev, area.key]
+                      ))}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="space-y-2">
+              <h4 className="text-xs font-semibold text-[var(--platform-text-primary)]">
+                Default branch viewing · {roleChoice}
+              </h4>
+              <BranchAccessEditor
+                locations={locations}
+                canAccessAll={roleLocationDraft.canAccessAll}
+                selectedIds={roleLocationDraft.locationIds}
+                disabled={!canWrite || savingRole}
+                onCanAccessAllChange={(checked) => setRoleLocationDraft({
+                  canAccessAll: checked,
+                  locationIds: checked ? [] : roleLocationDraft.locationIds,
+                })}
+                onToggleId={(id, checked) => setRoleLocationDraft((prev) => {
+                  const setIds = new Set(prev.locationIds);
+                  if (checked) setIds.add(id);
+                  else setIds.delete(id);
+                  return { canAccessAll: false, locationIds: [...setIds] };
+                })}
+              />
+            </div>
+
+            {canWrite && (
+              <div className="flex justify-end">
+                <Button loading={savingRole} disabled={savingRole} onClick={saveRoleDefaults}>
+                  Save role defaults
+                </Button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
         <div className="rounded-[var(--platform-radius-lg)] border border-[var(--platform-border)] bg-[var(--platform-surface)] p-4 space-y-3">
@@ -634,6 +856,11 @@ export default function TenantStaffAccess({ tenantId }) {
                   <span className="flex flex-wrap items-center gap-1">
                     <Badge size="sm">{person.role}</Badge>
                     {person.isPrimaryOwner && <Badge size="sm" variant="accent">Primary owner</Badge>}
+                    {person.isBlocked && (
+                      <Badge size="sm" variant={person.restrictionType === "suspend" ? "warning" : "danger"}>
+                        {person.restrictionType === "suspend" ? "Suspended" : "Locked"}
+                      </Badge>
+                    )}
                   </span>
                 </button>
               );
@@ -671,6 +898,29 @@ export default function TenantStaffAccess({ tenantId }) {
                       <Mail className="mr-1 h-3.5 w-3.5" />
                       Resend invite
                     </Button>
+                    {!selected?.isPrimaryOwner && selected?.role !== "Owner" && (
+                      selectedRestricted ? (
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          loading={restricting}
+                          disabled={restricting}
+                          onClick={handleUnlockStaff}
+                        >
+                          {selectedSuspended ? "Lift suspension" : "Unlock"}
+                        </Button>
+                      ) : (
+                        <>
+                          <Button size="xs" variant="ghost" onClick={() => setSuspendOpen(true)}>
+                            Suspend
+                          </Button>
+                          <Button size="xs" variant="ghost" onClick={() => setLockOpen(true)}>
+                            <Lock className="mr-1 h-3.5 w-3.5" />
+                            Lock
+                          </Button>
+                        </>
+                      )
+                    )}
                     {!selected?.isPrimaryOwner && (
                       <Button size="xs" variant="ghost" onClick={() => setDeleteOpen(true)}>
                         <Trash2 className="mr-1 h-3.5 w-3.5 text-[var(--platform-danger)]" />
@@ -680,6 +930,20 @@ export default function TenantStaffAccess({ tenantId }) {
                   </div>
                 )}
               </div>
+
+              {selectedRestricted && (
+                <div className={`rounded-[var(--platform-radius-md)] border px-3 py-2 text-[11px] ${
+                  selectedSuspended
+                    ? "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200"
+                    : "border-[var(--platform-danger)]/30 bg-[var(--platform-danger)]/10 text-[var(--platform-danger)]"
+                }`}>
+                  {selectedSuspended ? "Suspended" : "Locked"}
+                  {selectedSuspended && selected?.suspendedUntil
+                    ? ` until ${new Date(selected.suspendedUntil).toLocaleDateString()}`
+                    : ""}
+                  {selected?.blockedReason ? ` — ${selected.blockedReason}` : ""}
+                </div>
+              )}
 
               {lastInvite?.inviteUrl && lastInvite.userId === selectedId && (
                 <div className="rounded-[var(--platform-radius-md)] border border-[var(--platform-border)] bg-[var(--platform-surface-subtle)] px-3 py-2 space-y-1.5">
@@ -971,6 +1235,64 @@ export default function TenantStaffAccess({ tenantId }) {
               })}
             />
           </div>
+        </div>
+      </Dialog>
+
+      <Dialog
+        isOpen={lockOpen}
+        onClose={() => !restricting && setLockOpen(false)}
+        title="Lock staff account"
+        description="Locking prevents this staff member from signing in until you unlock manually."
+        size="sm"
+        footer={(
+          <>
+            <Button variant="ghost" disabled={restricting} onClick={() => setLockOpen(false)}>Cancel</Button>
+            <Button variant="danger" loading={restricting} disabled={restricting} onClick={handleLockStaff}>
+              Lock staff
+            </Button>
+          </>
+        )}
+      >
+        <Input
+          label="Reason (optional)"
+          value={lockReason}
+          onChange={(event) => setLockReason(event.target.value)}
+          placeholder="e.g. Left the gym, security concern"
+          disabled={restricting}
+        />
+      </Dialog>
+
+      <Dialog
+        isOpen={suspendOpen}
+        onClose={() => !restricting && setSuspendOpen(false)}
+        title="Suspend staff account"
+        description="Suspension blocks sign-in until the end date, then lifts automatically."
+        size="sm"
+        footer={(
+          <>
+            <Button variant="ghost" disabled={restricting} onClick={() => setSuspendOpen(false)}>Cancel</Button>
+            <Button loading={restricting} disabled={restricting || !suspendUntil} onClick={handleSuspendStaff}>
+              Suspend staff
+            </Button>
+          </>
+        )}
+      >
+        <div className="space-y-3">
+          <Input
+            label="Suspended until *"
+            type="date"
+            value={suspendUntil}
+            onChange={(event) => setSuspendUntil(event.target.value)}
+            disabled={restricting}
+            required
+          />
+          <Input
+            label="Reason (optional)"
+            value={suspendReason}
+            onChange={(event) => setSuspendReason(event.target.value)}
+            placeholder="e.g. Temporary leave"
+            disabled={restricting}
+          />
         </div>
       </Dialog>
 

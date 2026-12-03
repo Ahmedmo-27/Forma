@@ -16,6 +16,11 @@ import {
     resendTenantStaffInvite,
     deleteTenantStaff,
     updateTenantStaff,
+    getTenantRoleAccess,
+    updateTenantRoleAccess,
+    lockTenantStaff,
+    unlockTenantStaff,
+    suspendTenantStaff,
 } from "../controllers/platformStaffAccessController";
 const identityUniqueness = require("../utils/identityUniqueness");
 const passwordUtils = require("../utils/passwordUtils");
@@ -577,6 +582,158 @@ describe("Platform locations and staff management", () => {
             expect(User.deleteOne).toHaveBeenCalledWith({ _id: coach._id, tenantId });
             expect(coachRes.json).toHaveBeenCalledWith(expect.objectContaining({
                 message: "Staff deleted",
+            }));
+        });
+
+        it("gets and updates live role defaults", async () => {
+            const tenant = tenantDoc({
+                roleAccess: { Sales: ["members"] },
+                roleLocationAccess: {},
+                markModified: vi.fn(),
+                save: vi.fn().mockResolvedValue(true),
+            });
+            vi.spyOn(Tenant, "findById").mockImplementation(() => queryResult(tenant));
+            vi.spyOn(AuditLog, "create").mockResolvedValue({});
+
+            const getRes = mockRes();
+            await getTenantRoleAccess({
+                params: { id: tenant._id.toString() },
+                platformUser: adminUser,
+            }, getRes);
+            expect(getRes.json).toHaveBeenCalledWith(expect.objectContaining({
+                roleAccess: expect.objectContaining({ Sales: ["members"] }),
+                checklistRoles: expect.arrayContaining(["Sales", "Coach"]),
+                accessCatalog: expect.any(Array),
+            }));
+
+            const putRes = mockRes();
+            await updateTenantRoleAccess({
+                params: { id: tenant._id.toString(), role: "Sales" },
+                body: { areas: ["members", "sales"], locationIds: [] },
+                platformUser: adminUser,
+            }, putRes);
+            expect(putRes.json).toHaveBeenCalledWith(expect.objectContaining({
+                message: "Role access updated",
+                role: "Sales",
+                areas: ["members", "sales"],
+            }));
+            expect(tenant.save).toHaveBeenCalled();
+            expect(AuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+                action: "platform_role_access_updated",
+            }));
+        });
+
+        it("locks and unlocks staff; refuses primary owner", async () => {
+            const tenantId = new mongoose.Types.ObjectId();
+            const owner = staffDoc({
+                name: "Owner",
+                email: "owner@gym.com",
+                role: "Owner",
+                tenantId,
+            });
+            const coach = staffDoc({
+                name: "Coach",
+                email: "coach@gym.com",
+                role: "Coach",
+                tenantId,
+                isBlocked: false,
+                restrictionType: null,
+                tokenVersion: 0,
+            });
+
+            vi.spyOn(Tenant, "findById").mockImplementation(() => (
+                queryResult({
+                    _id: tenantId,
+                    ownerUserId: owner._id,
+                    slug: "test-gym",
+                    planId: { features: [], limits: { maxStaff: 10 } },
+                    featureOverrides: {},
+                    limitOverrides: {},
+                    billing: {},
+                    roleAccess: {},
+                })
+            ));
+            vi.spyOn(User, "findOne").mockImplementation((query) => {
+                const idPart = query?._id
+                    || (Array.isArray(query?.$and) ? query.$and.find((part) => part?._id)?._id : null);
+                if (String(idPart) === String(owner._id)) return queryResult(owner);
+                if (String(idPart) === String(coach._id)) return queryResult(coach);
+                return queryResult(null);
+            });
+            vi.spyOn(passwordUtils, "bumpTokenVersion").mockImplementation((user) => {
+                user.tokenVersion = (user.tokenVersion || 0) + 1;
+            });
+            vi.spyOn(AuditLog, "create").mockResolvedValue({});
+
+            const ownerRes = mockRes();
+            await lockTenantStaff({
+                params: { id: tenantId.toString(), userId: owner._id.toString() },
+                body: {},
+                platformUser: adminUser,
+            }, ownerRes);
+            expect(ownerRes.status).toHaveBeenCalledWith(400);
+
+            const lockRes = mockRes();
+            await lockTenantStaff({
+                params: { id: tenantId.toString(), userId: coach._id.toString() },
+                body: { reason: "policy" },
+                platformUser: adminUser,
+            }, lockRes);
+            expect(coach.isBlocked).toBe(true);
+            expect(coach.restrictionType).toBe("lock");
+            expect(lockRes.json).toHaveBeenCalledWith(expect.objectContaining({
+                message: "Staff account locked",
+                user: expect.objectContaining({ isBlocked: true }),
+            }));
+
+            const unlockRes = mockRes();
+            await unlockTenantStaff({
+                params: { id: tenantId.toString(), userId: coach._id.toString() },
+                platformUser: adminUser,
+            }, unlockRes);
+            expect(coach.isBlocked).toBe(false);
+            expect(unlockRes.json).toHaveBeenCalledWith(expect.objectContaining({
+                message: "Staff account unlocked",
+            }));
+        });
+
+        it("suspends staff with an end date", async () => {
+            const tenantId = new mongoose.Types.ObjectId();
+            const coach = staffDoc({
+                name: "Coach",
+                email: "coach@gym.com",
+                role: "Coach",
+                tenantId,
+                isBlocked: false,
+                tokenVersion: 0,
+            });
+            vi.spyOn(Tenant, "findById").mockImplementation(() => (
+                queryResult({
+                    _id: tenantId,
+                    ownerUserId: new mongoose.Types.ObjectId(),
+                    slug: "test-gym",
+                    planId: { features: [], limits: { maxStaff: 10 } },
+                    featureOverrides: {},
+                    limitOverrides: {},
+                    billing: {},
+                    roleAccess: {},
+                })
+            ));
+            vi.spyOn(User, "findOne").mockImplementation(() => queryResult(coach));
+            vi.spyOn(passwordUtils, "bumpTokenVersion").mockImplementation((user) => {
+                user.tokenVersion = (user.tokenVersion || 0) + 1;
+            });
+            vi.spyOn(AuditLog, "create").mockResolvedValue({});
+
+            const res = mockRes();
+            await suspendTenantStaff({
+                params: { id: tenantId.toString(), userId: coach._id.toString() },
+                body: { suspendedUntil: "2099-12-31", reason: "leave" },
+                platformUser: adminUser,
+            }, res);
+            expect(coach.restrictionType).toBe("suspend");
+            expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+                message: "Staff account suspended",
             }));
         });
     });

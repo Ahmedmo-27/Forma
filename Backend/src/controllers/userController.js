@@ -15,6 +15,7 @@ const {
     clearRestrictionFields,
     isTimedSuspension,
     staffRestrictionDenied,
+    applyStaffRestriction: applyStaffRestrictionFields,
 } = require("../utils/staffRestriction");
 const {
     normalizeUsername,
@@ -1910,12 +1911,7 @@ function resetPasswordDenied(actorRole, targetRole) {
 }
 
 function applyStaffRestriction(target, { type, until = null, reason = null, actorId }) {
-    target.isBlocked = true;
-    target.restrictionType = type;
-    target.suspendedUntil = type === "suspend" ? until : null;
-    target.blockedReason = reason || null;
-    target.blockedBy = actorId;
-    target.blockedAt = new Date();
+    applyStaffRestrictionFields(target, { type, until, reason, actorId });
     bumpTokenVersion(target);
 }
 

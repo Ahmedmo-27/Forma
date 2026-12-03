@@ -28,13 +28,24 @@ const searchUsersForAccess = async (req, res) => {
         if (role) {
             if (!roles.includes(role)) return res.status(403).json({ message: "Not authorized" });
             const users = await User.find({ role, _id: { $ne: req.user.id } })
-                .select("name role allowedLocationIds canAccessAllLocations")
+                .select("name email username mobile_number role allowedLocationIds canAccessAllLocations isBlocked restrictionType suspendedUntil blockedReason")
                 .sort({ name: 1 })
                 .limit(200)
                 .lean();
             return res.json({
                 users: filterUsersByLocationScope(users, req.tenant, req.locationScope)
-                    .map((user) => ({ _id: user._id, name: user.name, role: user.role })),
+                    .map((user) => ({
+                        _id: user._id,
+                        name: user.name,
+                        email: user.email || "",
+                        username: user.username || "",
+                        mobile_number: user.mobile_number || "",
+                        role: user.role,
+                        isBlocked: Boolean(user.isBlocked),
+                        restrictionType: user.restrictionType || null,
+                        suspendedUntil: user.suspendedUntil || null,
+                        blockedReason: user.blockedReason || null,
+                    })),
             });
         }
 
@@ -47,7 +58,7 @@ const searchUsersForAccess = async (req, res) => {
             _id: { $ne: req.user.id },
             $or: [{ name: regex }, { email: regex }],
         })
-            .select("name role allowedLocationIds canAccessAllLocations")
+            .select("name email username mobile_number role allowedLocationIds canAccessAllLocations isBlocked restrictionType suspendedUntil blockedReason")
             .sort({ name: 1 })
             .limit(40)
             .lean();
@@ -58,7 +69,14 @@ const searchUsersForAccess = async (req, res) => {
                 .map((user) => ({
                     _id: user._id,
                     name: user.name,
+                    email: user.email || "",
+                    username: user.username || "",
+                    mobile_number: user.mobile_number || "",
                     role: user.role,
+                    isBlocked: Boolean(user.isBlocked),
+                    restrictionType: user.restrictionType || null,
+                    suspendedUntil: user.suspendedUntil || null,
+                    blockedReason: user.blockedReason || null,
                 })),
         });
     } catch (error) {
@@ -83,7 +101,7 @@ const getUserAccess = async (req, res) => {
         req.user.areas = await actorAreas(req);
         const context = await accessContextForReq(req);
         const user = await User.findById(req.params.id).select(
-            "name email role abilities canViewPhones featureAccess accessOverrides allowedLocationIds canAccessAllLocations"
+            "name email username mobile_number role abilities canViewPhones featureAccess accessOverrides allowedLocationIds canAccessAllLocations isBlocked restrictionType suspendedUntil blockedReason blockedAt"
         );
         if (!user) return res.status(404).json({ message: "User not found" });
         if (!canEditTarget(req.user, user)) {
@@ -101,9 +119,21 @@ const getUserAccess = async (req, res) => {
             user: {
                 _id: user._id,
                 name: user.name,
+                email: user.email || "",
+                username: user.username || "",
+                mobile_number: user.mobile_number || "",
                 role: user.role,
                 allowedLocationIds: toIdStrings(user.allowedLocationIds),
                 canAccessAllLocations: userHasAllLocations(user),
+                accessOverrides: {
+                    add: user.accessOverrides?.add || [],
+                    remove: user.accessOverrides?.remove || [],
+                },
+                isBlocked: Boolean(user.isBlocked),
+                restrictionType: user.restrictionType || null,
+                suspendedUntil: user.suspendedUntil || null,
+                blockedReason: user.blockedReason || null,
+                blockedAt: user.blockedAt || null,
             },
             groups: groupFeaturesFor(req.user, user, context),
             locations: locations.map((loc) => ({

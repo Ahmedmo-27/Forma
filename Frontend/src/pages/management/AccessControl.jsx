@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Shield, User } from 'lucide-react';
+import { Plus, Send, Shield, User } from 'lucide-react';
 import Layout from '../../components/Layout';
-import { PageHeader, Card, Btn, Spinner, Avatar, Badge, ChecklistSkeleton, MenuSelect } from '../../components/ui';
+import {
+  PageHeader, Card, Btn, Spinner, Avatar, Badge, ChecklistSkeleton, MenuSelect,
+  Input, PasswordInput, Select, Modal,
+} from '../../components/ui';
+import UsernameField, { validateUsernameClient } from '../../components/UsernameField';
 import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import {
@@ -12,15 +16,29 @@ import {
   updateUserAccess,
   updateRoleAccess,
   listLocations,
+  createStaffUser,
+  resendStaffInvite,
 } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
 import ChangeRoleField from '../../components/ChangeRoleField';
 import LocationAccessEditor from '../../components/LocationAccessEditor';
-import { canChangeUserRole } from '../../lib/roles';
+import StaffRestrictionControls from '../../components/StaffRestrictionControls';
+import UserAreaAccess from '../../components/UserAreaAccess';
+import { canChangeUserRole, creatableRolesFor, ROLE_LABELS } from '../../lib/roles';
+import { isValidEmail, isValidPhone, getPasswordStrengthError } from '../../lib/validation';
 import { FeatureIcon } from '../../lib/featureIcons';
 import { useI18n } from '../../i18n/useI18n';
 import { tr } from '../../i18n/translate';
+
+const CREATE_INIT = {
+  name: '',
+  email: '',
+  username: '',
+  mobile_number: '',
+  password: '',
+  role: 'Sales',
+};
 
 function canEditFeatureAccess(actor, targetRole) {
   const actorRole = typeof actor === 'string' ? actor : actor?.role;
@@ -109,6 +127,7 @@ export default function AccessControl({ defaultTab = 'staff' }) {
     hasFeature,
     refreshTenant,
     loading: tenantLoading,
+    tenant,
   } = useTenant();
 
   const isOwner = user?.role === 'Owner';
@@ -122,7 +141,14 @@ export default function AccessControl({ defaultTab = 'staff' }) {
     user?.access?.includes('access_control')
   );
 
-  const canViewRoleDefaults = ['Owner', 'General Manager', 'Sales Manager'].includes(user?.role);
+  const canViewRoleDefaults = ['Owner', 'General Manager', 'Sales Manager', 'Head Coach'].includes(user?.role);
+  const canCreateStaff = typeof hasFeature === 'function'
+    && hasFeature('staff_management')
+    && ['Owner', 'General Manager', 'Sales Manager', 'Head Coach'].includes(user?.role);
+  const createRoleOptions = useMemo(
+    () => creatableRolesFor(user, tenant?.effectiveRoles),
+    [user, tenant?.effectiveRoles],
+  );
 
   // Sub-tab selection: 'staff' | 'roles'
   const [activeTab, setActiveTab] = useState(() => {
@@ -183,6 +209,12 @@ export default function AccessControl({ defaultTab = 'staff' }) {
   const [loadingAccess, setLoadingAccess] = useState(false);
   const [savingStaff, setSavingStaff] = useState(false);
   const [catalogLocations, setCatalogLocations] = useState([]);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createForm, setCreateForm] = useState(CREATE_INIT);
+  const [creating, setCreating] = useState(false);
+  const [createErrors, setCreateErrors] = useState({});
+  const [usernameStatus, setUsernameStatus] = useState('idle');
+  const [resendingInvite, setResendingInvite] = useState(false);
 
   useEffect(() => {
     if (!canManageLocations) return undefined;
@@ -218,6 +250,21 @@ export default function AccessControl({ defaultTab = 'staff' }) {
     return () => { cancelled = true; };
   }, [staffRole]);
 
+  const mergePersonFields = (person, apiUser) => ({
+    ...person,
+    email: apiUser?.email ?? person.email ?? '',
+    username: apiUser?.username ?? person.username ?? '',
+    mobile_number: apiUser?.mobile_number ?? person.mobile_number ?? '',
+    accessOverrides: apiUser?.accessOverrides || person.accessOverrides || { add: [], remove: [] },
+    isBlocked: Boolean(apiUser?.isBlocked ?? person.isBlocked),
+    restrictionType: apiUser?.restrictionType ?? person.restrictionType ?? null,
+    suspendedUntil: apiUser?.suspendedUntil ?? person.suspendedUntil ?? null,
+    blockedReason: apiUser?.blockedReason ?? person.blockedReason ?? null,
+    blockedAt: apiUser?.blockedAt ?? person.blockedAt ?? null,
+    allowedLocationIds: apiUser?.allowedLocationIds ?? person.allowedLocationIds,
+    canAccessAllLocations: apiUser?.canAccessAllLocations ?? person.canAccessAllLocations,
+  });
+
   const chooseUser = async (person) => {
     setSelectedPerson(person);
     if (!canEditFeatureAccess(user, person.role)) {
@@ -227,11 +274,19 @@ export default function AccessControl({ defaultTab = 'staff' }) {
       setLocationDraft({ canAccessAllLocations: false, allowedLocationIds: [] });
       setSavedLocationDraft({ canAccessAllLocations: false, allowedLocationIds: [] });
       setLoadingAccess(false);
+      // Still try to hydrate contact / restriction fields when possible
+      try {
+        const res = await getUserAccess(person._id);
+        if (res.data?.user) setSelectedPerson(mergePersonFields(person, res.data.user));
+      } catch {
+        /* role-change-only actors may be blocked from feature access */
+      }
       return;
     }
     setLoadingAccess(true);
     try {
       const res = await getUserAccess(person._id);
+      if (res.data?.user) setSelectedPerson(mergePersonFields(person, res.data.user));
       const nextGroups = res.data.groups || [];
       setGroups(nextGroups);
       const flags = {};
@@ -261,6 +316,87 @@ export default function AccessControl({ defaultTab = 'staff' }) {
       }
     } finally {
       setLoadingAccess(false);
+    }
+  };
+
+  const openCreateStaff = () => {
+    setCreateErrors({});
+    setUsernameStatus('idle');
+    setCreateForm({
+      ...CREATE_INIT,
+      role: createRoleOptions[0] || 'Sales',
+    });
+    setCreateOpen(true);
+  };
+
+  const validateCreate = () => {
+    const e = {};
+    if (!createForm.name.trim()) e.name = t('Name is required');
+    if (!createForm.email.trim()) e.email = t('Email is required');
+    else if (!isValidEmail(createForm.email.trim())) e.email = t('Enter a valid email address');
+    if (!createForm.mobile_number.trim()) e.mobile_number = t('Mobile number is required');
+    else if (!isValidPhone(createForm.mobile_number.trim())) e.mobile_number = t('Enter a valid mobile phone number (5–40 characters)');
+    if (createForm.username.trim()) {
+      const usernameError = validateUsernameClient(createForm.username.trim(), t);
+      if (usernameError) e.username = usernameError;
+    }
+    if (createForm.password) {
+      const passwordError = getPasswordStrengthError(createForm.password, t);
+      if (passwordError) e.password = passwordError;
+    }
+    if (!createRoleOptions.includes(createForm.role)) e.role = t('Select a valid role');
+    setCreateErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const handleCreateStaff = async () => {
+    if (!validateCreate() || usernameStatus === 'taken') return;
+    setCreating(true);
+    try {
+      const payload = {
+        name: createForm.name.trim(),
+        email: createForm.email.trim(),
+        mobile_number: createForm.mobile_number.trim(),
+        role: createForm.role,
+      };
+      if (createForm.username.trim()) payload.username = createForm.username.trim();
+      if (createForm.password) payload.password = createForm.password;
+      const res = await createStaffUser(payload);
+      toast.success(t('Staff created'));
+      if (res.data?.mail && !res.data.mail.sent) {
+        toast(t('Invite created, but email was not sent (mail not configured).'));
+      }
+      setCreateOpen(false);
+      if (createForm.role === staffRole) {
+        const refreshed = await listAccessUsersByRole(staffRole);
+        setPeople(refreshed.data.users || []);
+      } else {
+        setStaffRole(createForm.role);
+      }
+    } catch (error) {
+      toast.error(error.response?.data?.message || t('Could not create staff'));
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleResendInvite = async () => {
+    if (!selectedPerson?._id || !selectedPerson.email) return;
+    setResendingInvite(true);
+    try {
+      const res = await resendStaffInvite(selectedPerson._id);
+      const mail = res.data?.mail;
+      if (mail?.sent) toast.success(t('Invite email sent'));
+      else if (mail?.skipped) {
+        toast.success(t('Invite reissued'));
+        toast(t('Invite created, but email was not sent (mail not configured).'));
+      } else {
+        toast.success(t('Invite reissued'));
+      }
+    } catch (error) {
+      toast.error(error.response?.data?.message || t('Could not resend invite'));
+    } finally {
+      setResendingInvite(false);
     }
   };
 
@@ -444,6 +580,9 @@ export default function AccessControl({ defaultTab = 'staff' }) {
       />
 
       <div className="page-wrap" data-walkthrough="access-board" style={{ paddingTop: 20, paddingBottom: 96, maxWidth: 840 }}>
+        <p style={{ fontSize: 12, color: 'var(--t4)', margin: '0 0 12px', lineHeight: 1.45 }}>
+          {t('Staff overrides and role defaults live here — same Access Control whether opened from Management or Owner Access.')}
+        </p>
 
         {/* ── Sub-tabs Header ────────────────────────────────────────── */}
         <div style={{
@@ -511,14 +650,23 @@ export default function AccessControl({ defaultTab = 'staff' }) {
 
             {/* Step 1: Staff Picker */}
             <Card>
-              <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--t1)', marginBottom: 4 }}>
-                {t('Choose a Staff Member')}
-              </h3>
-              <p style={{ fontSize: 12, color: 'var(--t4)', margin: '0 0 14px' }}>
-                {t('Select a staff member to view their access, promote/change their role, or customize individual feature overrides.')}
-              </p>
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 4 }}>
+                <div>
+                  <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--t1)', marginBottom: 4 }}>
+                    {t('Choose a Staff Member')}
+                  </h3>
+                  <p style={{ fontSize: 12, color: 'var(--t4)', margin: 0 }}>
+                    {t('Select a staff member to view their access, promote/change their role, or customize individual feature overrides.')}
+                  </p>
+                </div>
+                {canCreateStaff && createRoleOptions.length > 0 && (
+                  <Btn size="sm" variant="outline" onClick={openCreateStaff}>
+                    <Plus size={14} aria-hidden /> {t('Add staff')}
+                  </Btn>
+                )}
+              </div>
 
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', marginTop: 14 }}>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '1 1 200px', fontSize: 12, fontWeight: 600, color: 'var(--t3)' }}>
                   {t('Current Role')}
                   <MenuSelect
@@ -574,17 +722,34 @@ export default function AccessControl({ defaultTab = 'staff' }) {
                     <Avatar name={selectedPerson.name} size="md" />
                     <div>
                       <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--t1)' }}>{selectedPerson.name}</div>
-                      <div style={{ fontSize: 12, color: 'var(--t4)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div style={{ fontSize: 12, color: 'var(--t4)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         {selectedPerson.email ? <span dir="ltr">{selectedPerson.email}</span> : <span>{t('No email registered')}</span>}
                         {selectedPerson.mobile_number && <span>· <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{selectedPerson.mobile_number}</span></span>}
                       </div>
                     </div>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 12, color: 'var(--t3)', fontWeight: 600 }}>{t('Role:')}</span>
                     <Badge status="active">{t(selectedPerson.role)}</Badge>
+                    {selectedPerson.email && (
+                      <Btn
+                        variant="outline"
+                        size="sm"
+                        disabled={resendingInvite}
+                        onClick={handleResendInvite}
+                      >
+                        {resendingInvite ? <Spinner size="sm" /> : <><Send size={14} aria-hidden /> {t('Resend invite')}</>}
+                      </Btn>
+                    )}
                   </div>
                 </div>
+
+                <StaffRestrictionControls
+                  staff={selectedPerson}
+                  currentUser={user}
+                  onUpdated={(next) => setSelectedPerson((prev) => (prev ? { ...prev, ...next } : prev))}
+                  layout="row"
+                />
 
                 {canChangeUserRole(user, selectedPerson.role) && (
                   <div style={{
@@ -673,6 +838,13 @@ export default function AccessControl({ defaultTab = 'staff' }) {
                   </Btn>
                 </div>
               </div>
+            )}
+
+            {!loadingAccess && selectedPerson && (
+              <UserAreaAccess
+                target={selectedPerson}
+                key={`${selectedPerson._id}-${(selectedPerson.accessOverrides?.add || []).join(',')}-${(selectedPerson.accessOverrides?.remove || []).join(',')}`}
+              />
             )}
 
             {!loadingAccess && selectedPerson && groups.length > 0 && (
@@ -881,6 +1053,76 @@ export default function AccessControl({ defaultTab = 'staff' }) {
         )}
 
       </div>
+
+      <Modal
+        open={createOpen}
+        onClose={() => !creating && setCreateOpen(false)}
+        title={t('Add staff')}
+        size="md"
+        footer={(
+          <>
+            <Btn variant="ghost" size="sm" onClick={() => setCreateOpen(false)} disabled={creating}>{t('Cancel')}</Btn>
+            <Btn size="sm" onClick={handleCreateStaff} disabled={creating || usernameStatus === 'taken'}>
+              {creating ? <Spinner size="sm" /> : t('Create staff')}
+            </Btn>
+          </>
+        )}
+      >
+        <p style={{ fontSize: 13, color: 'var(--t3)', marginBottom: 14, lineHeight: 1.5 }}>
+          {t('Leave password blank to send an invite link by email.')}
+        </p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <Input
+            label={t('Name')}
+            value={createForm.name}
+            onChange={(e) => setCreateForm((f) => ({ ...f, name: e.target.value }))}
+            error={createErrors.name}
+            disabled={creating}
+          />
+          <Input
+            label={t('Email')}
+            type="email"
+            value={createForm.email}
+            onChange={(e) => setCreateForm((f) => ({ ...f, email: e.target.value }))}
+            error={createErrors.email}
+            disabled={creating}
+          />
+          <UsernameField
+            value={createForm.username}
+            onChange={(value) => setCreateForm((f) => ({ ...f, username: value }))}
+            onAvailabilityChange={setUsernameStatus}
+            error={createErrors.username}
+            disabled={creating}
+          />
+          <Input
+            label={t('Mobile')}
+            value={createForm.mobile_number}
+            onChange={(e) => setCreateForm((f) => ({ ...f, mobile_number: e.target.value }))}
+            error={createErrors.mobile_number}
+            disabled={creating}
+          />
+          <Select
+            label={t('Role')}
+            value={createForm.role}
+            onChange={(e) => setCreateForm((f) => ({ ...f, role: e.target.value }))}
+            error={createErrors.role}
+            disabled={creating}
+          >
+            {createRoleOptions.map((role) => (
+              <option key={role} value={role}>{t(ROLE_LABELS[role] || role)}</option>
+            ))}
+          </Select>
+          <PasswordInput
+            label={t('Password')}
+            value={createForm.password}
+            onChange={(e) => setCreateForm((f) => ({ ...f, password: e.target.value }))}
+            error={createErrors.password}
+            disabled={creating}
+            hint={t('Optional — invite email is sent when blank.')}
+            autoComplete="new-password"
+          />
+        </div>
+      </Modal>
     </Layout>
   );
 }

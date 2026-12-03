@@ -18,6 +18,20 @@ const {
     defaultLocationFieldsForRole,
 } = require("../utils/userLocationAccess");
 const { toIdStrings, userHasAllLocations } = require("../utils/locationScope");
+const {
+    AREAS,
+    CHECKLIST_ROLES,
+    canEditRoleChecklist,
+    normalizeAreas,
+    plainRoleAccess,
+} = require("../config/roleAccess");
+const { roleDefaults } = require("../utils/accessControl");
+const {
+    applyStaffRestriction,
+    staffRestrictionDenied,
+    isTimedSuspension,
+    clearRestrictionFields,
+} = require("../utils/staffRestriction");
 
 const GYM_ROLES = [
     "Owner",
@@ -58,6 +72,11 @@ function serializeStaff(user, ownerId, tenantId = null) {
         isPrimaryOwner: ownerId ? String(view._id) === String(ownerId) : false,
         canAccessAllLocations: canAccessAll,
         allowedLocationIds: canAccessAll ? [] : toIdStrings(view.allowedLocationIds),
+        isBlocked: Boolean(view.isBlocked),
+        restrictionType: view.restrictionType || null,
+        suspendedUntil: view.suspendedUntil || null,
+        blockedReason: view.blockedReason || null,
+        blockedAt: view.blockedAt || null,
     };
 }
 
@@ -66,7 +85,7 @@ async function findTenant(id) {
     const { populateEntitlement } = require("../utils/entitlementLoader");
     return populateEntitlement(
         Tenant.findById(id).select(
-            "ownerUserId roleAccess planId tenantTypeId featureOverrides billing slug limitOverrides name"
+            "ownerUserId roleAccess roleLocationAccess planId tenantTypeId featureOverrides billing slug limitOverrides name"
         )
     );
 }
@@ -88,9 +107,9 @@ async function findStaff(tenantId, userId) {
     if (!isObjectId(userId)) return null;
     const { staffScopeFilter } = require("../utils/staffMembership");
     const { runAsPlatform } = require("../context/tenantContext");
-    return runAsPlatform(
+        return runAsPlatform(
         () => User.findOne(staffScopeFilter(tenantId, { _id: userId })).select(
-            "name email username mobile_number role abilities canViewPhones featureAccess accessOverrides password tokenVersion allowedLocationIds canAccessAllLocations phoneKey tenantId memberships"
+            "name email username mobile_number role abilities canViewPhones featureAccess accessOverrides password tokenVersion allowedLocationIds canAccessAllLocations phoneKey tenantId memberships isBlocked restrictionType suspendedUntil blockedReason blockedAt blockedBy"
         ),
         { reason: "platform find dual-aware staff" }
     );
@@ -127,7 +146,7 @@ const listTenantStaff = async (req, res) => {
             withMembershipContext,
         } = require("../utils/staffMembership");
         const usersRaw = await findStaffInTenant(tenant._id, {}, {
-            select: "name email username mobile_number role allowedLocationIds canAccessAllLocations tenantId memberships",
+            select: "name email username mobile_number role allowedLocationIds canAccessAllLocations tenantId memberships isBlocked restrictionType suspendedUntil blockedReason blockedAt",
             sort: { name: 1 },
             lean: true,
         });
@@ -692,6 +711,280 @@ const updateTenantStaffAccess = async (req, res) => {
     }
 };
 
+/**
+ * GET /api/platform/tenants/:id/role-access
+ * Live Role Defaults for a gym (mirrors tenant /tenant/me access fields).
+ */
+const getTenantRoleAccess = async (req, res) => {
+    try {
+        const tenant = await findTenant(req.params.id);
+        if (!tenant) return res.status(404).json({ message: "Tenant not found" });
+
+        res.json({
+            roleAccess: plainRoleAccess(tenant.roleAccess) || {},
+            roleLocationAccess: plainRoleAccess(tenant.roleLocationAccess) || {},
+            accessCatalog: AREAS,
+            checklistRoles: CHECKLIST_ROLES,
+            roleDefaults: Object.fromEntries(
+                CHECKLIST_ROLES.map((role) => [role, roleDefaults(role)])
+            ),
+        });
+    } catch (error) {
+        logger.error("platform", "getTenantRoleAccess failed", { error: error.message });
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
+/**
+ * PUT /api/platform/tenants/:id/role-access/:role
+ * Body: { areas: string[], locationIds?: string[] }
+ * Platform acts as Owner for checklist edits.
+ */
+const updateTenantRoleAccess = async (req, res) => {
+    try {
+        const role = decodeURIComponent(req.params.role || "");
+        const actor = platformActor(req);
+        if (!canEditRoleChecklist(actor, role)) {
+            return res.status(403).json({ message: "You cannot change this role's access" });
+        }
+
+        const parsed = normalizeAreas(req.body?.areas);
+        if (parsed.error) return res.status(400).json({ message: parsed.error });
+
+        const tenant = await findTenant(req.params.id);
+        if (!tenant) return res.status(404).json({ message: "Tenant not found" });
+
+        const areas = parsed.areas;
+        const next = { ...(plainRoleAccess(tenant.roleAccess) || {}) };
+        next[role] = areas;
+        tenant.roleAccess = next;
+        tenant.markModified("roleAccess");
+
+        let nextRoleLocations = plainRoleAccess(tenant.roleLocationAccess) || {};
+        if (Array.isArray(req.body?.locationIds)) {
+            const Location = require("../models/Location");
+            const ids = req.body.locationIds.map((id) => String(id || "").trim()).filter(Boolean);
+            if (ids.some((id) => !mongoose.Types.ObjectId.isValid(id))) {
+                return res.status(400).json({ message: "locationIds must be valid location ids" });
+            }
+            if (ids.length) {
+                const found = await runWithTenant(
+                    { tenantId: String(tenant._id), tenantSlug: tenant.slug },
+                    () => Location.find({ _id: { $in: ids } }).select("_id").lean()
+                );
+                if (found.length !== ids.length) {
+                    return res.status(400).json({ message: "One or more locations were not found" });
+                }
+            }
+            nextRoleLocations = { ...nextRoleLocations, [role]: ids };
+            tenant.roleLocationAccess = nextRoleLocations;
+            tenant.markModified("roleLocationAccess");
+        }
+
+        const { runAsPlatform } = require("../context/tenantContext");
+        await runAsPlatform(async () => {
+            await tenant.save();
+        }, { reason: "platform update role access" });
+
+        await AuditLog.create({
+            tenantId: tenant._id,
+            action: "platform_role_access_updated",
+            actor: req.platformUser.id,
+            actorRole: "PlatformUser",
+            targetType: "tenant",
+            targetId: String(tenant._id),
+            meta: {
+                role,
+                areas,
+                locationIds: nextRoleLocations[role],
+                actorEmail: req.platformUser.email,
+            },
+        });
+
+        res.json({
+            message: "Role access updated",
+            role,
+            areas,
+            roleAccess: next,
+            roleLocationAccess: nextRoleLocations,
+            locationIds: nextRoleLocations[role] || [],
+        });
+    } catch (error) {
+        logger.error("platform", "updateTenantRoleAccess failed", { error: error.message });
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
+async function persistPlatformStaffRestriction(target, tenantId) {
+    await target.save();
+    invalidateAuthContext({ userId: target._id, tenantId: tenantId || target.tenantId });
+}
+
+/**
+ * PATCH /api/platform/tenants/:id/staff/:userId/lock
+ */
+const lockTenantStaff = async (req, res) => {
+    try {
+        const tenant = await findTenant(req.params.id);
+        if (!tenant) return res.status(404).json({ message: "Tenant not found" });
+
+        const user = await findStaff(tenant._id, req.params.userId);
+        if (!user) return res.status(404).json({ message: "User not found" });
+
+        const isPrimaryOwner = tenant.ownerUserId && String(user._id) === String(tenant.ownerUserId);
+        if (isPrimaryOwner || user.role === "Owner") {
+            return res.status(400).json({ message: "Cannot lock the primary owner" });
+        }
+
+        const denied = staffRestrictionDenied("Owner", null, user);
+        if (denied) return res.status(403).json({ message: denied });
+
+        if (user.isBlocked && user.restrictionType === "lock") {
+            return res.status(400).json({ message: "Staff account is already locked" });
+        }
+
+        const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+        applyStaffRestriction(user, {
+            type: "lock",
+            reason: reason || null,
+            actorId: req.platformUser.id,
+        });
+        passwordUtils.bumpTokenVersion(user);
+        await persistPlatformStaffRestriction(user, tenant._id);
+
+        await AuditLog.create({
+            tenantId: tenant._id,
+            action: "platform_staff_locked",
+            actor: req.platformUser.id,
+            actorRole: "PlatformUser",
+            targetType: "user",
+            targetId: String(user._id),
+            meta: {
+                reason: reason || null,
+                role: user.role,
+                actorEmail: req.platformUser.email,
+            },
+        });
+
+        res.json({
+            message: "Staff account locked",
+            user: serializeStaff(user, tenant.ownerUserId),
+        });
+    } catch (error) {
+        logger.error("platform", "lockTenantStaff failed", { error: error.message });
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
+/**
+ * PATCH /api/platform/tenants/:id/staff/:userId/suspend
+ */
+const suspendTenantStaff = async (req, res) => {
+    try {
+        const { suspendedUntil, reason } = req.body || {};
+        const until = new Date(suspendedUntil);
+        if (!suspendedUntil || Number.isNaN(until.getTime())) {
+            return res.status(400).json({ message: "Suspension end date is required" });
+        }
+
+        const tenant = await findTenant(req.params.id);
+        if (!tenant) return res.status(404).json({ message: "Tenant not found" });
+
+        const user = await findStaff(tenant._id, req.params.userId);
+        if (!user) return res.status(404).json({ message: "User not found" });
+
+        const isPrimaryOwner = tenant.ownerUserId && String(user._id) === String(tenant.ownerUserId);
+        if (isPrimaryOwner || user.role === "Owner") {
+            return res.status(400).json({ message: "Cannot suspend the primary owner" });
+        }
+
+        const denied = staffRestrictionDenied("Owner", null, user);
+        if (denied) return res.status(403).json({ message: denied });
+
+        if (user.isBlocked && user.restrictionType === "lock") {
+            return res.status(400).json({ message: "Staff account is locked — unlock before suspending" });
+        }
+
+        applyStaffRestriction(user, {
+            type: "suspend",
+            until,
+            reason: typeof reason === "string" && reason.trim() ? reason.trim() : null,
+            actorId: req.platformUser.id,
+        });
+        passwordUtils.bumpTokenVersion(user);
+        await persistPlatformStaffRestriction(user, tenant._id);
+
+        await AuditLog.create({
+            tenantId: tenant._id,
+            action: "platform_staff_suspended",
+            actor: req.platformUser.id,
+            actorRole: "PlatformUser",
+            targetType: "user",
+            targetId: String(user._id),
+            meta: {
+                suspendedUntil: until.toISOString(),
+                reason: typeof reason === "string" ? reason.trim() || null : null,
+                role: user.role,
+                actorEmail: req.platformUser.email,
+            },
+        });
+
+        res.json({
+            message: "Staff account suspended",
+            user: serializeStaff(user, tenant.ownerUserId),
+        });
+    } catch (error) {
+        logger.error("platform", "suspendTenantStaff failed", { error: error.message });
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
+/**
+ * PATCH /api/platform/tenants/:id/staff/:userId/unlock
+ */
+const unlockTenantStaff = async (req, res) => {
+    try {
+        const tenant = await findTenant(req.params.id);
+        if (!tenant) return res.status(404).json({ message: "Tenant not found" });
+
+        const user = await findStaff(tenant._id, req.params.userId);
+        if (!user) return res.status(404).json({ message: "User not found" });
+
+        const denied = staffRestrictionDenied("Owner", null, user);
+        if (denied) return res.status(403).json({ message: denied });
+
+        if (!user.isBlocked) {
+            return res.status(400).json({ message: "Staff account is not locked or suspended" });
+        }
+
+        const wasSuspend = isTimedSuspension(user);
+        clearRestrictionFields(user);
+        passwordUtils.bumpTokenVersion(user);
+        await persistPlatformStaffRestriction(user, tenant._id);
+
+        await AuditLog.create({
+            tenantId: tenant._id,
+            action: wasSuspend ? "platform_staff_unsuspended" : "platform_staff_unlocked",
+            actor: req.platformUser.id,
+            actorRole: "PlatformUser",
+            targetType: "user",
+            targetId: String(user._id),
+            meta: {
+                role: user.role,
+                actorEmail: req.platformUser.email,
+            },
+        });
+
+        res.json({
+            message: wasSuspend ? "Staff account unsuspended" : "Staff account unlocked",
+            user: serializeStaff(user, tenant.ownerUserId),
+        });
+    } catch (error) {
+        logger.error("platform", "unlockTenantStaff failed", { error: error.message });
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
 module.exports = {
     listTenantStaff,
     getTenantStaffAccess,
@@ -700,4 +993,9 @@ module.exports = {
     updateTenantStaff,
     updateTenantStaffAccess,
     deleteTenantStaff,
+    getTenantRoleAccess,
+    updateTenantRoleAccess,
+    lockTenantStaff,
+    suspendTenantStaff,
+    unlockTenantStaff,
 };

@@ -90,6 +90,14 @@ const AR = {
   'Default branch viewing · {role}': 'عرض الفروع الافتراضي · {role}',
   'Staff in this role inherit these branch permissions unless they have personal overrides on the Staff Members tab. Empty / All locations means no branch restriction.': 'يرث الموظفون في هذا الدور صلاحيات الفروع هذه ما لم تكن لديهم صلاحيات شخصية مخصصة في تبويب الموظفين. الفارغ أو كل الفروع يعني عدم تقييد الفروع.',
   'Save Role Defaults': 'حفظ الصلاحيات الافتراضية للدور',
+  'Select a valid role': 'اختر دورًا صالحًا',
+  'Staff created': 'تم إنشاء الموظف',
+  'Could not create staff': 'تعذر إنشاء الموظف',
+  'Staff overrides and role defaults live here — same Access Control whether opened from Management or Owner Access.': 'توجد صلاحيات الموظفين المخصصة والصلاحيات الافتراضية للأدوار هنا — نفس شاشة التحكم في الصلاحيات سواء فُتحت من الإدارة أو من صلاحيات المالك.',
+  'Add staff': 'إضافة موظف',
+  'Create staff': 'إنشاء موظف',
+  'Leave password blank to send an invite link by email.': 'اترك كلمة المرور فارغة لإرسال رابط دعوة عبر البريد الإلكتروني.',
+  'Optional — invite email is sent when blank.': 'اختياري — يُرسَل بريد الدعوة عند تركه فارغًا.',
 
   // Maintenance
   'Hour(s)': 'ساعة/ساعات',

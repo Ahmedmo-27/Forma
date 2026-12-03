@@ -60,6 +60,21 @@ export const apiUpdateTenantStaffAccess = (id, userId, features, signal) =>
 export const apiDeleteTenantStaff = (id, userId, signal) =>
   platformClient.delete(`/tenants/${id}/staff/${userId}`, { signal });
 
+export const apiLockTenantStaff = (id, userId, data, signal) =>
+  platformClient.patch(`/tenants/${id}/staff/${userId}/lock`, data || {}, { signal });
+
+export const apiSuspendTenantStaff = (id, userId, data, signal) =>
+  platformClient.patch(`/tenants/${id}/staff/${userId}/suspend`, data || {}, { signal });
+
+export const apiUnlockTenantStaff = (id, userId, signal) =>
+  platformClient.patch(`/tenants/${id}/staff/${userId}/unlock`, {}, { signal });
+
+export const apiGetTenantRoleAccess = (id, signal) =>
+  platformClient.get(`/tenants/${id}/role-access`, { signal });
+
+export const apiUpdateTenantRoleAccess = (id, role, data, signal) =>
+  platformClient.put(`/tenants/${id}/role-access/${encodeURIComponent(role)}`, data, { signal });
+
 export const apiListTenantLocations = (id, signal) =>
   platformClient.get(`/tenants/${id}/locations`, { signal });
 

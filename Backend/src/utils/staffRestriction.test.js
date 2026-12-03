@@ -6,6 +6,7 @@ const {
     maybeClearExpiredSuspension,
     loginDeniedPayload,
     staffRestrictionDenied,
+    applyStaffRestriction,
 } = require("./staffRestriction");
 
 describe("staffRestriction", () => {
@@ -69,5 +70,21 @@ describe("staffRestriction", () => {
         expect(staffRestrictionDenied("General Manager", "a", { _id: "b", role: "Sales" })).toBeNull();
         expect(staffRestrictionDenied("Sales Manager", "a", { _id: "b", role: "Sales" }))
             .toBe("You cannot restrict this user");
+    });
+
+    it("applyStaffRestriction sets lock and suspend fields", () => {
+        const locked = {};
+        applyStaffRestriction(locked, { type: "lock", reason: "policy", actorId: "actor-1" });
+        expect(locked.isBlocked).toBe(true);
+        expect(locked.restrictionType).toBe("lock");
+        expect(locked.suspendedUntil).toBeNull();
+        expect(locked.blockedReason).toBe("policy");
+        expect(locked.blockedBy).toBe("actor-1");
+
+        const suspended = {};
+        const until = new Date("2099-01-01");
+        applyStaffRestriction(suspended, { type: "suspend", until, reason: "leave", actorId: "actor-2" });
+        expect(suspended.restrictionType).toBe("suspend");
+        expect(suspended.suspendedUntil).toBe(until);
     });
 });

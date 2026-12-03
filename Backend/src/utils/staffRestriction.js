@@ -83,6 +83,18 @@ function staffRestrictionDenied(actorRole, actorId, target) {
     return "You cannot restrict this user";
 }
 
+/**
+ * Apply lock or timed suspend fields. Caller should bump token version and save.
+ */
+function applyStaffRestriction(target, { type, until = null, reason = null, actorId }) {
+    target.isBlocked = true;
+    target.restrictionType = type;
+    target.suspendedUntil = type === "suspend" ? until : null;
+    target.blockedReason = reason || null;
+    target.blockedBy = actorId;
+    target.blockedAt = new Date();
+}
+
 module.exports = {
     isStaffRestricted,
     isTimedSuspension,
@@ -92,4 +104,5 @@ module.exports = {
     loginDeniedPayload,
     restrictionDeniedMessage,
     staffRestrictionDenied,
+    applyStaffRestriction,
 };

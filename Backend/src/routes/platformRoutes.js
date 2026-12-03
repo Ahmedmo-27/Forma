@@ -46,6 +46,11 @@ const {
     updateTenantStaff,
     updateTenantStaffAccess,
     deleteTenantStaff,
+    getTenantRoleAccess,
+    updateTenantRoleAccess,
+    lockTenantStaff,
+    suspendTenantStaff,
+    unlockTenantStaff,
 } = require("../controllers/platformStaffAccessController");
 const {
     listTenantLocations,
@@ -239,6 +244,11 @@ router.get("/tenants/:id/staff/:userId/access", requirePlatformPermission(PERMIS
 router.patch("/tenants/:id/staff/:userId", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), updateTenantStaff);
 router.put("/tenants/:id/staff/:userId/access", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), updateTenantStaffAccess);
 router.delete("/tenants/:id/staff/:userId", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), deleteTenantStaff);
+router.patch("/tenants/:id/staff/:userId/lock", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), lockTenantStaff);
+router.patch("/tenants/:id/staff/:userId/suspend", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), suspendTenantStaff);
+router.patch("/tenants/:id/staff/:userId/unlock", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), unlockTenantStaff);
+router.get("/tenants/:id/role-access", requirePlatformPermission(PERMISSIONS.TENANTS_READ), getTenantRoleAccess);
+router.put("/tenants/:id/role-access/:role", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), updateTenantRoleAccess);
 
 router.get("/tenants/:id/locations", requirePlatformPermission(PERMISSIONS.TENANTS_READ), listTenantLocations);
 router.post("/tenants/:id/locations", requirePlatformPermission(PERMISSIONS.TENANTS_WRITE), createTenantLocation);
