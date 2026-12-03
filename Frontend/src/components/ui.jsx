@@ -1605,25 +1605,39 @@ export function PageHeader({ title, children, walkthrough, backTo, backLabel, on
   };
 
   const heading = showBack ? (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
       <button
         type="button"
         onClick={handleBack}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.background = 'color-mix(in srgb, var(--navy) 8%, transparent)';
+          e.currentTarget.style.borderColor = 'color-mix(in srgb, var(--navy) 35%, transparent)';
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.background = 'var(--card, #fff)';
+          e.currentTarget.style.borderColor = 'var(--border-md)';
+        }}
         style={{
-          background: 'none',
-          border: 'none',
+          background: 'var(--card, #fff)',
+          border: '1px solid var(--border-md)',
+          borderRadius: 7,
           cursor: 'pointer',
-          color: 'var(--t4)',
-          fontSize: 13,
+          color: 'var(--navy)',
+          fontSize: 12,
+          fontWeight: 700,
           display: 'inline-flex',
           alignItems: 'center',
-          gap: 4,
+          gap: 5,
           fontFamily: 'inherit',
-          padding: 0,
+          padding: '5px 10px',
           flexShrink: 0,
+          lineHeight: 1.2,
+          boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
+          transition: 'background 0.15s ease, border-color 0.15s ease',
         }}
       >
-        <span className="rtl-flip" aria-hidden>←</span> {backLabel}
+        <span className="rtl-flip" aria-hidden style={{ fontSize: 13, lineHeight: 1 }}>←</span>
+        {backLabel}
       </button>
       <span style={{ color: 'var(--border-md)', flexShrink: 0 }}>/</span>
       <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</span>
