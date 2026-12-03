@@ -66,6 +66,9 @@ const classSessionSchema = new mongoose.Schema(
                 enum: ["package", "drop_in", "comp"],
                 default: "package",
             },
+            // Snapshot of the membership package used for a package check-in
+            packageName: { type: String, default: "", trim: true, maxlength: 160 },
+            subscriptionId: { type: mongoose.Schema.Types.ObjectId, default: null },
             dropInId: { type: mongoose.Schema.Types.ObjectId, ref: "DropIn", default: null },
             checkedInAt: { type: Date, default: null },
             createdAt: { type: Date, default: Date.now },

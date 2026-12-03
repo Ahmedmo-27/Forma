@@ -33,6 +33,7 @@ const {
     updateMember,
     assignMemberLocation,
     getMemberProfile,
+    getMemberClassActivity,
     getAllMembers,
     checkInMember,
     assignSalesman,
@@ -90,7 +91,7 @@ router.post("/bulk-transfer-coach", protect, allowRoles("coach_transfer", "Head 
 
 // Body-based check-in for barcode scanners: POST /members/check-in { identifier: "FF000105" }
 // Front desk only. Body `type` is "gym" or "pt"; coaches check in PT sessions through POST /members/PTcheckin.
-router.post("/check-in", allowAnyFeature(["check_in"], "Receptionist", "Owner", "Sales Manager", "Sales"), requireFeature("checkin"), autoInvalidate(["checkins", "members"]), (req, res, next) => {
+router.post("/check-in", allowAnyFeature(["check_in"], "Receptionist", "Owner", "Sales Manager", "Sales"), requireFeature("checkin"), autoInvalidate(["checkins", "members", "schedule"]), (req, res, next) => {
     req.params.memberId = req.body.identifier;
     checkInMember(req, res, next);
 });
@@ -118,6 +119,22 @@ router.get("/today-checkins", protect, allowAnyFeature(
 router.get("/today-coach-transfers", protect, allowRoles("my_transfers", "Coach", "Head Coach"), requireFeature("coaching"), cacheResponse({ ttlSeconds: 60, tags: ["coach-transfers"] }), getTodayCoachTransfers);
 
 router.get("/:memberId", protect, allowRoles("member_profile", "Receptionist", "Owner", "General Manager", "Sales", "Sales Manager", "Coach", "Head Coach", "Accountant"), cacheResponse({ ttlSeconds: 120, tags: ["members"] }), getMemberProfile);
+router.get(
+    "/:memberId/class-activity",
+    protect,
+    allowAnyFeature(
+        ["member_profile", "check_in", "packages"],
+        "Receptionist",
+        "Owner",
+        "General Manager",
+        "Sales",
+        "Sales Manager",
+        "Coach",
+        "Head Coach",
+        "Accountant"
+    ),
+    getMemberClassActivity
+);
 
 router.get("/:memberId/subscriptions/:subscriptionId/signature", allowRoles("member_profile", "Receptionist", "Owner", "Sales", "Sales Manager", "Accountant", "General Manager"), getContractSignature);
 router.post("/:memberId/subscriptions/:subscriptionId/signature", allowRoles("member_profile", "Receptionist", "Owner", "Sales", "Sales Manager", "Accountant", "General Manager"), autoInvalidate(["members", "contracts"]), signContract);
@@ -125,7 +142,7 @@ router.post("/:memberId/notes", allowRoles("comments", "Owner", "Sales", "Sales 
 router.post("/:memberId/invitations", allowRoles("members", "Receptionist", "Owner", "Sales", "Sales Manager"), uploadLimiter, uploadSingle("idFile"), validate(invitationSchema), autoInvalidate(["members"]), addInvitation);
 router.put("/:memberId/sales-rep", protect, allowRoles("transfer", "Sales Manager", "Owner", "Head Coach", "General Manager"), autoInvalidate(["members", "revenue"]), switchSalesRep);
 router.post("/:memberId/alerts", protect, allowRoles("members", "Receptionist", "Sales", "Sales Manager"), validate(addAlertSchema), autoInvalidate(["members"]), addAlert);
-router.post("/:memberId/checkin", allowAnyFeature(["check_in"], "Receptionist", "Owner", "Sales Manager", "Sales"), requireFeature("checkin"), autoInvalidate(["checkins", "members"]), checkInMember);
+router.post("/:memberId/checkin", allowAnyFeature(["check_in"], "Receptionist", "Owner", "Sales Manager", "Sales"), requireFeature("checkin"), autoInvalidate(["checkins", "members", "schedule"]), checkInMember);
 router.patch("/:memberId/alerts/:alertId/deactivate", protect, allowRoles("members", "Receptionist", "Sales", "Sales Manager", "Owner"), autoInvalidate(["members"]), deactivateAlert);
 router.patch("/:memberId/assign-sales", allowRoles("members", "Receptionist", "Owner", "Sales Manager", "Sales"), autoInvalidate(["members", "revenue"]), assignSalesman);
 router.patch("/:memberId/freeze", allowRoles("members", "Receptionist", "Owner", "Sales", "Sales Manager"), validate(freezeMemberSchema), autoInvalidate(["members"]), freezeMember);

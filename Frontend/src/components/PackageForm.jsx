@@ -56,6 +56,14 @@ export const EMPTY_PACKAGE_FORM = {
   promotions: [],
 };
 
+/** True when the package opens a limited class/category pool (not all-access). */
+export function packageFormHasClassPool(form) {
+  if (!form || form.opensAllClasses) return false;
+  const opens = form.opensClassIds || [];
+  const categories = form.opensCategoryIds || [];
+  return opens.length > 0 || categories.length > 0;
+}
+
 export function packageToForm(pkg) {
   const ids = (pkg?.eligibleLocationIds || []).map((loc) => String(loc?._id || loc));
   const opensAllClasses = Boolean(pkg?.opensAllClasses);
@@ -63,7 +71,12 @@ export function packageToForm(pkg) {
   const categoryIds = opensAllClasses ? [] : (pkg?.opensCategoryIds || []).map((cat) => String(cat?._id || cat));
   const accessType = pkg.accessType === 'sessions' ? 'sessions' : 'unlimited';
   const hasPool = classIds.length > 0 || categoryIds.length > 0;
+  const includesOpenGym = opensAllClasses ? true : pkg.includesOpenGym !== false;
   const activityType = pkg.activityType === 'classes' ? 'classes' : 'gym';
+  // When classes are included, Session Limit is the single count (also stored as classCredits).
+  const sessionLimitValue = hasPool
+    ? String(pkg.classCredits || pkg.sessionLimit || '')
+    : (accessType === 'sessions' ? String(pkg.sessionLimit ?? '') : '');
   return {
     name: pkg.name || '',
     activityType,
@@ -72,7 +85,7 @@ export function packageToForm(pkg) {
       : '',
     duration: pkg.duration || '1 month',
     accessType,
-    sessionLimit: accessType === 'sessions' ? String(pkg.sessionLimit ?? '') : '',
+    sessionLimit: sessionLimitValue,
     price: String(pkg.price ?? ''),
     freezeLimitDays: String(pkg.freezeLimitDays ?? 0),
     invitationLimit: String(pkg.invitationLimit ?? 0),
@@ -80,11 +93,11 @@ export function packageToForm(pkg) {
     description: pkg.description ?? '',
     isShared: Boolean(pkg.isShared),
     sharedMemberCount: String(Math.min(10, Math.max(2, Number(pkg.sharedMemberCount) || 2))),
-    includesOpenGym: opensAllClasses ? true : pkg.includesOpenGym !== false,
+    includesOpenGym,
     opensAllClasses,
     opensClassIds: classIds,
     opensCategoryIds: categoryIds,
-    classCredits: opensAllClasses ? '' : (hasPool ? String(pkg.classCredits ?? '') : ''),
+    classCredits: '',
     locationScope: pkg.locationScope === 'branches' ? 'branches' : 'all',
     eligibleLocationIds: ids,
     promotions: promotionsToForm(pkg.promotions),
@@ -157,24 +170,22 @@ export function validatePackageForm(form) {
     e.categoryId = tr('Category is required when activity type is classes');
   }
 
-  if (form.accessType === 'sessions') {
+  const hasPool = packageFormHasClassPool(form);
+
+  if (form.accessType === 'sessions' || hasPool) {
     const sessions = Number(form.sessionLimit);
     if (form.sessionLimit === '' || form.sessionLimit == null || isNaN(sessions) || !Number.isInteger(sessions) || sessions < 1) {
-      e.sessionLimit = tr('Session limit must be at least 1');
+      e.sessionLimit = hasPool
+        ? tr('Class credits must be at least 1')
+        : tr('Session limit must be at least 1');
     }
   }
 
   if (!form.opensAllClasses) {
     const opens = form.opensClassIds || [];
     const categories = form.opensCategoryIds || [];
-    const hasPool = opens.length > 0 || categories.length > 0;
-    if (hasPool) {
-      const credits = Number(form.classCredits);
-      if (form.classCredits === '' || form.classCredits == null || isNaN(credits) || !Number.isInteger(credits) || credits < 1) {
-        e.classCredits = tr('Class credits must be at least 1');
-      }
-    }
-    if (form.includesOpenGym === false && !hasPool) {
+    const poolSelected = opens.length > 0 || categories.length > 0;
+    if (form.includesOpenGym === false && !poolSelected) {
       e.includesOpenGym = tr('Package must include open gym and/or at least one class or category');
     }
   }
@@ -198,19 +209,22 @@ export function validatePackageForm(form) {
 
 export function packageFormToPayload(form) {
   const locationScope = form.locationScope === 'branches' ? 'branches' : 'all';
-  const accessType = form.accessType === 'sessions' ? 'sessions' : 'unlimited';
   const opensAllClasses = Boolean(form.opensAllClasses);
   const opensClassIds = opensAllClasses ? [] : (form.opensClassIds || []);
   const opensCategoryIds = opensAllClasses ? [] : (form.opensCategoryIds || []);
   const hasPool = opensClassIds.length > 0 || opensCategoryIds.length > 0;
+  const includesOpenGym = opensAllClasses ? true : form.includesOpenGym !== false;
+  const accessType = form.accessType === 'sessions' ? 'sessions' : 'unlimited';
   const activityType = form.activityType === 'classes' ? 'classes' : 'gym';
+  // One Session Limit field drives class credits when a class pool is selected.
+  const limitCount = Number(form.sessionLimit) || 0;
   return {
     name: form.name.trim(),
     activityType,
     categoryId: activityType === 'classes' ? (form.categoryId || null) : null,
     duration: formatPackageDuration(durationToMonths(form.duration)) || form.duration,
     accessType,
-    sessionLimit: accessType === 'sessions' ? Number(form.sessionLimit) : 0,
+    sessionLimit: accessType === 'sessions' ? limitCount : 0,
     price: Number(form.price),
     freezeLimitDays: Number(form.freezeLimitDays),
     invitationLimit: Number(form.invitationLimit),
@@ -220,11 +234,11 @@ export function packageFormToPayload(form) {
     sharedMemberCount: form.isShared
       ? Math.min(10, Math.max(2, Number(form.sharedMemberCount) || 2))
       : 2,
-    includesOpenGym: opensAllClasses ? true : form.includesOpenGym !== false,
+    includesOpenGym,
     opensAllClasses,
     opensClassIds,
     opensCategoryIds,
-    classCredits: opensAllClasses ? 0 : (hasPool ? Number(form.classCredits) : 0),
+    classCredits: opensAllClasses ? 0 : (hasPool ? limitCount : 0),
     locationScope,
     eligibleLocationIds: locationScope === 'branches' ? (form.eligibleLocationIds || []) : [],
     promotions: promotionsFormToPayload(form.promotions),
@@ -323,9 +337,14 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
     });
   };
 
-  const syncCredits = (opensClassIds, opensCategoryIds) => (
-    (opensClassIds.length || opensCategoryIds.length) ? (form.classCredits || '') : ''
-  );
+  const hasClassPool = packageFormHasClassPool(form);
+  const showSessionLimit = form.accessType === 'sessions' || hasClassPool;
+
+  const syncSessionLimitForPool = (opensClassIds, opensCategoryIds) => {
+    const hasPool = opensClassIds.length > 0 || opensCategoryIds.length > 0;
+    if (hasPool) return form.sessionLimit || form.classCredits || '';
+    return form.accessType === 'sessions' ? (form.sessionLimit || '') : '';
+  };
 
   const toggleClass = (id, checked) => {
     const setIds = new Set(form.opensClassIds || []);
@@ -336,7 +355,8 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
     onChange({
       ...form,
       opensClassIds,
-      classCredits: syncCredits(opensClassIds, opensCategoryIds),
+      classCredits: '',
+      sessionLimit: syncSessionLimitForPool(opensClassIds, opensCategoryIds),
     });
   };
 
@@ -349,7 +369,8 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
     onChange({
       ...form,
       opensCategoryIds,
-      classCredits: syncCredits(opensClassIds, opensCategoryIds),
+      classCredits: '',
+      sessionLimit: syncSessionLimitForPool(opensClassIds, opensCategoryIds),
     });
   };
 
@@ -414,10 +435,12 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
           value={form.accessType || 'unlimited'}
           onChange={(e) => {
             const accessType = e.target.value === 'sessions' ? 'sessions' : 'unlimited';
+            // Class-pool packages keep Session Limit as the credit count even on "unlimited".
+            const keepLimit = accessType === 'sessions' || hasClassPool;
             onChange({
               ...form,
               accessType,
-              sessionLimit: accessType === 'sessions' ? (form.sessionLimit || '') : '',
+              sessionLimit: keepLimit ? (form.sessionLimit || '') : '',
             });
           }}
         >
@@ -425,7 +448,7 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
             <option key={type} value={type}>{t(ACCESS_TYPE_LABELS[type] ?? type)}</option>
           ))}
         </Select>
-        {form.accessType === 'sessions' ? (
+        {showSessionLimit ? (
           <Input
             label={t('Session Limit *')}
             type="number"
@@ -434,9 +457,13 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
             error={err('sessionLimit')}
             onChange={(e) => set('sessionLimit', e.target.value)}
             placeholder="10"
-            hint={isGymClassesMode
-              ? t('Max open-gym check-ins before floor access is used up')
-              : t('Max check-ins before the package is completed')}
+            hint={hasClassPool
+              ? (form.accessType === 'sessions' && form.includesOpenGym !== false
+                ? t('Shared limit for open-gym check-ins and class attendances')
+                : t('Number of class attendances included'))
+              : (isGymClassesMode
+                ? t('Max open-gym check-ins before floor access is used up')
+                : t('Max check-ins before the package is completed'))}
           />
         ) : (
           <div />
@@ -544,7 +571,10 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
                 includesOpenGym: e.target.checked ? true : form.includesOpenGym,
                 opensClassIds: e.target.checked ? [] : (form.opensClassIds || []),
                 opensCategoryIds: e.target.checked ? [] : (form.opensCategoryIds || []),
-                classCredits: e.target.checked ? '' : form.classCredits,
+                classCredits: '',
+                sessionLimit: e.target.checked
+                  ? (form.accessType === 'sessions' ? (form.sessionLimit || '') : '')
+                  : form.sessionLimit,
               })}
               style={{ marginTop: 2 }}
             />
@@ -654,18 +684,6 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
                     );
                   })}
                 </div>
-              )}
-              {((form.opensClassIds || []).length > 0 || (form.opensCategoryIds || []).length > 0) && (
-                <Input
-                  label={t('Class credits *')}
-                  type="number"
-                  min="1"
-                  value={form.classCredits}
-                  error={err('classCredits')}
-                  onChange={(e) => set('classCredits', e.target.value)}
-                  placeholder="8"
-                  hint={t('Number of class attendances included. Open gym does not use these credits.')}
-                />
               )}
             </>
           )}

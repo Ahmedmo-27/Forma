@@ -526,12 +526,65 @@ const cancelSession = async (req, res) => {
     }
 };
 
+/**
+ * Session detail with attendance rows (drop-in vs package + package name).
+ * GET /api/schedule/sessions/:id
+ */
+const getSession = async (req, res) => {
+    try {
+        const gate = await assertGymClasses(req);
+        if (gate.error) return res.status(gate.error.status).json(gate.error);
+
+        const session = await ClassSession.findById(req.params.id)
+            .populate("classId", "name allowDropIn dropInPrice")
+            .populate("locationId", "name locationId")
+            .populate("coachIds", "name role")
+            .populate("seriesId", "dayOfWeek startTimeLocal")
+            .populate("attendees.dropInId", "amount paymentMethod guestName note createdAt")
+            .lean();
+
+        if (!session) {
+            return res.status(404).json({ message: "Session not found" });
+        }
+
+        const attendance = (session.attendees || []).map((row) => ({
+            memberId: row.memberId || null,
+            memberName: row.memberName || row.dropInId?.guestName || "",
+            method: row.method || "package",
+            packageName: row.packageName || "",
+            subscriptionId: row.subscriptionId || null,
+            dropInId: row.dropInId?._id || row.dropInId || null,
+            dropIn: row.dropInId && typeof row.dropInId === "object"
+                ? {
+                    amount: row.dropInId.amount,
+                    paymentMethod: row.dropInId.paymentMethod,
+                    guestName: row.dropInId.guestName,
+                    note: row.dropInId.note,
+                    createdAt: row.dropInId.createdAt,
+                }
+                : null,
+            checkedInAt: row.checkedInAt || row.createdAt || null,
+            createdAt: row.createdAt || null,
+        }));
+
+        res.json({
+            session: {
+                ...session,
+                attendance,
+            },
+        });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
 module.exports = {
     createSeries,
     listSeries,
     updateSeries,
     deleteSeries,
     getSchedule,
+    getSession,
     createSession,
     updateSession,
     cancelSession,

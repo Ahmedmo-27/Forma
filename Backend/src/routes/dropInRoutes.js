@@ -22,13 +22,13 @@ router.use(locationScopeOptional);
 
 router.get(
     "/pricing",
-    allowAnyFeature(["packages", "check_in", "settings"], "Owner", "Sales Manager", "General Manager", "Receptionist"),
+    allowAnyFeature(["packages", "check_in", "settings"], "Owner", "Sales Manager", "General Manager", "Receptionist", "Sales"),
     getDropInPricing
 );
 
 router.get(
     "/",
-    allowAnyFeature(["packages", "check_in"], "Owner", "Sales Manager", "General Manager", "Receptionist", "Accountant"),
+    allowAnyFeature(["packages", "check_in"], "Owner", "Sales Manager", "General Manager", "Receptionist", "Accountant", "Sales"),
     listDropIns
 );
 

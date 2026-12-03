@@ -141,6 +141,8 @@ const {
 const { isGymClassesMode } = require("../utils/gymMode");
 const Tenant = require("../models/Tenant");
 const Class = require("../models/Class");
+const ClassSession = require("../models/ClassSession");
+const DropIn = require("../models/DropIn");
 const { setPackageTransferFee } = require("../utils/packageTransferFee");
 const { buildPackageSnapshot, resolveSubscriptionPackage } = require("../utils/packageSnapshot");
 const { normalizePromotions, promotionsDiffer } = require("../utils/packagePromotions");
@@ -297,6 +299,26 @@ async function recordClassAttendance(req, res, { query, deskLoc, now }) {
     const pkgName = currentSub?.packageSnapshot?.name || currentSub?.package?.name || null;
     const left = classCreditsLeft(currentSub);
     const limit = classCreditLimit(currentSub);
+
+    // Keep the scheduled-class roster in sync so session attendance shows package check-ins.
+    try {
+        await attachPackageCheckInToSession({
+            classId: cls._id,
+            locationId: deskLoc.locationId || null,
+            member,
+            packageName: pkgName || "",
+            subscriptionId: currentSub?._id || null,
+            sessionId: req.body?.sessionId || null,
+            now,
+        });
+    } catch (attachErr) {
+        logger.warn("members", "Class session roster was not updated after package check-in", {
+            message: attachErr.message,
+            classId: String(cls._id),
+            memberId: String(member._id),
+        });
+    }
+
     publishLive(req.user.tenantId, {
         type: "check-in",
         message: `${member.name} checked in · ${cls.name}${pkgName ? ` · ${pkgName}` : ""}`,
@@ -319,6 +341,65 @@ async function recordClassAttendance(req, res, { query, deskLoc, now }) {
             subscriptionStatus: currentSub.subscriptionStatus,
         } : {}),
     });
+}
+
+/**
+ * Find the matching scheduled session (explicit id, else nearest overlapping window)
+ * and record the member as a package attendee when not already on the roster.
+ */
+async function attachPackageCheckInToSession({
+    classId,
+    locationId,
+    member,
+    packageName,
+    subscriptionId,
+    sessionId,
+    now,
+}) {
+    let session = null;
+    if (sessionId && mongoose.Types.ObjectId.isValid(String(sessionId))) {
+        session = await ClassSession.findOne({
+            _id: sessionId,
+            classId,
+            status: "scheduled",
+        });
+    }
+
+    if (!session) {
+        const windowStart = new Date(now.getTime() - 2 * 60 * 60 * 1000);
+        const windowEnd = new Date(now.getTime() + 3 * 60 * 60 * 1000);
+        const baseFilter = {
+            classId,
+            status: "scheduled",
+            startAt: { $lte: windowEnd },
+            endAt: { $gte: windowStart },
+        };
+        if (locationId) {
+            session = await ClassSession.findOne({ ...baseFilter, locationId }).sort({ startAt: 1 });
+        }
+        if (!session) {
+            session = await ClassSession.findOne(baseFilter).sort({ startAt: 1 });
+        }
+    }
+
+    if (!session) return null;
+
+    const already = (session.attendees || []).some(
+        (a) => a.memberId && String(a.memberId) === String(member._id)
+    );
+    if (already) return session;
+
+    session.attendees.push({
+        memberId: member._id,
+        memberName: member.name || "",
+        method: "package",
+        packageName: packageName || "",
+        subscriptionId: subscriptionId || null,
+        dropInId: null,
+        checkedInAt: now,
+    });
+    await session.save();
+    return session;
 }
 
 // ─── Helper: purchased terms of the package that covers right now ─────────────
@@ -909,6 +990,124 @@ const getMemberProfile = async (req, res) => {
                 invitationsUsed:      member.invitationsUsed,
                 invitationsRemaining: (currentPkg?.invitationLimit || 0) - member.invitationsUsed,
             }
+        });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+/**
+ * Drop-in history + scheduled class attendance for a member profile.
+ * GET /api/members/:memberId/class-activity
+ */
+const getMemberClassActivity = async (req, res) => {
+    try {
+        const { memberId } = req.params;
+        const query = buildMemberFilter(memberId);
+        if (!query) {
+            return res.status(400).json({ message: "Invalid member ID" });
+        }
+
+        const member = await Member.findOne(query)
+            .select("_id name locationId userlog subscriptions")
+            .lean();
+        if (!member) {
+            return res.status(404).json({ message: "Member not found" });
+        }
+
+        const activityForbidden = forbidIfOutOfLocationScope(req, member);
+        if (activityForbidden) {
+            return sendMemberScopeError(res, activityForbidden);
+        }
+
+        const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 100));
+
+        const [dropIns, sessions] = await Promise.all([
+            DropIn.find({ memberId: member._id })
+                .populate("locationId", "name locationId")
+                .populate("classId", "name")
+                .populate("createdBy", "name role")
+                .populate("sessionId", "startAt endAt")
+                .sort({ createdAt: -1 })
+                .limit(limit)
+                .lean(),
+            ClassSession.find({
+                "attendees.memberId": member._id,
+                status: { $ne: "cancelled" },
+            })
+                .populate("classId", "name")
+                .populate("locationId", "name locationId")
+                .sort({ startAt: -1 })
+                .limit(limit)
+                .lean(),
+        ]);
+
+        const classAttendance = sessions.map((session) => {
+            const attendee = (session.attendees || []).find(
+                (a) => a.memberId && String(a.memberId) === String(member._id)
+            );
+            return {
+                sessionId: session._id,
+                startAt: session.startAt,
+                endAt: session.endAt,
+                classId: session.classId?._id || session.classId,
+                className: session.classId?.name || "",
+                locationId: session.locationId?._id || session.locationId,
+                locationName: session.locationId?.name || "",
+                method: attendee?.method || "package",
+                packageName: attendee?.packageName || "",
+                dropInId: attendee?.dropInId || null,
+                checkedInAt: attendee?.checkedInAt || attendee?.createdAt || session.startAt,
+            };
+        });
+
+        // Older package class check-ins only lived on userlog; surface them when not already on a roster.
+        const sessionKeys = new Set(
+            classAttendance.map((row) => {
+                const classKey = row.classId ? String(row.classId) : "";
+                const day = row.checkedInAt ? new Date(row.checkedInAt).toISOString().slice(0, 10) : "";
+                return `${classKey}|${day}`;
+            })
+        );
+        const logOnly = (member.userlog || [])
+            .filter((log) => log.type === "check-in" && log.classId)
+            .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+            .filter((log) => {
+                const day = log.createdAt ? new Date(log.createdAt).toISOString().slice(0, 10) : "";
+                const key = `${String(log.classId)}|${day}`;
+                if (sessionKeys.has(key)) return false;
+                // Drop-in check-ins already appear via DropIn / session method drop_in
+                if (String(log.text || "").toLowerCase().includes("drop-in")) return false;
+                sessionKeys.add(key);
+                return true;
+            })
+            .slice(0, limit)
+            .map((log) => ({
+                sessionId: null,
+                startAt: log.createdAt,
+                endAt: log.createdAt,
+                classId: log.classId,
+                className: log.className || "",
+                locationId: log.locationId || null,
+                locationName: "",
+                method: "package",
+                packageName: "",
+                dropInId: null,
+                checkedInAt: log.createdAt,
+                source: "userlog",
+            }));
+
+        const mergedAttendance = [...classAttendance, ...logOnly]
+            .sort((a, b) => new Date(b.checkedInAt || b.startAt) - new Date(a.checkedInAt || a.startAt))
+            .slice(0, limit);
+
+        res.json({
+            dropIns,
+            classAttendance: mergedAttendance,
+            counts: {
+                dropIns: dropIns.length,
+                classAttendance: mergedAttendance.length,
+            },
         });
     } catch (error) {
         res.status(500).json({ message: error.message });
@@ -2465,7 +2664,7 @@ const assignPackage = async (req, res) => {
             return res.status(400).json({ message: "Price paid must be greater than zero" });
         }
 
-        const paymentMode = paymentPlanInput?.mode || (paymentPlanInput ? "deposit" : "full");
+        const paymentMode = paymentPlanInput?.mode || "full";
 
         const memberDoc = await findMember(req.params.memberId);
         if (!memberDoc) {
@@ -5069,6 +5268,7 @@ module.exports = {
     assignMemberLocation,
     getAllMembers,
     getMemberProfile,
+    getMemberClassActivity,
     checkInMember,
     assignSalesman,
     freezeMember,

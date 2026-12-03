@@ -18,6 +18,7 @@ const {
     updateSeries,
     deleteSeries,
     getSchedule,
+    getSession,
     createSession,
     updateSession,
     cancelSession,
@@ -38,9 +39,25 @@ router.get(
         "General Manager",
         "Receptionist",
         "Accountant",
-        "Head Coach"
+        "Head Coach",
+        "Sales"
     ),
     getSchedule
+);
+
+router.get(
+    "/sessions/:id",
+    allowAnyFeature(
+        ["packages", "check_in"],
+        "Owner",
+        "Sales Manager",
+        "General Manager",
+        "Receptionist",
+        "Accountant",
+        "Head Coach",
+        "Sales"
+    ),
+    getSession
 );
 
 router.get(

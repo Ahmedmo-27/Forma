@@ -226,13 +226,23 @@ function defaultInstallmentRows(count = 2) {
 }
 
 function buildPaymentPlanPayload(form) {
+  const listPrice = Number(form.price) || 0;
+  const paidNow = Number(form.pricePaid) || 0;
+  // Paying the full package price is a full payment — never persist deposit metadata.
+  if (form.paymentMode === 'deposit' && listPrice > 0 && paidNow + 0.001 >= listPrice) {
+    return {
+      mode: 'full',
+      listPrice: listPrice || undefined,
+      method: form.paymentMethod || undefined,
+    };
+  }
   if (form.paymentMode === 'deposit') {
     const payload = {
       mode: 'deposit',
-      listPrice: Number(form.price) || undefined,
+      listPrice: listPrice || undefined,
       method: form.paymentMethod || undefined,
       deposit: {
-        initialPaid: Number(form.pricePaid) || undefined,
+        initialPaid: paidNow || undefined,
         initialPaidAt: form.depositPaidAt || undefined,
         settleByMode: 'date',
         settleBy: form.settleBy || undefined,
@@ -933,7 +943,7 @@ function PackagesContent({ member, user, onRefresh }) {
         { label: t('Payment plan'), value: t('Full payment') },
         { label: t('Payment method'), value: paymentMethodLabel(sub.paymentPlan.payments?.[0]?.method, t) },
       ] : []),
-      ...(sub.paymentPlan?.mode === 'deposit' ? [
+      ...(sub.paymentPlan?.mode === 'deposit' && !['settled', 'waived', 'cancelled'].includes(sub.paymentPlan.status) ? [
         { label: t('Payment plan'), value: t('Deposit') },
         { label: t('Balance due'), value: money(sub.paymentPlan.balanceDue ?? 0) },
         {
@@ -947,6 +957,10 @@ function PackagesContent({ member, user, onRefresh }) {
             ? t('Late on 2nd deposit')
             : planStatusLabel(t, sub.paymentPlan.status),
         },
+        { label: t('Payment method'), value: paymentMethodLabel(sub.paymentPlan.payments?.[0]?.method, t) },
+      ] : []),
+      ...(sub.paymentPlan?.mode === 'deposit' && ['settled', 'waived'].includes(sub.paymentPlan.status) ? [
+        { label: t('Payment plan'), value: t('Full payment') },
         { label: t('Payment method'), value: paymentMethodLabel(sub.paymentPlan.payments?.[0]?.method, t) },
       ] : []),
       ...(sub.paymentPlan?.mode === 'installments' ? [
@@ -2182,7 +2196,8 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       toast.error(t('Select a payment method.'));
       return;
     }
-    if (form.paymentMode === 'deposit' && !form.settleBy) {
+    const coversFullPrice = Number(form.price) > 0 && Number(form.pricePaid) + 0.001 >= Number(form.price);
+    if (form.paymentMode === 'deposit' && !coversFullPrice && !form.settleBy) {
       toast.error(t('Deposit requires an expected 2nd deposit date.'));
       return;
     }
@@ -2285,7 +2300,8 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       toast.error(t('Price paid must be greater than zero.'));
       return;
     }
-    if (form.paymentMode === 'deposit' && !form.settleBy) {
+    const coversFullPrice = Number(form.price) > 0 && Number(form.pricePaid) + 0.001 >= Number(form.price);
+    if (form.paymentMode === 'deposit' && !coversFullPrice && !form.settleBy) {
       toast.error(t('Deposit requires an expected 2nd deposit date.'));
       return;
     }

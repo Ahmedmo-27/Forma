@@ -29,6 +29,8 @@ export default function DropIns() {
   const { selectedLocationId, selectedLocation } = useLocationScope();
   usePageTitle(t('Drop-ins'));
   const showManagementBack = hasAccess(user, 'management');
+  const backTo = showManagementBack ? '/management' : '/checkin';
+  const backLabel = showManagementBack ? t('Management') : t('Check In');
 
   const [tab, setTab] = useState('open_gym');
   const [pricing, setPricing] = useState(null);
@@ -212,8 +214,8 @@ export default function DropIns() {
       <PageHeader
         walkthrough="dropins-header"
         title={t('Drop-ins')}
-        backTo={showManagementBack ? '/management' : undefined}
-        backLabel={showManagementBack ? t('Management') : undefined}
+        backTo={backTo}
+        backLabel={backLabel}
       />
       <div className="page-wrap" style={{ paddingTop: 20, paddingBottom: 32, display: 'flex', flexDirection: 'column', gap: 20 }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

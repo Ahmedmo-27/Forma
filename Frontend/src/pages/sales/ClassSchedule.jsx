@@ -15,7 +15,8 @@ import {
 } from '../../components/ui';
 import DatePicker from '../../components/DatePicker';
 import {
-  getSchedule, getClassSeries, createClassSeries, updateClassSeries, deleteClassSeries,
+  getSchedule, getClassSeries, getClassSession,
+  createClassSeries, updateClassSeries, deleteClassSeries,
   createClassSession, updateClassSession, cancelClassSession, getClasses, listLocations, getCoachTeam,
 } from '../../api/endpoints';
 import { useTenant } from '../../context/TenantContext';
@@ -97,6 +98,9 @@ export default function ClassSchedule() {
   const [saving, setSaving] = useState(false);
   const [editSeries, setEditSeries] = useState(null);
   const [editSession, setEditSession] = useState(null);
+  const [attendanceSession, setAttendanceSession] = useState(null);
+  const [attendanceRows, setAttendanceRows] = useState([]);
+  const [attendanceLoading, setAttendanceLoading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteSessionTarget, setDeleteSessionTarget] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -341,8 +345,37 @@ export default function ClassSchedule() {
     );
   };
 
+  const openAttendance = async (session) => {
+    setAttendanceSession(session);
+    setAttendanceRows(Array.isArray(session.attendees) ? session.attendees : []);
+    setAttendanceLoading(true);
+    try {
+      const res = await getClassSession(session._id);
+      const detail = res.data?.session;
+      setAttendanceSession(detail || session);
+      setAttendanceRows(detail?.attendance || detail?.attendees || []);
+    } catch (err) {
+      toast.error(err.response?.data?.message || t('Failed to load attendance'));
+    } finally {
+      setAttendanceLoading(false);
+    }
+  };
+
+  const closeAttendance = () => {
+    setAttendanceSession(null);
+    setAttendanceRows([]);
+    setAttendanceLoading(false);
+  };
+
+  const attendanceMethodLabel = (method) => {
+    if (method === 'drop_in') return t('Drop-in');
+    if (method === 'comp') return t('Comp');
+    return t('Package');
+  };
+
   const renderSessionActions = (session) => (
     <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+      <Btn variant="outline" size="xs" onClick={() => openAttendance(session)}>{t('Attendance')}</Btn>
       <Btn variant="outline" size="xs" onClick={() => openEditSession(session)}>{t('Edit')}</Btn>
       <Btn variant="danger" size="xs" onClick={() => setDeleteSessionTarget(session)}>{t('Delete')}</Btn>
     </div>
@@ -407,7 +440,11 @@ export default function ClassSchedule() {
                       {daySessions.map((session) => {
                         const slots = sessionSlots(session);
                         return (
-                          <tr key={session._id}>
+                          <tr
+                            key={session._id}
+                            style={{ cursor: 'pointer' }}
+                            onClick={() => openAttendance(session)}
+                          >
                             <td>
                               <div className="cs-class-name">{session.classId?.name || t('Class')}</div>
                               {!session.seriesId && <div className="cs-muted">{t('One-off')}</div>}
@@ -418,7 +455,12 @@ export default function ClassSchedule() {
                             <td>{formatCoachLabel(session.coachIds, session.guestCoachName, ` ${t('(Guest)')}`)}</td>
                             <td>{session.locationId?.name || '—'}</td>
                             <td>{slots.booked}</td>
-                            <td style={{ textAlign: 'end' }}>{renderSessionActions(session)}</td>
+                            <td
+                              style={{ textAlign: 'end' }}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {renderSessionActions(session)}
+                            </td>
                           </tr>
                         );
                       })}
@@ -430,7 +472,19 @@ export default function ClassSchedule() {
                   {daySessions.map((session) => {
                     const slots = sessionSlots(session);
                     return (
-                      <div key={session._id} className="cs-mobile-card">
+                      <div
+                        key={session._id}
+                        className="cs-mobile-card"
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => openAttendance(session)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            openAttendance(session);
+                          }
+                        }}
+                      >
                         <div className="cs-mobile-card-top">
                           <div>
                             <div className="cs-class-name">{session.classId?.name || t('Class')}</div>
@@ -445,7 +499,9 @@ export default function ClassSchedule() {
                           {formatCoachLabel(session.coachIds, session.guestCoachName, ` ${t('(Guest)')}`)}
                         </div>
                         <div className="cs-muted">{session.locationId?.name || '—'} · {t('Booked')}: {slots.booked}</div>
-                        <div style={{ marginTop: 4 }}>{renderSessionActions(session)}</div>
+                        <div style={{ marginTop: 4 }} onClick={(e) => e.stopPropagation()}>
+                          {renderSessionActions(session)}
+                        </div>
                       </div>
                     );
                   })}
@@ -674,6 +730,68 @@ export default function ClassSchedule() {
             onChange={(e) => setForm({ ...form, guestCoachName: e.target.value })}
           />
         </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(attendanceSession)}
+        onClose={closeAttendance}
+        title={t('Session attendance')}
+        size="md"
+        footer={(
+          <Btn variant="ghost" size="sm" onClick={closeAttendance}>{t('Close')}</Btn>
+        )}
+      >
+        {attendanceSession && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--t1)' }}>
+                {attendanceSession.classId?.name || t('Class')}
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--t3)', marginTop: 4 }}>
+                {format(new Date(attendanceSession.startAt), 'EEEE d MMM yyyy · HH:mm', formatOptions)}
+                {' · '}
+                {attendanceSession.locationId?.name || '—'}
+                {' · '}
+                {t('{count} attendees', { count: attendanceRows.length })}
+              </div>
+            </div>
+
+            {attendanceLoading ? (
+              <div style={{ padding: 24, display: 'flex', justifyContent: 'center' }}><Spinner /></div>
+            ) : attendanceRows.length === 0 ? (
+              <EmptyState message={t('No attendance for this session yet')} />
+            ) : (
+              <Table headers={[t('Attendee'), t('Type'), t('Package'), t('Checked in')]}>
+                {attendanceRows.map((row, idx) => (
+                  <tr key={`${row.memberId || row.memberName || 'guest'}-${idx}`} style={{ borderBottom: '1px solid var(--border)' }}>
+                    <td style={{ padding: '10px 14px', fontSize: 13, fontWeight: 600, color: 'var(--t1)' }}>
+                      {row.memberName || row.dropIn?.guestName || '—'}
+                    </td>
+                    <td style={{ padding: '10px 14px', fontSize: 12 }}>
+                      <span style={{
+                        fontSize: 11, fontWeight: 600, color: 'var(--t2)',
+                        background: 'var(--bg)', border: '1px solid var(--border)',
+                        padding: '2px 7px', borderRadius: 4, whiteSpace: 'nowrap',
+                      }}>
+                        {attendanceMethodLabel(row.method)}
+                      </span>
+                    </td>
+                    <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>
+                      {row.method === 'package'
+                        ? (row.packageName || '—')
+                        : (row.method === 'drop_in' ? t('Drop-in') : '—')}
+                    </td>
+                    <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t3)', whiteSpace: 'nowrap' }}>
+                      {row.checkedInAt
+                        ? format(new Date(row.checkedInAt), 'd MMM HH:mm', formatOptions)
+                        : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </div>
+        )}
       </Modal>
 
       <ConfirmDialog

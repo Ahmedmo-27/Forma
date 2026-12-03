@@ -82,12 +82,14 @@ export default function PackageTermsGrid({ data, title, showEndDate = false }) {
   const planStatus = plan?.status
     ? (PLAN_STATUS_LABEL[plan.status] ? t(PLAN_STATUS_LABEL[plan.status]) : plan.status)
     : null;
-  const planModeLabel = plan?.mode === 'deposit'
-    ? t('Deposit (settle later)')
-    : plan?.mode === 'installments'
-      ? t('Installments')
-      : plan?.mode === 'full'
-        ? t('Full payment')
+  const depositAlreadySettled = plan?.mode === 'deposit'
+    && ['settled', 'waived'].includes(plan.status);
+  const planModeLabel = depositAlreadySettled || plan?.mode === 'full'
+    ? t('Full payment')
+    : plan?.mode === 'deposit'
+      ? t('Deposit (settle later)')
+      : plan?.mode === 'installments'
+        ? t('Installments')
         : null;
 
   return (
@@ -122,14 +124,16 @@ export default function PackageTermsGrid({ data, title, showEndDate = false }) {
         <DetailRow label={t('Price Paid ({currency})', { currency })} value={num(pricePaid)} />
         <DetailRow label={t('Payment method')} value={paymentMethodText} />
         {planModeLabel && <DetailRow label={t('Payment plan')} value={planModeLabel} />}
-        {planStatus && <DetailRow label={t('Plan status')} value={planStatus} />}
+        {planStatus && !depositAlreadySettled && plan?.mode !== 'full' && (
+          <DetailRow label={t('Plan status')} value={planStatus} />
+        )}
         {isOpenPaymentPlan(plan) && (
           <DetailRow
             label={t('Balance due')}
             value={num(plan.balanceDue ?? 0)}
           />
         )}
-        {plan?.mode === 'deposit' && plan?.deposit?.settleBy && (
+        {plan?.mode === 'deposit' && !depositAlreadySettled && plan?.deposit?.settleBy && (
           <DetailRow
             label={t('Expected 2nd deposit')}
             value={fmtDate(plan.deposit.settleBy)}

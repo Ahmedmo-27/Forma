@@ -1,0 +1,165 @@
+import { useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
+import { Card, CardHeader, Table, EmptyState, Spinner } from '../../../components/ui';
+import { getMemberClassActivity } from '../../../api/endpoints';
+import { useI18n } from '../../../i18n/useI18n';
+import { useMemberDates } from '../useMemberDates';
+
+function methodLabel(t, method) {
+  if (method === 'drop_in') return t('Drop-in');
+  if (method === 'comp') return t('Comp');
+  return t('Package');
+}
+
+function TypeChip({ children }) {
+  return (
+    <span style={{
+      fontSize: 11, fontWeight: 600, color: 'var(--t2)',
+      background: 'var(--bg)', border: '1px solid var(--border)',
+      padding: '2px 7px', borderRadius: 4, whiteSpace: 'nowrap',
+    }}>
+      {children}
+    </span>
+  );
+}
+
+function kindLabel(t, kind) {
+  if (kind === 'class') return t('Class');
+  if (kind === 'open_gym') return t('Open gym');
+  return kind || '—';
+}
+
+export default function ClassActivityTab({ memberId }) {
+  const { t } = useI18n();
+  const { fmtDateTime } = useMemberDates();
+  const [tab, setTab] = useState('attendance'); // 'attendance' | 'dropins'
+  const [loading, setLoading] = useState(true);
+  const [dropIns, setDropIns] = useState([]);
+  const [classAttendance, setClassAttendance] = useState([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      try {
+        const res = await getMemberClassActivity(memberId);
+        if (cancelled) return;
+        setDropIns(res.data?.dropIns || []);
+        setClassAttendance(res.data?.classAttendance || []);
+      } catch (err) {
+        if (!cancelled) {
+          toast.error(err.response?.data?.message || t('Failed to load class activity'));
+          setDropIns([]);
+          setClassAttendance([]);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [memberId, t]);
+
+  if (loading) {
+    return (
+      <div style={{ padding: 40, display: 'flex', justifyContent: 'center' }}>
+        <Spinner />
+      </div>
+    );
+  }
+
+  return (
+    <div data-walkthrough="member-class-activity" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ display: 'flex', borderBottom: '1px solid var(--border)' }}>
+        {[
+          { id: 'attendance', label: t('Class attendance ({count})', { count: classAttendance.length }) },
+          { id: 'dropins', label: t('Drop-ins ({count})', { count: dropIns.length }) },
+        ].map((st) => (
+          <button
+            key={st.id}
+            type="button"
+            onClick={() => setTab(st.id)}
+            style={{
+              padding: '8px 18px', background: 'none', border: 'none',
+              borderBottom: `2px solid ${tab === st.id ? 'var(--navy)' : 'transparent'}`,
+              marginBottom: -1,
+              color: tab === st.id ? 'var(--t1)' : 'var(--t3)',
+              fontSize: 13, fontWeight: tab === st.id ? 700 : 400,
+              cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap',
+            }}
+          >
+            {st.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'attendance' && (
+        <Card noPad>
+          <CardHeader title={t('Class attendance history')} />
+          {!classAttendance.length ? (
+            <EmptyState message={t('No class attendance recorded yet')} />
+          ) : (
+            <Table headers={[t('When'), t('Class'), t('Branch'), t('Type'), t('Package')]}>
+              {classAttendance.map((row) => (
+                <tr key={row.sessionId} className="tbl-row" style={{ borderBottom: '1px solid var(--border)' }}>
+                  <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)', whiteSpace: 'nowrap' }}>
+                    {fmtDateTime(row.checkedInAt || row.startAt)}
+                  </td>
+                  <td style={{ padding: '10px 14px', fontSize: 13, fontWeight: 600, color: 'var(--t1)' }}>
+                    {row.className || t('Class')}
+                  </td>
+                  <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t3)' }}>
+                    {row.locationName || '—'}
+                  </td>
+                  <td style={{ padding: '10px 14px' }}>
+                    <TypeChip>{methodLabel(t, row.method)}</TypeChip>
+                  </td>
+                  <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>
+                    {row.method === 'package' ? (row.packageName || '—') : '—'}
+                  </td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        </Card>
+      )}
+
+      {tab === 'dropins' && (
+        <Card noPad>
+          <CardHeader title={t('Drop-ins history')} />
+          {!dropIns.length ? (
+            <EmptyState message={t('No drop-ins yet')} />
+          ) : (
+            <Table headers={[t('When'), t('Type'), t('Branch / Class'), t('Amount'), t('Payment')]}>
+              {dropIns.map((d) => (
+                <tr key={d._id} className="tbl-row" style={{ borderBottom: '1px solid var(--border)' }}>
+                  <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)', whiteSpace: 'nowrap' }}>
+                    {fmtDateTime(d.createdAt)}
+                  </td>
+                  <td style={{ padding: '10px 14px', fontSize: 12 }}>
+                    {kindLabel(t, d.kind)}
+                  </td>
+                  <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>
+                    {d.kind === 'class'
+                      ? (d.classId?.name || t('Class'))
+                      : (d.locationId?.name || '—')}
+                    {d.sessionId?.startAt ? (
+                      <div style={{ color: 'var(--t4)', fontSize: 11, marginTop: 2 }}>
+                        {fmtDateTime(d.sessionId.startAt)}
+                      </div>
+                    ) : null}
+                  </td>
+                  <td style={{ padding: '10px 14px', fontSize: 13, fontWeight: 600 }}>
+                    {d.amount != null ? d.amount : '—'}
+                  </td>
+                  <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t3)' }}>
+                    {d.paymentMethod ? t(d.paymentMethod.charAt(0).toUpperCase() + d.paymentMethod.slice(1)) : '—'}
+                  </td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        </Card>
+      )}
+    </div>
+  );
+}

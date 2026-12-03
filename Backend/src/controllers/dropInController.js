@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const DropIn = require("../models/DropIn");
 const ClassSession = require("../models/ClassSession");
 const Member = require("../models/Member");
@@ -366,6 +367,9 @@ const listDropIns = async (req, res) => {
             filter.kind = req.query.kind;
         }
         if (req.query.locationId) filter.locationId = req.query.locationId;
+        if (req.query.memberId && mongoose.Types.ObjectId.isValid(String(req.query.memberId))) {
+            filter.memberId = req.query.memberId;
+        }
 
         const dropIns = await DropIn.find(filter)
             .populate("locationId", "name locationId")

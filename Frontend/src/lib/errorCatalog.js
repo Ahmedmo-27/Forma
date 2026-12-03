@@ -237,6 +237,20 @@ export const ERROR_MESSAGES = {
     presentation: "modal",
     primaryAction: { label: tr("Grant Permission"), action: "request_camera" },
   },
+  // Desk must pick open gym / class / PT — CheckInTypeModal owns this UX, not a global error.
+  CHECKIN_TYPE_REQUIRED: {
+    title: tr("Choose check-in type"),
+    message: tr("This member can check in for more than one option. Ask what they are attending."),
+    severity: "info",
+    presentation: "silent",
+  },
+  // Desk must pick which class — class picker owns this UX, not a global error.
+  CLASS_ID_REQUIRED: {
+    title: tr("Choose a class"),
+    message: tr("Select which class this member is attending."),
+    severity: "info",
+    presentation: "silent",
+  },
   PACKAGE_DEPOSIT_OVERDUE: {
     title: tr("Late on 2nd deposit"),
     message: tr("Cannot check in — package 2nd deposit is late (expected {dueDate}). Settle the remaining balance to start the package."),

@@ -197,6 +197,18 @@ export const ERROR_CODES = {
     category: "front_desk",
     retryable: false,
   },
+  CHECKIN_TYPE_REQUIRED: {
+    code: "CHECKIN_TYPE_REQUIRED",
+    status: 409,
+    category: "front_desk",
+    retryable: true,
+  },
+  CLASS_ID_REQUIRED: {
+    code: "CLASS_ID_REQUIRED",
+    status: 409,
+    category: "front_desk",
+    retryable: true,
+  },
   PACKAGE_DEPOSIT_OVERDUE: {
     code: "PACKAGE_DEPOSIT_OVERDUE",
     status: 403,

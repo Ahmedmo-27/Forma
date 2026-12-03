@@ -127,6 +127,8 @@ export const bulkImportMembers = (formData) => api.post('/members/bulk-import', 
 });
 export const getMemberImportJob = (jobId) => api.get(`/members/bulk-import/${jobId}`, { skipGlobalError: true });
 export const getMemberProfile  = (id)       => api.get(`/members/${id}`);
+export const getMemberClassActivity = (id, params) =>
+  api.get(`/members/${id}/class-activity`, { params });
 export const createMember      = (data, config) => api.post('/members', data, config);
 export const updateMember      = (id, data) => api.patch(`/members/${id}`, data);
 export const assignMemberLocation = (id, data) => api.post(`/members/${id}/locations`, data);
@@ -193,6 +195,7 @@ export const getClassSeries = (params) => api.get('/schedule/series', { params }
 export const createClassSeries = (data) => api.post('/schedule/series', data);
 export const updateClassSeries = (id, data) => api.patch(`/schedule/series/${id}`, data);
 export const deleteClassSeries = (id) => api.delete(`/schedule/series/${id}`);
+export const getClassSession = (id) => api.get(`/schedule/sessions/${id}`);
 export const createClassSession = (data) => api.post('/schedule/sessions', data);
 export const updateClassSession = (id, data) => api.patch(`/schedule/sessions/${id}`, data);
 export const cancelClassSession = (id) => api.delete(`/schedule/sessions/${id}`);

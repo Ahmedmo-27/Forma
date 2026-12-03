@@ -25,6 +25,7 @@ import CallCenterTab  from './tabs/CallCenterTab';
 import FreezeTab      from './tabs/FreezeTab';
 import InvitationsTab from './tabs/InvitationsTab';
 import CheckInsTab    from './tabs/CheckInsTab';
+import ClassActivityTab from './tabs/ClassActivityTab';
 import OthersTab      from './tabs/OthersTab';
 import FilesTab       from './tabs/FilesTab';
 import AlertsTab      from './tabs/AlertsTab';
@@ -70,6 +71,7 @@ const TABS = [
   { id: 'freeze',      label: tr('Freeze') },
   { id: 'invitations', label: tr('Invitations') },
   { id: 'checkins',    label: tr('Check-In History'), feature: 'checkin' },
+  { id: 'classActivity', label: tr('Classes & Drop-ins'), feature: 'packages', gymClassesOnly: true },
   { id: 'others',      label: tr('Others') },
 ];
 
@@ -78,7 +80,7 @@ export default function MemberProfile() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
-  const { hasFeature } = useTenant();
+  const { hasFeature, isGymClassesMode } = useTenant();
   const { multiEnabled, selectedLocationId, locations } = useLocationScope();
   const navigate = useNavigate();
   const [data, setData]         = useState(null);
@@ -182,7 +184,12 @@ export default function MemberProfile() {
   const ptExpired = Boolean(member?.PT_sessions_expDate && new Date(member.PT_sessions_expDate) < new Date(new Date().setHours(0, 0, 0, 0)));
   const ptEligible = Boolean(member && !member.isBlocked && member.couch_subscription_status === 'active' && ptLeft > 0 && !ptExpired);
   const canCheckIn = gymEligible || ptEligible;
-  const tabAllowed = (tabId) => featureAllowed(hasFeature, TABS.find((tb) => tb.id === tabId)?.feature);
+  const tabAllowed = (tabId) => {
+    const tab = TABS.find((tb) => tb.id === tabId);
+    if (!tab) return false;
+    if (tab.gymClassesOnly && !isGymClassesMode) return false;
+    return featureAllowed(hasFeature, tab.feature);
+  };
   const visibleTabs = TABS.filter((tb) => tabAllowed(tb.id));
   const shownTab = tabAllowed(activeTab) ? activeTab : 'dashboard';
   const canUseCheckIn = featureAllowed(hasFeature, 'checkin');
@@ -274,6 +281,7 @@ export default function MemberProfile() {
               {shownTab === 'freeze'      && <FreezeTab      member={member} user={user} onRefresh={fetchProfile} />}
               {shownTab === 'invitations' && <InvitationsTab member={member} user={user} onRefresh={fetchProfile} />}
               {shownTab === 'checkins'    && <CheckInsTab    checkIns={data?.checkIns ?? []} ptSessions={data?.ptSessions ?? []} stats={data?.stats} member={member} />}
+              {shownTab === 'classActivity' && <ClassActivityTab memberId={member._id || id} />}
               {shownTab === 'others'      && <OthersTab      profileViews={data?.profileViews ?? []} member={member} user={user} />}
             </div>
           </>
