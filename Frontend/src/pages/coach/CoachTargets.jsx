@@ -35,7 +35,12 @@ export default function CoachTargets() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="coach-team-header" title={t('Coaches Team')} />
+      <PageHeader
+        walkthrough="coach-team-header"
+        title={t('Coaches Team')}
+        backTo="/management"
+        backLabel={t('Management')}
+      />
 
       <div className="page-wrap" data-walkthrough="coach-team-board" style={{ paddingTop: 20, paddingBottom: 32 }}>
 

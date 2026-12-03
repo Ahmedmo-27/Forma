@@ -5,10 +5,12 @@ import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, Table, EmptyState, Pagination, toLocalDateString, StatCardSkeleton, CAIRO_ZONE } from '../../components/ui';
 import { getContracts } from '../../api/endpoints';
+import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
 import ContractDetailModal from '../../components/accounting/ContractDetailModal';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
+import { hasAccess } from '../../lib/access';
 import { formatPaymentMethods, isOpenPaymentPlan } from '../../lib/paymentMethods';
 
 const PAGE_SIZE = 10;
@@ -38,11 +40,13 @@ const TODAY = toLocalDateString();
 
 export default function ContractHistory() {
   const { t } = useI18n();
+  const { user } = useAuth();
   const { fmtNumber } = useFormat();
   const { fmtDate, fmtDateTime } = useCairoDates();
   usePageTitle(t('Contract History'));
   const { currency = 'EGP' } = useTenant() || {};
   const fmt = (n) => fmtNumber(n ?? 0);
+  const showManagementBack = hasAccess(user, 'management');
 
   const [contracts, setContracts] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0, limit: PAGE_SIZE });
@@ -84,8 +88,12 @@ export default function ContractHistory() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="contracts-header" title={t('Contract History')} />
-
+      <PageHeader
+        walkthrough="contracts-header"
+        title={t('Contract History')}
+        backTo={showManagementBack ? '/management' : undefined}
+        backLabel={showManagementBack ? t('Management') : undefined}
+      />
       <div className="page-wrap" data-walkthrough="contracts-board" style={{ paddingTop: 20, paddingBottom: 32 }}>
         <Card style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>

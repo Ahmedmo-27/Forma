@@ -3,6 +3,7 @@
 
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, Children, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Inbox, Search, X } from 'lucide-react';
 import { fetchProtectedUploadBlobUrl } from '../api/axios';
 import { useI18n } from '../i18n/useI18n';
@@ -1594,11 +1595,45 @@ export function StatCard({ label, value, color = 'default', sub, onClick }) {
 }
 
 // ── Page Header ───────────────────────────────────────────────────────────────
-export function PageHeader({ title, children, walkthrough }) {
+export function PageHeader({ title, children, walkthrough, backTo, backLabel, onBack }) {
+  const navigate = useNavigate();
+  const showBack = Boolean(backTo || onBack);
+
+  const handleBack = () => {
+    if (onBack) onBack();
+    else if (backTo) navigate(backTo);
+  };
+
+  const heading = showBack ? (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+      <button
+        type="button"
+        onClick={handleBack}
+        style={{
+          background: 'none',
+          border: 'none',
+          cursor: 'pointer',
+          color: 'var(--t4)',
+          fontSize: 13,
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 4,
+          fontFamily: 'inherit',
+          padding: 0,
+          flexShrink: 0,
+        }}
+      >
+        <span className="rtl-flip" aria-hidden>←</span> {backLabel}
+      </button>
+      <span style={{ color: 'var(--border-md)', flexShrink: 0 }}>/</span>
+      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</span>
+    </div>
+  ) : title;
+
   return (
     <div className="page-header" data-walkthrough={walkthrough || undefined}>
       <div className="wrap page-header-inner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 48 }}>
-        <h1 className="page-header-title" style={{ fontSize: 16, fontWeight: 800, color: 'var(--t1)', letterSpacing: '-0.3px', flexShrink: 0, margin: 0 }}>{title}</h1>
+        <h1 className="page-header-title" style={{ fontSize: 16, fontWeight: 800, color: 'var(--t1)', letterSpacing: '-0.3px', flexShrink: 1, minWidth: 0, margin: 0 }}>{heading}</h1>
         {children && <div className="page-header-actions" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>{children}</div>}
       </div>
     </div>

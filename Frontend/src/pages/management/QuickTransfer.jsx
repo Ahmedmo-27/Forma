@@ -113,11 +113,13 @@ export default function QuickTransfer() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="quick-transfer-header" title={t('Quick Transfer')}>
-        <Btn variant="ghost" size="sm" onClick={() => navigate('/management')}>
-          <span className="rtl-flip" style={{ display: 'inline-block' }} aria-hidden>←</span> {t('Back to Management')}
-        </Btn>
-      </PageHeader>
+      <PageHeader
+        walkthrough="quick-transfer-header"
+        title={t('Quick Transfer')}
+        backTo="/management"
+        backLabel={t('Management')}
+      />
+
 
       <div className="page-wrap" data-walkthrough="quick-transfer-board" style={{ paddingTop: 32, paddingBottom: 48, maxWidth: 680 }}>
         <p style={{ fontSize: 14, color: 'var(--t3)', marginBottom: 24 }}>

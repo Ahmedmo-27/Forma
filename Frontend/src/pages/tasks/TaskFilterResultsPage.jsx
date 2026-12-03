@@ -361,15 +361,15 @@ function TaskFilterResults({ filters }) {
 
   return (
     <Layout>
-      <PageHeader title={t('Filter Results')}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <Btn variant="ghost" size="sm" onClick={handleModifyFilters}>
-            <ArrowLeft size={14} className="rtl-flip" aria-hidden /> {t('Modify Filters')}
-          </Btn>
-          <Btn variant="outline" size="sm" onClick={fetchMembers} disabled={loading}>
-            {loading ? <Spinner size="sm" /> : <><RefreshCw size={14} aria-hidden /> {t('Reload')}</>}
-          </Btn>
-        </div>
+      <PageHeader
+        title={t('Filter Results')}
+        backTo="/tasks/filter"
+        backLabel={t('Filter Members')}
+        onBack={handleModifyFilters}
+      >
+        <Btn variant="outline" size="sm" onClick={fetchMembers} disabled={loading}>
+          {loading ? <Spinner size="sm" /> : <><RefreshCw size={14} aria-hidden /> {t('Reload')}</>}
+        </Btn>
       </PageHeader>
 
       <div className="page-wrap" style={{ paddingTop: 20, paddingBottom: 40, display: 'flex', flexDirection: 'column', gap: 16 }}>

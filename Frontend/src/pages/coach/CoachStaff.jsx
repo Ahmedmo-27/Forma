@@ -213,7 +213,12 @@ export default function CoachStaff() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="coach-staff-header" title={t('Create Coach Account')} />
+      <PageHeader
+        walkthrough="coach-staff-header"
+        title={t('Create Coach Account')}
+        backTo="/management"
+        backLabel={t('Management')}
+      />
 
       <StaffIdentityRequestModal
         open={Boolean(crossTenant)}

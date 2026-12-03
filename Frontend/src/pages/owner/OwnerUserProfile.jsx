@@ -149,18 +149,12 @@ export default function OwnerUserProfile() {
   // ── Render ────────────────────────────────────────────────────────────────
   return (
     <Layout>
-      <PageHeader walkthrough="roster-profile-header" title={
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button
-            onClick={() => navigate('/owner/teams')}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--t4)', fontSize: 12 }}
-          >
-            <span className="rtl-flip" style={{ display: 'inline-block' }}>←</span> {t('Teams')}
-          </button>
-          <span style={{ color: 'var(--border-md)' }}>/</span>
-          <span>{loading ? t('Loading…') : (user?.name ?? t('Profile'))}</span>
-        </div>
-      }>
+      <PageHeader
+        walkthrough="roster-profile-header"
+        title={loading ? t('Loading…') : (user?.name ?? t('Profile'))}
+        backTo="/owner/teams"
+        backLabel={t('Teams')}
+      >
         {!loading && profile?.user && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {profile.user.email && (

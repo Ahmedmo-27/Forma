@@ -304,7 +304,12 @@ export default function PackageRequests() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="pkg-requests-header" title={t('Package Requests')} />
+      <PageHeader
+        walkthrough="pkg-requests-header"
+        title={t('Package Requests')}
+        backTo={hasAccess(user, 'management') ? '/management' : undefined}
+        backLabel={hasAccess(user, 'management') ? t('Management') : undefined}
+      />
 
       <div className="page-wrap" data-walkthrough="pkg-requests-board" style={{ paddingTop: 20, paddingBottom: 32 }}>
         <div data-walkthrough="pkg-requests-pending">

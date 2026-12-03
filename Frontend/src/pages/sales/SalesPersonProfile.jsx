@@ -237,15 +237,12 @@ export default function SalesPersonProfile() {
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <Layout>
-      <PageHeader walkthrough="sales-profile-header" title={
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button onClick={() => navigate('/sales/team')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--t4)', fontSize: 12 }}>
-            {t('← Team')}
-          </button>
-          <span style={{ color: 'var(--border-md)' }}>/</span>
-          <span>{loading ? t('Loading…') : (user?.name ?? t('Profile'))}</span>
-        </div>
-      }>
+      <PageHeader
+        walkthrough="sales-profile-header"
+        title={loading ? t('Loading…') : (user?.name ?? t('Profile'))}
+        backTo="/sales/team"
+        backLabel={t('Team')}
+      >
         {!loading && data?.user && (
           <Btn variant="outline" size="sm" onClick={() => { setNewPwd(''); setConfirmPwd(''); setShowResetPwd(true); }}>
             <KeyRound size={14} aria-hidden /> {t('Reset Password')}

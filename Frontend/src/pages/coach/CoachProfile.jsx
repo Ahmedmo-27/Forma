@@ -121,15 +121,12 @@ export default function CoachProfile() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="coach-profile-header" title={
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button onClick={() => navigate('/coach/team')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--t4)', fontSize: 12 }}>
-            <span className="rtl-flip" style={{ display: 'inline-block' }}>←</span> {t('Team')}
-          </button>
-          <span style={{ color: 'var(--border-md)' }}>/</span>
-          <span>{loading ? t('Loading…') : (user?.name ?? t('Profile'))}</span>
-        </div>
-      } />
+      <PageHeader
+        walkthrough="coach-profile-header"
+        title={loading ? t('Loading…') : (user?.name ?? t('Profile'))}
+        backTo="/coach/team"
+        backLabel={t('Team')}
+      />
 
       <div className="page-wrap" data-walkthrough="staff-body" style={{ paddingTop: 20, paddingBottom: 32 }}>
         {loading ? <ProfileSkeleton /> : (

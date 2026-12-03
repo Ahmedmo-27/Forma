@@ -148,9 +148,12 @@ export default function ImportMembers() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="import-header" title={t('Import Members')}>
-        <Btn variant="outline" size="sm" onClick={() => navigate(-1)}>{t('← Back')}</Btn>
-      </PageHeader>
+      <PageHeader
+        walkthrough="import-header"
+        title={t('Import Members')}
+        backTo="/reports"
+        backLabel={t('Reports')}
+      />
 
       <div className="page-wrap" data-walkthrough="import-board" style={{ paddingTop: 20, paddingBottom: 40 }}>
         <Card>

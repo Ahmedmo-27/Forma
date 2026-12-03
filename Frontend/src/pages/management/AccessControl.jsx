@@ -436,7 +436,12 @@ export default function AccessControl({ defaultTab = 'staff' }) {
 
   return (
     <Layout>
-      <PageHeader walkthrough="access-header" title={t('Access Control')} />
+      <PageHeader
+        walkthrough="access-header"
+        title={t('Access Control')}
+        backTo="/management"
+        backLabel={t('Management')}
+      />
 
       <div className="page-wrap" data-walkthrough="access-board" style={{ paddingTop: 20, paddingBottom: 96, maxWidth: 840 }}>
 

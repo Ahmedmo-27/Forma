@@ -39,7 +39,12 @@ export default function CoachTransfers() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="transfers-header" title={t('Today\'s Transfers')}>
+      <PageHeader
+        walkthrough="transfers-header"
+        title={t('Today\'s Transfers')}
+        backTo={isManager ? '/management' : undefined}
+        backLabel={isManager ? t('Management') : undefined}
+      >
         <span style={{ fontSize: 12, color: 'var(--t4)' }}>
           {fmtDate(new Date(), { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' }, 'en-GB')}
         </span>

@@ -149,15 +149,12 @@ export default function GuestMembers() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="guests-header" title={
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button onClick={() => navigate('/reports')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--t4)', fontSize: 13, display: 'flex', alignItems: 'center', gap: 4, fontFamily: 'inherit' }}>
-            <span className="rtl-flip" aria-hidden>←</span> {t('Reports')}
-          </button>
-          <span style={{ color: 'var(--border-md)' }}>/</span>
-          <span>{t('Guest Members')}</span>
-        </div>
-      } />
+      <PageHeader
+        walkthrough="guests-header"
+        title={t('Guest Members')}
+        backTo="/reports"
+        backLabel={t('Reports')}
+      />
 
       <div className="page-wrap" data-walkthrough="guests-board" style={{ paddingTop: 20, paddingBottom: 40 }}>
 

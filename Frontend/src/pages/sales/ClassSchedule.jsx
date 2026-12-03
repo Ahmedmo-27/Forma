@@ -350,7 +350,12 @@ export default function ClassSchedule() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="schedule-header" title={t('Scheduled classes')}>
+      <PageHeader
+        walkthrough="schedule-header"
+        title={t('Scheduled classes')}
+        backTo="/management"
+        backLabel={t('Management')}
+      >
         <span data-walkthrough="schedule-new">
           <Btn variant="blue" size="sm" onClick={openCreate}>{t('Schedule class')}</Btn>
         </span>

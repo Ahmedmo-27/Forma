@@ -163,7 +163,12 @@ export default function ManagePackages() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="packages-header" title={t('Packages')}>
+      <PageHeader
+        walkthrough="packages-header"
+        title={t('Packages')}
+        backTo="/management"
+        backLabel={t('Management')}
+      >
         <span data-walkthrough="packages-new">
         <Btn variant="blue" size="sm" onClick={() => { setCreateForm(EMPTY_PACKAGE_FORM); setCreateErrors({}); setShowCreate(true); }}>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">

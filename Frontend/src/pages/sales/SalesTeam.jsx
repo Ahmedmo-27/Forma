@@ -6,6 +6,8 @@ import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
 import { PageHeader, Spinner, EmptyState, Avatar, Pagination } from '../../components/ui';
 import { getSalesTeam, getReceptionistTeam } from '../../api/endpoints';
+import { useAuth } from '../../context/AuthContext';
+import { hasAccess } from '../../lib/access';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 
@@ -14,8 +16,10 @@ const PAGE_SIZE_OPTIONS = [12, 24, 48];
 
 export default function SalesTeam() {
   const { t } = useI18n();
+  const { user } = useAuth();
   usePageTitle(t('Team'));
   const navigate = useNavigate();
+  const showManagementBack = hasAccess(user, 'management');
   const [tab, setTab] = useState('sales'); // 'sales' | 'receptionists'
 
   const [salesTeam,    setSalesTeam]    = useState([]);
@@ -91,7 +95,12 @@ export default function SalesTeam() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="sales-team-header" title={t('Team')} />
+      <PageHeader
+        walkthrough="sales-team-header"
+        title={t('Team')}
+        backTo={showManagementBack ? '/management' : undefined}
+        backLabel={showManagementBack ? t('Management') : undefined}
+      />
 
       <div className="page-wrap" data-walkthrough="sales-team-board" style={{ paddingTop: 20, paddingBottom: 32 }}>
 

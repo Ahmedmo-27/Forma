@@ -116,15 +116,12 @@ export default function ReceptionistProfile() {
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <Layout>
-      <PageHeader walkthrough="receptionist-profile-header" title={
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button onClick={() => navigate('/sales/team')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--t4)', fontSize: 12 }}>
-            {t('← Team')}
-          </button>
-          <span style={{ color: 'var(--border-md)' }}>/</span>
-          <span>{loading ? t('Loading…') : (user?.name ?? t('Profile'))}</span>
-        </div>
-      } />
+      <PageHeader
+        walkthrough="receptionist-profile-header"
+        title={loading ? t('Loading…') : (user?.name ?? t('Profile'))}
+        backTo="/sales/team"
+        backLabel={t('Team')}
+      />
 
       <div className="page-wrap" data-walkthrough="staff-body" style={{ paddingTop: 20, paddingBottom: 32, maxWidth: 600 }}>
         {loading ? <ProfileSkeleton /> : (

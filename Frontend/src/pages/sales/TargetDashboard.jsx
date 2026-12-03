@@ -911,7 +911,12 @@ export default function TargetDashboard() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="targets-header" title={t('Targets')} />
+      <PageHeader
+        walkthrough="targets-header"
+        title={t('Targets')}
+        backTo="/reports"
+        backLabel={t('Reports')}
+      />
 
       <div className="page-wrap" data-walkthrough="targets-board" style={{ paddingTop: 20, paddingBottom: 32 }}>
         <TabBar tabs={TABS} active={tab} onChange={setTab} />

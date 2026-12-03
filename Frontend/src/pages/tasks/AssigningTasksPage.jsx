@@ -615,9 +615,11 @@ export default function AssigningTasksPage() {
     <Layout>
       <PageHeader walkthrough="assign-tasks-header" title={t('Tasks Management')}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <Btn variant="outline" size="sm" onClick={() => navigate('/tasks/filter')}>
-            <Search size={14} aria-hidden /> {t('Filter & Bulk Actions')}
-          </Btn>
+          <span data-walkthrough="assign-filter-link">
+            <Btn variant="outline" size="sm" onClick={() => navigate('/tasks/filter')}>
+              <Search size={14} aria-hidden /> {t('Filter & Bulk Actions')}
+            </Btn>
+          </span>
 
           <Btn variant="outline" size="sm" onClick={openTasksHistoryModal}>
             <ClipboardList size={14} aria-hidden /> {t('View Created Tasks')}
@@ -658,7 +660,7 @@ export default function AssigningTasksPage() {
 
         {/* Tab switcher: only when the user can both assign and receive tasks */}
         {canReceiveTasks && (
-          <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid var(--border)', paddingBottom: 10 }}>
+          <div data-walkthrough="tasks-view-tabs" style={{ display: 'flex', gap: 8, borderBottom: '1px solid var(--border)', paddingBottom: 10 }}>
             <Btn
               size="sm"
               variant={activeTab === 'schedule' ? 'primary' : 'ghost'}

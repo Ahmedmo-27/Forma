@@ -304,7 +304,12 @@ export default function ManageClasses() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="classes-header" title={t('Classes')}>
+      <PageHeader
+        walkthrough="classes-header"
+        title={t('Classes')}
+        backTo="/management"
+        backLabel={t('Management')}
+      >
         <span data-walkthrough="classes-new">
           <Btn
             variant="blue"

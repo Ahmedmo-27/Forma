@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { format, startOfDay, subDays } from 'date-fns';
 import { Card, EmptyState, FilterTabs, Btn, Pagination } from '../../components/ui';
 import DateRangePicker from '../../components/DateRangePicker';
@@ -90,6 +90,8 @@ export default function AttendanceReport() {
   const { t } = useI18n();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const fromCoachPath = location.pathname.startsWith('/coach/');
   const { fmtTime: formatTimeIn } = useFormat();
   const fmtTime = (d) => (d
     ? formatTimeIn(d, { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit', hour12: true }, 'en-US')
@@ -165,6 +167,8 @@ export default function AttendanceReport() {
       loading={loading}
       error={error}
       toolbar={toolbar}
+      backTo={fromCoachPath ? '/management' : '/reports'}
+      backLabel={fromCoachPath ? t('Management') : t('Reports')}
     >
       {data?.segments && (
         <Card style={{ marginBottom: 16 }}>

@@ -242,7 +242,12 @@ export default function ManageStaff() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="staff-header" title={t('Manage Staff')} subtitle={t('Create a staff account for any role on the platform')} />
+      <PageHeader
+        walkthrough="staff-header"
+        title={t('Manage Staff')}
+        backTo="/management"
+        backLabel={t('Management')}
+      />
 
       <StaffIdentityRequestModal
         open={Boolean(crossTenant)}

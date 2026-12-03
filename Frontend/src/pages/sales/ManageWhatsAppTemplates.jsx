@@ -625,7 +625,12 @@ export default function ManageWhatsAppTemplates() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="wa-header" title={t('WhatsApp Templates')}>
+      <PageHeader
+        walkthrough="wa-header"
+        title={t('WhatsApp Templates')}
+        backTo="/management"
+        backLabel={t('Management')}
+      >
         <span data-walkthrough="wa-new">
           <Btn
             variant="blue"

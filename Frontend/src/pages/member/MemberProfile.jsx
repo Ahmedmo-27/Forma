@@ -190,15 +190,13 @@ export default function MemberProfile() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="member-header" title={
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button onClick={() => navigate(-1)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--t4)', fontSize: 12, display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span className="rtl-flip" style={{ display: 'inline-block' }} aria-hidden>←</span> {t('Back')}
-          </button>
-          <span style={{ color: 'var(--border-md)' }}>/</span>
-          <span>{loading ? t('Loading…') : (member?.name ?? t('Profile'))}</span>
-        </div>
-      }>
+      <PageHeader
+        walkthrough="member-header"
+        title={loading ? t('Loading…') : (member?.name ?? t('Profile'))}
+        backTo="/members"
+        backLabel={t('Back')}
+        onBack={() => navigate(-1)}
+      >
         <div className="member-profile-actions" data-walkthrough="member-actions" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           {canSendQr && <MemberQrButton member={member} onSent={fetchProfile} />}
           {member && canUseCheckIn && ['Receptionist', 'Owner', 'Sales Manager'].includes(user?.role) && (

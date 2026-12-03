@@ -6,7 +6,7 @@ import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
 import {
-  PageHeader, Card, Btn, Spinner, FilterTabs, MenuSelect,
+  PageHeader, Card, Spinner, FilterTabs, MenuSelect,
 } from '../../components/ui';
 import {
   getSalesUsers, getCoachTeam, getPackages,
@@ -14,7 +14,7 @@ import {
 import {
   toLocalDateString, taskPermissions,
 } from './taskMembers';
-import { ArrowLeft, ArrowRight, Search, X } from 'lucide-react';
+import { ArrowRight, Search, X } from 'lucide-react';
 import { useI18n } from '../../i18n/useI18n.js';
 
 export default function TaskFilterPage() {
@@ -174,13 +174,12 @@ export default function TaskFilterPage() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="task-filter-header" title={t('Filter Members')}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Btn variant="ghost" size="sm" onClick={() => navigate('/tasks/assign')}>
-            <ArrowLeft size={14} className="rtl-flip" aria-hidden /> {t('Back to Tasks')}
-          </Btn>
-        </div>
-      </PageHeader>
+      <PageHeader
+        walkthrough="task-filter-header"
+        title={t('Filter Members')}
+        backTo="/tasks/assign"
+        backLabel={t('Tasks')}
+      />
 
       <div className="page-wrap" data-walkthrough="task-filter-board" style={{ paddingTop: 20, paddingBottom: 48, maxWidth: 820, margin: '0 auto' }}>
         <Card style={{ padding: '28px 32px' }}>

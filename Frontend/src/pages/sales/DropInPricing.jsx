@@ -95,7 +95,12 @@ export default function DropInPricing() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="dropin-pricing-header" title={t('Drop-in pricing')} />
+      <PageHeader
+        walkthrough="dropin-pricing-header"
+        title={t('Drop-in pricing')}
+        backTo="/management"
+        backLabel={t('Management')}
+      />
       <div className="page-wrap" data-walkthrough="dropin-pricing-board" style={{ paddingTop: 20, paddingBottom: 32, display: 'flex', flexDirection: 'column', gap: 20 }}>
         <Card>
           <CardHeader

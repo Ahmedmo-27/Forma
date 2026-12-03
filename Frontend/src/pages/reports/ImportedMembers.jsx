@@ -118,15 +118,12 @@ export default function ImportedMembers() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="imported-header" title={
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button onClick={() => navigate('/reports')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--t4)', fontSize: 13, fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <span className="rtl-flip" aria-hidden>←</span> {t('Reports')}
-          </button>
-          <span style={{ color: 'var(--border-md)' }}>/</span>
-          <span>{t('Imported Members')}</span>
-        </div>
-      }>
+      <PageHeader
+        walkthrough="imported-header"
+        title={t('Imported Members')}
+        backTo="/reports"
+        backLabel={t('Reports')}
+      >
         <SearchInput value={search} onChange={setSearch} placeholder={t('Search name or phone…')} width={220} />
       </PageHeader>
 

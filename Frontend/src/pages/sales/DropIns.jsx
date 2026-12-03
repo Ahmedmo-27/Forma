@@ -13,8 +13,10 @@ import {
   getDropInPricing, recordOpenGymDropIn, recordClassDropIn, listDropIns,
   getSchedule, searchMembersQuick, listLocations,
 } from '../../api/endpoints';
+import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
 import { useLocationScope } from '../../context/LocationContext';
+import { hasAccess } from '../../lib/access';
 import { useI18n } from '../../i18n/useI18n';
 import { Ticket } from 'lucide-react';
 
@@ -22,9 +24,11 @@ const EMPTY_GUEST = { guestName: '', paymentMethod: 'cash', note: '', amount: ''
 
 export default function DropIns() {
   const { t } = useI18n();
+  const { user } = useAuth();
   const { isGymClassesMode, currency } = useTenant();
   const { selectedLocationId, selectedLocation } = useLocationScope();
   usePageTitle(t('Drop-ins'));
+  const showManagementBack = hasAccess(user, 'management');
 
   const [tab, setTab] = useState('open_gym');
   const [pricing, setPricing] = useState(null);
@@ -205,7 +209,12 @@ export default function DropIns() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="dropins-header" title={t('Drop-ins')} />
+      <PageHeader
+        walkthrough="dropins-header"
+        title={t('Drop-ins')}
+        backTo={showManagementBack ? '/management' : undefined}
+        backLabel={showManagementBack ? t('Management') : undefined}
+      />
       <div className="page-wrap" style={{ paddingTop: 20, paddingBottom: 32, display: 'flex', flexDirection: 'column', gap: 20 }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Btn variant={tab === 'open_gym' ? 'blue' : 'outline'} size="sm" onClick={() => setTab('open_gym')}>

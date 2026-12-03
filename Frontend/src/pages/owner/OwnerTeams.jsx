@@ -127,7 +127,12 @@ export default function OwnerTeams() {
 
   return (
     <Layout>
-      <PageHeader walkthrough="teams-header" title={t('All Teams')} />
+      <PageHeader
+        walkthrough="teams-header"
+        title={t('All Teams')}
+        backTo="/management"
+        backLabel={t('Management')}
+      />
 
       <div className="page-wrap" data-walkthrough="teams-board" style={{ paddingTop: 20, paddingBottom: 32 }}>
 

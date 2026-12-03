@@ -92,6 +92,7 @@ export default function MaintenancePage() {
 
   const canChecklist = hasAccess(user, 'maintenance_checklist');
   const canManage = hasAccess(user, 'manage_maintenance');
+  const showManagementBack = hasAccess(user, 'management');
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
 
@@ -305,7 +306,11 @@ export default function MaintenancePage() {
 
   return (
     <Layout>
-      <PageHeader title={t('Maintenance')}>
+      <PageHeader
+        title={t('Maintenance')}
+        backTo={showManagementBack ? '/management' : undefined}
+        backLabel={showManagementBack ? t('Management') : undefined}
+      >
         <div data-walkthrough="maintenance-tabs" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {canChecklist && (
             <Btn
