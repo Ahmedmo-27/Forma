@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Member = require("../models/Member");
 const PackageExceptionRequest = require("../models/PackageExceptionRequest");
 const User = require("../models/User");
@@ -234,6 +235,40 @@ const getContracts = async (req, res) => {
             item.signerName = signature?.signerName || null;
         }
 
+        // Recover sharedGroupId when snapshot says shared but the sub field is missing.
+        const orphanShared = pageItems.filter(
+            (item) => item.isShared && !item.sharedGroupId && item.member?._id != null
+        );
+        if (orphanShared.length) {
+            const orphanGroups = await SharedPackageGroup.find({
+                $or: orphanShared.map((item) => ({
+                    holders: {
+                        $elemMatch: {
+                            member: item.member._id,
+                            subscriptionId: item.subscriptionId,
+                        },
+                    },
+                })),
+            })
+                .select("holders sharedMemberCount")
+                .lean();
+
+            for (const item of orphanShared) {
+                const match = orphanGroups.find((group) =>
+                    (group.holders || []).some(
+                        (holder) =>
+                            String(holder.member) === String(item.member._id)
+                            && Number(holder.subscriptionId) === Number(item.subscriptionId)
+                    )
+                );
+                if (!match) continue;
+                item.sharedGroupId = match._id;
+                if (!item.sharedMemberCount && match.sharedMemberCount) {
+                    item.sharedMemberCount = match.sharedMemberCount;
+                }
+            }
+        }
+
         const sharedGroupIds = [
             ...new Set(
                 pageItems
@@ -242,41 +277,74 @@ const getContracts = async (req, res) => {
             ),
         ];
         if (sharedGroupIds.length) {
-            const groups = await SharedPackageGroup.find({ _id: { $in: sharedGroupIds } })
-                .select("holders sharedMemberCount")
-                .lean();
-            const holderIds = [
+            const groupObjectIds = sharedGroupIds
+                .filter((id) => mongoose.Types.ObjectId.isValid(id))
+                .map((id) => new mongoose.Types.ObjectId(id));
+
+            const [groups, coHolderMembers] = await Promise.all([
+                SharedPackageGroup.find({ _id: { $in: groupObjectIds } })
+                    .select("holders sharedMemberCount")
+                    .lean(),
+                // Resolve partners from member subscriptions too — survives missing/orphaned groups.
+                Member.find({ "subscriptions.sharedGroupId": { $in: groupObjectIds } })
+                    .select("name systemId memberId status subscriptions.sharedGroupId subscriptions.shareRole")
+                    .lean(),
+            ]);
+
+            const holdersByGroup = new Map();
+            const holdersByIdCache = new Map(
+                coHolderMembers.map((m) => [String(m._id), m])
+            );
+            const missingHolderIds = [
                 ...new Set(
                     groups.flatMap((group) =>
                         (group.holders || []).map((holder) => String(holder.member))
                     )
                 ),
-            ];
-            const holderMembers = holderIds.length
-                ? await Member.find({ _id: { $in: holderIds } })
+            ].filter((id) => !holdersByIdCache.has(id));
+
+            if (missingHolderIds.length) {
+                const extra = await Member.find({ _id: { $in: missingHolderIds } })
                     .select("name systemId memberId status")
-                    .lean()
-                : [];
-            const holdersById = new Map(
-                holderMembers.map((m) => [String(m._id), m])
-            );
-            const holdersByGroup = new Map(
-                groups.map((group) => [
-                    String(group._id),
-                    (group.holders || []).map((holder) => {
-                        const m = holdersById.get(String(holder.member));
-                        if (!m) return null;
-                        return {
+                    .lean();
+                for (const m of extra) holdersByIdCache.set(String(m._id), m);
+            }
+
+            for (const group of groups) {
+                const fromGroup = (group.holders || []).map((holder) => {
+                    const m = holdersByIdCache.get(String(holder.member));
+                    if (!m) return null;
+                    return {
+                        _id: m._id,
+                        name: m.name,
+                        systemId: m.systemId,
+                        memberId: m.memberId,
+                        status: m.status,
+                        shareRole: holder.shareRole || null,
+                    };
+                }).filter(Boolean);
+                holdersByGroup.set(String(group._id), fromGroup);
+            }
+
+            for (const m of coHolderMembers) {
+                for (const sub of m.subscriptions || []) {
+                    if (!sub.sharedGroupId) continue;
+                    const gid = String(sub.sharedGroupId);
+                    if (!sharedGroupIds.includes(gid)) continue;
+                    const list = holdersByGroup.get(gid) || [];
+                    if (!list.some((h) => String(h._id) === String(m._id))) {
+                        list.push({
                             _id: m._id,
                             name: m.name,
                             systemId: m.systemId,
                             memberId: m.memberId,
                             status: m.status,
-                            shareRole: holder.shareRole || null,
-                        };
-                    }).filter(Boolean),
-                ])
-            );
+                            shareRole: sub.shareRole || null,
+                        });
+                    }
+                    holdersByGroup.set(gid, list);
+                }
+            }
 
             for (const item of pageItems) {
                 if (!item.sharedGroupId) continue;
