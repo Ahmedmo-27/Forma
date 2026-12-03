@@ -72,7 +72,18 @@ function attachmentsOf(m) {
             thumbnail: thumbnailOf(m.videoMessage),
         });
     }
-    if (m.audioMessage) files.push({ type: m.audioMessage.ptt ? "voice" : "audio", mimeType: m.audioMessage.mimetype || null });
+    if (m.audioMessage) {
+        const rawMime = String(m.audioMessage.mimetype || "").trim();
+        const mimeType = rawMime.includes("codecs")
+            ? rawMime
+            : (rawMime.startsWith("audio/ogg") || !rawMime
+                ? "audio/ogg; codecs=opus"
+                : rawMime);
+        files.push({
+            type: m.audioMessage.ptt ? "voice" : "audio",
+            mimeType,
+        });
+    }
     if (m.documentMessage) {
         files.push({
             type: "document",

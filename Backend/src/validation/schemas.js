@@ -1237,6 +1237,36 @@ const inboxImageReplySchema = z.object({
     ),
 });
 
+/** Optional caption for multipart document replies. */
+const inboxDocumentReplySchema = z.object({
+    caption: z.preprocess(
+        (value) => (value === undefined || value === null ? "" : String(value)),
+        z.string().trim().max(4000).transform(sanitizePlainText).default("")
+    ),
+});
+
+/** Voice/audio multipart — no body fields required. */
+const inboxAudioReplySchema = z.object({
+    ptt: z.preprocess(
+        (value) => {
+            if (value === undefined || value === null || value === "") return true;
+            if (value === false || value === "false" || value === "0") return false;
+            return true;
+        },
+        z.boolean()
+    ).optional().default(true),
+});
+
+/** Start a WhatsApp conversation by phone (optional first message). */
+const inboxStartConversationSchema = z.object({
+    phone: z.string().trim().min(8).max(32),
+    text: z.preprocess(
+        (value) => (value === undefined || value === null ? "" : String(value)),
+        z.string().trim().max(4000).transform(sanitizePlainText).default("")
+    ),
+    channelId: objectId.optional(),
+});
+
 // emptyToNull would turn an omitted field into null and silently unassign or
 // unlink, so a patch must keep "missing" distinct from "clear".
 const clearableObjectId = z
@@ -1257,6 +1287,9 @@ const inboxConversationPatchSchema = z.object({
 module.exports = {
     inboxReplySchema,
     inboxImageReplySchema,
+    inboxDocumentReplySchema,
+    inboxAudioReplySchema,
+    inboxStartConversationSchema,
     inboxConversationPatchSchema,
     loginSchema,
     selectTenantSchema,

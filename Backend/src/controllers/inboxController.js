@@ -4,8 +4,9 @@ const { parsePagination, buildPagination } = require("../utils/pagination");
 const { writeAudit } = require("../utils/audit");
 const { invalidateTenantCache } = require("../utils/cacheInvalidator");
 const { assertMonthlyAllowance, incrementCachedAllowance } = require("../utils/whatsappTracking");
-const { detectMimeFromBuffer, IMAGE_ONLY } = require("../utils/fileMagic");
-const { getCachedMedia, setCachedMedia } = require("../services/inbox/mediaProxy");
+const { detectMimeFromBuffer, IMAGE_ONLY, INBOX_MEDIA_TYPES } = require("../utils/fileMagic");
+const { getCachedMedia, setCachedMedia, responseContentType } = require("../services/inbox/mediaProxy");
+const { subscribe: subscribeInboxEvents } = require("../services/inbox/inboxEvents");
 const InboxMessage = require("../models/InboxMessage");
 const InboxChannel = require("../models/InboxChannel");
 const inboxService = require("../services/inbox/inboxService");
@@ -14,6 +15,22 @@ const channelDispatcher = require("../services/inbox/channelDispatcher");
 
 const CHANNEL_TYPES = ["whatsapp"];
 const STATUSES = ["open", "done", "snoozed"];
+const DOC_MIMES = new Set([
+    "application/pdf",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "text/plain",
+]);
+const AUDIO_MIMES = new Set([
+    "audio/ogg",
+    "audio/mpeg",
+    "audio/mp4",
+    "audio/webm",
+    "audio/wav",
+    "audio/x-wav",
+]);
 const isId = (value) => mongoose.Types.ObjectId.isValid(String(value || ""));
 
 function tenantIdOf(req) {
@@ -48,6 +65,18 @@ function readFilters(query) {
         filters.search = query.search.trim().slice(0, 80);
     }
     return filters;
+}
+
+async function auditWhatsAppSend(req, conversation, kind) {
+    await writeAudit({
+        action: "whatsapp_message_sent",
+        actor: req.user.id,
+        actorRole: req.user.role,
+        targetType: "other",
+        targetId: String(conversation._id),
+        meta: { source: "inbox", channelType: conversation.channelType || "whatsapp", kind },
+        req,
+    });
 }
 
 const listConversations = async (req, res, next) => {
@@ -101,15 +130,7 @@ const sendReply = async (req, res, next) => {
         if (isWhatsApp) {
             incrementCachedAllowance(tenantId);
             invalidateTenantCache(tenantId, "tenant");
-            await writeAudit({
-                action: "whatsapp_message_sent",
-                actor: req.user.id,
-                actorRole: req.user.role,
-                targetType: "other",
-                targetId: String(conversation._id),
-                meta: { source: "inbox", channelType: conversation.channelType },
-                req,
-            });
+            await auditWhatsAppSend(req, conversation, "text");
         }
 
         res.status(201).json({ message });
@@ -165,15 +186,127 @@ const sendImageReply = async (req, res, next) => {
 
         incrementCachedAllowance(tenantId);
         invalidateTenantCache(tenantId, "tenant");
-        await writeAudit({
-            action: "whatsapp_message_sent",
-            actor: req.user.id,
-            actorRole: req.user.role,
-            targetType: "other",
-            targetId: String(conversation._id),
-            meta: { source: "inbox", channelType: "whatsapp", kind: "image" },
-            req,
+        await auditWhatsAppSend(req, conversation, "image");
+
+        res.status(201).json({ message });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * Attach a document (pdf etc.) and send on WhatsApp. No R2 copy.
+ */
+const sendDocumentReply = async (req, res, next) => {
+    try {
+        if (!req.file?.buffer) {
+            throw new AppError("UPLOAD_INVALID_TYPE", "Choose a document to send.");
+        }
+        const detected = detectMimeFromBuffer(req.file.buffer);
+        const declared = String(req.file.mimetype || "").split(";")[0].trim().toLowerCase();
+        const mime = (detected && (DOC_MIMES.has(detected) || INBOX_MEDIA_TYPES.has(detected)))
+            ? detected
+            : (DOC_MIMES.has(declared) ? declared : null);
+        if (!mime || (!DOC_MIMES.has(mime) && mime !== "application/pdf")) {
+            throw new AppError("UPLOAD_INVALID_TYPE", "Inbox documents must be pdf (or a common office document).");
+        }
+
+        const tenantId = tenantIdOf(req);
+        const conversation = await inboxService.getConversationOrThrow(req.params.id);
+        if (conversation.channelType !== "whatsapp") {
+            throw new ValidationError("Document replies are only supported on WhatsApp conversations.");
+        }
+        await assertMonthlyAllowance(req);
+
+        const caption = typeof req.body?.caption === "string"
+            ? req.body.caption.trim().slice(0, 4000)
+            : "";
+        const fileName = String(req.file.originalname || "document.pdf").slice(0, 200);
+
+        const result = await channelDispatcher.sendDocumentReply({
+            conversation,
+            document: req.file.buffer,
+            mimetype: mime,
+            fileName,
+            caption: caption || undefined,
+            tenantId,
         });
+
+        const message = await inboxService.recordOutbound({
+            conversation,
+            text: caption,
+            userId: req.user.id,
+            externalMessageId: result.externalMessageId,
+            attachments: [{
+                type: "document",
+                mimeType: mime,
+                name: fileName,
+            }],
+        });
+
+        incrementCachedAllowance(tenantId);
+        invalidateTenantCache(tenantId, "tenant");
+        await auditWhatsAppSend(req, conversation, "document");
+
+        res.status(201).json({ message });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * Send a voice note / audio clip. Prefers ogg/opus for WhatsApp PTT.
+ */
+const sendAudioReply = async (req, res, next) => {
+    try {
+        if (!req.file?.buffer) {
+            throw new AppError("UPLOAD_INVALID_TYPE", "Choose or record a voice note to send.");
+        }
+        const detected = detectMimeFromBuffer(req.file.buffer);
+        const declared = String(req.file.mimetype || "").split(";")[0].trim().toLowerCase();
+        let mime = detected || declared || null;
+        if (mime === "video/webm" || declared === "audio/webm" || declared.startsWith("audio/webm")) {
+            mime = "audio/webm";
+        }
+        if (!mime || (!AUDIO_MIMES.has(mime) && !String(mime).startsWith("audio/"))) {
+            throw new AppError("UPLOAD_INVALID_TYPE", "Voice notes must be audio (ogg, mp3, m4a, or webm).");
+        }
+
+        const tenantId = tenantIdOf(req);
+        const conversation = await inboxService.getConversationOrThrow(req.params.id);
+        if (conversation.channelType !== "whatsapp") {
+            throw new ValidationError("Voice replies are only supported on WhatsApp conversations.");
+        }
+        await assertMonthlyAllowance(req);
+
+        const ptt = req.body?.ptt !== false && req.body?.ptt !== "false" && req.body?.ptt !== "0";
+        const sendMime = mime.startsWith("audio/ogg")
+            ? (String(req.file.mimetype || "").includes("codecs") ? req.file.mimetype : "audio/ogg; codecs=opus")
+            : mime;
+
+        const result = await channelDispatcher.sendAudioReply({
+            conversation,
+            audio: req.file.buffer,
+            mimetype: sendMime,
+            ptt,
+            tenantId,
+        });
+
+        const message = await inboxService.recordOutbound({
+            conversation,
+            text: "",
+            userId: req.user.id,
+            externalMessageId: result.externalMessageId,
+            attachments: [{
+                type: ptt ? "voice" : "audio",
+                mimeType: sendMime,
+                name: req.file.originalname || null,
+            }],
+        });
+
+        incrementCachedAllowance(tenantId);
+        invalidateTenantCache(tenantId, "tenant");
+        await auditWhatsAppSend(req, conversation, ptt ? "voice" : "audio");
 
         res.status(201).json({ message });
     } catch (error) {
@@ -198,6 +331,8 @@ const getMedia = async (req, res, next) => {
         const cached = getCachedMedia(messageId, index);
         if (cached?.buffer) {
             res.setHeader("Content-Type", cached.mimeType || "application/octet-stream");
+            res.setHeader("Accept-Ranges", "bytes");
+            res.setHeader("Content-Length", String(cached.buffer.length));
             res.setHeader("X-Content-Type-Options", "nosniff");
             res.setHeader("Cache-Control", "private, max-age=60");
             return res.send(cached.buffer);
@@ -210,7 +345,10 @@ const getMedia = async (req, res, next) => {
         }).select("attachments channelId").lean();
         const att = message?.attachments?.[index];
         if (!att?.waMedia) {
-            return res.status(404).json({ message: "Media not available for this message" });
+            return res.status(404).json({
+                message: "Media keys were not stored for this message. Send/receive a new voice note after reconnecting WhatsApp.",
+                code: "INBOX_MEDIA_MISSING",
+            });
         }
 
         const channel = await InboxChannel.findById(message.channelId).select("userId status").lean();
@@ -227,18 +365,25 @@ const getMedia = async (req, res, next) => {
                 waMedia: att.waMedia,
             });
         } catch (error) {
+            const logger = require("../utils/logger");
+            logger.warn("inbox", "WhatsApp media download failed", {
+                error: error?.message || String(error),
+                messageId,
+                index,
+                type: att?.type || null,
+            });
             if (error instanceof WhatsAppSessionError) {
                 throw new AppError(error.code, error.message, error.code === "WHATSAPP_NOT_CONNECTED" ? 409 : 502);
             }
             throw error;
         }
 
-        const mime = detectMimeFromBuffer(buffer)
-            || (att.mimeType ? String(att.mimeType).split(";")[0].trim() : null)
-            || "application/octet-stream";
+        const mime = responseContentType(buffer, att);
         setCachedMedia(messageId, index, { buffer, mimeType: mime });
 
         res.setHeader("Content-Type", mime);
+        res.setHeader("Accept-Ranges", "bytes");
+        res.setHeader("Content-Length", String(buffer.length));
         res.setHeader("X-Content-Type-Options", "nosniff");
         res.setHeader("Cache-Control", "private, max-age=60");
         res.send(buffer);
@@ -249,8 +394,93 @@ const getMedia = async (req, res, next) => {
 
 const patchConversation = async (req, res, next) => {
     try {
+        const tenantId = tenantIdOf(req);
+        const before = await inboxService.getConversationOrThrow(req.params.id);
         const conversation = await inboxService.updateConversation({ id: req.params.id, patch: req.body });
+
+        // Sync WhatsApp blue ticks when staff opens / marks the thread read.
+        if (req.body?.markRead && before.channelType === "whatsapp") {
+            try {
+                const keys = await inboxService.listUnreadInboundKeys({
+                    conversationId: before._id,
+                    limit: 40,
+                });
+                if (keys.length) {
+                    await channelDispatcher.markWhatsAppRead({
+                        conversation: before,
+                        tenantId,
+                        keys,
+                    });
+                    // Locally mark those inbound rows as read for consistency.
+                    await InboxMessage.updateMany(
+                        {
+                            conversationId: before._id,
+                            direction: "inbound",
+                            externalMessageId: { $in: keys.map((k) => k.id) },
+                            status: { $in: ["received", "delivered"] },
+                        },
+                        { $set: { status: "read" } }
+                    );
+                }
+            } catch (error) {
+                const logger = require("../utils/logger");
+                logger.warn("inbox", "WhatsApp read sync failed", {
+                    error: error?.message || String(error),
+                    conversationId: String(before._id),
+                });
+            }
+        }
+
         res.status(200).json({ conversation });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * Create/find a WhatsApp conversation by phone and optionally send the first message.
+ */
+const startConversation = async (req, res, next) => {
+    try {
+        const tenantId = tenantIdOf(req);
+        const firstText = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+        if (firstText) await assertMonthlyAllowance(req);
+        const result = await inboxService.startConversationByPhone({
+            phone: req.body.phone,
+            text: firstText,
+            channelId: req.body.channelId,
+            userId: req.user.id,
+            tenantId,
+        });
+        if (result.message) {
+            incrementCachedAllowance(tenantId);
+            invalidateTenantCache(tenantId, "tenant");
+            await auditWhatsAppSend(req, result.conversation, "start");
+        }
+        res.status(result.created ? 201 : 200).json(result);
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * Server-Sent Events stream for inbox updates (new message, status, conversation).
+ */
+const streamEvents = async (req, res, next) => {
+    try {
+        const tenantId = tenantIdOf(req);
+        res.status(200);
+        res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+        res.setHeader("Cache-Control", "no-cache, no-transform");
+        res.setHeader("Connection", "keep-alive");
+        res.setHeader("X-Accel-Buffering", "no");
+        if (typeof res.flushHeaders === "function") res.flushHeaders();
+
+        subscribeInboxEvents({
+            tenantId: String(tenantId),
+            userId: String(req.user.id),
+            res,
+        });
     } catch (error) {
         next(error);
     }
@@ -292,14 +522,53 @@ const resyncChats = async (req, res, next) => {
     }
 };
 
+/**
+ * Request an on-demand history page for one conversation (fills toward phone history).
+ */
+const syncConversationHistory = async (req, res, next) => {
+    try {
+        const tenantId = tenantIdOf(req);
+        const conversation = await inboxService.getConversationOrThrow(req.params.id);
+        if (conversation.channelType !== "whatsapp") {
+            throw new ValidationError("History sync is only supported for WhatsApp conversations.");
+        }
+        const channel = await InboxChannel.findById(conversation.channelId).select("userId status").lean();
+        if (!channel?.userId || channel.status !== "connected") {
+            throw new AppError("INBOX_CHANNEL_NOT_CONNECTED");
+        }
+        const { syncConversationHistory: syncHistory, WhatsAppSessionError } = require("../services/whatsapp/sessionManager");
+        let result;
+        try {
+            result = await syncHistory({
+                tenantId: String(tenantId),
+                userId: String(channel.userId),
+                conversationId: String(conversation._id),
+            });
+        } catch (error) {
+            if (error instanceof WhatsAppSessionError) {
+                throw new AppError(error.code, error.message, error.code === "WHATSAPP_NOT_CONNECTED" ? 409 : 502);
+            }
+            throw error;
+        }
+        res.status(200).json(result);
+    } catch (error) {
+        next(error);
+    }
+};
+
 module.exports = {
     listConversations,
     getMessages,
     sendReply,
     sendImageReply,
+    sendDocumentReply,
+    sendAudioReply,
     getMedia,
     patchConversation,
+    startConversation,
+    streamEvents,
     listChannels,
     disconnectChannel,
     resyncChats,
+    syncConversationHistory,
 };

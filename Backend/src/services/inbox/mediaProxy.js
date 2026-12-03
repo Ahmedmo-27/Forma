@@ -71,6 +71,14 @@ function toPlainBytes(value) {
     if (value instanceof Uint8Array) return Buffer.from(value);
     if (value?.type === "Buffer" && Array.isArray(value.data)) return Buffer.from(value.data);
     if (value?.type === "Buffer" && typeof value.data === "string") return Buffer.from(value.data, "base64");
+    // protobuf Long / int64 fields (fileLength, mediaKeyTimestamp)
+    if (typeof value?.toNumber === "function") {
+        try {
+            return value.toNumber();
+        } catch {
+            return Number(value);
+        }
+    }
     // protobufjs often exposes bytes as plain number objects / Long-like
     if (typeof value === "object" && value.buffer) {
         try {
@@ -86,16 +94,45 @@ function toPlainBytes(value) {
  * Proto media objects do not always JSON.stringify cleanly. Copy only the CDN
  * fields downloadMediaMessage needs into a plain object.
  */
-function pickMediaPayload(media) {
+function coerceMediaObject(media) {
     if (!media || typeof media !== "object") return null;
+    if (typeof media.toJSON === "function") {
+        try {
+            const json = media.toJSON();
+            if (json && typeof json === "object") return json;
+        } catch {
+            /* keep original */
+        }
+    }
+    return media;
+}
+
+function pickMediaPayload(media) {
+    const source = coerceMediaObject(media);
+    if (!source) return null;
     const out = {};
     for (const key of MEDIA_FIELD_KEYS) {
-        const value = media[key];
+        const value = source[key];
         if (value == null) continue;
         out[key] = toPlainBytes(value);
     }
     if (!out.mediaKey && !out.url && !out.directPath) return null;
     return out;
+}
+
+/** Prefer a browser-playable Content-Type for WhatsApp voice/audio. */
+function responseContentType(buffer, att = {}) {
+    const declared = String(att.mimeType || "").trim();
+    const detected = require("../../utils/fileMagic").detectMimeFromBuffer(buffer);
+    const kind = String(att.type || "");
+    if (kind === "voice" || kind === "audio" || (declared && declared.startsWith("audio/"))) {
+        if (detected === "audio/ogg" || declared.startsWith("audio/ogg") || !detected) {
+            if (declared.includes("codecs")) return declared;
+            return "audio/ogg; codecs=opus";
+        }
+        return declared || detected || "audio/ogg; codecs=opus";
+    }
+    return detected || (declared ? declared.split(";")[0].trim() : null) || "application/octet-stream";
 }
 
 /**
@@ -173,14 +210,24 @@ function reviveWaMedia(waMediaJson, BufferJSON) {
  */
 function publicAttachments(message) {
     const list = Array.isArray(message?.attachments) ? message.attachments : [];
-    return list.map((att) => ({
-        type: att.type || "file",
-        mimeType: att.mimeType || null,
-        name: att.name || null,
-        url: att.waMedia ? "proxy" : null,
-        media: Boolean(att.waMedia),
-        thumbnail: att.thumbnail || null,
-    }));
+    return list.map((att) => {
+        let mimeType = att.mimeType || null;
+        if ((att.type === "voice" || att.type === "audio") && mimeType) {
+            if (String(mimeType).startsWith("audio/ogg") && !String(mimeType).includes("codecs")) {
+                mimeType = "audio/ogg; codecs=opus";
+            }
+        } else if ((att.type === "voice" || att.type === "audio") && !mimeType) {
+            mimeType = "audio/ogg; codecs=opus";
+        }
+        return {
+            type: att.type || "file",
+            mimeType,
+            name: att.name || null,
+            url: att.waMedia ? "proxy" : null,
+            media: Boolean(att.waMedia),
+            thumbnail: att.thumbnail || null,
+        };
+    });
 }
 
 function publicMessage(message) {
@@ -201,4 +248,5 @@ module.exports = {
     getCachedMedia,
     setCachedMedia,
     pickMediaPayload,
+    responseContentType,
 };

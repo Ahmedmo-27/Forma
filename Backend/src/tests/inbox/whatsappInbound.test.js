@@ -305,6 +305,79 @@ describe("session manager inbox hooks", () => {
             .rejects.toMatchObject({ code: "WHATSAPP_NOT_CONNECTED" });
     });
 
+    it("maps messages.update ACK codes to inbox status hooks", async () => {
+        const onMessageStatus = vi.fn(async () => {});
+        const InboxChannel = require("../../models/InboxChannel");
+        const lean = vi.fn().mockResolvedValue({ _id: "ch1" });
+        const select = vi.fn().mockReturnValue({ lean });
+        const findOne = vi.spyOn(InboxChannel, "findOne").mockReturnValue({ select });
+
+        const { manager, handlers } = harness({ onMessageStatus });
+        await manager.start({ tenantId: "t1", userId: "u1" });
+        await handlers["connection.update"]({ connection: "open" });
+
+        await handlers["messages.update"]([
+            { key: { id: "OUT1", fromMe: true, remoteJid: "201001234567@s.whatsapp.net" }, update: { status: 3 } },
+            { key: { id: "OUT1", fromMe: true, remoteJid: "201001234567@s.whatsapp.net" }, update: { status: 4 } },
+            { key: { id: "IN1", fromMe: false, remoteJid: "201001234567@s.whatsapp.net" }, update: { status: 4 } },
+        ]);
+
+        expect(onMessageStatus).toHaveBeenCalledTimes(2);
+        expect(onMessageStatus).toHaveBeenNthCalledWith(1, expect.objectContaining({
+            externalMessageId: "OUT1",
+            status: "delivered",
+        }));
+        expect(onMessageStatus).toHaveBeenNthCalledWith(2, expect.objectContaining({
+            externalMessageId: "OUT1",
+            status: "read",
+        }));
+        findOne.mockRestore();
+    });
+
+    it("sends document and voice replies with inbox JID rules", async () => {
+        const { manager, sock, handlers } = harness();
+        sock.readMessages = vi.fn(async () => {});
+        await manager.start({ tenantId: "t1", userId: "u1" });
+        await handlers["connection.update"]({ connection: "open" });
+
+        const pdf = Buffer.from("%PDF-1.4");
+        await manager.sendReplyDocument({
+            tenantId: "t1",
+            userId: "u1",
+            to: "201001234567",
+            document: pdf,
+            mimetype: "application/pdf",
+            fileName: "plan.pdf",
+        });
+        expect(sock.sendMessage).toHaveBeenCalledWith(
+            "201001234567@s.whatsapp.net",
+            expect.objectContaining({ document: pdf, mimetype: "application/pdf", fileName: "plan.pdf" })
+        );
+
+        const audio = Buffer.from("OggS");
+        await manager.sendReplyAudio({
+            tenantId: "t1",
+            userId: "u1",
+            to: "98765@lid",
+            audio,
+            mimetype: "audio/ogg; codecs=opus",
+            ptt: true,
+        });
+        expect(sock.sendMessage).toHaveBeenLastCalledWith(
+            "98765@lid",
+            expect.objectContaining({ audio, ptt: true })
+        );
+
+        await manager.readMessages({
+            tenantId: "t1",
+            userId: "u1",
+            keys: [{ remoteJid: "201001234567@s.whatsapp.net", id: "IN99", fromMe: false }],
+        });
+        expect(sock.readMessages).toHaveBeenCalledWith([
+            { remoteJid: "201001234567@s.whatsapp.net", id: "IN99", fromMe: false },
+        ]);
+    });
+
     it("seeds inbox from recent history sync without treating append upserts as live", async () => {
         const onInbound = vi.fn(async () => {});
         const { manager, handlers } = harness({ onInbound });

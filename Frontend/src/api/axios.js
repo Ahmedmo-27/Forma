@@ -32,17 +32,58 @@ export async function fetchProtectedUploadBlobUrl(filename) {
 
 /**
  * On-demand WhatsApp inbox media (proxied via Baileys — not cloud storage).
+ * Forces a playable Blob type so Chrome will decode Opus/Ogg voice notes.
  */
-export async function fetchInboxMessageMediaBlobUrl(conversationId, messageId, index) {
-  const res = await api.get(
-    `/inbox/conversations/${conversationId}/messages/${messageId}/media/${index}`,
-    {
-      responseType: "blob",
-      skipGlobalError: true,
-      timeout: 90000,
+export async function fetchInboxMessageMediaBlobUrl(conversationId, messageId, index, mimeHint) {
+  let res;
+  try {
+    res = await api.get(
+      `/inbox/conversations/${conversationId}/messages/${messageId}/media/${index}`,
+      {
+        responseType: "blob",
+        skipGlobalError: true,
+        timeout: 90000,
+      }
+    );
+  } catch (err) {
+    const data = err?.response?.data;
+    if (data instanceof Blob) {
+      try {
+        const parsed = JSON.parse(await data.text());
+        const message = parsed?.message || "Media download failed";
+        const error = new Error(message);
+        error.normalized = {
+          message,
+          code: parsed?.code || err?.normalized?.code || "INBOX_MEDIA_FAILED",
+          status: err?.response?.status,
+        };
+        throw error;
+      } catch (inner) {
+        if (inner?.normalized) throw inner;
+      }
     }
-  );
-  return URL.createObjectURL(res.data);
+    throw err;
+  }
+  const headerType = String(res.headers?.["content-type"] || "").trim();
+  if (headerType.includes("application/json")) {
+    try {
+      const text = await res.data.text();
+      const parsed = JSON.parse(text);
+      throw new Error(parsed?.message || "Media proxy returned an error payload");
+    } catch (inner) {
+      if (inner?.message && !String(inner.message).includes("JSON")) throw inner;
+      throw new Error("Media proxy returned an error payload", { cause: inner });
+    }
+  }
+  // Always re-wrap with an explicit type — browsers often drop codecs=opus from Blob.type.
+  let type = mimeHint || headerType || res.data?.type || "application/octet-stream";
+  type = String(type).trim() || "application/octet-stream";
+  if (type.startsWith("audio/ogg") && !type.includes("codecs")) {
+    type = "audio/ogg; codecs=opus";
+  }
+  const blob = new Blob([res.data], { type });
+  if (!blob.size) throw new Error("Empty media payload");
+  return URL.createObjectURL(blob);
 }
 
 const api = axios.create({

@@ -70,7 +70,72 @@ async function sendImageReply({ conversation, image, caption, mimetype, tenantId
     );
 }
 
+/**
+ * Send a document reply (pdf etc.) on the conversation channel.
+ */
+async function sendDocumentReply({ conversation, document, mimetype, fileName, caption, tenantId }) {
+    const { sendReplyDocument } = require("../whatsapp/sessionManager");
+    return withWhatsAppChannel(conversation, tenantId, ({ to, tenantId: tid, userId }) =>
+        sendReplyDocument({
+            tenantId: tid,
+            userId,
+            to,
+            document,
+            mimetype,
+            fileName,
+            caption,
+        })
+    );
+}
+
+/**
+ * Send a voice note / audio reply on the conversation channel.
+ */
+async function sendAudioReply({ conversation, audio, mimetype, ptt = true, tenantId }) {
+    const { sendReplyAudio } = require("../whatsapp/sessionManager");
+    return withWhatsAppChannel(conversation, tenantId, ({ to, tenantId: tid, userId }) =>
+        sendReplyAudio({
+            tenantId: tid,
+            userId,
+            to,
+            audio,
+            mimetype,
+            ptt,
+        })
+    );
+}
+
+/**
+ * Mark unread inbound WhatsApp messages as read on the linked device.
+ */
+async function markWhatsAppRead({ conversation, tenantId, keys }) {
+    const { readMessages, WhatsAppSessionError } = require("../whatsapp/sessionManager");
+    const channel = await InboxChannel.findById(conversation.channelId).select("userId status").lean();
+    if (!channel?.userId || channel.status !== "connected") return { read: 0 };
+    const resolved = (keys || []).map((key) => {
+        if (key.remoteJid) return key;
+        const jid = recipientOf(conversation);
+        return jid ? { ...key, remoteJid: jid } : null;
+    }).filter(Boolean);
+    if (!resolved.length) return { read: 0 };
+    try {
+        return await readMessages({
+            tenantId: String(tenantId),
+            userId: String(channel.userId),
+            keys: resolved,
+        });
+    } catch (error) {
+        if (error instanceof WhatsAppSessionError) {
+            return { read: 0, error: error.message };
+        }
+        throw error;
+    }
+}
+
 module.exports = {
     sendReply,
     sendImageReply,
+    sendDocumentReply,
+    sendAudioReply,
+    markWhatsAppRead,
 };

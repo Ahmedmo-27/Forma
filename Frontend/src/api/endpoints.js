@@ -1,4 +1,4 @@
-import api from './axios';
+import api, { apiBaseURL } from './axios';
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 export const login = (username, password, extras = {}) => {
@@ -222,6 +222,8 @@ export const logoutWhatsAppSession = () => api.post('/whatsapp/session/logout');
 // ── Unified inbox ─────────────────────────────────────────────────────────────
 export const getInboxConversations = (params) => api.get('/inbox/conversations', { params });
 export const getInboxMessages = (id, params) => api.get(`/inbox/conversations/${id}/messages`, { params });
+export const syncInboxConversationHistory = (id) =>
+  api.post(`/inbox/conversations/${id}/sync-history`, null, { timeout: 70000, skipGlobalError: true });
 export const sendInboxReply = (id, text) => api.post(`/inbox/conversations/${id}/messages`, { text }, { timeout: 70000 });
 export const sendInboxImageReply = (id, formData) => api.post(
   `/inbox/conversations/${id}/messages/image`,
@@ -231,10 +233,30 @@ export const sendInboxImageReply = (id, formData) => api.post(
     timeout: 115000,
   }
 );
+export const sendInboxDocumentReply = (id, formData) => api.post(
+  `/inbox/conversations/${id}/messages/document`,
+  formData,
+  {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 115000,
+  }
+);
+export const sendInboxAudioReply = (id, formData) => api.post(
+  `/inbox/conversations/${id}/messages/audio`,
+  formData,
+  {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 115000,
+  }
+);
+export const startInboxConversation = (data) =>
+  api.post('/inbox/conversations', data, { timeout: 70000 });
 export const updateInboxConversation = (id, data) => api.patch(`/inbox/conversations/${id}`, data);
 export const getInboxChannels = () => api.get('/inbox/channels');
 export const resyncInboxChats = () => api.post('/inbox/resync', null, { timeout: 70000 });
 export const disconnectInboxChannel = (id) => api.delete(`/inbox/channels/${id}`);
+/** Absolute-ish URL for inbox SSE (dev uses Vite `/api` proxy). */
+export const inboxEventsUrl = () => `${apiBaseURL}/inbox/events`;
 export const sendWhatsAppMessage = (data) => api.post('/whatsapp/messages', data, { timeout: 110000 });
 export const getWhatsAppSendAsUsers = () => api.get('/whatsapp/send-as-users');
 export const sendWhatsAppImage = (formData) => api.post('/whatsapp/messages/image', formData, {

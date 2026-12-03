@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ImagePlus, MessageSquare, RefreshCw, Send, X } from 'lucide-react';
+import {
+  ArrowLeft, FileText, ImagePlus, Link2, MessageSquare, Mic, Plus, RefreshCw, Send, Square, Unlink, X,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 import Layout from '../../components/Layout';
 import usePageTitle from '../../hooks/usePageTitle';
+import useInboxEvents from '../../hooks/useInboxEvents';
 import { useAuth } from '../../context/AuthContext';
 import { hasAccess } from '../../lib/access';
 import { PageHeader, Card, Btn, Spinner, EmptyState, FilterTabs, SearchInput, Avatar, CAIRO_ZONE } from '../../components/ui';
@@ -13,12 +16,17 @@ import {
   getInboxMessages,
   sendInboxReply,
   sendInboxImageReply,
+  sendInboxDocumentReply,
+  sendInboxAudioReply,
+  startInboxConversation,
   updateInboxConversation,
   resyncInboxChats,
+  syncInboxConversationHistory,
+  searchMembersQuick,
 } from '../../api/endpoints';
 import { fetchInboxMessageMediaBlobUrl } from '../../api/axios';
 
-/** Survives poll/refetch so outbound image bubbles keep a preview without R2. */
+/** Survives poll/refetch so outbound media bubbles keep a preview without R2. */
 const localAttachmentPreviews = new Map();
 
 function rememberLocalPreview(messageId, index, blobUrl) {
@@ -53,10 +61,12 @@ import { tr } from '../../i18n/translate';
 import { ERROR_MESSAGES } from '../../lib/errorCatalog';
 
 const IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp';
-const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const DOC_ACCEPT = 'application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.txt';
+const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
 
-const LIST_POLL_MS = 10000;
-const THREAD_POLL_MS = 5000;
+/** Light fallback poll — SSE is primary. */
+const LIST_POLL_MS = 45000;
+const THREAD_POLL_MS = 30000;
 const PAGE = 50;
 const MAX_THREAD_LIMIT = 500;
 const NEAR_BOTTOM_PX = 96;
@@ -110,6 +120,25 @@ function contactLabel(conversation) {
   return conversation.contactName || conversation.memberId?.name || conversation.contactExternalId;
 }
 
+/** WhatsApp-like delivery ticks for outbound messages. */
+function DeliveryTicks({ status, outbound }) {
+  const { t } = useI18n();
+  if (!outbound) return null;
+  if (status === 'failed') {
+    return <span style={{ marginInlineStart: 4, color: '#fca5a5', fontWeight: 700 }} title={t('failed')}>!</span>;
+  }
+  if (status === 'read') {
+    return <span style={{ marginInlineStart: 4, color: '#53bdeb', letterSpacing: -1 }} aria-label={t('read')}>✓✓</span>;
+  }
+  if (status === 'delivered') {
+    return <span style={{ marginInlineStart: 4, letterSpacing: -1, opacity: 0.9 }} aria-label={t('delivered')}>✓✓</span>;
+  }
+  if (status === 'sent' || status === 'received') {
+    return <span style={{ marginInlineStart: 4, opacity: 0.85 }} aria-label={t('sent')}>✓</span>;
+  }
+  return null;
+}
+
 function ConversationRow({ conversation, active, onSelect }) {
   const { t } = useI18n();
   const { fmtDateTime } = useFormat();
@@ -156,15 +185,19 @@ function ConversationRow({ conversation, active, onSelect }) {
   );
 }
 
-function useInboxMediaSrc(message, att, index) {
+function useInboxMediaSrc(message, att, index, conversationId) {
   const remembered = localPreviewOf(message?._id, index);
   const [src, setSrc] = useState(att?.localUrl || remembered || null);
   const [failed, setFailed] = useState(false);
+  const [errorText, setErrorText] = useState('');
+  const [retry, setRetry] = useState(0);
+  const threadId = conversationId || message?.conversationId;
   useEffect(() => {
     const local = att?.localUrl || localPreviewOf(message?._id, index);
     if (local) {
       setSrc(local);
       setFailed(false);
+      setErrorText('');
       return undefined;
     }
     const playable = att?.media || att?.url === 'proxy' || att?.url === 'wa';
@@ -172,17 +205,22 @@ function useInboxMediaSrc(message, att, index) {
       const thumb = thumbnailSrc(att);
       setSrc(thumb);
       setFailed(false);
+      setErrorText('');
       return undefined;
     }
-    if (!message?._id || !message?.conversationId) {
+    if (!message?._id || !threadId) {
       setSrc(thumbnailSrc(att));
-      setFailed(false);
+      setFailed(Boolean(att?.media));
+      setErrorText(att?.media ? tr('Missing conversation id for media fetch') : '');
       return undefined;
     }
     let cancelled = false;
     let blobUrl = null;
     setFailed(false);
-    fetchInboxMessageMediaBlobUrl(message.conversationId, message._id, index)
+    setErrorText('');
+    const mimeHint = att?.mimeType
+      || ((att?.type === 'voice' || att?.type === 'audio') ? 'audio/ogg; codecs=opus' : undefined);
+    const run = (attempt) => fetchInboxMessageMediaBlobUrl(threadId, message._id, index, mimeHint)
       .then((url) => {
         if (cancelled) {
           URL.revokeObjectURL(url);
@@ -191,12 +229,20 @@ function useInboxMediaSrc(message, att, index) {
         blobUrl = url;
         setSrc(url);
       })
-      .catch(() => {
-        if (!cancelled) {
-          setSrc(null);
-          setFailed(true);
+      .catch((err) => {
+        if (cancelled) return;
+        // One short retry — waMedia merge/prefetch may land just after first paint.
+        if (attempt < 1) {
+          setTimeout(() => {
+            if (!cancelled) run(attempt + 1);
+          }, 1200);
+          return;
         }
+        setSrc(null);
+        setFailed(true);
+        setErrorText(err?.normalized?.message || err?.message || tr('Download failed'));
       });
+    run(0);
     return () => {
       cancelled = true;
       // Keep remembered outbound previews; only revoke proxied fetches.
@@ -204,20 +250,29 @@ function useInboxMediaSrc(message, att, index) {
         URL.revokeObjectURL(blobUrl);
       }
     };
-  }, [att?.localUrl, att?.media, att?.url, message?._id, message?.conversationId, index]);
-  return { src, failed };
+  }, [att?.localUrl, att?.media, att?.url, att?.mimeType, att?.type, message?._id, threadId, index, retry]);
+  return { src, failed, errorText, retry: () => setRetry((n) => n + 1) };
 }
 
-function AttachmentBlock({ message, att, index, outbound }) {
+function AttachmentBlock({ message, att, index, outbound, conversationId }) {
   const { t } = useI18n();
-  const { src, failed } = useInboxMediaSrc(message, att, index);
+  const { src, failed, errorText, retry } = useInboxMediaSrc(message, att, index, conversationId);
+  const [decodeFailed, setDecodeFailed] = useState(false);
   const kind = att.type || 'attachment';
   const isAudio = kind === 'voice' || kind === 'audio';
   const isImage = kind === 'image' || kind === 'sticker';
   const isVideo = kind === 'video';
+  const isDocument = kind === 'document';
   const linkColor = outbound ? 'inherit' : 'var(--navy)';
   const playable = attachmentPlayable(att, message?._id, index);
-  const mediaLike = isAudio || isImage || isVideo || kind === 'document';
+  const mediaLike = isAudio || isImage || isVideo || isDocument;
+  const audioType = att.mimeType?.includes('codecs')
+    ? att.mimeType
+    : (att.mimeType || 'audio/ogg; codecs=opus');
+
+  useEffect(() => {
+    setDecodeFailed(false);
+  }, [src]);
 
   if (!playable) {
     if (kind === 'location') {
@@ -232,8 +287,23 @@ function AttachmentBlock({ message, att, index, outbound }) {
     }
     return <span style={{ fontSize: 13, opacity: 0.85 }}>[{kind}]</span>;
   }
-  if (failed) {
-    return <span style={{ fontSize: 13, opacity: 0.85 }}>{t('Media unavailable — reconnect WhatsApp to play')}</span>;
+  if (failed || decodeFailed) {
+    return (
+      <span style={{ fontSize: 13, opacity: 0.85 }}>
+        {t('Could not play media')}
+        {errorText || decodeFailed ? `: ${errorText || t('browser could not decode this audio')}` : ''}
+        {' — '}
+        <button
+          type="button"
+          onClick={retry}
+          style={{ background: 'none', border: 'none', padding: 0, color: linkColor, textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}
+        >
+          {t('Retry')}
+        </button>
+        {' · '}
+        {t('reconnect WhatsApp and try again')}
+      </span>
+    );
   }
   if (!src) {
     return <span style={{ fontSize: 13, opacity: 0.75 }}>{t('Loading media…')}</span>;
@@ -241,11 +311,14 @@ function AttachmentBlock({ message, att, index, outbound }) {
   if (isAudio) {
     return (
       <audio
+        key={src}
         controls
-        preload="metadata"
+        preload="auto"
         src={src}
         style={{ display: 'block', width: '100%', maxWidth: 280, height: 36 }}
+        onError={() => setDecodeFailed(true)}
       >
+        <source src={src} type={audioType} />
         {t('Audio not supported')}
       </audio>
     );
@@ -280,7 +353,7 @@ function AttachmentBlock({ message, att, index, outbound }) {
   );
 }
 
-function MessageBubble({ message }) {
+function MessageBubble({ message, conversationId }) {
   const { t } = useI18n();
   const { fmtDateTime } = useFormat();
   const out = message.direction === 'outbound';
@@ -296,13 +369,20 @@ function MessageBubble({ message }) {
         {message.text ? <div dir="auto">{message.text}</div> : null}
         {(message.attachments || []).map((att, i) => (
           <div key={`${message._id}-${i}-${att.type || 'att'}`} style={{ marginTop: message.text || i > 0 ? 6 : 0 }}>
-            <AttachmentBlock message={message} att={att} index={i} outbound={out} />
+            <AttachmentBlock
+              message={message}
+              att={att}
+              index={i}
+              outbound={out}
+              conversationId={conversationId || message.conversationId}
+            />
           </div>
         ))}
         <div style={{ fontSize: 10, opacity: 0.65, marginTop: 4, textAlign: 'end' }}>
           {out && message.sentBy?.name ? `${message.sentBy.name} · ` : ''}
           {message.timestamp ? fmtDateTime(message.timestamp, DATE_TIME_OPTIONS, 'en-US') : '—'}
-          {out && message.status === 'failed' ? <> · {t('failed')}</> : ''}
+          {out && message.status === 'failed' ? <> · {t('failed')}</> : null}
+          <DeliveryTicks status={message.status} outbound={out} />
         </div>
       </div>
     </div>
@@ -312,7 +392,115 @@ function MessageBubble({ message }) {
 function messageTailKey(messages) {
   const last = messages[messages.length - 1];
   if (!last) return '';
-  return `${last._id}:${last.timestamp || ''}`;
+  return `${last._id}:${last.timestamp || ''}:${last.status || ''}`;
+}
+
+function MemberLinkControls({ conversation, canReply, patch }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [hits, setHits] = useState([]);
+  const [searching, setSearching] = useState(false);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const term = q.trim();
+    if (term.length < 2) {
+      setHits([]);
+      return undefined;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setSearching(true);
+      searchMembersQuick(term, { signal: controller.signal })
+        .then((res) => {
+          setHits(res?.data?.members ?? []);
+        })
+        .catch(() => setHits([]))
+        .finally(() => setSearching(false));
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [q, open]);
+
+  if (!canReply) {
+    return conversation.memberId ? (
+      <>{t('Member:')} <Link to={`/members/${conversation.memberId._id}`} style={{ fontWeight: 600 }}><bdi>{conversation.memberId.name}</bdi></Link></>
+    ) : t('Not linked to a member');
+  }
+
+  return (
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+      {conversation.memberId ? (
+        <>
+          <span>
+            {t('Member:')}{' '}
+            <Link to={`/members/${conversation.memberId._id}`} style={{ fontWeight: 600 }}>
+              <bdi>{conversation.memberId.name}</bdi>
+            </Link>
+          </span>
+          <button
+            type="button"
+            disabled={patch.isPending}
+            onClick={() => patch.mutate({ memberId: null })}
+            title={t('Unlink member')}
+            aria-label={t('Unlink member')}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--t3)', padding: 2, display: 'inline-flex' }}
+          >
+            <Unlink size={13} />
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--navy)', fontSize: 12, fontWeight: 600, padding: 0, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+        >
+          <Link2 size={13} />
+          {t('Link member')}
+        </button>
+      )}
+      {open && !conversation.memberId && (
+        <div style={{
+          position: 'absolute', zIndex: 20, marginTop: 28, minWidth: 240, maxWidth: 320,
+          background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, padding: 8,
+          boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
+        }}>
+          <SearchInput value={q} onChange={setQ} placeholder={t('Search members…')} />
+          <div style={{ marginTop: 6, maxHeight: 180, overflowY: 'auto' }}>
+            {searching && <div style={{ padding: 8, fontSize: 12, color: 'var(--t4)' }}>{t('Searching…')}</div>}
+            {!searching && hits.length === 0 && q.trim().length >= 2 && (
+              <div style={{ padding: 8, fontSize: 12, color: 'var(--t4)' }}>{t('No members found')}</div>
+            )}
+            {hits.map((m) => (
+              <button
+                key={m._id}
+                type="button"
+                disabled={patch.isPending}
+                onClick={() => {
+                  patch.mutate({ memberId: m._id }, {
+                    onSuccess: () => { setOpen(false); setQ(''); },
+                  });
+                }}
+                style={{
+                  display: 'block', width: '100%', textAlign: 'start', padding: '8px 10px',
+                  border: 'none', borderBottom: '1px solid var(--border)', background: 'transparent',
+                  cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, color: 'var(--t1)',
+                }}
+              >
+                <bdi>{m.name}</bdi>
+                {m.phone || m.phones?.[0] ? (
+                  <span style={{ color: 'var(--t4)', marginInlineStart: 6 }}>{m.phone || m.phones?.[0]}</span>
+                ) : null}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function Thread({ conversation, canReply, currentUserId, onBack }) {
@@ -320,9 +508,14 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
   const queryClient = useQueryClient();
   const [limit, setLimit] = useState(PAGE);
   const [draft, setDraft] = useState('');
-  const [pendingImage, setPendingImage] = useState(null);
+  const [pendingFile, setPendingFile] = useState(null);
+  const [pendingKind, setPendingKind] = useState(null); // image | document | voice
   const [previewUrl, setPreviewUrl] = useState(null);
-  const fileInputRef = useRef(null);
+  const [recording, setRecording] = useState(false);
+  const imageInputRef = useRef(null);
+  const docInputRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const chunksRef = useRef([]);
   const bottomRef = useRef(null);
   const scrollerRef = useRef(null);
   const stickToBottom = useRef(true);
@@ -331,14 +524,14 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
   const id = conversation._id;
 
   useEffect(() => {
-    if (!pendingImage) {
+    if (!pendingFile || (pendingKind !== 'image' && pendingKind !== 'voice')) {
       setPreviewUrl(null);
       return undefined;
     }
-    const url = URL.createObjectURL(pendingImage);
+    const url = URL.createObjectURL(pendingFile);
     setPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
-  }, [pendingImage]);
+  }, [pendingFile, pendingKind]);
 
   const messagesQuery = useQuery({
     queryKey: ['inbox', 'messages', id, limit],
@@ -350,6 +543,40 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
   });
   const messages = messagesQuery.data?.messages || [];
   const tailKey = messageTailKey(messages);
+
+  // Pull an older WhatsApp history page when opening a thread so Inbox catches
+  // up to the phone's recent window (results arrive async via history sync).
+  useEffect(() => {
+    if (conversation.channelType !== 'whatsapp') return undefined;
+    let cancelled = false;
+    const run = async () => {
+      try {
+        await syncInboxConversationHistory(id);
+      } catch {
+        return;
+      }
+      if (cancelled) return;
+      await new Promise((resolve) => setTimeout(resolve, 2800));
+      if (cancelled) return;
+      queryClient.invalidateQueries({ queryKey: ['inbox', 'messages', id] });
+      queryClient.invalidateQueries({ queryKey: ['inbox', 'conversations'] });
+      // Second page when the thread is still thin after the first on-demand pull.
+      try {
+        await syncInboxConversationHistory(id);
+      } catch {
+        return;
+      }
+      if (cancelled) return;
+      await new Promise((resolve) => setTimeout(resolve, 2800));
+      if (cancelled) return;
+      queryClient.invalidateQueries({ queryKey: ['inbox', 'messages', id] });
+      queryClient.invalidateQueries({ queryKey: ['inbox', 'conversations'] });
+    };
+    run();
+    return () => { cancelled = true; };
+  // Only when the open conversation changes — not on every poll.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, conversation.channelType]);
 
   const updateStickToBottom = () => {
     const el = scrollerRef.current;
@@ -383,8 +610,10 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
   });
   const applySentMessage = async (message) => {
     setDraft('');
-    setPendingImage(null);
-    if (fileInputRef.current) fileInputRef.current.value = '';
+    setPendingFile(null);
+    setPendingKind(null);
+    if (imageInputRef.current) imageInputRef.current.value = '';
+    if (docInputRef.current) docInputRef.current.value = '';
     await queryClient.cancelQueries({ queryKey: ['inbox', 'messages', id] });
     await queryClient.cancelQueries({ queryKey: ['inbox', 'conversations'] });
     if (message?._id) {
@@ -447,9 +676,8 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
     },
     onSuccess: async (res) => {
       const message = res?.data?.message;
-      // Keep a local preview across poll/refetch; we do not store outbound bytes in R2.
-      if (message && pendingImage) {
-        const localUrl = URL.createObjectURL(pendingImage);
+      if (message && pendingFile) {
+        const localUrl = URL.createObjectURL(pendingFile);
         rememberLocalPreview(message._id, 0, localUrl);
         const attachments = (message.attachments?.length
           ? message.attachments
@@ -463,7 +691,55 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
     onError: onSendError,
   });
 
-  const sending = send.isPending || sendImage.isPending;
+  const sendDocument = useMutation({
+    mutationFn: ({ file, caption }) => {
+      const body = new FormData();
+      body.append('document', file);
+      if (caption) body.append('caption', caption);
+      return sendInboxDocumentReply(id, body);
+    },
+    onSuccess: async (res) => {
+      const message = res?.data?.message;
+      if (message && pendingFile) {
+        const localUrl = URL.createObjectURL(pendingFile);
+        rememberLocalPreview(message._id, 0, localUrl);
+        const attachments = (message.attachments?.length
+          ? message.attachments
+          : [{ type: 'document', name: pendingFile.name }]
+        ).map((att, i) => (i === 0 ? { ...att, localUrl, name: att.name || pendingFile.name } : att));
+        await applySentMessage({ ...message, attachments });
+        return;
+      }
+      await applySentMessage(message);
+    },
+    onError: onSendError,
+  });
+
+  const sendAudio = useMutation({
+    mutationFn: ({ file }) => {
+      const body = new FormData();
+      body.append('audio', file, file.name || 'voice.webm');
+      body.append('ptt', 'true');
+      return sendInboxAudioReply(id, body);
+    },
+    onSuccess: async (res) => {
+      const message = res?.data?.message;
+      if (message && pendingFile) {
+        const localUrl = URL.createObjectURL(pendingFile);
+        rememberLocalPreview(message._id, 0, localUrl);
+        const attachments = (message.attachments?.length
+          ? message.attachments
+          : [{ type: 'voice' }]
+        ).map((att, i) => (i === 0 ? { ...att, localUrl } : att));
+        await applySentMessage({ ...message, attachments });
+        return;
+      }
+      await applySentMessage(message);
+    },
+    onError: onSendError,
+  });
+
+  const sending = send.isPending || sendImage.isPending || sendDocument.isPending || sendAudio.isPending;
 
   const unread = conversation.unreadCount;
   const markRead = patch.mutate;
@@ -476,6 +752,13 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
   const mine = conversation.assignedTo && String(conversation.assignedTo._id) === String(currentUserId);
   const text = draft.trim();
 
+  const clearPending = () => {
+    setPendingFile(null);
+    setPendingKind(null);
+    if (imageInputRef.current) imageInputRef.current.value = '';
+    if (docInputRef.current) docInputRef.current.value = '';
+  };
+
   const pickImage = (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -484,23 +767,100 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
       event.target.value = '';
       return;
     }
-    if (file.size > MAX_IMAGE_BYTES) {
-      toast.error(t('Image is too large. Maximum size is 2 MB.'));
+    if (file.size > MAX_MEDIA_BYTES) {
+      toast.error(t('Image is too large. Maximum size is 16 MB.'));
       event.target.value = '';
       return;
     }
-    setPendingImage(file);
+    setPendingKind('image');
+    setPendingFile(file);
+  };
+
+  const pickDocument = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > MAX_MEDIA_BYTES) {
+      toast.error(t('File is too large. Maximum size is 16 MB.'));
+      event.target.value = '';
+      return;
+    }
+    setPendingKind('document');
+    setPendingFile(file);
+  };
+
+  const stopRecording = () => {
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
+      recorder.stop();
+    }
+    setRecording(false);
+  };
+
+  const startRecording = async () => {
+    if (recording || sending) return;
+    if (!navigator.mediaDevices?.getUserMedia) {
+      toast.error(t('Voice recording is not supported in this browser.'));
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '');
+      const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      chunksRef.current = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data?.size) chunksRef.current.push(e.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        chunksRef.current = [];
+        if (!blob.size) {
+          toast.error(t('Recording was empty. Try again.'));
+          return;
+        }
+        if (blob.size > MAX_MEDIA_BYTES) {
+          toast.error(t('File is too large. Maximum size is 16 MB.'));
+          return;
+        }
+        const file = new File([blob], `voice-${Date.now()}.webm`, { type: blob.type || 'audio/webm' });
+        setPendingKind('voice');
+        setPendingFile(file);
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecording(true);
+    } catch {
+      toast.error(t('Could not access the microphone.'));
+    }
   };
 
   const submit = () => {
-    if (sending) return;
-    if (pendingImage) {
-      sendImage.mutate({ file: pendingImage, caption: text });
+    if (sending || recording) return;
+    if (pendingKind === 'image' && pendingFile) {
+      sendImage.mutate({ file: pendingFile, caption: text });
+      return;
+    }
+    if (pendingKind === 'document' && pendingFile) {
+      sendDocument.mutate({ file: pendingFile, caption: text });
+      return;
+    }
+    if (pendingKind === 'voice' && pendingFile) {
+      sendAudio.mutate({ file: pendingFile });
       return;
     }
     if (!text) return;
     send.mutate(text);
   };
+
+  useEffect(() => () => {
+    try {
+      mediaRecorderRef.current?.stream?.getTracks?.().forEach((track) => track.stop());
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
@@ -510,15 +870,13 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
             <ArrowLeft size={18} className="rtl-flip" />
           </button>
         )}
-        <div style={{ flex: 1, minWidth: 140 }}>
+        <div style={{ flex: 1, minWidth: 140, position: 'relative' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span dir="auto" style={{ fontSize: 15, fontWeight: 700, color: 'var(--t1)' }}>{contactLabel(conversation)}</span>
             <ChannelTag type={conversation.channelType} />
           </div>
           <div style={{ fontSize: 12, color: 'var(--t4)', marginTop: 2 }}>
-            {conversation.memberId ? (
-              <>{t('Member:')} <Link to={`/members/${conversation.memberId._id}`} style={{ fontWeight: 600 }}><bdi>{conversation.memberId.name}</bdi></Link></>
-            ) : t('Not linked to a member')}
+            <MemberLinkControls conversation={conversation} canReply={canReply} patch={patch} />
             {' · '}
             {conversation.assignedTo?.name ? t('Assigned to {name}', { name: conversation.assignedTo.name }) : t('Unassigned')}
           </div>
@@ -563,7 +921,9 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
                 </Btn>
               </div>
             )}
-            {messages.map((m) => <MessageBubble key={m._id} message={m} />)}
+            {messages.map((m) => (
+              <MessageBubble key={m._id} message={m} conversationId={id} />
+            ))}
           </>
         )}
         <div ref={bottomRef} />
@@ -571,20 +931,25 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
 
       {canReply ? (
         <div data-walkthrough="inbox-reply" style={{ borderTop: '1px solid var(--border)', padding: 10 }}>
-          {pendingImage && previewUrl && (
+          {pendingFile && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, padding: 8, borderRadius: 8, border: '1px solid var(--border)', background: 'var(--card)' }}>
-              <img src={previewUrl} alt={t('Selected image')} style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 6 }} />
+              {pendingKind === 'image' && previewUrl && (
+                <img src={previewUrl} alt={t('Selected image')} style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 6 }} />
+              )}
+              {pendingKind === 'voice' && previewUrl && (
+                <audio src={previewUrl} controls style={{ height: 36, maxWidth: 220 }} />
+              )}
+              {pendingKind === 'document' && (
+                <FileText size={20} style={{ color: 'var(--t3)', flexShrink: 0 }} />
+              )}
               <div style={{ flex: 1, minWidth: 0, fontSize: 13, color: 'var(--t2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {pendingImage.name}
+                {pendingFile.name || (pendingKind === 'voice' ? t('Voice note') : t('Attachment'))}
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setPendingImage(null);
-                  if (fileInputRef.current) fileInputRef.current.value = '';
-                }}
+                onClick={clearPending}
                 disabled={sending}
-                aria-label={t('Remove image')}
+                aria-label={t('Remove attachment')}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--t3)', padding: 4 }}
               >
                 <X size={16} />
@@ -593,26 +958,65 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
           )}
           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
             <input
-              ref={fileInputRef}
+              ref={imageInputRef}
               type="file"
               accept={IMAGE_ACCEPT}
               onChange={pickImage}
               style={{ display: 'none' }}
             />
+            <input
+              ref={docInputRef}
+              type="file"
+              accept={DOC_ACCEPT}
+              onChange={pickDocument}
+              style={{ display: 'none' }}
+            />
             <button
               type="button"
-              disabled={sending}
-              onClick={() => fileInputRef.current?.click()}
+              disabled={sending || recording}
+              onClick={() => imageInputRef.current?.click()}
               aria-label={t('Attach image')}
               title={t('Attach image')}
               style={{
                 flexShrink: 0, height: 40, width: 40, padding: 0, borderRadius: 8,
                 border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--t2)',
-                cursor: sending ? 'not-allowed' : 'pointer', opacity: sending ? 0.5 : 1,
+                cursor: sending || recording ? 'not-allowed' : 'pointer', opacity: sending || recording ? 0.5 : 1,
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
               }}
             >
               <ImagePlus size={16} />
+            </button>
+            <button
+              type="button"
+              disabled={sending || recording}
+              onClick={() => docInputRef.current?.click()}
+              aria-label={t('Attach document')}
+              title={t('Attach document')}
+              style={{
+                flexShrink: 0, height: 40, width: 40, padding: 0, borderRadius: 8,
+                border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--t2)',
+                cursor: sending || recording ? 'not-allowed' : 'pointer', opacity: sending || recording ? 0.5 : 1,
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              }}
+            >
+              <FileText size={16} />
+            </button>
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => (recording ? stopRecording() : startRecording())}
+              aria-label={recording ? t('Stop recording') : t('Record voice note')}
+              title={recording ? t('Stop recording') : t('Record voice note')}
+              style={{
+                flexShrink: 0, height: 40, width: 40, padding: 0, borderRadius: 8,
+                border: '1px solid var(--border)',
+                background: recording ? 'rgba(220,38,38,0.12)' : 'var(--card)',
+                color: recording ? '#dc2626' : 'var(--t2)',
+                cursor: sending ? 'not-allowed' : 'pointer', opacity: sending ? 0.5 : 1,
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              }}
+            >
+              {recording ? <Square size={14} /> : <Mic size={16} />}
             </button>
             <textarea
               value={draft}
@@ -626,13 +1030,23 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
               dir="auto"
               rows={2}
               maxLength={4000}
-              placeholder={pendingImage
-                ? t('Add an optional caption, then send.')
-                : t('Write a reply. Enter sends, Shift+Enter adds a line.')}
-              disabled={sending}
+              placeholder={
+                pendingKind === 'image' || pendingKind === 'document'
+                  ? t('Add an optional caption, then send.')
+                  : pendingKind === 'voice'
+                    ? t('Voice note ready — press Send.')
+                    : recording
+                      ? t('Recording…')
+                      : t('Write a reply. Enter sends, Shift+Enter adds a line.')
+              }
+              disabled={sending || recording || pendingKind === 'voice'}
               style={{ flex: 1, resize: 'none', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)', fontFamily: 'inherit', fontSize: 14, background: 'var(--card)', color: 'var(--t1)' }}
             />
-            <Btn variant="primary" onClick={submit} disabled={(!text && !pendingImage) || sending}>
+            <Btn
+              variant="primary"
+              onClick={submit}
+              disabled={(!text && !pendingFile) || sending || recording}
+            >
               <Send size={14} className="rtl-flip" style={{ marginInlineEnd: 6, verticalAlign: 'text-bottom' }} />
               {sending ? t('Sending…') : t('Send')}
             </Btn>
@@ -643,6 +1057,94 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
           {t('You can read this conversation but not reply.')}
         </div>
       )}
+    </div>
+  );
+}
+
+function StartChatModal({ open, onClose, onStarted }) {
+  const { t } = useI18n();
+  const [phone, setPhone] = useState('');
+  const [text, setText] = useState('');
+  const start = useMutation({
+    mutationFn: () => startInboxConversation({ phone: phone.trim(), text: text.trim() }),
+    onSuccess: (res) => {
+      const conversation = res?.data?.conversation;
+      toast.success(t('Conversation ready'));
+      onStarted?.(conversation);
+      setPhone('');
+      setText('');
+      onClose?.();
+    },
+    onError: (err) => {
+      const code = err?.normalized?.code;
+      const presentation = (ERROR_MESSAGES[code] || ERROR_MESSAGES.INTERNAL_ERROR).presentation;
+      if (presentation === 'toast' || presentation === 'modal' || presentation === 'banner') return;
+      toast.error(err?.normalized?.message || err?.response?.data?.message || t('Could not start chat'));
+    },
+  });
+
+  if (!open) return null;
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      style={{
+        position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(0,0,0,0.35)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
+      }}
+      onClick={onClose}
+    >
+      <div
+        style={{
+          width: '100%', maxWidth: 420, background: 'var(--card)', borderRadius: 12,
+          border: '1px solid var(--border)', padding: 16,
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+          <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--t1)' }}>{t('Start chat by phone')}</div>
+          <button type="button" onClick={onClose} aria-label={t('Close')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--t3)' }}>
+            <X size={16} />
+          </button>
+        </div>
+        <label style={{ display: 'block', fontSize: 12, color: 'var(--t3)', marginBottom: 4 }}>{t('Phone number')}</label>
+        <input
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          placeholder={t('e.g. 01001234567 or +201001234567')}
+          dir="ltr"
+          style={{
+            width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8,
+            border: '1px solid var(--border)', fontFamily: 'inherit', fontSize: 14,
+            background: 'var(--bg)', color: 'var(--t1)', marginBottom: 10,
+          }}
+        />
+        <label style={{ display: 'block', fontSize: 12, color: 'var(--t3)', marginBottom: 4 }}>{t('First message (optional)')}</label>
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={3}
+          maxLength={4000}
+          dir="auto"
+          placeholder={t('Say hello…')}
+          style={{
+            width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: 8,
+            border: '1px solid var(--border)', fontFamily: 'inherit', fontSize: 14,
+            background: 'var(--bg)', color: 'var(--t1)', marginBottom: 12, resize: 'vertical',
+          }}
+        />
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <Btn size="sm" variant="outline" onClick={onClose} disabled={start.isPending}>{t('Cancel')}</Btn>
+          <Btn
+            size="sm"
+            variant="primary"
+            disabled={!phone.trim() || start.isPending}
+            onClick={() => start.mutate()}
+          >
+            {start.isPending ? t('Starting…') : t('Start chat')}
+          </Btn>
+        </div>
+      </div>
     </div>
   );
 }
@@ -658,6 +1160,9 @@ export default function Inbox() {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedId, setSelectedId] = useState(null);
+  const [startOpen, setStartOpen] = useState(false);
+
+  useInboxEvents({ enabled: true });
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
@@ -720,15 +1225,21 @@ export default function Inbox() {
         <PageHeader walkthrough="inbox-header" title={t('Inbox')}>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
             {canReply && (
-              <Btn
-                size="sm"
-                variant="outline"
-                disabled={resync.isPending}
-                onClick={() => resync.mutate()}
-              >
-                <RefreshCw size={14} style={{ marginInlineEnd: 6, verticalAlign: 'text-bottom' }} />
-                {resync.isPending ? t('Re-syncing…') : t('Re-sync chats')}
-              </Btn>
+              <>
+                <Btn size="sm" variant="primary" onClick={() => setStartOpen(true)}>
+                  <Plus size={14} style={{ marginInlineEnd: 6, verticalAlign: 'text-bottom' }} />
+                  {t('Start chat')}
+                </Btn>
+                <Btn
+                  size="sm"
+                  variant="outline"
+                  disabled={resync.isPending}
+                  onClick={() => resync.mutate()}
+                >
+                  <RefreshCw size={14} style={{ marginInlineEnd: 6, verticalAlign: 'text-bottom' }} />
+                  {resync.isPending ? t('Re-syncing…') : t('Re-sync chats')}
+                </Btn>
+              </>
             )}
             <Link to="/account/channels" style={{ fontSize: 13, fontWeight: 600 }}>{t('Connected channels')}</Link>
           </div>
@@ -775,6 +1286,14 @@ export default function Inbox() {
           </div>
         </Card>
       </div>
+      <StartChatModal
+        open={startOpen}
+        onClose={() => setStartOpen(false)}
+        onStarted={(conversation) => {
+          queryClient.invalidateQueries({ queryKey: ['inbox', 'conversations'] });
+          if (conversation?._id) setSelectedId(conversation._id);
+        }}
+      />
       {/* i18n-ignore */}
       <style>{`
         @media (max-width: 800px) {

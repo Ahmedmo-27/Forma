@@ -1,16 +1,27 @@
 const mongoose = require("mongoose");
 const InboxConversation = require("../../models/InboxConversation");
 const InboxMessage = require("../../models/InboxMessage");
+const InboxChannel = require("../../models/InboxChannel");
 const Member = require("../../models/Member");
 const User = require("../../models/User");
 const { runWithTenant } = require("../../context/tenantContext");
 const { phoneCandidates } = require("../../utils/identityUniqueness");
 const { NotFoundError, ValidationError } = require("../../utils/errors");
 const logger = require("../../utils/logger");
+const { publish: publishInboxEvent } = require("./inboxEvents");
 
 const SNIPPET_LENGTH = 200;
 const MAX_TEXT_LENGTH = 8000;
 const MAX_ATTACHMENTS = 10;
+
+/** Outbound delivery ladder — never demote (e.g. read → delivered). */
+const STATUS_RANK = {
+    received: 0,
+    sent: 1,
+    delivered: 2,
+    read: 3,
+    failed: -1,
+};
 
 function toDate(value) {
     if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
@@ -53,6 +64,41 @@ function cleanAttachments(attachments) {
         }
         return row;
     });
+}
+
+/**
+ * Fold incoming attachment metadata (esp. waMedia) onto an existing row without
+ * wiping names/mime that were stored at send time.
+ */
+function mergeAttachments(existing = [], incoming = []) {
+    const base = Array.isArray(existing) && existing.length ? existing : [];
+    const next = Array.isArray(incoming) ? incoming : [];
+    if (!next.length) return base;
+    if (!base.length) return cleanAttachments(next);
+
+    const max = Math.max(base.length, next.length);
+    const merged = [];
+    for (let i = 0; i < max; i += 1) {
+        const prev = base[i] || {};
+        const cur = next[i] || {};
+        merged.push({
+            type: cur.type || prev.type || "file",
+            url: cur.url || prev.url || null,
+            mimeType: cur.mimeType || prev.mimeType || null,
+            name: cur.name || prev.name || null,
+            waMedia: cur.waMedia || prev.waMedia || null,
+            thumbnail: cur.thumbnail || prev.thumbnail || null,
+        });
+    }
+    return cleanAttachments(merged);
+}
+
+function emitInbox(tenantId, type, payload) {
+    try {
+        publishInboxEvent(String(tenantId), type, payload);
+    } catch (error) {
+        logger.warn("inbox", "Could not publish inbox event", { error: error?.message });
+    }
 }
 
 function escapeRegex(value) {
@@ -264,22 +310,39 @@ async function ingestInTenant(input) {
         });
     } catch (error) {
         if (error?.code === 11000) {
-            // Own-send echoes often arrive with media keys after we already stored
-            // the outbound row — fold waMedia in so the bubble becomes playable.
+            // Own-send / live echoes often arrive with media keys after we already
+            // stored the row — fold waMedia in so the bubble becomes playable.
+            let mergedMessage = null;
             if (files.some((file) => file.waMedia) && externalMessageId) {
                 const existing = await InboxMessage.findOne({
                     channelId: channel._id,
                     externalMessageId: String(externalMessageId),
-                }).select("attachments").lean();
-                const hasMedia = (existing?.attachments || []).some((att) => att.waMedia);
-                if (existing && !hasMedia) {
-                    await InboxMessage.updateOne(
-                        { _id: existing._id },
-                        { $set: { attachments: files } }
-                    );
+                }).select("_id attachments conversationId").lean();
+                if (existing) {
+                    const merged = mergeAttachments(existing.attachments, files);
+                    const hadMedia = (existing.attachments || []).some((att) => att.waMedia);
+                    const hasMedia = merged.some((att) => att.waMedia);
+                    if (hasMedia && (!hadMedia || JSON.stringify(existing.attachments) !== JSON.stringify(merged))) {
+                        await InboxMessage.updateOne(
+                            { _id: existing._id },
+                            { $set: { attachments: merged } }
+                        );
+                        mergedMessage = { _id: existing._id, conversationId: existing.conversationId };
+                        emitInbox(channel.tenantId, "message", {
+                            conversationId: String(existing.conversationId || conversation._id),
+                            messageId: String(existing._id),
+                            reason: "media_merge",
+                        });
+                    }
                 }
             }
-            return { conversation, message: null, duplicate: true, created: false };
+            return {
+                conversation,
+                message: mergedMessage,
+                duplicate: true,
+                created: false,
+                mediaMerged: Boolean(mergedMessage),
+            };
         }
         throw error;
     }
@@ -313,6 +376,17 @@ async function ingestInTenant(input) {
             logger.warn("inbox", "Member auto-link failed", { error: error.message });
         }
     }
+
+    emitInbox(channel.tenantId, "message", {
+        conversationId: String(conversation._id),
+        messageId: message?._id ? String(message._id) : null,
+        direction,
+        created: Boolean(upserted.created),
+    });
+    emitInbox(channel.tenantId, "conversation", {
+        conversationId: String(conversation._id),
+        reason: upserted.created ? "created" : "updated",
+    });
 
     return {
         conversation: refreshed || conversation,
@@ -386,7 +460,166 @@ async function recordOutbound({ conversation, text, userId, externalMessageId, a
     if (!messageId) return null;
     const { publicMessage } = require("./mediaProxy");
     const row = await InboxMessage.findById(messageId).populate("sentBy", "name").lean();
+    emitInbox(conversation.tenantId, "message", {
+        conversationId: String(conversation._id),
+        messageId: String(messageId),
+        direction: "outbound",
+        reason: "sent",
+    });
+    emitInbox(conversation.tenantId, "conversation", {
+        conversationId: String(conversation._id),
+        reason: "outbound",
+    });
     return publicMessage(row);
+}
+
+/**
+ * Map Baileys ACK / receipt updates onto stored outbound InboxMessage.status.
+ * Only upgrades (sent → delivered → read); never demotes.
+ */
+async function updateMessageStatusByExternalId({
+    tenantId,
+    channelId,
+    externalMessageId,
+    status,
+}) {
+    if (!externalMessageId || !status || !(status in STATUS_RANK)) return null;
+    const nextRank = STATUS_RANK[status];
+
+    return runWithTenant({ tenantId: String(tenantId) }, async () => {
+        const existing = await InboxMessage.findOne({
+            channelId,
+            externalMessageId: String(externalMessageId),
+            direction: "outbound",
+        }).select("_id status conversationId").lean();
+        if (!existing) return null;
+
+        const currentRank = STATUS_RANK[existing.status] ?? 0;
+        if (status !== "failed" && nextRank <= currentRank) return existing;
+        if (status === "failed" && (existing.status === "delivered" || existing.status === "read")) {
+            return existing;
+        }
+
+        const updated = await InboxMessage.findOneAndUpdate(
+            { _id: existing._id },
+            { $set: { status } },
+            { new: true }
+        ).select("_id status conversationId").lean();
+
+        emitInbox(tenantId, "status", {
+            conversationId: String(updated.conversationId),
+            messageId: String(updated._id),
+            status: updated.status,
+            externalMessageId: String(externalMessageId),
+        });
+        return updated;
+    });
+}
+
+/**
+ * Start (or reopen) a WhatsApp 1:1 conversation by phone number.
+ * Uses a connected WhatsApp channel for the tenant.
+ */
+async function startConversationByPhone({ phone, channelId, text, userId, tenantId }) {
+    const { toWhatsAppDigits } = require("../whatsapp/phone");
+    const digits = toWhatsAppDigits(phone);
+    if (!digits) throw new ValidationError("Enter a valid phone number (include country code when needed).");
+
+    let channel;
+    if (channelId) {
+        channel = await InboxChannel.findById(channelId).lean();
+        if (!channel || channel.type !== "whatsapp") {
+            throw new ValidationError("Choose a WhatsApp channel.");
+        }
+    } else {
+        channel = await InboxChannel.findOne({ type: "whatsapp", status: "connected" })
+            .sort({ updatedAt: -1, createdAt: -1 })
+            .lean();
+    }
+    if (!channel || channel.status !== "connected" || !channel.userId) {
+        throw new ValidationError("Connect WhatsApp before starting a chat.");
+    }
+
+    const { sendText, WhatsAppSessionError } = require("../whatsapp/sessionManager");
+    const { AppError } = require("../../utils/errors");
+
+    // Confirm the number is on WhatsApp and get the canonical JID before upserting.
+    let sendResult = null;
+    const firstText = typeof text === "string" ? text.trim().slice(0, MAX_TEXT_LENGTH) : "";
+    if (firstText) {
+        try {
+            sendResult = await sendText({
+                tenantId: String(tenantId),
+                userId: String(channel.userId),
+                phone: digits,
+                text: firstText,
+            });
+        } catch (error) {
+            if (error instanceof WhatsAppSessionError) {
+                throw new AppError(error.code, error.message, error.code === "WHATSAPP_NOT_CONNECTED" ? 409 : 400);
+            }
+            throw error;
+        }
+    } else {
+        // Still verify the number exists via send path's onWhatsApp without sending —
+        // resolve by probing with sessionManager helper if available.
+        const { resolveWhatsAppRecipient } = require("../whatsapp/sessionManager");
+        if (typeof resolveWhatsAppRecipient === "function") {
+            try {
+                await resolveWhatsAppRecipient({
+                    tenantId: String(tenantId),
+                    userId: String(channel.userId),
+                    phone: digits,
+                });
+            } catch (error) {
+                if (error instanceof WhatsAppSessionError) {
+                    throw new AppError(error.code, error.message, error.code === "WHATSAPP_NOT_CONNECTED" ? 409 : 400);
+                }
+                throw error;
+            }
+        }
+    }
+
+    const jid = `${digits}@s.whatsapp.net`;
+    const upserted = await upsertConversation({
+        channel,
+        contactId: digits,
+        contactJid: jid,
+        contactPhone: digits,
+        contactName: "",
+        timestamp: new Date(),
+    });
+    const conversation = upserted.conversation;
+    if (!conversation) throw new ValidationError("Could not create conversation.");
+
+    // Reopen if previously done/snoozed.
+    if (conversation.status !== "open") {
+        conversation.status = "open";
+        conversation.snoozedUntil = null;
+        await conversation.save();
+    }
+
+    let message = null;
+    if (firstText && sendResult?.messageId) {
+        message = await recordOutbound({
+            conversation,
+            text: firstText,
+            userId,
+            externalMessageId: sendResult.messageId,
+        });
+    }
+
+    const populated = await InboxConversation.findById(conversation._id)
+        .populate("assignedTo", "name")
+        .populate("memberId", "name")
+        .lean();
+
+    emitInbox(tenantId, "conversation", {
+        conversationId: String(conversation._id),
+        reason: "started",
+    });
+
+    return { conversation: populated, message, created: Boolean(upserted.created) };
 }
 
 async function listConversations({ filters = {}, userId, skip = 0, limit = 30 }) {
@@ -488,19 +721,68 @@ async function updateConversation({ id, patch }) {
     if (patch.markRead) set.unreadCount = 0;
 
     if (!Object.keys(set).length) return conversation.toObject();
-    return InboxConversation.findOneAndUpdate({ _id: conversation._id }, { $set: set }, { new: true })
+    const updated = await InboxConversation.findOneAndUpdate({ _id: conversation._id }, { $set: set }, { new: true })
         .populate("assignedTo", "name")
         .populate("memberId", "name")
         .lean();
+
+    emitInbox(conversation.tenantId, "conversation", {
+        conversationId: String(conversation._id),
+        reason: patch.markRead ? "read" : "patched",
+        memberId: updated?.memberId?._id ? String(updated.memberId._id) : (updated?.memberId ? String(updated.memberId) : null),
+    });
+    return updated;
+}
+
+/**
+ * Unread inbound WhatsApp keys for Baileys readMessages (most recent first, capped).
+ */
+async function listUnreadInboundKeys({ conversationId, limit = 40 }) {
+    const rows = await InboxMessage.find({
+        conversationId,
+        direction: "inbound",
+        externalMessageId: { $type: "string" },
+        status: { $in: ["received", "delivered"] },
+    })
+        .sort({ timestamp: -1, _id: -1 })
+        .limit(Math.min(80, Math.max(1, limit)))
+        .select("externalMessageId attachments")
+        .lean();
+
+    return rows.map((row) => {
+        let remoteJid = null;
+        for (const att of row.attachments || []) {
+            if (!att?.waMedia) continue;
+            try {
+                const parsed = typeof att.waMedia === "string" ? JSON.parse(att.waMedia) : att.waMedia;
+                if (parsed?.key?.remoteJid) {
+                    remoteJid = String(parsed.key.remoteJid);
+                    break;
+                }
+            } catch {
+                /* ignore */
+            }
+        }
+        return {
+            id: String(row.externalMessageId),
+            remoteJid,
+            fromMe: false,
+        };
+    }).filter((key) => key.id);
 }
 
 module.exports = {
     toDate,
     snippetOf,
+    mergeAttachments,
     ingestMessage,
     recordOutbound,
+    updateMessageStatusByExternalId,
+    startConversationByPhone,
     listConversations,
     getConversationOrThrow,
     getMessages,
     updateConversation,
+    listUnreadInboundKeys,
+    STATUS_RANK,
 };

@@ -7,6 +7,9 @@ const {
     attachWaMediaRefs,
     reviveWaMedia,
     DOWNLOADABLE_TYPES,
+    getCachedMedia,
+    setCachedMedia,
+    responseContentType,
 } = require("../inbox/mediaProxy");
 const {
     useMongoAuthState,
@@ -23,10 +26,13 @@ const HISTORY_SYNC_INITIAL_BOOTSTRAP = 0;
 const HISTORY_SYNC_FULL = 2;
 const HISTORY_SYNC_RECENT = 3;
 const HISTORY_SYNC_ON_DEMAND = 6;
-const HISTORY_INGEST_CAP = 500;
-const RESYNC_ON_DEMAND_MS = 120000;
-const RESYNC_CHAT_FETCH_LIMIT = 25;
-const RESYNC_HISTORY_COUNT = 40;
+/** Max messages kept from one history packet overall (after per-chat fair trim). */
+const HISTORY_INGEST_CAP = 4000;
+/** Max recent messages kept per 1:1 chat inside one history packet. */
+const HISTORY_PER_CHAT_CAP = 80;
+const RESYNC_ON_DEMAND_MS = 180000;
+const RESYNC_CHAT_FETCH_LIMIT = 40;
+const RESYNC_HISTORY_COUNT = 80;
 const JID_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const MAX_JID_CACHE_SIZE = 1000;
 
@@ -120,6 +126,18 @@ function createSessionManager(deps = {}) {
     // Both default to no-ops so the manager stays usable (and testable) alone.
     const onInbound = deps.onInbound || (async () => {});
     const onSessionChange = deps.onSessionChange || (async () => {});
+    const onMessageStatus = deps.onMessageStatus || (async () => {});
+
+    // Baileys WAMessageStatus → InboxMessage.status
+    function mapWaAckStatus(raw) {
+        const code = typeof raw === "number" ? raw : Number(raw);
+        if (!Number.isFinite(code)) return null;
+        if (code === 0) return "failed";
+        if (code === 3) return "delivered";
+        if (code === 4 || code === 5) return "read";
+        if (code === 1 || code === 2) return "sent";
+        return null;
+    }
 
     function notifySessionChange(entry, status) {
         Promise.resolve()
@@ -148,13 +166,18 @@ function createSessionManager(deps = {}) {
             if (message.attachments?.length && entry.BufferJSON) {
                 message.attachments = attachWaMediaRefs(raw, message.attachments, entry.BufferJSON);
             }
-            await onInbound({
+            const ingested = await onInbound({
                 tenantId: entry.tenantId,
                 userId: entry.userId,
                 phone,
                 message,
                 history,
             });
+            // Warm in-memory media cache so the first play/view does not race CDN.
+            // Also prefetch after media-key merge onto an existing outbound row.
+            if (ingested?.message || ingested?.mediaMerged) {
+                queuePrefetchMedia(entry, ingested, message.attachments);
+            }
         } catch (error) {
             logger.error("whatsapp", "Could not store inbound WhatsApp message", {
                 error: error.message,
@@ -164,12 +187,57 @@ function createSessionManager(deps = {}) {
         }
     }
 
+    function queuePrefetchMedia(entry, ingested, attachments) {
+        const messageId = ingested?.message?._id;
+        if (!messageId) return;
+        if (typeof entry.downloadMediaMessage !== "function" || !entry.BufferJSON) return;
+
+        const list = Array.isArray(attachments) ? attachments : [];
+        list.forEach((att, index) => {
+            if (!att?.waMedia || !DOWNLOADABLE_TYPES.has(att?.type)) return;
+            // Skip if already warm.
+            if (getCachedMedia(String(messageId), index)?.buffer) return;
+
+            Promise.resolve()
+                .then(async () => {
+                    const raw = reviveWaMedia(att.waMedia, entry.BufferJSON);
+                    if (!raw?.message) return;
+                    let buffer = await entry.downloadMediaMessage(
+                        raw,
+                        "buffer",
+                        {},
+                        {
+                            reuploadRequest: entry.sock?.updateMediaMessage
+                                ? entry.sock.updateMediaMessage.bind(entry.sock)
+                                : undefined,
+                        }
+                    );
+                    if (!Buffer.isBuffer(buffer) && buffer instanceof Uint8Array) {
+                        buffer = Buffer.from(buffer);
+                    }
+                    if (!Buffer.isBuffer(buffer) || !buffer.length) return;
+                    setCachedMedia(messageId, index, {
+                        buffer,
+                        mimeType: responseContentType(buffer, att),
+                    });
+                })
+                .catch((error) => {
+                    logger.warn("whatsapp", "Inbox media prefetch failed", {
+                        error: error?.message || String(error),
+                        messageId: String(messageId),
+                        type: att.type || null,
+                    });
+                });
+        });
+    }
+
     async function onMessagesUpsert(entry, generation, event) {
         if (entry.generation !== generation || entry.userStopped) return;
         // Live customer traffic is "notify".
         // "append" is mostly history/own-send echoes — normally skipped — but our
         // outbound media sends need the echo so waMedia keys can merge onto the
         // row we already stored (otherwise the bubble stays [image]/[voice]).
+        // Also accept fromMe media on notify (some Baileys builds echo there).
         if (event?.type === "notify") {
             for (const raw of event.messages || []) {
                 await forwardInbound(entry, raw, { history: false });
@@ -183,6 +251,89 @@ function createSessionManager(deps = {}) {
             const hasMedia = (preview?.attachments || []).some((att) => DOWNLOADABLE_TYPES.has(att?.type));
             if (!hasMedia) continue;
             await forwardInbound(entry, raw, { history: true });
+        }
+    }
+
+    async function onMessagesUpdate(entry, generation, updates) {
+        if (entry.generation !== generation || entry.userStopped) return;
+        if (!Array.isArray(updates) || !updates.length) return;
+
+        const InboxChannel = require("../../models/InboxChannel");
+        const phone = entry.phone || phoneFromJid(entry.sock?.user?.id);
+        if (!phone) return;
+        const channel = await runWithTenant({ tenantId: String(entry.tenantId) }, () =>
+            InboxChannel.findOne({ type: "whatsapp", userId: entry.userId, externalId: phone })
+                .select("_id")
+                .lean()
+        );
+        if (!channel) return;
+
+        for (const item of updates) {
+            const key = item?.key;
+            const update = item?.update || item;
+            if (!key?.id || !key.fromMe) continue;
+            const status = mapWaAckStatus(update?.status);
+            if (!status) continue;
+            try {
+                await onMessageStatus({
+                    tenantId: entry.tenantId,
+                    userId: entry.userId,
+                    channelId: channel._id,
+                    externalMessageId: String(key.id),
+                    status,
+                    remoteJid: key.remoteJid || null,
+                });
+            } catch (error) {
+                logger.warn("whatsapp", "Message status update failed", {
+                    error: error?.message || String(error),
+                    messageId: String(key.id),
+                });
+            }
+        }
+    }
+
+    async function onMessageReceiptUpdate(entry, generation, events) {
+        if (entry.generation !== generation || entry.userStopped) return;
+        if (!Array.isArray(events) || !events.length) return;
+
+        const InboxChannel = require("../../models/InboxChannel");
+        const phone = entry.phone || phoneFromJid(entry.sock?.user?.id);
+        if (!phone) return;
+        const channel = await runWithTenant({ tenantId: String(entry.tenantId) }, () =>
+            InboxChannel.findOne({ type: "whatsapp", userId: entry.userId, externalId: phone })
+                .select("_id")
+                .lean()
+        );
+        if (!channel) return;
+
+        for (const item of events) {
+            const key = item?.key;
+            if (!key?.id || !key.fromMe) continue;
+            const receipt = item?.receipt || item?.update || {};
+            let status = null;
+            if (receipt.readTimestamp || receipt.playedTimestamp || receipt?.type === "read") {
+                status = "read";
+            } else if (receipt.receiptTimestamp || receipt.deliveredTimestamp || receipt?.type === "delivery") {
+                status = "delivered";
+            }
+            // Newer Baileys may put status on the receipt object.
+            if (!status && receipt.status != null) status = mapWaAckStatus(receipt.status);
+            if (!status) continue;
+            try {
+                await onMessageStatus({
+                    tenantId: entry.tenantId,
+                    userId: entry.userId,
+                    channelId: channel._id,
+                    externalMessageId: String(key.id),
+                    status,
+                    remoteJid: key.remoteJid || null,
+                });
+            } catch (error) {
+                logger.warn("whatsapp", "Receipt update failed", {
+                    error: error?.message || String(error),
+                    messageId: String(key.id),
+                });
+            }
         }
     }
 
@@ -217,20 +368,48 @@ function createSessionManager(deps = {}) {
 
         const rows = Array.isArray(data?.messages) ? data.messages : [];
         if (!rows.length) return;
-        const sorted = [...rows].sort((a, b) => {
+        // Fair per-chat trim: a global "last N" drop starved quieter recent threads
+        // while chats[] still listed them — phone showed history, Inbox looked empty.
+        const byChat = new Map();
+        for (const raw of rows) {
+            const jid = String(raw?.key?.remoteJid || "").trim();
+            if (!jid || /@(g\.us|broadcast|newsletter)$|^status@broadcast$/i.test(jid)) continue;
+            if (!byChat.has(jid)) byChat.set(jid, []);
+            byChat.get(jid).push(raw);
+        }
+        const fair = [];
+        for (const list of byChat.values()) {
+            list.sort((a, b) => {
+                const ta = Number(a?.messageTimestamp) || 0;
+                const tb = Number(b?.messageTimestamp) || 0;
+                return ta - tb;
+            });
+            const keep = list.length > HISTORY_PER_CHAT_CAP
+                ? list.slice(list.length - HISTORY_PER_CHAT_CAP)
+                : list;
+            fair.push(...keep);
+        }
+        fair.sort((a, b) => {
             const ta = Number(a?.messageTimestamp) || 0;
             const tb = Number(b?.messageTimestamp) || 0;
             return ta - tb;
         });
-        const slice = sorted.length > HISTORY_INGEST_CAP
-            ? sorted.slice(sorted.length - HISTORY_INGEST_CAP)
-            : sorted;
+        const slice = fair.length > HISTORY_INGEST_CAP
+            ? fair.slice(fair.length - HISTORY_INGEST_CAP)
+            : fair;
         for (const raw of slice) {
             await forwardInbound(entry, raw, { history: true });
         }
         entry.lastHistoryAt = now();
         entry.lastHistoryMessages = (entry.lastHistoryMessages || 0) + slice.length;
         entry.lastHistoryChats = (entry.lastHistoryChats || 0) + chats.length;
+        logger.info("whatsapp", "History packet ingested", {
+            userId: String(entry.userId),
+            chats: chats.length,
+            messagesIn: rows.length,
+            chatsWithMessages: byChat.size,
+            messagesStored: slice.length,
+        });
     }
 
     /**
@@ -410,6 +589,18 @@ function createSessionManager(deps = {}) {
         }));
         sock.ev.on("messages.upsert", (event) => onMessagesUpsert(entry, generation, event).catch((error) => {
             logger.error("whatsapp", "WhatsApp inbound handler failed", {
+                error: error.message,
+                userId: String(entry.userId),
+            });
+        }));
+        sock.ev.on("messages.update", (updates) => onMessagesUpdate(entry, generation, updates).catch((error) => {
+            logger.error("whatsapp", "WhatsApp messages.update failed", {
+                error: error.message,
+                userId: String(entry.userId),
+            });
+        }));
+        sock.ev.on("message-receipt.update", (events) => onMessageReceiptUpdate(entry, generation, events).catch((error) => {
+            logger.error("whatsapp", "WhatsApp receipt update failed", {
                 error: error.message,
                 userId: String(entry.userId),
             });
@@ -642,7 +833,6 @@ function createSessionManager(deps = {}) {
         if (typeof entry.sock?.fetchMessageHistory !== "function") return 0;
         const InboxChannel = require("../../models/InboxChannel");
         const InboxConversation = require("../../models/InboxConversation");
-        const InboxMessage = require("../../models/InboxMessage");
         const channel = await runWithTenant({ tenantId: String(entry.tenantId) }, () =>
             InboxChannel.findOne({ type: "whatsapp", userId: entry.userId, status: "connected" }).select("_id").lean()
         );
@@ -658,36 +848,106 @@ function createSessionManager(deps = {}) {
 
         let requested = 0;
         for (const conversation of conversations) {
-            const jid = resolveInboxSendJid(conversation.contactJid || conversation.contactExternalId);
-            if (!jid || /@(g\.us|broadcast|newsletter)$/.test(jid)) continue;
-            const latest = await runWithTenant({ tenantId: String(entry.tenantId) }, () =>
-                InboxMessage.findOne({ conversationId: conversation._id })
-                    .sort({ timestamp: -1, _id: -1 })
-                    .select("externalMessageId direction timestamp")
-                    .lean()
-            );
-            if (!latest?.externalMessageId) continue;
-            const ts = latest.timestamp ? new Date(latest.timestamp).getTime() : Date.now();
-            try {
-                await entry.sock.fetchMessageHistory(
-                    RESYNC_HISTORY_COUNT,
-                    {
-                        remoteJid: jid,
-                        id: String(latest.externalMessageId),
-                        fromMe: latest.direction === "outbound",
-                    },
-                    ts
-                );
+            const ok = await fetchHistoryForConversation(entry, conversation);
+            if (ok) {
                 requested += 1;
                 await sleep(250);
-            } catch (error) {
-                logger.warn("whatsapp", "fetchMessageHistory failed", {
-                    error: error.message,
-                    jid,
-                });
             }
         }
         return requested;
+    }
+
+    /**
+     * Pull an older page of messages for one inbox thread (Baileys on-demand).
+     * Results arrive asynchronously via messaging-history.set and merge by id.
+     */
+    async function syncConversationHistory({ tenantId, userId, conversationId }) {
+        const entry = await ensureConnected({ tenantId, userId });
+        entry.allowOnDemandUntil = now() + RESYNC_ON_DEMAND_MS;
+        const InboxConversation = require("../../models/InboxConversation");
+        const conversation = await runWithTenant({ tenantId: String(tenantId) }, () =>
+            InboxConversation.findById(conversationId)
+                .select("_id contactJid contactExternalId channelId")
+                .lean()
+        );
+        if (!conversation) {
+            throw new WhatsAppSessionError("VALIDATION_FAILED", "Conversation not found.");
+        }
+        const requested = await fetchHistoryForConversation(entry, conversation, 100);
+        return {
+            requested: Boolean(requested),
+            note: requested
+                ? "History pages arrive shortly via WhatsApp; the thread refreshes automatically."
+                : "No local message anchor yet — use Re-sync so WhatsApp can seed this chat, then reopen it.",
+        };
+    }
+
+    async function fetchHistoryForConversation(entry, conversation, count = RESYNC_HISTORY_COUNT) {
+        if (typeof entry.sock?.fetchMessageHistory !== "function") return false;
+        const InboxMessage = require("../../models/InboxMessage");
+
+        // Prefer the oldest loaded message so on-demand returns the previous page
+        // (closer to phone history). Fall back to newest when the thread is empty.
+        const oldest = await runWithTenant({ tenantId: String(entry.tenantId) }, () =>
+            InboxMessage.findOne({ conversationId: conversation._id })
+                .sort({ timestamp: 1, _id: 1 })
+                .select("externalMessageId direction timestamp attachments")
+                .lean()
+        );
+        const newest = !oldest
+            ? null
+            : await runWithTenant({ tenantId: String(entry.tenantId) }, () =>
+                InboxMessage.findOne({ conversationId: conversation._id })
+                    .sort({ timestamp: -1, _id: -1 })
+                    .select("externalMessageId direction timestamp attachments")
+                    .lean()
+            );
+        const anchor = oldest?.externalMessageId ? oldest : newest;
+        if (!anchor?.externalMessageId) {
+            // No local anchor — cannot call on-demand API; rely on RECENT reconnect.
+            return false;
+        }
+
+        // Prefer the remoteJid WhatsApp originally used on this message (LID vs PN).
+        let jid = null;
+        for (const att of anchor.attachments || []) {
+            if (!att?.waMedia) continue;
+            try {
+                const parsed = typeof att.waMedia === "string" ? JSON.parse(att.waMedia) : att.waMedia;
+                if (parsed?.key?.remoteJid) {
+                    jid = String(parsed.key.remoteJid);
+                    break;
+                }
+            } catch {
+                /* keep falling back */
+            }
+        }
+        if (!jid) {
+            jid = resolveInboxSendJid(
+                conversation.contactJid || conversation.contactPhone || conversation.contactExternalId
+            );
+        }
+        if (!jid || /@(g\.us|broadcast|newsletter)$/.test(jid)) return false;
+
+        const ts = anchor.timestamp ? new Date(anchor.timestamp).getTime() : Date.now();
+        try {
+            await entry.sock.fetchMessageHistory(
+                count,
+                {
+                    remoteJid: jid,
+                    id: String(anchor.externalMessageId),
+                    fromMe: anchor.direction === "outbound",
+                },
+                ts
+            );
+            return true;
+        } catch (error) {
+            logger.warn("whatsapp", "fetchMessageHistory failed", {
+                error: error.message,
+                jid,
+            });
+            return false;
+        }
     }
 
     async function logout({ tenantId, userId }) {
@@ -933,6 +1193,96 @@ function createSessionManager(deps = {}) {
     }
 
     /**
+     * Inbox document reply (pdf and other binary docs). Same JID rules as sendReply.
+     */
+    async function sendReplyDocument({ tenantId, userId, to, document, mimetype, fileName, caption }) {
+        const entry = await ensureConnected({ tenantId, userId });
+        const jid = resolveInboxSendJid(to);
+        if (!jid) {
+            throw new WhatsAppSessionError(
+                "VALIDATION_FAILED",
+                "This conversation has no usable WhatsApp address. Wait for the contact to message again, then reply."
+            );
+        }
+        return enqueueSend(entry, async () => {
+            return sendWithTimeout(
+                entry,
+                jid,
+                {
+                    document,
+                    mimetype: mimetype || "application/octet-stream",
+                    fileName: fileName || "document",
+                    ...(caption ? { caption } : {}),
+                },
+                "WhatsApp document upload timed out. Media upload took too long."
+            );
+        }, replyGapMs);
+    }
+
+    /**
+     * Inbox voice note / audio reply. `ptt: true` renders as a WhatsApp voice bubble.
+     */
+    async function sendReplyAudio({ tenantId, userId, to, audio, mimetype, ptt = true }) {
+        const entry = await ensureConnected({ tenantId, userId });
+        const jid = resolveInboxSendJid(to);
+        if (!jid) {
+            throw new WhatsAppSessionError(
+                "VALIDATION_FAILED",
+                "This conversation has no usable WhatsApp address. Wait for the contact to message again, then reply."
+            );
+        }
+        return enqueueSend(entry, async () => {
+            return sendWithTimeout(
+                entry,
+                jid,
+                {
+                    audio,
+                    mimetype: mimetype || "audio/ogg; codecs=opus",
+                    ptt: Boolean(ptt),
+                },
+                "WhatsApp audio upload timed out. Media upload took too long."
+            );
+        }, replyGapMs);
+    }
+
+    /**
+     * Confirm a phone is on WhatsApp (used when starting a chat without a first message).
+     */
+    async function resolveWhatsAppRecipient({ tenantId, userId, phone }) {
+        const entry = await ensureConnected({ tenantId, userId });
+        return resolveRecipient(entry, phone);
+    }
+
+    /**
+     * Mark inbound WhatsApp messages as read on the linked device (blue ticks for contact).
+     */
+    async function readMessages({ tenantId, userId, keys }) {
+        const entry = await ensureConnected({ tenantId, userId });
+        if (typeof entry.sock?.readMessages !== "function") {
+            return { read: 0 };
+        }
+        const payload = (Array.isArray(keys) ? keys : [])
+            .filter((key) => key?.id && key?.remoteJid)
+            .map((key) => ({
+                remoteJid: String(key.remoteJid),
+                id: String(key.id),
+                fromMe: Boolean(key.fromMe),
+            }));
+        if (!payload.length) return { read: 0 };
+        try {
+            await entry.sock.readMessages(payload);
+            return { read: payload.length };
+        } catch (error) {
+            logger.warn("whatsapp", "readMessages failed", {
+                error: error?.message || String(error),
+                userId: String(userId),
+                count: payload.length,
+            });
+            return { read: 0, error: error?.message || String(error) };
+        }
+    }
+
+    /**
      * On-demand download of inbox media via the linked Baileys session.
      * Requires a connected session; CDN links may expire for very old messages.
      */
@@ -1002,8 +1352,13 @@ function createSessionManager(deps = {}) {
         sendReply,
         sendImage,
         sendReplyImage,
+        sendReplyDocument,
+        sendReplyAudio,
+        resolveWhatsAppRecipient,
+        readMessages,
         downloadInboxMedia,
         resyncHistory,
+        syncConversationHistory,
         restoreConnected,
     };
 }
@@ -1038,6 +1393,7 @@ async function defaultListConnected() {
 const sessions = createSessionManager({
     onInbound: (args) => require("../inbox/whatsappInbound").handleWhatsAppInbound(args),
     onSessionChange: (args) => require("../inbox/channelService").syncWhatsAppSession(args),
+    onMessageStatus: (args) => require("../inbox/inboxService").updateMessageStatusByExternalId(args),
 });
 
 module.exports = {
@@ -1050,7 +1406,12 @@ module.exports = {
     sendReply: (args) => sessions.sendReply(args),
     sendImage: (args) => sessions.sendImage(args),
     sendReplyImage: (args) => sessions.sendReplyImage(args),
+    sendReplyDocument: (args) => sessions.sendReplyDocument(args),
+    sendReplyAudio: (args) => sessions.sendReplyAudio(args),
+    resolveWhatsAppRecipient: (args) => sessions.resolveWhatsAppRecipient(args),
+    readMessages: (args) => sessions.readMessages(args),
     downloadInboxMedia: (args) => sessions.downloadInboxMedia(args),
     resyncHistory: (args) => sessions.resyncHistory(args),
+    syncConversationHistory: (args) => sessions.syncConversationHistory(args),
     restoreConnectedSessions: () => sessions.restoreConnected(),
 };

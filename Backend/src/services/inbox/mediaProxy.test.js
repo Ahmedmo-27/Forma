@@ -80,7 +80,7 @@ describe("mediaProxy waMedia refs", () => {
             ],
         };
         expect(publicAttachments(message)).toEqual([
-            { type: "voice", mimeType: "audio/ogg", name: null, url: "proxy", media: true, thumbnail: null },
+            { type: "voice", mimeType: "audio/ogg; codecs=opus", name: null, url: "proxy", media: true, thumbnail: null },
             { type: "location", mimeType: null, name: null, url: null, media: false, thumbnail: null },
         ]);
         expect(publicMessage(message).attachments[0].waMedia).toBeUndefined();
