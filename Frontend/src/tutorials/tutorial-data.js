@@ -23,7 +23,8 @@ const SALES_LEAD_ROLES = ['Sales Manager', 'Owner', 'General Manager'];
 const CLASS_ADMIN_ROLES = ['Sales Manager', 'Owner', 'General Manager'];
 const DROPIN_ROLES = ['Receptionist', 'Owner', 'General Manager', 'Sales Manager', 'Sales'];
 const COACH_ROLES = ['Coach', 'Head Coach'];
-const ASSIGN_ROLES = ['Owner', 'General Manager', 'Sales Manager', 'Head Coach'];
+const ASSIGN_ROLES = ['Owner', 'General Manager', 'Sales Manager', 'Head Coach', 'Accountant', 'Receptionist'];
+const TASKS_TAB_ROLES = ['Owner', 'General Manager', 'Sales Manager', 'Head Coach', 'Accountant', 'Receptionist', 'Sales', 'Coach'];
 const ASSIGNED_ROLES = ['Sales', 'Coach', 'Head Coach'];
 const ACCOUNTING_ROLES = ['Accountant', 'Owner', 'General Manager'];
 const CONTRACT_ROLES = ['Accountant', 'Owner', 'General Manager', 'Sales Manager', 'Sales'];
@@ -1098,8 +1099,8 @@ export const tutorialSections = [
       },
       {
         id: 'coach-attendance',
-        title: 'Peak attendance',
-        subtitle: 'When members usually arrive, so you can staff the floor',
+        title: 'Peak attendance (coaching)',
+        subtitle: 'Front-desk check-ins by hour to plan coach floor coverage',
         badge: 'Coaching',
         roles: ['Head Coach', 'Owner'],
         access: 'coach_attendance',
@@ -1107,8 +1108,8 @@ export const tutorialSections = [
         keywords: ['attendance', 'heatmap', 'busy hours', 'shifts', 'check-ins'],
         steps: [
           step(
-            'Attendance',
-            'This heatmap is front-desk check-ins for the period you pick (the last 8 weeks by default; choose a day, a week, or any range with the date selector), by weekday and hour. Switch between All, Regular gym and PT, and compare visits per member for gym and PT packages. Use it to plan coach shifts. A single member’s visits stay on that member’s check-in history.',
+            'Coach attendance heatmap',
+            'This page is for staffing the gym floor: front-desk check-ins by weekday and hour (default last 8 weeks). Split All, regular gym, and PT, and compare visits per member. For company-wide analytics without shift planning, use the Attendance report instead. One member’s visits stay on that member’s check-in history tab.',
             'report-header',
             '/coach/attendance',
           ),
@@ -1199,9 +1200,66 @@ export const tutorialSections = [
     title: 'Tasks',
     scenarios: [
       {
+        id: 'tasks-hub',
+        title: 'Tasks area overview',
+        subtitle: 'Assign work, filter members, or work your own queue',
+        badge: 'Tasks',
+        roles: TASKS_TAB_ROLES,
+        access: ['members', 'sales_members', 'coach_members', 'transfer', 'coach_transfer', 'my_transfers'],
+        feature: 'tasks',
+        keywords: ['tasks', 'overview', 'assign', 'my tasks', 'filter'],
+        steps: [
+          step(
+            'Tasks tab',
+            'The Tasks tab opens the assigner desk when you hand members out, or your own follow-up list when someone assigned work to you. Filter & Bulk Actions is a separate page for narrowing the member list first.',
+            'nav-tasks',
+            '/tasks',
+          ),
+          {
+            ...step(
+              'Assigner desk',
+              'Owners, managers, head coaches, accountants, and reception see the task sheet: counts at the top, member rows below, and buttons to assign sales or a coach.',
+              'assign-tasks-header',
+              '/tasks/assign',
+            ),
+            roles: ASSIGN_ROLES,
+            access: ['transfer', 'coach_transfer', 'members'],
+          },
+          {
+            ...step(
+              'Filter before you assign',
+              'Filter & Bulk Actions in the header opens the search page. Narrow the list, then continue with the members you ticked.',
+              'assign-filter-link',
+              '/tasks/assign',
+            ),
+            roles: ASSIGN_ROLES,
+            access: ['transfer', 'coach_transfer', 'members'],
+          },
+          {
+            ...step(
+              'My assigned work',
+              'Sales reps and coaches open My Tasks (or ?view=assigned) for members someone handed them. Mark done when the follow-up is finished.',
+              'my-tasks-header',
+              '/tasks/assigned',
+            ),
+            roles: ASSIGNED_ROLES,
+            access: ['sales_members', 'coach_members', 'my_transfers', 'members'],
+          },
+          {
+            ...step(
+              'Assign and receive',
+              'Head Coaches see both tabs on the assigner desk: Assign Tasks & Member Schedule for bulk handoffs, and My Assigned Tasks for their own queue.',
+              'tasks-view-tabs',
+              '/tasks/assign',
+            ),
+            roles: ['Head Coach'],
+          },
+        ],
+      },
+      {
         id: 'assign-tasks',
         title: 'Assign tasks',
-        subtitle: 'Hand members to sales or coaches and track what is still open',
+        subtitle: 'Hand members to sales or coaches. Management also lists Assign Coaches under Members.',
         badge: 'Tasks',
         roles: ASSIGN_ROLES,
         access: ['transfer', 'coach_transfer', 'members'],
@@ -1556,6 +1614,13 @@ export const tutorialSections = [
             '/owner/settings?tab=branding',
           ),
           step(
+            'Settings tabs',
+            'Branding, locale, WhatsApp, locations, billing, and plan usage each have their own tab along the top of this page.',
+            'settings-tabs',
+            '/owner/settings?tab=branding',
+            '[data-walkthrough="settings-header"]',
+          ),
+          step(
             'Brand',
             'The name, logo, and colors here are what staff see in the bar and on buttons.',
             'settings-brand',
@@ -1702,6 +1767,120 @@ export const tutorialSections = [
         ],
       },
       {
+        id: 'request-package',
+        title: 'Request a package or exception',
+        subtitle: 'Send standard or custom package terms for accounting approval',
+        badge: 'Members',
+        roles: ['Sales', 'Sales Manager', 'Receptionist'],
+        access: 'request_package',
+        feature: 'packages',
+        keywords: ['request package', 'exception', 'make exception', 'approval', 'deposit', 'installments'],
+        steps: [
+          memberStep(
+            'Request on Packages',
+            'On the member’s Packages tab, Request Package sends terms to Owner, GM, or Accountant. Upgrade is a separate button when a membership is already active.',
+            'package-actions',
+            'packages',
+          ),
+          {
+            ...memberStep(
+              'Open the request form',
+              'Pick a catalog plan, then set duration, price, payment mode, and payment method. Owner and GM assign directly; you submit for approval.',
+              'add-package-btn',
+              'packages',
+            ),
+            reveal: 'add-package',
+          },
+          {
+            ...memberStep(
+              'Make Exception',
+              'Turn on Make Exception when the price, duration, deposit, or installments differ from the catalog. Custom terms always go to the exception queue.',
+              'package-make-exception',
+              'packages',
+            ),
+            reveal: 'add-package',
+            fallback: '[data-walkthrough="add-package-form"]',
+          },
+          {
+            ...memberStep(
+              'Submit for approval',
+              'Confirm the terms and submit. The member keeps their current package until accounting approves.',
+              'add-package-form',
+              'packages',
+            ),
+            reveal: 'add-package',
+          },
+        ],
+      },
+      {
+        id: 'upgrade-package',
+        title: 'Upgrade a package',
+        subtitle: 'Replace the current membership with a different plan',
+        badge: 'Members',
+        roles: PACKAGE_REQUEST_ROLES,
+        access: 'member_profile',
+        feature: 'packages',
+        keywords: ['upgrade', 'change plan', 'replace package'],
+        steps: [
+          memberStep(
+            'Packages tab',
+            'Upgrade appears on the active package when a new plan should replace the current one. It is not the same as Add Package on a guest or expired member.',
+            'package-subtabs',
+            'packages',
+          ),
+          memberStep(
+            'Upgrade button',
+            'Refund returns money and closes the sale. Upgrade keeps billing history and swaps the plan. Sales and reception request; Owner, GM, and Accountant can apply it directly.',
+            'upgrade-package-btn',
+            'packages',
+          ),
+          {
+            ...memberStep(
+              'New plan terms',
+              'Pick the replacement package and adjust terms if your role allows. Upgrades start today unless accounting must approve first.',
+              'add-package-form',
+              'packages',
+            ),
+            reveal: 'upgrade-package',
+            fallback: '[data-walkthrough="upgrade-package-btn"]',
+          },
+        ],
+      },
+      {
+        id: 'refund-package',
+        title: 'Refund a package',
+        subtitle: 'Return money still left on the last sale and close that package',
+        badge: 'Members',
+        roles: ['Owner', 'Accountant', 'General Manager'],
+        access: 'refunds',
+        feature: 'accounting',
+        keywords: ['refund', 'money back', 'cancel sale'],
+        steps: [
+          memberStep(
+            'Open Packages',
+            'Refund sits next to Transfer and Cancel package. Cancel package ends access without returning money.',
+            'package-subtabs',
+            'packages',
+          ),
+          memberStep(
+            'Refund button',
+            'Refund applies to the last sale. Any amount cancels that package once; a smaller refund can return money still left without closing access until the full balance is refunded.',
+            'refund-package-btn',
+            'packages',
+          ),
+          {
+            ...memberStep(
+              'Amount and reason',
+              'Enter how much to return, up to the max refundable shown. Confirming updates the member’s status when the last package is fully refunded.',
+              'refund-package-form',
+              'packages',
+            ),
+            reveal: 'refund-package',
+            fallback: '[data-walkthrough="refund-package-btn"]',
+          },
+        ],
+      },
+      {
         id: 'payment-plans',
         title: 'Settle deposits and installments',
         subtitle: 'Record payments, extend due dates, adjust amounts, or terminate an open payment plan',
@@ -1841,12 +2020,15 @@ export const tutorialSections = [
             'member-tabs',
             'freeze',
           ),
-          memberStep(
-            'Hold and resume',
-            'Reception, sales, and the owner can freeze a package that still has freeze days. The dates show when the hold ends.',
-            'member-panel',
-            'freeze',
-          ),
+          {
+            ...memberStep(
+              'Freeze dates',
+              'Pick a start and end date while the member is active and freeze days remain. Freeze Member pauses the package until the hold ends.',
+              'member-freeze-form',
+              'freeze',
+            ),
+            fallback: '[data-walkthrough="member-panel"]',
+          },
         ],
       },
       {
@@ -1913,12 +2095,15 @@ export const tutorialSections = [
             'member-tabs',
             'invitations',
           ),
-          memberStep(
-            'Add a guest',
-            'Sales, reception, and the owner can add an invitation when the package still has invites left.',
-            'member-panel',
-            'invitations',
-          ),
+          {
+            ...memberStep(
+              'Add a guest',
+              'Enter the guest name and phone, optionally attach an ID scan, then record the invitation while slots remain on the package.',
+              'member-invite-form',
+              'invitations',
+            ),
+            fallback: '[data-walkthrough="member-panel"]',
+          },
         ],
       },
       {
@@ -1937,12 +2122,15 @@ export const tutorialSections = [
             'member-tabs',
             'alerts',
           ),
-          memberStep(
-            'Add or clear an alert',
-            'Reception and sales can write an alert, for example an unpaid balance or a medical note, and turn it off when it no longer applies.',
-            'member-panel',
-            'alerts',
-          ),
+          {
+            ...memberStep(
+              'Add or clear an alert',
+              'Write the message that should pop up when someone opens this profile or checks the member in. Dismiss clears an active alert.',
+              'member-alerts-form',
+              'alerts',
+            ),
+            fallback: '[data-walkthrough="member-panel"]',
+          },
         ],
       },
       {
@@ -1961,12 +2149,15 @@ export const tutorialSections = [
             'member-tabs',
             'files',
           ),
-          memberStep(
-            'What is on file',
-            'Open a file to review it. Accountants see the documents they need when checking a contract.',
-            'member-panel',
-            'files',
-          ),
+          {
+            ...memberStep(
+              'National ID',
+              'Accountants upload or replace the national ID file. Other roles can view what is already on file when their access allows.',
+              'member-files-upload',
+              'files',
+            ),
+            fallback: '[data-walkthrough="member-panel"]',
+          },
         ],
       },
       {
@@ -1985,12 +2176,15 @@ export const tutorialSections = [
             'member-tabs',
             'checkins',
           ),
-          memberStep(
-            'Visits and sessions',
-            'Front-desk check-ins and personal training sessions are listed with their times.',
-            'member-panel',
-            'checkins',
-          ),
+          {
+            ...memberStep(
+              'Visits and sessions',
+              'Switch between gym check-ins and private sessions. The summary strip shows totals for the member you have open.',
+              'member-checkins-panel',
+              'checkins',
+            ),
+            fallback: '[data-walkthrough="member-panel"]',
+          },
         ],
       },
       {
@@ -2009,12 +2203,15 @@ export const tutorialSections = [
             'member-tabs',
             'others',
           ),
-          memberStep(
-            'Who looked',
-            'Profile views show which staff opened this member. Coaches see the coaching side of that log.',
-            'member-panel',
-            'others',
-          ),
+          {
+            ...memberStep(
+              'Who looked',
+              'Profile views list staff who opened this member, filtered by role. Coaches see coach viewers only.',
+              'member-activity-views',
+              'others',
+            ),
+            fallback: '[data-walkthrough="member-panel"]',
+          },
         ],
       },
     ],
@@ -2268,15 +2465,20 @@ export const tutorialSections = [
       },
       {
         id: 'report-attendance',
-        title: 'Attendance',
-        subtitle: 'Check-ins by weekday and hour',
+        title: 'Attendance (reports)',
+        subtitle: 'Analytics heatmap of gym-wide busy hours',
         badge: 'Reports',
         roles: ANALYTICS_ROLES,
         feature: 'exec_analytics',
         keywords: ['attendance', 'busy hours', 'check-ins'],
         steps: [
-          step('Attendance report', 'This is when the gym is busy, not a single member’s visits.', 'report-header', '/reports/attendance'),
-          step('Weekday and hour', 'Use the heatmap to see which hours need more floor staff.', 'report-body', '/reports/attendance'),
+          step(
+            'Attendance report',
+            'This report is for owners and finance: when the whole gym is busy, not one member’s visits. Head Coaches use the coaching Attendance page when planning floor shifts.',
+            'report-header',
+            '/reports/attendance',
+          ),
+          step('Weekday and hour', 'Use the heatmap to spot peak hours and quiet periods across the branch.', 'report-body', '/reports/attendance'),
         ],
       },
       {

@@ -1,7 +1,10 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { EXPECTED_KEYS } from '../../../Backend/src/tests/roles/expectedAccess.js';
 import { REPORT_FEATURES as GUARD_REPORT_FEATURES } from '../lib/tenantGuards.js';
 import { featureKeys, guardForPath } from '../lib/canSeeRoute.js';
+import { canEnterRoute } from '../lib/routeAccess.js';
 import {
   REPORT_FEATURES,
   findTutorialScenario,
@@ -11,6 +14,9 @@ import {
   visibleSteps,
 } from './tutorial-data.js';
 import { buildFindSteps, SCENARIO_FIND } from './tutorial-find.js';
+import { scanRevealKeys, scanWalkthroughIds } from './walkthrough-target-scan.js';
+
+const FRONTEND_SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function allScenarios() {
   return tutorialSections.flatMap((section) => section.scenarios);
@@ -195,5 +201,110 @@ describe('tutorial find / locate steps', () => {
     const steps = visibleSteps(findTutorialScenario('getting-around'), user, () => true);
     expect(steps[0].title).toBe('Page tabs');
     expect(steps[0].findStep).toBeFalsy();
+  });
+
+  it('routes Head Coach assign-tasks through Management Assign Coaches', () => {
+    const steps = buildFindSteps('assign-tasks', { role: 'Head Coach' });
+    expect(steps[0].title).toBe('Open Management');
+    expect(steps.some((s) => s.target === 'mgmt-assign-coaches')).toBe(true);
+  });
+});
+
+describe('tutorial task assign guide gating', () => {
+  const assignGuard = guardForPath('/tasks/assign');
+  const filterGuard = guardForPath('/tasks/filter');
+  const hasFeature = () => true;
+
+  function rolesSeeingGuide(scenarioId) {
+    const scenario = findTutorialScenario(scenarioId);
+    const roles = [];
+    for (const role of Object.keys(EXPECTED_KEYS)) {
+      const user = { role, access: EXPECTED_KEYS[role] };
+      if (visibleSteps(scenario, user, hasFeature).length > 0) roles.push(role);
+    }
+    return roles.sort();
+  }
+
+  it('shows assign-tasks and task-filter to Accountant when route access allows', () => {
+    const accountant = { role: 'Accountant', access: EXPECTED_KEYS.Accountant };
+    expect(canEnterRoute(accountant, assignGuard)).toBe(true);
+    expect(canEnterRoute(accountant, filterGuard)).toBe(true);
+    expect(visibleSteps(findTutorialScenario('assign-tasks'), accountant, hasFeature).length).toBeGreaterThan(0);
+    expect(visibleSteps(findTutorialScenario('task-filter'), accountant, hasFeature).length).toBeGreaterThan(0);
+  });
+
+  it('matches assign-tasks visibility to roles that can open /tasks/assign', () => {
+    const seeing = rolesSeeingGuide('assign-tasks');
+    const expected = Object.keys(EXPECTED_KEYS).filter((role) => canEnterRoute(
+      { role, access: EXPECTED_KEYS[role] },
+      assignGuard,
+    )).sort();
+    expect(seeing).toEqual(expected);
+  });
+});
+
+const VIRTUAL_TARGETS = new Set([
+  'main',
+  'header',
+  'tab-nav',
+  'mobile-nav',
+  'help-btn',
+  'global-search',
+  'profile-menu',
+  'notif-bell',
+  'location-switcher',
+  'member-body',
+  'member-panel',
+  'staff-body',
+  'member-tabs',
+  'member-actions',
+  'management-board',
+  'reports-board',
+  'retail-tabs',
+  'report-header',
+  'report-body',
+]);
+
+describe('tutorial walkthrough target consistency', () => {
+  const declaredIds = scanWalkthroughIds(FRONTEND_SRC);
+  const revealKeys = scanRevealKeys(FRONTEND_SRC);
+
+  function allStepTargets() {
+    const targets = new Set();
+    for (const scenario of allScenarios()) {
+      for (const step of scenario.steps || []) {
+        if (step.target) targets.add(step.target);
+      }
+      for (const step of buildFindSteps(scenario.id, { role: 'Owner' })) {
+        if (step.target) targets.add(step.target);
+      }
+    }
+    return [...targets].sort();
+  }
+
+  it('declares a find path for every scenario including new package and tasks guides', () => {
+    for (const id of ['tasks-hub', 'request-package', 'upgrade-package', 'refund-package']) {
+      expect(SCENARIO_FIND[id], id).toBeTruthy();
+    }
+  });
+
+  it('maps each scenario step target to a walkthrough id in the app (or virtual chrome)', () => {
+    const missing = allStepTargets().filter((target) => {
+      if (VIRTUAL_TARGETS.has(target)) return false;
+      if (target.startsWith('nav-')) return false;
+      return !declaredIds.has(target);
+    });
+    expect(missing).toEqual([]);
+  });
+
+  it('wires every reveal key in tutorial data to a component hook', () => {
+    const used = new Set();
+    for (const scenario of allScenarios()) {
+      for (const step of scenario.steps || []) {
+        if (step.reveal) used.add(step.reveal);
+      }
+    }
+    const missing = [...used].filter((key) => !revealKeys.has(key)).sort();
+    expect(missing).toEqual([]);
   });
 });

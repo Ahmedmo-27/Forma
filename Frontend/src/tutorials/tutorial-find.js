@@ -157,7 +157,34 @@ export const SCENARIO_FIND = {
   },
   'create-coach': { kind: 'management', card: 'Create Coach Account', target: 'mgmt-create-coach', section: 'Team & Staff' },
 
-  'assign-tasks': { kind: 'tab', tab: 'Tasks' },
+  'tasks-hub': { kind: 'tab', tab: 'Tasks' },
+  'assign-tasks': {
+    kind: 'tab',
+    tab: 'Tasks',
+    byRole: {
+      Owner: {
+        kind: 'management',
+        card: 'Assign Coaches',
+        target: 'mgmt-assign-coaches',
+        section: 'Members',
+        extraDescription: 'Under Members, Assign Coaches opens the same task desk as the Tasks tab.',
+      },
+      'General Manager': {
+        kind: 'management',
+        card: 'Assign Coaches',
+        target: 'mgmt-assign-coaches',
+        section: 'Members',
+        extraDescription: 'Under Members, Assign Coaches opens the same task desk as the Tasks tab.',
+      },
+      'Head Coach': {
+        kind: 'management',
+        card: 'Assign Coaches',
+        target: 'mgmt-assign-coaches',
+        section: 'Members',
+        extraDescription: 'Under Members, Assign Coaches opens the same task desk as the Tasks tab.',
+      },
+    },
+  },
   'my-tasks': { kind: 'tab', tab: 'Tasks' },
   'task-filter': { kind: 'tab', tab: 'Tasks' },
 
@@ -208,6 +235,9 @@ export const SCENARIO_FIND = {
   'member-personal': { kind: 'tab', tab: 'Members', extraDescription: 'Open a member, then use the Personal tab.' },
   'member-packages': { kind: 'tab', tab: 'Members', extraDescription: 'Open a member, then use the Packages tab.' },
   'payment-plans': { kind: 'tab', tab: 'Members', extraDescription: 'Open a member with an open deposit or installment plan, then use Packages.' },
+  'request-package': { kind: 'tab', tab: 'Members', extraDescription: 'Open a member, then use Packages to request a plan or exception.' },
+  'upgrade-package': { kind: 'tab', tab: 'Members', extraDescription: 'Open a member Packages tab to upgrade the active plan.' },
+  'refund-package': { kind: 'tab', tab: 'Members', extraDescription: 'Open a member Packages tab to refund the last sale.' },
   'cancel-package': { kind: 'tab', tab: 'Members', extraDescription: 'Open a member Packages tab to cancel a plan.' },
   'transfer-package': { kind: 'tab', tab: 'Members', extraDescription: 'Open a member Packages tab to transfer a plan.' },
   'private-sessions': { kind: 'tab', tab: 'Members', extraDescription: 'Open a member, then use Private sessions when coaching is on.' },

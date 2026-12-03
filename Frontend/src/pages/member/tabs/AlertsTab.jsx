@@ -49,7 +49,7 @@ export default function AlertsTab({ member, user, onRefresh }) {
 
       {/* ── Add new alert ──────────────────────────────────────────── */}
       {canAdd && (
-        <Card>
+        <Card data-walkthrough="member-alerts-form">
           <CardHeader title={t('Add Alert')} />
           <p style={{ fontSize: 12, color: 'var(--t4)', marginBottom: 12 }}>
             {t("This alert will pop up for anyone who opens this member's profile or checks them in.")}

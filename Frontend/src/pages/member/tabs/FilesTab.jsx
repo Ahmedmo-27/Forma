@@ -75,7 +75,7 @@ export default function FilesTab({ member, user, onRefresh }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
 
       {/* ── National ID ────────────────────────────────────────────── */}
-      <Card>
+      <Card data-walkthrough="member-files-upload">
         <CardHeader title={t('National ID')}>
           {isAccountant && (
             <>

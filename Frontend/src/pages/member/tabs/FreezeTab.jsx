@@ -69,14 +69,14 @@ export default function FreezeTab({ member, user, onRefresh }) {
         </div>
 
         {canFreeze && isActive && remaining > 0 && (
-          <>
+          <div data-walkthrough="member-freeze-form">
             <div className="grid-2">
               <Input label={t('Start Date')} type="date" value={startDate} onChange={e => setStart(e.target.value)} />
               <Input label={t('End Date')}   type="date" value={endDate}   onChange={e => setEnd(e.target.value)} />
             </div>
             {reqDays > 0 && <p style={{ fontSize: 12, color: 'var(--t3)', marginBottom: 12 }}>{rich(t('This will use {used} of {remaining} remaining days.'), { used: <strong>{reqDays}</strong>, remaining })}</p>}
             <Btn onClick={handleFreeze} disabled={loading || !startDate || !endDate}>{loading ? <Spinner size="sm" /> : t('Freeze Member')}</Btn>
-          </>
+          </div>
         )}
         {isFrozen    && <Alert type="info">{t('Member is frozen. Check them in to end the freeze early.')}</Alert>}
         {canFreeze && !isActive && !isFrozen && <Alert type="warning">{t('Cannot freeze — status is {status}.', { status: STATUS_WORDS[member.status] ? t(STATUS_WORDS[member.status]) : member.status })}</Alert>}

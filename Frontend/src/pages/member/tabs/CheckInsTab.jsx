@@ -9,7 +9,7 @@ export default function CheckInsTab({ checkIns = [], ptSessions = [], stats, mem
   const [tab, setTab] = useState('gym'); // 'gym' | 'pt'
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div data-walkthrough="member-checkins-panel" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
 
       {/* Sub-tabs */}
       <div style={{ display: 'flex', borderBottom: '1px solid var(--border)' }}>

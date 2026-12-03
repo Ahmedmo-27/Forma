@@ -31,7 +31,7 @@ export default function OthersTab({ profileViews = [], member, user }) {
       )}
 
       {/* Profile views — filtered by role type */}
-      <Card noPad>
+      <Card noPad data-walkthrough="member-activity-views">
         <CardHeader title={t('Profile Views ({count})', { count: filteredViews.length })} />
 
         {!filteredViews.length ? (

@@ -91,7 +91,7 @@ export default function InvitationsTab({ member, user, onRefresh }) {
         {!canAdd ? <p style={{ fontSize: 13, color: 'var(--t3)' }}>{t('No permission to add invitations.')}</p>
           : allowed === 0 ? <p style={{ fontSize: 13, color: 'var(--t3)' }}>{t('Package has no invitation slots.')}</p>
           : remaining <= 0 ? <p style={{ fontSize: 13, color: 'var(--t3)' }}>{allowed === 1 ? t('All {count} slot used.', { count: allowed }) : t('All {count} slots used.', { count: allowed })}</p>
-          : <>
+          : <div data-walkthrough="member-invite-form">
               <div className="grid-2-form" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 12px' }}>
                 <Input label={t('Invited Name *')} value={name}  onChange={e => setName(e.target.value)}  placeholder={t('Full name')} />
                 <Input label={t('Phone *')}        value={phone} onChange={e => setPhone(e.target.value)} placeholder={t('Mobile number')} />
@@ -115,7 +115,7 @@ export default function InvitationsTab({ member, user, onRefresh }) {
                 {file && <p style={{ fontSize: 11, color: 'var(--t4)', marginTop: 3 }}>{t('Selected:')} <bdi>{file.name}</bdi> ({t('{size} KB', { size: (file.size/1024).toFixed(0) })})</p>}
               </div>
               <Btn size="sm" onClick={handleSubmit} disabled={loading}>{loading ? <Spinner size="sm" /> : t('Record Invitation')}</Btn>
-            </>
+            </div>
         }
       </Card>
 
