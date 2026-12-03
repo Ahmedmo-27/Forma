@@ -83,7 +83,7 @@ function harness(extra = {}) {
         loadBaileys: async () => ({
             makeWASocket: () => sock,
             DisconnectReason: { loggedOut: 401, badSession: 500, forbidden: 403, connectionReplaced: 440, restartRequired: 515 },
-            fetchLatestBaileysVersion: async () => ({ version: [2, 3000, 1] }),
+            fetchLatestWaWebVersion: async () => ({ version: [2, 3000, 1056491763] }),
             makeCacheableSignalKeyStore: (keys) => keys,
             Browsers: { macOS: (name) => ["Mac OS", name, "14.4.1"] },
             logger: { level: "silent", child() { return this; }, trace() {}, debug() {}, info() {}, warn() {}, error() {} },

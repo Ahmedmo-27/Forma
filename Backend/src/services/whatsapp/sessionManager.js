@@ -51,7 +51,9 @@ async function defaultLoadBaileys() {
     return {
         makeWASocket: baileys.default,
         DisconnectReason: baileys.DisconnectReason,
-        fetchLatestBaileysVersion: baileys.fetchLatestBaileysVersion,
+        // Live WA Web revision from web.whatsapp.com/sw.js — stays current
+        // when WhatsApp raises its minimum client version between Baileys releases.
+        fetchLatestWaWebVersion: baileys.fetchLatestWaWebVersion,
         makeCacheableSignalKeyStore: baileys.makeCacheableSignalKeyStore,
         Browsers: baileys.Browsers,
         logger: createLogger({ level: "error" }),
@@ -89,6 +91,11 @@ function createSessionManager(deps = {}) {
     const typingDelayMs = deps.typingDelayMs ?? (minGapMs === 0 ? 0 : 1200);
     const connectTimeoutMs = deps.connectTimeoutMs ?? 35000;
     const sendTimeoutMs = deps.sendTimeoutMs ?? 60000;
+    // Cap the live version lookup so a slow/blocked fetch cannot delay the
+    // post-scan restart (515) long enough for the phone to reject the link.
+    const versionLookupTimeoutMs = deps.versionLookupTimeoutMs ?? 8000;
+    let cachedWaVersion = Array.isArray(deps.cachedWaVersion) ? deps.cachedWaVersion : null;
+    let versionLookup = null;
     // Inbox replies answer a person who just wrote to us, so they use a short
     // floor instead of the bulk-send gap. Still non-zero to avoid burst sending.
     const replyGapMs = deps.replyGapMs ?? (process.env.WHATSAPP_REPLY_GAP_MS ? Number(process.env.WHATSAPP_REPLY_GAP_MS) : 3000);
@@ -146,6 +153,44 @@ function createSessionManager(deps = {}) {
         }
     }
 
+    async function resolveWaWebVersion(baileys) {
+        if (Array.isArray(cachedWaVersion)) return cachedWaVersion;
+        if (typeof baileys.fetchLatestWaWebVersion !== "function") return undefined;
+        if (!versionLookup) {
+            versionLookup = (async () => {
+                let timer = null;
+                try {
+                    const result = await Promise.race([
+                        Promise.resolve()
+                            .then(() => baileys.fetchLatestWaWebVersion())
+                            .finally(() => {
+                                if (timer) clearTimeout(timer);
+                            }),
+                        new Promise((resolve) => {
+                            timer = setTimeout(() => resolve({ timedOut: true }), versionLookupTimeoutMs);
+                        }),
+                    ]);
+                    if (Array.isArray(result?.version) && result.version.length >= 3) {
+                        cachedWaVersion = result.version;
+                        return cachedWaVersion;
+                    }
+                    if (result?.timedOut) {
+                        logger.warn("whatsapp", "WhatsApp version lookup timed out; using bundled version");
+                    }
+                } catch (error) {
+                    logger.warn("whatsapp", "WhatsApp version lookup failed; using bundled version", {
+                        error: error.message,
+                    });
+                } finally {
+                    if (timer) clearTimeout(timer);
+                    versionLookup = null;
+                }
+                return undefined;
+            })();
+        }
+        return versionLookup;
+    }
+
     async function openSocket(entry, attempt) {
         if (entry.reconnectTimer) {
             clearTimeout(entry.reconnectTimer);
@@ -201,10 +246,12 @@ function createSessionManager(deps = {}) {
 
         const baileys = await loadBaileys();
         entry.disconnect = baileys.DisconnectReason;
-        // Use the version shipped with this Baileys build. Fetching master on
-        // every reconnect delays the post-scan restart long enough for the
-        // phone to reject the link. "Chrome" is required: any other name is
-        // sent as an unknown client and WhatsApp refuses the QR.
+        // Prefer a live WhatsApp Web revision (cached for the process) so we
+        // survive WA minimum-version cutoffs without waiting for a Baileys
+        // release. Lookup is timed out; failures fall back to the bundled
+        // default. "Chrome" is required: any other name is sent as an unknown
+        // client and WhatsApp refuses the QR.
+        const version = await resolveWaWebVersion(baileys);
         const sock = baileys.makeWASocket({
             auth: {
                 creds: entry.auth.state.creds,
@@ -216,6 +263,7 @@ function createSessionManager(deps = {}) {
             syncFullHistory: false,
             // GHSA-qvv5-jq5g-4cgg: do not auto-apply history sync payloads.
             shouldSyncHistoryMessage: () => false,
+            ...(version ? { version } : {}),
         });
         if (entry.generation !== generation || entry.userStopped) {
             try { sock.ev?.removeAllListeners?.(); } catch { /* superseded */ }

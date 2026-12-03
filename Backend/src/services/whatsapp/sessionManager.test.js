@@ -21,6 +21,7 @@ function harness() {
     const persistStatus = vi.fn(async () => {});
     const macOS = vi.fn((name) => ["Mac OS", name, "14.4.1"]);
     const makeWASocket = vi.fn(() => sock);
+    const fetchLatestWaWebVersion = vi.fn(async () => ({ version: [2, 3000, 1056491763] }));
     let authLoads = 0;
     const manager = createSessionManager({
         loadBaileys: async () => ({
@@ -32,7 +33,7 @@ function harness() {
                 connectionReplaced: 440,
                 restartRequired: 515,
             },
-            fetchLatestBaileysVersion: async () => ({ version: [2, 3000, 1] }),
+            fetchLatestWaWebVersion,
             makeCacheableSignalKeyStore: (keys) => keys,
             Browsers: { macOS },
             logger: {
@@ -68,6 +69,7 @@ function harness() {
         persistStatus,
         macOS,
         makeWASocket,
+        fetchLatestWaWebVersion,
         authLoads: () => authLoads,
         markStored: () => { stored = true; },
     };
@@ -154,12 +156,14 @@ describe("WhatsApp session manager", () => {
     });
 
     it("identifies the linked device as Chrome and reuses that login after a scan", async () => {
-        const { manager, handlers, macOS, makeWASocket, authLoads } = harness();
+        const { manager, handlers, macOS, makeWASocket, fetchLatestWaWebVersion, authLoads } = harness();
         await manager.start({ tenantId: "t1", userId: "u1" });
         expect(macOS).toHaveBeenCalledWith("Chrome");
+        expect(fetchLatestWaWebVersion).toHaveBeenCalledTimes(1);
         expect(makeWASocket).toHaveBeenCalledWith(expect.objectContaining({
             syncFullHistory: false,
             shouldSyncHistoryMessage: expect.any(Function),
+            version: [2, 3000, 1056491763],
         }));
         expect(makeWASocket.mock.calls[0][0].shouldSyncHistoryMessage()).toBe(false);
 
@@ -169,6 +173,44 @@ describe("WhatsApp session manager", () => {
         });
         await vi.waitFor(() => expect(macOS).toHaveBeenCalledTimes(2));
         expect(authLoads()).toBe(1);
+        // Post-scan restart must reuse the cached version — no second network hop.
+        expect(fetchLatestWaWebVersion).toHaveBeenCalledTimes(1);
+        expect(makeWASocket.mock.calls[1][0].version).toEqual([2, 3000, 1056491763]);
+    });
+
+    it("falls back to the bundled WhatsApp version when the live lookup times out", async () => {
+        const handlers = {};
+        const sock = {
+            user: { id: "201001234567:17@s.whatsapp.net" },
+            ev: { on: (event, fn) => { handlers[event] = fn; } },
+            end: vi.fn(),
+        };
+        const makeWASocket = vi.fn(() => sock);
+        const manager = createSessionManager({
+            loadBaileys: async () => ({
+                makeWASocket,
+                DisconnectReason: { restartRequired: 515 },
+                fetchLatestWaWebVersion: async () => new Promise(() => {}),
+                makeCacheableSignalKeyStore: (keys) => keys,
+                Browsers: { macOS: (name) => ["Mac OS", name, "14.4.1"] },
+                logger: { level: "silent", child() { return this; }, trace() {}, debug() {}, info() {}, warn() {}, error() {} },
+            }),
+            useAuthState: async () => ({
+                state: { creds: {}, keys: { get: async () => ({}), set: async () => {} } },
+                saveCreds: async () => {},
+            }),
+            persistStatus: async () => {},
+            clearAuth: async () => {},
+            hasCreds: async () => false,
+            sleep: async () => {},
+            versionLookupTimeoutMs: 5,
+            minGapMs: 0,
+        });
+
+        await manager.start({ tenantId: "t1", userId: "u1" });
+        expect(makeWASocket).toHaveBeenCalledWith(expect.not.objectContaining({
+            version: expect.anything(),
+        }));
     });
 
     it("logout unlinks the socket and clears stored auth", async () => {
@@ -210,7 +252,7 @@ describe("WhatsApp session manager", () => {
             loadBaileys: async () => ({
                 makeWASocket: () => sock,
                 DisconnectReason: { loggedOut: 401, badSession: 500, forbidden: 403, connectionReplaced: 440, restartRequired: 515 },
-                fetchLatestBaileysVersion: async () => ({ version: [2, 3000, 1] }),
+                fetchLatestWaWebVersion: async () => ({ version: [2, 3000, 1056491763] }),
                 makeCacheableSignalKeyStore: (keys) => keys,
                 Browsers: { macOS: (name) => ["Mac OS", name, "14.4.1"] },
                 logger: { level: "silent", child() { return this; }, trace() {}, debug() {}, info() {}, warn() {}, error() {} },
@@ -228,6 +270,7 @@ describe("WhatsApp session manager", () => {
                 clock += ms;
             },
             random: () => 0.5,
+            cachedWaVersion: [2, 3000, 1056491763],
             minGapMs: 20000,
             maxGapMs: 40000,
             batchPauseEvery: 2,
