@@ -9,6 +9,7 @@ import Layout from '../components/Layout';
 import { PageHeader, Card, StatCard, Table, Badge, FilterTabs, Btn, EmptyState, SearchInput, Avatar, Pagination, PageSizeFilter } from '../components/ui';
 import { getAllMembers } from '../api/endpoints';
 import AddMemberModal from '../components/AddMemberModal';
+import ExportExcelButton from '../components/ExportExcelButton';
 import { formatSystemId } from '../lib/systemId';
 import { packageDurationLabel } from '../lib/packageDuration';
 import { useI18n } from '../i18n/useI18n';
@@ -91,6 +92,15 @@ export default function Members() {
     <Layout>
       <PageHeader walkthrough="members-header" title={t('Members')}>
         <SearchInput value={search} onChange={setSearch} placeholder={t('Name, phone, ID…')} width={210} />
+        <ExportExcelButton
+          resource="members"
+          params={{
+            status: filter !== 'all' ? filter : undefined,
+            search: debouncedSearch || undefined,
+            sortBy: 'createdAt',
+            sortDir: sortNewest ? -1 : 1,
+          }}
+        />
         {canAdd && <Btn size="sm" onClick={() => setShowAdd(true)}>+ {t('Add Person')}</Btn>}
       </PageHeader>
 

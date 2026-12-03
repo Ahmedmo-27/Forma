@@ -272,6 +272,8 @@ export const assignPackage       = (id, data) =>
   api.post(`/members/${id}/package`, data);
 export const updateMemberSubscription = (memberId, subscriptionId, data) =>
   api.patch(`/members/${memberId}/subscriptions/${subscriptionId}`, data);
+export const reviewMemberSubscription = (memberId, subscriptionId, data) =>
+  api.post(`/members/${memberId}/subscriptions/${subscriptionId}/review`, data);
 export const extendMemberDeposit = (memberId, subscriptionId, data) =>
   api.post(`/members/${memberId}/subscriptions/${subscriptionId}/deposit/extend`, data);
 export const settleMemberDeposit = (memberId, subscriptionId, data) =>
@@ -300,6 +302,15 @@ export const updatePackageExceptionStatus = (id, status, reviewNote) =>
 
 // ── Accounting / Contracts ────────────────────────────────────────────────────
 export const getContracts = (params) => api.get('/accounting/contracts', { params });
+
+// ── Owner Excel exports ───────────────────────────────────────────────────────
+export const listExportResources = () => api.get('/exports');
+export const exportResource = (resource, params = {}) =>
+  api.get(`/exports/${encodeURIComponent(resource)}`, {
+    params,
+    responseType: 'blob',
+    timeout: 120000,
+  });
 
 // ── Sales Requests ────────────────────────────────────────────────────────────
 export const getRequests         = (params) => api.get('/requests', { params });

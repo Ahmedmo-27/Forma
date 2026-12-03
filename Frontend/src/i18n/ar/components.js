@@ -255,6 +255,8 @@ const AR = {
   'completed': 'مكتمل',
   'in_progress': 'قيد التنفيذ',
   'rejected': 'مرفوض',
+  'under_review': 'قيد المراجعة',
+  'denied': 'مرفوض',
   'No options available': 'لا توجد خيارات متاحة',
   'Type to search…': 'اكتب للبحث…',
   'No matches': 'لا توجد نتائج مطابقة',

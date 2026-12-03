@@ -118,6 +118,13 @@ const AR = {
   'Show extra member fields (phone, member ID, sales, etc.) on Check In and Attendance tables': 'إظهار حقول أعضاء إضافية (الهاتف، معرّف العضو، المبيعات، وغيرها) في جداول تسجيل الحضور والحضور',
   'Bypass package approval': 'تجاوز موافقة الباقة',
   'Assign packages to members without accountant review. Locked off for sales by default.': 'تعيين الباقات للأعضاء دون مراجعة المحاسب. معطّل للمبيعات بشكل افتراضي.',
+  'Create packages': 'إنشاء الباقات',
+  'Add new membership packages to the catalog. On for every role except Retail; revoke on the access page if needed.': 'إضافة باقات عضوية جديدة إلى الكتالوج. مفعّل لكل الأدوار ما عدا التجزئة؛ يمكن إلغاؤه من صفحة الصلاحيات عند الحاجة.',
+  'Update packages': 'تعديل الباقات',
+  'Edit existing membership packages. Managers only by default; grant on the access page for others.': 'تعديل باقات العضوية الحالية. للمديرين فقط افتراضياً؛ امنحها من صفحة الصلاحيات للآخرين.',
+  'Delete packages': 'حذف الباقات',
+  'Deactivate membership packages. Managers only by default; grant on the access page for others.': 'إيقاف باقات العضوية. للمديرين فقط افتراضياً؛ امنحها من صفحة الصلاحيات للآخرين.',
+  'Open the packages catalog and related class tools': 'فتح كتالوج الباقات وأدوات الحصص المرتبطة',
   'Created Tasks History': 'سجل المهام المُنشأة',
   'All task batches created and assigned to staff members.': 'كل دفعات المهام التي أُنشئت وأُسندت إلى الموظفين.',
   'Task': 'المهمة',
@@ -145,6 +152,7 @@ const AR = {
   'Member #{id} assigned successfully!': 'تم إسناد العضو #{id} بنجاح!',
   'No members to export': 'لا يوجد أعضاء للتصدير',
   'Exported {count} rows to Excel': 'تم تصدير {count} صف إلى Excel',
+  'Exported {count} rows across {files} files': 'تم تصدير {count} صف عبر {files} ملفات',
 
   // ── Filter Members ──
   'Filter Members': 'فلترة الأعضاء',

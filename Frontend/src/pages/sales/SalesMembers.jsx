@@ -6,6 +6,7 @@ import usePageTitle from '../../hooks/usePageTitle';
 import useDebounce from '../../hooks/useDebounce';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, StatCard, Table, Badge, FilterTabs, Btn, EmptyState, SearchInput, Avatar, CAIRO_ZONE, Pagination, Select, PageSizeFilter } from '../../components/ui';
+import ExportExcelButton from '../../components/ExportExcelButton';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { formatSystemId } from '../../lib/systemId';
@@ -97,6 +98,18 @@ export default function SalesMembers() {
     <Layout>
       <PageHeader walkthrough="sales-members-header" title={t('Members')}>
         <SearchInput value={search} onChange={setSearch} placeholder={t('Name, phone, ID…')} width={200} />
+        <ExportExcelButton
+          resource="members"
+          params={{
+            status: filter !== 'all' ? filter : undefined,
+            search: debouncedSearch || undefined,
+            sortBy: 'createdAt',
+            sortDir: sortNewest ? -1 : 1,
+            transferred: extra === 'transferred' ? 'true' : undefined,
+            recent: extra === 'recent' ? 'true' : undefined,
+            expiringSoon: extra === 'expiring' ? 'true' : undefined,
+          }}
+        />
         <span data-walkthrough="add-guest-btn">
           <Btn size="sm" onClick={() => setShowAdd(true)}>{t('+ Add Guest')}</Btn>
         </span>

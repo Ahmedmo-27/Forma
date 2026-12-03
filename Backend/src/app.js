@@ -51,6 +51,7 @@ const taskRoutes = require("./routes/taskRoutes");
 const locationRoutes = require("./routes/locationRoutes");
 const maintenanceRoutes = require("./routes/maintenanceRoutes");
 const retailRoutes = require("./routes/retailRoutes");
+const exportRoutes = require("./routes/exportRoutes");
 const storageService = require("./services/storageService");
 const Tenant = require("./models/Tenant");
 const { runAsPlatform } = require("./context/tenantContext");
@@ -119,7 +120,14 @@ app.use(cors({
         "sentry-trace",
         "baggage",
     ],
-    exposedHeaders: ["X-Request-Id"],
+    exposedHeaders: [
+        "X-Request-Id",
+        "X-Export-Rows",
+        "X-Export-Total",
+        "X-Export-Part",
+        "X-Export-Has-More",
+        "Content-Disposition",
+    ],
     credentials: true,
     maxAge: 86400,
 }));
@@ -194,6 +202,7 @@ app.use("/api/tasks", taskRoutes);
 app.use("/api/locations", locationRoutes);
 app.use("/api/maintenance", maintenanceRoutes);
 app.use("/api/retail", retailRoutes);
+app.use("/api/exports", exportRoutes);
 
 const uploadReadLimiter = rateLimit(withRateLimitStore({
     windowMs: UPLOAD_READ_WINDOW_MS,

@@ -1,0 +1,492 @@
+const Member = require("../../models/Member");
+const User = require("../../models/User");
+const Sale = require("../../models/Sale");
+const SalesRepRequest = require("../../models/SalesRepRequest");
+const PackageExceptionRequest = require("../../models/PackageExceptionRequest");
+const { buildMemberListFilter } = require("../../utils/memberFilters");
+const { redactMemberForViewer } = require("../../utils/memberPrivacy");
+const { filterUsersByLocationScope, memberIdsMatchingLocationFilter } = require("../../utils/locationScope");
+const { findStaffInTenant, withMembershipContext } = require("../../utils/staffMembership");
+const { formatUserResponse } = require("../../utils/userAbilities");
+const { resolveContractMeta } = require("../../controllers/contractController");
+const { resolveSubscriptionPackage } = require("../../utils/packageSnapshot");
+const { isForfeitedCancellation } = require("../../utils/subscriptionUtils");
+const {
+    CAIRO_ZONE,
+    subscriptionSalePrice,
+    zonedMidnightUtc,
+    addLocalDays,
+    cairoDayBounds,
+} = require("../../utils/revenueUtils");
+const { EXPORT_MAX_ROWS } = require("./workbook");
+const inboxService = require("../inbox/inboxService");
+const {
+    locationFilterFor,
+    resolveLocationId,
+    assertId,
+} = require("../retailService");
+const mongoose = require("mongoose");
+
+const oid = (id) => new mongoose.Types.ObjectId(String(id));
+
+const MEMBER_EXPORT_SELECT =
+    "systemId memberId name phones status gender source assignedSales current_couch subscriptions createdAt";
+
+function systemIdLabel(value) {
+    if (value == null || value === "") return "";
+    const raw = String(value).trim();
+    if (/^s\d+$/i.test(raw)) return `S${raw.slice(1)}`;
+    if (/^\d+$/.test(raw)) return `S${raw}`;
+    return raw;
+}
+
+function phoneOf(member) {
+    const phones = member?.phones;
+    if (phones == null || phones === "hidden") return "";
+    if (Array.isArray(phones)) return phones.filter(Boolean).join(", ");
+    return String(phones);
+}
+
+function personName(value) {
+    if (!value) return "";
+    if (typeof value === "object") return value.name || "";
+    return "";
+}
+
+function latestSubscription(member) {
+    const list = member?.subscriptions;
+    if (!Array.isArray(list) || !list.length) return null;
+    return list[list.length - 1];
+}
+
+function packageName(member) {
+    const sub = latestSubscription(member);
+    if (!sub) return "";
+    const pkg = resolveSubscriptionPackage(sub) || sub.package;
+    if (!pkg) return "";
+    return typeof pkg === "object" ? (pkg.name || "") : "";
+}
+
+function isoDate(value) {
+    if (!value) return "";
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return "";
+    try {
+        return new Intl.DateTimeFormat("en-CA", { timeZone: CAIRO_ZONE }).format(d);
+    } catch {
+        return d.toISOString().slice(0, 10);
+    }
+}
+
+function isoDateTime(value) {
+    if (!value) return "";
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toISOString();
+}
+
+function inDateRange(date, dateFrom, dateTo, timeZone = CAIRO_ZONE) {
+    const d = new Date(date);
+    if (Number.isNaN(d.getTime())) return false;
+    if (dateFrom) {
+        const start = zonedMidnightUtc(dateFrom, timeZone);
+        if (d < start) return false;
+    }
+    if (dateTo) {
+        const nextDay = zonedMidnightUtc(addLocalDays(dateTo, 1), timeZone);
+        if (d >= nextDay) return false;
+    }
+    return true;
+}
+
+function memberListQuery(req) {
+    return {
+        status: req.query.status,
+        search: req.query.search,
+        assignedSales: req.query.assignedSales,
+        subscribedToday: req.query.subscribedToday,
+        transferred: req.query.transferred,
+        recent: req.query.recent,
+        expiringSoon: req.query.expiringSoon,
+        currentCouch: req.query.currentCouch,
+        dateFrom: req.query.dateFrom,
+        dateTo: req.query.dateTo,
+        dateField: req.query.dateField,
+        packageId: req.query.packageId,
+        gender: req.query.gender,
+        transferType: req.query.transferType,
+        source: req.query.source,
+        activityType: req.query.activityType || req.query.type,
+        locationFilter: req.locationFilter,
+    };
+}
+
+/** Slice an in-memory row list for one export part. */
+function pageRows(allRows, { offset = 0, limit = EXPORT_MAX_ROWS } = {}) {
+    const total = allRows.length;
+    const rows = allRows.slice(offset, offset + limit);
+    return { rows, total };
+}
+
+async function fetchMembers(req, { offset = 0, limit = EXPORT_MAX_ROWS } = {}) {
+    const filter = buildMemberListFilter(memberListQuery(req));
+    const [total, members] = await Promise.all([
+        Member.countDocuments(filter),
+        Member.find(filter)
+            .select(MEMBER_EXPORT_SELECT)
+            .populate("subscriptions.package", "name duration activityType categoryId")
+            .populate("assignedSales", "name role")
+            .populate("current_couch", "name role")
+            .sort({ createdAt: -1, _id: -1 })
+            .skip(offset)
+            .limit(limit)
+            .lean(),
+    ]);
+
+    const rows = members.map((raw) => {
+        const member = redactMemberForViewer(raw, req.user);
+        const sub = latestSubscription(member);
+        return {
+            name: member.name || "",
+            memberId: member.memberId ?? "",
+            systemId: systemIdLabel(member.systemId),
+            phone: phoneOf(member),
+            status: member.status || "",
+            salesman: personName(member.assignedSales),
+            coach: personName(member.current_couch),
+            package: packageName(member),
+            startDate: isoDate(sub?.startDate),
+            endDate: isoDate(sub?.endDate),
+            source: member.source || "",
+            gender: member.gender || "",
+            joined: isoDate(member.createdAt),
+        };
+    });
+    return { rows, total };
+}
+
+const MEMBER_COLUMNS = [
+    { key: "name", label: "Name", width: 22 },
+    { key: "memberId", label: "Member ID", width: 12 },
+    { key: "systemId", label: "System ID", width: 12 },
+    { key: "phone", label: "Phone", width: 16 },
+    { key: "status", label: "Status", width: 12 },
+    { key: "salesman", label: "Salesman", width: 18 },
+    { key: "coach", label: "Coach", width: 18 },
+    { key: "package", label: "Package", width: 18 },
+    { key: "startDate", label: "Start date", width: 12 },
+    { key: "endDate", label: "End date", width: 12 },
+    { key: "source", label: "Source", width: 14 },
+    { key: "gender", label: "Gender", width: 10 },
+    { key: "joined", label: "Joined", width: 12 },
+];
+
+async function fetchStaff(req, page = {}) {
+    const usersRaw = await findStaffInTenant(req.user.tenantId, {}, {
+        select: "name email role mobile_number createdAt allowedLocationIds canAccessAllLocations tenantId memberships",
+        sort: { name: 1 },
+        lean: true,
+    });
+    const users = usersRaw
+        .map((u) => withMembershipContext(u, req.user.tenantId))
+        .filter(Boolean);
+    const scoped = filterUsersByLocationScope(users, req.tenant, req.locationScope)
+        .map((u) => formatUserResponse(u));
+
+    const allRows = scoped.map((u) => ({
+        name: u.name || "",
+        email: u.email || "",
+        role: u.role || "",
+        phone: u.mobile_number || "",
+        createdAt: isoDate(u.createdAt),
+    }));
+    return pageRows(allRows, page);
+}
+
+const STAFF_COLUMNS = [
+    { key: "name", label: "Name", width: 22 },
+    { key: "email", label: "Email", width: 28 },
+    { key: "role", label: "Role", width: 16 },
+    { key: "phone", label: "Phone", width: 16 },
+    { key: "createdAt", label: "Joined", width: 12 },
+];
+
+async function fetchContracts(req, page = {}) {
+    const timeZone = req.tenant?.settings?.locale?.timezone || CAIRO_ZONE;
+    const { dateFrom, dateTo } = req.query;
+    const FINANCE_ROLES = ["Accountant", "Owner", "General Manager", "Sales Manager"];
+    const PACKAGE_FIELDS = "name duration activityType categoryId price freezeLimitDays invitationLimit renewalDiscountPercent hasException description";
+
+    const memberFilter = {
+        "subscriptions.0": { $exists: true },
+        ...(req.locationFilter || {}),
+    };
+
+    const [members, acceptedRequests, financeUsers] = await Promise.all([
+        Member.find(memberFilter)
+            .populate("subscriptions.package", PACKAGE_FIELDS)
+            .populate("subscriptions.createdBy", "name email role")
+            .populate("subscriptions.approvedBy", "name email role")
+            .populate("subscriptions.salesManager", "name email role"),
+        PackageExceptionRequest.find({ status: "accepted" })
+            .populate("proposedBy", "name email role")
+            .populate("reviewedBy", "name email role"),
+        User.find({ role: { $in: FINANCE_ROLES } }).select("_id"),
+    ]);
+
+    const financeUserIds = new Set(financeUsers.map((u) => u._id.toString()));
+    const allRows = [];
+
+    for (const member of members) {
+        for (const sub of member.subscriptions || []) {
+            const meta = resolveContractMeta(sub, member._id, acceptedRequests, financeUserIds, timeZone);
+            if (!meta) continue;
+            const addedAt = sub.createdAt ?? sub.startDate;
+            if (!inDateRange(addedAt, dateFrom, dateTo, timeZone)) continue;
+
+            const purchasedPkg = resolveSubscriptionPackage(sub);
+            const refundAmount = Number(sub.refundAmount) || 0;
+            allRows.push({
+                memberName: member.name || "",
+                systemId: systemIdLabel(member.systemId),
+                memberId: member.memberId ?? "",
+                package: purchasedPkg?.name || "",
+                startDate: isoDate(sub.startDate),
+                endDate: isoDate(sub.endDate),
+                pricePaid: Number(sub.pricePaid) || 0,
+                refundAmount,
+                netPaid: subscriptionSalePrice(sub),
+                refunded: Boolean(sub.refunded) || refundAmount > 0 ? "Yes" : "No",
+                cancelled: isForfeitedCancellation(sub) ? "Yes" : "No",
+                salesManager: personName(meta.salesManager),
+                approvedBy: personName(meta.approvedBy),
+                source: meta.source || "",
+                createdAt: isoDate(addedAt),
+            });
+        }
+    }
+
+    allRows.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    return pageRows(allRows, page);
+}
+
+const CONTRACT_COLUMNS = [
+    { key: "memberName", label: "Member", width: 22 },
+    { key: "systemId", label: "System ID", width: 12 },
+    { key: "memberId", label: "Member ID", width: 12 },
+    { key: "package", label: "Package", width: 18 },
+    { key: "startDate", label: "Start date", width: 12 },
+    { key: "endDate", label: "End date", width: 12 },
+    { key: "pricePaid", label: "Price paid", width: 12 },
+    { key: "refundAmount", label: "Refund", width: 10 },
+    { key: "netPaid", label: "Net paid", width: 12 },
+    { key: "refunded", label: "Refunded", width: 10 },
+    { key: "cancelled", label: "Cancelled", width: 10 },
+    { key: "salesManager", label: "Sales manager", width: 18 },
+    { key: "approvedBy", label: "Approved by", width: 18 },
+    { key: "source", label: "Source", width: 16 },
+    { key: "createdAt", label: "Created", width: 12 },
+];
+
+async function fetchRequests(req, { offset = 0, limit = EXPORT_MAX_ROWS } = {}) {
+    const filter = {};
+    if (req.query.status && req.query.status !== "all") {
+        if (req.query.status === "resolved") filter.status = { $ne: "pending" };
+        else filter.status = req.query.status;
+    }
+    if (req.query.requestedBy) filter.requestedBy = req.query.requestedBy;
+
+    const scopedMemberIds = await memberIdsMatchingLocationFilter(req.locationFilter, Member);
+    if (scopedMemberIds) filter.member = { $in: scopedMemberIds };
+
+    const [total, requests] = await Promise.all([
+        SalesRepRequest.countDocuments(filter),
+        SalesRepRequest.find(filter)
+            .populate("member", "name systemId")
+            .populate("requestedBy", "name email")
+            .sort({ createdAt: -1 })
+            .skip(offset)
+            .limit(limit)
+            .lean(),
+    ]);
+
+    const rows = requests.map((r) => ({
+        member: r.member?.name || "",
+        systemId: systemIdLabel(r.member?.systemId),
+        requestedBy: r.requestedBy?.name || "",
+        status: r.status || "",
+        createdAt: isoDateTime(r.createdAt),
+        updatedAt: isoDateTime(r.updatedAt),
+    }));
+    return { rows, total };
+}
+
+const REQUEST_COLUMNS = [
+    { key: "member", label: "Member", width: 22 },
+    { key: "systemId", label: "System ID", width: 12 },
+    { key: "requestedBy", label: "Requested by", width: 18 },
+    { key: "status", label: "Status", width: 12 },
+    { key: "createdAt", label: "Created", width: 20 },
+    { key: "updatedAt", label: "Updated", width: 20 },
+];
+
+async function fetchRetailSales(req, { offset = 0, limit = EXPORT_MAX_ROWS } = {}) {
+    const filter = locationFilterFor(req);
+    if (req.locationScope?.mode === "one" || req.query.locationId) {
+        filter.locationId = oid(await resolveLocationId(req));
+    }
+    if (req.query.dateFrom || req.query.dateTo) {
+        const { start, end } = cairoDayBounds(req.query.dateFrom, req.query.dateTo);
+        filter.createdAt = { $gte: start, $lte: end };
+    }
+    if (req.query.vendorId) {
+        assertId(req.query.vendorId, "vendor id");
+        filter["items.vendorId"] = oid(req.query.vendorId);
+    }
+    if (req.query.memberId) {
+        assertId(req.query.memberId, "member id");
+        filter.memberId = oid(req.query.memberId);
+    }
+    if (req.query.status) filter.status = String(req.query.status);
+    if (req.query.receipt && /^\d+$/.test(String(req.query.receipt))) {
+        filter.receiptNumber = Number(req.query.receipt);
+    }
+
+    const [total, sales] = await Promise.all([
+        Sale.countDocuments(filter),
+        Sale.find(filter)
+            .sort({ createdAt: -1 })
+            .skip(offset)
+            .limit(limit)
+            .populate("cashier", "name username")
+            .lean(),
+    ]);
+
+    const rows = sales.map((sale) => ({
+        receipt: sale.receiptNumber ?? "",
+        createdAt: isoDateTime(sale.createdAt),
+        items: (sale.items || []).map((i) => `${i.qty}× ${i.name}`).join(", "),
+        total: Number(sale.total) || 0,
+        paymentMethod: sale.paymentMethod || "",
+        member: sale.memberName || "Walk-in",
+        status: sale.status || "",
+        cashier: sale.cashier?.name || "",
+        note: sale.note || "",
+    }));
+    return { rows, total };
+}
+
+const RETAIL_SALES_COLUMNS = [
+    { key: "receipt", label: "Receipt", width: 10 },
+    { key: "createdAt", label: "Time", width: 20 },
+    { key: "items", label: "Items", width: 36 },
+    { key: "total", label: "Total", width: 12 },
+    { key: "paymentMethod", label: "Payment", width: 12 },
+    { key: "member", label: "Member", width: 18 },
+    { key: "status", label: "Status", width: 16 },
+    { key: "cashier", label: "Cashier", width: 16 },
+    { key: "note", label: "Note", width: 24 },
+];
+
+function inboxFilters(query = {}) {
+    const filters = {};
+    if (query.channelType) filters.channelType = String(query.channelType);
+    if (query.channelId) filters.channelId = String(query.channelId);
+    if (query.status) filters.status = String(query.status);
+    if (query.assignedTo) filters.assignedTo = String(query.assignedTo);
+    if (query.unread === "true") filters.unread = true;
+    if (typeof query.search === "string" && query.search.trim()) {
+        filters.search = query.search.trim().slice(0, 80);
+    }
+    return filters;
+}
+
+async function fetchInboxConversations(req, { offset = 0, limit = EXPORT_MAX_ROWS } = {}) {
+    const { total, items } = await inboxService.listConversations({
+        filters: inboxFilters(req.query),
+        userId: req.user.id,
+        skip: offset,
+        limit,
+    });
+
+    const rows = items.map((c) => ({
+        contactName: c.contactName || "",
+        contactExternalId: c.contactExternalId || "",
+        channelType: c.channelType || "",
+        status: c.status || "",
+        assignedTo: c.assignedTo?.name || "",
+        member: c.memberId?.name || "",
+        unreadCount: Number(c.unreadCount) || 0,
+        lastMessageText: c.lastMessageText || "",
+        lastMessageAt: isoDateTime(c.lastMessageAt),
+    }));
+    return { rows, total };
+}
+
+const INBOX_COLUMNS = [
+    { key: "contactName", label: "Contact", width: 22 },
+    { key: "contactExternalId", label: "External ID", width: 18 },
+    { key: "channelType", label: "Channel", width: 12 },
+    { key: "status", label: "Status", width: 12 },
+    { key: "assignedTo", label: "Assigned to", width: 18 },
+    { key: "member", label: "Member", width: 18 },
+    { key: "unreadCount", label: "Unread", width: 10 },
+    { key: "lastMessageText", label: "Last message", width: 36 },
+    { key: "lastMessageAt", label: "Last activity", width: 20 },
+];
+
+/** @type {Record<string, { sheetName: string, filename: string, columns: object[], fetchRows: (req: any, page?: { offset?: number, limit?: number }) => Promise<{ rows: object[], total: number }> }>} */
+const RESOURCES = {
+    members: {
+        sheetName: "Members",
+        filename: "forma-members.xlsx",
+        columns: MEMBER_COLUMNS,
+        fetchRows: fetchMembers,
+    },
+    staff: {
+        sheetName: "Staff",
+        filename: "forma-staff.xlsx",
+        columns: STAFF_COLUMNS,
+        fetchRows: fetchStaff,
+    },
+    contracts: {
+        sheetName: "Contracts",
+        filename: "forma-contracts.xlsx",
+        columns: CONTRACT_COLUMNS,
+        fetchRows: fetchContracts,
+    },
+    requests: {
+        sheetName: "Requests",
+        filename: "forma-requests.xlsx",
+        columns: REQUEST_COLUMNS,
+        fetchRows: fetchRequests,
+    },
+    "retail-sales": {
+        sheetName: "Retail Sales",
+        filename: "forma-retail-sales.xlsx",
+        columns: RETAIL_SALES_COLUMNS,
+        fetchRows: fetchRetailSales,
+    },
+    "inbox-conversations": {
+        sheetName: "Inbox",
+        filename: "forma-inbox.xlsx",
+        columns: INBOX_COLUMNS,
+        fetchRows: fetchInboxConversations,
+    },
+};
+
+function listResources() {
+    return Object.keys(RESOURCES);
+}
+
+function getResource(key) {
+    return RESOURCES[key] || null;
+}
+
+module.exports = {
+    RESOURCES,
+    listResources,
+    getResource,
+    EXPORT_MAX_ROWS,
+    pageRows,
+};

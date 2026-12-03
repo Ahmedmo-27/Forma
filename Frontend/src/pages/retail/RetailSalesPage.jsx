@@ -6,6 +6,7 @@ import usePageTitle from '../../hooks/usePageTitle';
 import { useAuth } from '../../context/AuthContext';
 import { hasAccess } from '../../lib/access';
 import { getRetailSales, refundRetailSale } from '../../api/endpoints';
+import ExportExcelButton from '../../components/ExportExcelButton';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { tr } from '../../i18n/translate';
@@ -100,7 +101,22 @@ export default function RetailSalesPage() {
   const refundable = selected && selected.status !== 'refunded';
 
   return (
-    <RetailLayout title={t('Sales')} branch={branch}>
+    <RetailLayout
+      title={t('Sales')}
+      branch={branch}
+      actions={(
+        <ExportExcelButton
+          resource="retail-sales"
+          disabled={!branchId}
+          params={{
+            locationId: branchId || undefined,
+            dateFrom: dateFrom || undefined,
+            dateTo: dateTo || undefined,
+            receipt: /^\d+$/.test(receiptQuery.trim()) ? receiptQuery.trim() : undefined,
+          }}
+        />
+      )}
+    >
       {!branchId && <EmptyState icon={Receipt} message={t('Select a branch')} sub={t('Sales are recorded per branch.')} />}
       {branchId && (
         <div data-walkthrough="retail-sales-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>

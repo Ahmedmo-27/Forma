@@ -8,6 +8,7 @@ import usePageTitle from '../../hooks/usePageTitle';
 import useDebounce from '../../hooks/useDebounce';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import { getAllMembers, getSalesUsers } from '../../api/endpoints';
+import ExportExcelButton from '../../components/ExportExcelButton';
 import { Download, X } from 'lucide-react';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
@@ -119,6 +120,20 @@ export default function ImportedMembers() {
         backLabel={t('Reports')}
       >
         <SearchInput value={search} onChange={setSearch} placeholder={t('Search name or phone…')} width={220} />
+        <ExportExcelButton
+          resource="members"
+          params={{
+            source: 'data entry',
+            search: debouncedSearch || undefined,
+            status: status !== 'all' ? status : undefined,
+            assignedSales: salesMan !== 'all' ? salesMan : undefined,
+            dateFrom: dateFrom || undefined,
+            dateTo: dateTo || undefined,
+            dateField: 'createdAt',
+            sortBy: 'createdAt',
+            sortDir: -1,
+          }}
+        />
       </PageHeader>
 
       <div className="page-wrap" data-walkthrough="imported-board" style={{ paddingTop: 20, paddingBottom: 40 }}>

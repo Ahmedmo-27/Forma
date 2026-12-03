@@ -7,6 +7,7 @@ import usePageTitle from '../../hooks/usePageTitle';
 import { getAllMembers, getSalesUsers, getCoachTeam } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
+import ExportExcelButton from '../../components/ExportExcelButton';
 import { Users } from 'lucide-react';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
@@ -148,7 +149,23 @@ export default function GuestMembers() {
         title={t('Guest Members')}
         backTo="/reports"
         backLabel={t('Reports')}
-      />
+      >
+        <ExportExcelButton
+          resource="members"
+          params={(() => {
+            const p = buildGuestReportApiParams({
+              salesMan,
+              fromDate,
+              toDate,
+              trainerName,
+              source,
+            });
+            delete p.page;
+            delete p.limit;
+            return p;
+          })()}
+        />
+      </PageHeader>
 
       <div className="page-wrap" data-walkthrough="guests-board" style={{ paddingTop: 20, paddingBottom: 40 }}>
 

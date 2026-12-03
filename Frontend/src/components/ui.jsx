@@ -183,6 +183,8 @@ const BADGE_LABELS = {
   cancelled: tr('cancelled'),
   in_progress: tr('in_progress'),
   rejected: tr('rejected'),
+  under_review: tr('under_review'),
+  denied: tr('denied'),
 };
 const BADGE_MAP = {
   active:   { bg: 'var(--green-bg)',  color: 'var(--green)',  border: 'var(--green-bd)',  dot: '#22c55e' },
@@ -197,6 +199,8 @@ const BADGE_MAP = {
   cancelled: { bg: 'var(--red-bg)',    color: 'var(--red)',    border: 'var(--red-bd)',    dot: '#ef4444' },
   in_progress: { bg: 'var(--sky-bg)',  color: 'var(--sky)',  border: 'var(--sky-bd)',  dot: '#38bdf8' },
   rejected: { bg: 'var(--red-bg)',    color: 'var(--red)',    border: 'var(--red-bd)',    dot: '#ef4444' },
+  under_review: { bg: 'var(--amber-bg)', color: 'var(--amber)', border: 'var(--amber-bd)', dot: '#f59e0b' },
+  denied: { bg: 'var(--red-bg)', color: 'var(--red)', border: 'var(--red-bd)', dot: '#ef4444' },
 };
 export function Badge({ status }) {
   const { t } = useI18n();
