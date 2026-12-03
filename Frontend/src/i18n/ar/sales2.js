@@ -305,6 +305,7 @@ const AR = {
   'Could not load draft': 'تعذر تحميل المسودة',
   'Import finished': 'اكتمل الاستيراد',
   'Could not save changes': 'تعذر حفظ التغييرات',
+  'Rebuilt rows for this section': 'تمت إعادة بناء صفوف هذا القسم',
   'Import started': 'بدأ الاستيراد',
   'Could not confirm import': 'تعذر تأكيد الاستيراد',
   'Import': 'استيراد',
