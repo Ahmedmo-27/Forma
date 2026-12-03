@@ -24,6 +24,7 @@ async function importStaffUser({
     email,
     phone,
     role: rawRole,
+    locationIds = [],
     createdBy,
 }) {
     const normalizedEmail = normalizeEmail(email);
@@ -64,13 +65,16 @@ async function importStaffUser({
     });
 
     const locationDefaults = defaultLocationFieldsForRole(role);
+    const hasExplicitLocs = Array.isArray(locationIds) && locationIds.filter(Boolean).length > 0;
+    const canAll = Boolean(locationDefaults.canAccessAllLocations);
+    const resolvedLocIds = canAll
+        ? []
+        : (hasExplicitLocs ? locationIds.filter(Boolean) : (locationDefaults.allowedLocationIds || []));
     const homeMembership = membershipShape({
         tenantId,
         role,
-        canAccessAllLocations: Boolean(locationDefaults.canAccessAllLocations),
-        allowedLocationIds: locationDefaults.canAccessAllLocations
-            ? []
-            : (locationDefaults.allowedLocationIds || []),
+        canAccessAllLocations: canAll,
+        allowedLocationIds: resolvedLocIds,
     });
 
     const user = await User.create({
@@ -81,10 +85,8 @@ async function importStaffUser({
         role,
         mobile_number: mobile,
         phoneKey,
-        canAccessAllLocations: Boolean(locationDefaults.canAccessAllLocations),
-        allowedLocationIds: locationDefaults.canAccessAllLocations
-            ? []
-            : (locationDefaults.allowedLocationIds || []),
+        canAccessAllLocations: canAll,
+        allowedLocationIds: resolvedLocIds,
         memberships: [homeMembership],
     });
 

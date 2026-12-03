@@ -8,6 +8,7 @@ const ROLES = [
     "amount",
     "branch",
     "salesman",
+    "coach",
     "gender",
     "source",
     "email",
@@ -39,7 +40,8 @@ const HEADER_ALIASES = {
     offer: ["offer", "package", "plan", "subscription", "desc", "description", "notes", "الباقة", "الاوردر", "العرض", "الوصف"],
     amount: ["amount", "price", "paid", "total", "value", "money", "المبلغ", "السعر", "القيمة", "مدفوع"],
     branch: ["branch", "location", "club", "gym", "site", "فرع", "الفرع", "المكان"],
-    salesman: ["sales", "salesman", "seller", "rep", "مندوب", "البيع"],
+    salesman: ["sales", "salesman", "seller", "rep", "assigned sales", "sales rep", "مندوب", "البيع"],
+    coach: ["coach", "trainer", "pt", "assigned coach", "personal trainer", "كوتش", "مدرب", "الكوتش"],
     gender: ["gender", "sex", "النوع", "الجنس"],
     source: ["source", "المصدر"],
     email: ["email", "e-mail", "mail", "ايميل", "بريد"],
@@ -195,6 +197,7 @@ function scoreColumn(values, header, knownBranches = []) {
     if (uniqueRatio(values) < 0.4 && nameR > 0.3 && offerR < 0.2) scores.branch += 0.2;
 
     scores.salesman = headerScore(header, "salesman");
+    scores.coach = headerScore(header, "coach");
     scores.gender = headerScore(header, "gender")
         + ratio(values, (v) => /^(male|female|m|f|ذكر|انثى|أنثى)$/i.test(String(v).trim())) * 0.7;
     scores.source = headerScore(header, "source");

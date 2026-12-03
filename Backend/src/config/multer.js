@@ -142,6 +142,38 @@ const uploadSpreadsheet = (req, res, next) => {
     });
 };
 
+const MIGRATION_TABLE_FIELDS = [
+    { name: "locations", maxCount: 1 },
+    { name: "staff", maxCount: 1 },
+    { name: "packages", maxCount: 1 },
+    { name: "classes", maxCount: 1 },
+    { name: "products", maxCount: 1 },
+    { name: "members", maxCount: 1 },
+    { name: "contracts", maxCount: 1 },
+    { name: "dropins", maxCount: 1 },
+    { name: "retail_sales", maxCount: 1 },
+];
+
+const uploadMigrationTables = (req, res, next) => {
+    const tenant = getTenantContext();
+    spreadsheetUpload.fields(MIGRATION_TABLE_FIELDS)(req, res, (err) => {
+        const proceed = async () => {
+            if (err) return handleUploadError(err, res, { maxMb: 5 });
+            const filesObj = req.files || {};
+            const allFiles = Object.values(filesObj).flat().filter(Boolean);
+            if (!allFiles.length) return next();
+            try {
+                await Promise.all(allFiles.map((file) => prepareUpload(file, "spreadsheet")));
+                return next();
+            } catch (error) {
+                return handleUploadError(error, res, { maxMb: 5 });
+            }
+        };
+        if (tenant?.tenantId) return runWithTenant(tenant, () => { void proceed(); });
+        void proceed();
+    });
+};
+
 module.exports = {
     upload,
     photoUpload,
@@ -149,5 +181,6 @@ module.exports = {
     uploadSinglePhoto,
     uploadLogo,
     uploadSpreadsheet,
+    uploadMigrationTables,
     handleUploadError,
 };

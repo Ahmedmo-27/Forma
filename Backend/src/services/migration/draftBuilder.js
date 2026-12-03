@@ -127,6 +127,7 @@ function buildDraftFromSheet({
         const branchRaw = cellAt(rawRow, effectiveMap, "branch");
         const dateRaw = cellAt(rawRow, effectiveMap, "date");
         const salesmanRaw = cellAt(rawRow, effectiveMap, "salesman");
+        const coachRaw = cellAt(rawRow, effectiveMap, "coach");
 
         // Skip totally empty rows
         if ([nameRaw, phoneRaw, offerRaw, amountRaw].every((v) => v == null || v === "")) {
@@ -237,6 +238,7 @@ function buildDraftFromSheet({
             branchKey: branchText ? (normalizeBranchKey(branchText) || branchText.toLowerCase()) : "",
             date: dateIso,
             salesman: salesmanRaw == null ? "" : String(salesmanRaw).trim(),
+            coach: coachRaw == null ? "" : String(coachRaw).trim(),
             packageKey: pkgKey,
             paymentMethod: offer.paymentMethod || "cash",
         });
@@ -288,5 +290,6 @@ module.exports = {
     recomputeRowStatus,
     normalizeBranchKey,
     fuzzyMatchLocation,
+    matchExistingPackage,
     parseRowDate,
 };

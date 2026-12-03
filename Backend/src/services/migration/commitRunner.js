@@ -22,6 +22,7 @@ const { calcEndDate, formatPackageDuration } = require("../../utils/packageDurat
 const { normalizeMigrationPhone } = require("./phoneNormalize");
 const { namesSoftMatch } = require("./namesSoftMatch");
 const { resolveSalesUserByLabel } = require("./resolveSalesUserByLabel");
+const { resolveCoachUserByLabel } = require("./resolveCoachUserByLabel");
 const { importStaffUser } = require("./importStaffUser");
 const { remainingCapacity } = require("../planLimitService");
 const { writeAudit } = require("../../utils/audit");
@@ -189,6 +190,7 @@ async function findMemberByPhoneKey(phoneKey) {
 }
 
 async function resolveRowAssignee(row, fallbackAssigneeId, salesmanCache, jobFields, sectionId) {
+    if (row.salesmanId) return String(row.salesmanId);
     if (row.salesman) {
         const resolved = await resolveSalesUserByLabel(row.salesman, { cache: salesmanCache });
         if (resolved) return resolved;
@@ -205,8 +207,26 @@ async function resolveRowAssignee(row, fallbackAssigneeId, salesmanCache, jobFie
     return fallbackAssigneeId || null;
 }
 
+async function resolveRowCoach(row, coachCache, jobFields, sectionId) {
+    if (row.coachId) return String(row.coachId);
+    if (row.coach) {
+        const resolved = await resolveCoachUserByLabel(row.coach, { cache: coachCache });
+        if (resolved) return resolved;
+        if (jobFields.rowErrors.length < MAX_STORED_ERRORS) {
+            jobFields.rowErrors.push({
+                line: row.line,
+                name: row.name,
+                phone: row.phone,
+                sectionId,
+                reason: `Coach "${row.coach}" not matched; left unassigned`,
+            });
+        }
+    }
+    return null;
+}
+
 async function upsertMember({
-    row, assigneeId, locationObjectId, userId, capacity, counters, jobFields, sectionId,
+    row, assigneeId, coachId = null, locationObjectId, userId, capacity, counters, jobFields, sectionId,
     allowEmptyPhone = false,
 }) {
     const phoneInfo = normalizeMigrationPhone(row.phone || row.phoneKey);
@@ -232,6 +252,11 @@ async function upsertMember({
             let dirty = false;
             if (!member.assignedSales && assigneeId) {
                 member.assignedSales = assigneeId;
+                dirty = true;
+            }
+            if (!member.current_couch && coachId) {
+                member.current_couch = coachId;
+                member.couch_subscription_status = "active";
                 dirty = true;
             }
             if (locationObjectId && !member.locationId) {
@@ -267,6 +292,8 @@ async function upsertMember({
             : /^(female|f|انثى|أنثى)$/i.test(row.gender || "") ? "female"
                 : undefined,
         assignedSales: assigneeId || null,
+        current_couch: coachId || null,
+        couch_subscription_status: coachId ? "active" : null,
         locationId: locationObjectId || null,
         locationIds: locationObjectId ? [locationObjectId] : [],
         createdBy: userId,
@@ -313,14 +340,16 @@ function paymentMethodFromRow(row) {
 }
 
 async function attachSubscription(member, {
-    packageId, row, assigneeId, userId, counters, capacity, locationObjectId,
+    packageId, row, assigneeId, coachId = null, userId, counters, capacity, locationObjectId,
 }) {
     const pkg = await Package.findById(packageId);
     if (!pkg) return;
 
-    const start = row.date ? new Date(row.date) : new Date();
+    const start = row.startDate || row.date ? new Date(row.startDate || row.date) : new Date();
     if (Number.isNaN(start.getTime())) start.setTime(Date.now());
     let endDate = row.endDate ? new Date(row.endDate) : calcEndDate(start, pkg.duration);
+    if (Number.isNaN(endDate.getTime())) endDate = calcEndDate(start, pkg.duration);
+    const isExpired = endDate.getTime() < Date.now();
     const snapshot = buildPackageSnapshot(pkg);
     const method = paymentMethodFromRow(row);
     const amount = Number(row.amount != null ? row.amount : pkg.price) || 0;
@@ -410,8 +439,15 @@ async function attachSubscription(member, {
         member.barcode = generateBarcode(member.memberId);
     }
     member.isMember = true;
-    member.status = "active";
+    const hasActiveExisting = (member.subscriptions || []).some(
+        (s) => s.subscriptionStatus === "active" && (!s.endDate || new Date(s.endDate).getTime() >= Date.now())
+    );
+    member.status = (!isExpired || hasActiveExisting) ? "active" : "expired";
     if (assigneeId) member.assignedSales = assigneeId;
+    if (coachId) {
+        member.current_couch = coachId;
+        member.couch_subscription_status = isExpired && !hasActiveExisting ? "expired" : "active";
+    }
 
     const subDoc = {
         subscriptionId,
@@ -422,7 +458,7 @@ async function attachSubscription(member, {
         pricePaid,
         discountPercent: 0,
         sessionsUsed: 0,
-        subscriptionStatus: "active",
+        subscriptionStatus: isExpired ? "expired" : "active",
         reviewStatus: "accepted",
         isRenewal: false,
         isUpgrade: false,
@@ -564,7 +600,7 @@ async function upsertProductAtLocation({
 async function processSection(section, ctx) {
     const {
         assigneeId, userId, capacity, counters, jobFields,
-        locationByKey, packageByKey, fallbackLocation, salesmanCache,
+        locationByKey, packageByKey, fallbackLocation, salesmanCache, coachCache,
         jobId, sectionOrdinal, startRowIndex = 0,
     } = ctx;
     const sectionId = section.id;
@@ -639,11 +675,13 @@ async function processSection(section, ctx) {
             }
             jobFields.processedRows += 1;
             try {
+                const staffLocId = await resolveLocationForRow(row, locationByKey, fallbackLocation);
                 const result = await importStaffUser({
                     name: row.name,
                     email: row.email,
                     phone: row.phone,
                     role: row.role,
+                    locationIds: staffLocId ? [staffLocId] : [],
                     createdBy: userId,
                 });
                 if (result.skipped) {
@@ -879,6 +917,9 @@ async function processSection(section, ctx) {
         const rowAssignee = await resolveRowAssignee(
             row, assigneeId, salesmanCache, jobFields, sectionId
         );
+        const rowCoach = await resolveRowCoach(
+            row, coachCache, jobFields, sectionId
+        );
 
         try {
             const kind = section.entityType === "dropins" ? "dropin"
@@ -888,14 +929,14 @@ async function processSection(section, ctx) {
 
             if (kind === "dropin") {
                 const member = await upsertMember({
-                    row, assigneeId: rowAssignee, locationObjectId, userId, capacity, counters, jobFields, sectionId,
+                    row, assigneeId: rowAssignee, coachId: rowCoach, locationObjectId, userId, capacity, counters, jobFields, sectionId,
                 });
                 await createDropInRow(member, {
                     row, locationObjectId, userId, counters, jobFields, sectionId,
                 });
             } else if (kind === "membership" || kind === "session_pack" || kind === "deposit") {
                 const member = await upsertMember({
-                    row, assigneeId: rowAssignee, locationObjectId, userId, capacity, counters, jobFields, sectionId,
+                    row, assigneeId: rowAssignee, coachId: rowCoach, locationObjectId, userId, capacity, counters, jobFields, sectionId,
                 });
                 if (!member) {
                     await markRowApplied(jobId, sectionId, row.line);
@@ -917,6 +958,7 @@ async function processSection(section, ctx) {
                         packageId: pkgId,
                         row: { ...row, offerKind: kind === "deposit" ? "deposit" : row.offerKind },
                         assigneeId: rowAssignee,
+                        coachId: rowCoach,
                         userId,
                         counters,
                         capacity,
@@ -925,7 +967,7 @@ async function processSection(section, ctx) {
                 }
             } else {
                 const member = await upsertMember({
-                    row, assigneeId: rowAssignee, locationObjectId, userId, capacity, counters, jobFields, sectionId,
+                    row, assigneeId: rowAssignee, coachId: rowCoach, locationObjectId, userId, capacity, counters, jobFields, sectionId,
                 });
                 if (!member) jobFields.skippedCount += 1;
             }
@@ -1011,6 +1053,7 @@ async function runMigrationJob(jobId, draftId, tenantId, { resume = false } = {}
             const locationByKey = new Map();
             const packageByKey = new Map();
             const salesmanCache = new Map();
+            const coachCache = new Map();
 
             const startSection = resume ? (job.sectionIndex || 0) : 0;
 
@@ -1039,6 +1082,7 @@ async function runMigrationJob(jobId, draftId, tenantId, { resume = false } = {}
                     packageByKey,
                     fallbackLocation,
                     salesmanCache,
+                    coachCache,
                     jobId,
                     draftId: draft._id,
                     sectionOrdinal: si,

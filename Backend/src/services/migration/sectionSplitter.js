@@ -167,10 +167,13 @@ function prepareBlock(block) {
     };
 }
 
-function splitWorkbookSections(sheets) {
+function splitWorkbookSections(sheets, { allowStackedSplit = true } = {}) {
     const sections = [];
     for (const sheet of sheets || []) {
-        const blocks = splitSheetIntoBlocks(sheet.matrix || []);
+        const cleaned = trimMatrix(sheet.matrix || []);
+        const blocks = allowStackedSplit
+            ? splitSheetIntoBlocks(cleaned)
+            : (cleaned.length ? [{ startRow: 0, endRow: cleaned.length - 1, matrix: cleaned }] : []);
         const multi = blocks.length > 1;
         blocks.forEach((block, blockIndex) => {
             const prepared = prepareBlock(block);

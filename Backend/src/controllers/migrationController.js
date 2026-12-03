@@ -8,6 +8,7 @@ const {
     rebuildSection,
     recomputeSectionStatus,
     recomputeRowStatus,
+    validateStaffAssigneesForSections,
     summarizeRows,
 } = require("../services/migration/sectionDraftBuilder");
 const { normalizeMigrationPhone } = require("../services/migration/phoneNormalize");
@@ -16,7 +17,8 @@ const {
     packageKeyFromParsed,
     suggestPackageName,
 } = require("../services/migration/offerParser");
-const { ENTITY_TYPES } = require("../services/migration/entityRegistry");
+const { ENTITY_TYPES, COMMIT_ORDER } = require("../services/migration/entityRegistry");
+const { buildTemplateWorkbookBuffer } = require("../services/migration/templateGenerator");
 const {
     presentMigrationJob,
     startMigrationJob,
@@ -151,6 +153,12 @@ function patchSectionRows(section, rowPatches) {
             current.branchKey = current.branch.toLowerCase().replace(/\s+/g, " ");
         }
         if (patch.date != null) current.date = patch.date || null;
+        if (patch.endDate != null) current.endDate = patch.endDate || null;
+        if (patch.paymentMethod != null) current.paymentMethod = String(patch.paymentMethod).toLowerCase();
+        if (patch.salesman != null) current.salesman = String(patch.salesman).trim();
+        if (patch.salesmanId !== undefined) current.salesmanId = patch.salesmanId || null;
+        if (patch.coach != null) current.coach = String(patch.coach).trim();
+        if (patch.coachId !== undefined) current.coachId = patch.coachId || null;
         if (patch.duration != null) current.duration = String(patch.duration);
         if (patch.category != null) current.category = String(patch.category);
         if (patch.receipt != null) current.receipt = String(patch.receipt);
@@ -212,6 +220,7 @@ const analyzeMigration = async (req, res) => {
         });
 
         const gated = applyRoleEntityGates(built.sections, req.user.role);
+        await validateStaffAssigneesForSections(gated);
         const assigneeUserId = req.user.role === "Sales"
             ? (req.user._id || req.user.id)
             : (built.defaultAssigneeUserId || null);
@@ -233,6 +242,100 @@ const analyzeMigration = async (req, res) => {
     } catch (err) {
         const status = err.statusCode || 500;
         res.status(status).json({ message: err.message || "Could not analyze spreadsheet" });
+    }
+};
+
+const analyzeMultiMigration = async (req, res) => {
+    try {
+        const filesObj = req.files || {};
+        const tableKeys = COMMIT_ORDER.filter((type) => Array.isArray(filesObj[type]) && filesObj[type][0]?.buffer);
+        if (!tableKeys.length) {
+            return res.status(400).json({ message: "Please upload at least one table spreadsheet" });
+        }
+
+        const existingLocations = await Location.find({}).select("_id name locationId").lean();
+        const existingPackages = await Package.find({ isActive: { $ne: false }, hasException: { $ne: true } })
+            .select("_id name duration price freezeLimitDays isShared accessType sessionLimit")
+            .lean();
+
+        const pendingLocations = [...existingLocations];
+        const pendingPackages = [...existingPackages];
+        const allSections = [];
+        const fileNames = [];
+
+        for (const entityType of tableKeys) {
+            const file = filesObj[entityType][0];
+            fileNames.push(file.originalname || `${entityType}.xlsx`);
+            const built = await buildDraftFromWorkbook({
+                buffer: file.buffer,
+                fileName: file.originalname || `${entityType}.xlsx`,
+                locations: pendingLocations,
+                packages: pendingPackages,
+                defaultAssigneeUserId: defaultAssigneeFor(req.user),
+                forcedEntityType: entityType,
+            });
+            for (const sec of built.sections || []) {
+                allSections.push(sec);
+                if (entityType === "locations") {
+                    for (const r of sec.rows || []) {
+                        if (r.name && !pendingLocations.some((l) => l.name.toLowerCase() === r.name.toLowerCase())) {
+                            pendingLocations.push({ _id: null, name: r.name, locationId: r.locationCode || null });
+                        }
+                    }
+                }
+                if (entityType === "packages") {
+                    for (const r of sec.rows || []) {
+                        if (r.name && !pendingPackages.some((p) => p.name.toLowerCase() === r.name.toLowerCase())) {
+                            pendingPackages.push({
+                                _id: null,
+                                name: r.name,
+                                duration: r.duration,
+                                price: r.amount,
+                                freezeLimitDays: r.freezeDays || 0,
+                                sessionLimit: r.sessionLimit || 0,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        const gated = applyRoleEntityGates(allSections, req.user.role);
+        await validateStaffAssigneesForSections(gated);
+
+        const assigneeUserId = req.user.role === "Sales"
+            ? (req.user._id || req.user.id)
+            : defaultAssigneeFor(req.user);
+
+        const sectionsForDoc = gated.map(stripRowsForDraftDoc);
+        const draft = await MigrationDraft.create({
+            status: "review",
+            fileName: fileNames.length === 1 ? fileNames[0] : `${fileNames.length} tables (${fileNames[0]}...)`,
+            createdBy: req.user._id || req.user.id,
+            assigneeUserId,
+            sections: sectionsForDoc,
+            globalSummary: refreshGlobalSummary(gated),
+            summary: refreshGlobalSummary(gated),
+        });
+
+        await replaceAllSectionRows(draft._id, gated);
+
+        res.status(201).json(await presentDraft(draft, { role: req.user.role }));
+    } catch (err) {
+        const status = err.statusCode || 500;
+        res.status(status).json({ message: err.message || "Could not analyze uploaded tables" });
+    }
+};
+
+const downloadMigrationTemplate = async (req, res) => {
+    try {
+        const { buffer, fileName } = await buildTemplateWorkbookBuffer(req.params.entityType);
+        res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+        res.send(buffer);
+    } catch (err) {
+        const status = err.statusCode || 500;
+        res.status(status).json({ message: err.message || "Could not generate template" });
     }
 };
 
@@ -392,9 +495,11 @@ const patchMigrationDraft = async (req, res) => {
             draft.sections[0] = stripRowsForDraftDoc(patched);
         }
 
-        draft.globalSummary = refreshGlobalSummary(
-            await hydrateDraftSections(draft, { fullRows: true })
-        );
+        const hydrated = await hydrateDraftSections(draft, { fullRows: true });
+        await validateStaffAssigneesForSections(hydrated);
+        await replaceAllSectionRows(draft._id, hydrated);
+        draft.sections = hydrated.map(stripRowsForDraftDoc);
+        draft.globalSummary = refreshGlobalSummary(hydrated);
         draft.summary = draft.globalSummary;
         draft.markModified("sections");
         draft.markModified("globalSummary");
@@ -583,6 +688,20 @@ const getMigrationJob = async (req, res) => {
 
 const listAssigneeOptions = async (req, res) => {
     try {
+        const coaches = await User.find({
+            role: { $in: ["Coach", "Head Coach"] },
+            isBlocked: { $ne: true },
+        })
+            .select("name role email")
+            .sort({ name: 1 })
+            .lean();
+        const coachOptions = coaches.map((u) => ({
+            _id: String(u._id),
+            name: u.name,
+            role: u.role,
+            email: u.email,
+        }));
+
         if (req.user.role === "Sales") {
             return res.json({
                 locked: true,
@@ -591,6 +710,7 @@ const listAssigneeOptions = async (req, res) => {
                     name: req.user.name,
                     role: req.user.role,
                 }],
+                coaches: coachOptions,
             });
         }
         const users = await User.find({
@@ -608,6 +728,7 @@ const listAssigneeOptions = async (req, res) => {
                 role: u.role,
                 email: u.email,
             })),
+            coaches: coachOptions,
         });
     } catch (err) {
         res.status(500).json({ message: err.message });
@@ -617,6 +738,8 @@ const listAssigneeOptions = async (req, res) => {
 module.exports = {
     IMPORT_ROLES,
     analyzeMigration,
+    analyzeMultiMigration,
+    downloadMigrationTemplate,
     getMigrationDraft,
     patchMigrationDraft,
     confirmMigrationDraft,

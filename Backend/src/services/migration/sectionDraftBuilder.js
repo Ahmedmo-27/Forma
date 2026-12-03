@@ -8,10 +8,30 @@ const {
     parseRowDate,
     normalizeBranchKey,
     fuzzyMatchLocation,
+    matchExistingPackage,
 } = require("./draftBuilder");
 const { normalizeMigrationPhone } = require("./phoneNormalize");
 const { parseOfferText, packageKeyFromParsed, suggestPackageName } = require("./offerParser");
 const { formatPackageDuration } = require("../../utils/packageDuration");
+const { resolveSalesUserByLabel } = require("./resolveSalesUserByLabel");
+const { resolveCoachUserByLabel } = require("./resolveCoachUserByLabel");
+
+function registerBranch(branchValues, branchText, locations) {
+    const trimmed = String(branchText || "").trim();
+    if (!trimmed) return "";
+    const key = normalizeBranchKey(trimmed) || trimmed.toLowerCase();
+    if (!branchValues.has(key)) {
+        const match = fuzzyMatchLocation(trimmed, locations);
+        branchValues.set(key, {
+            sheetValue: trimmed,
+            key,
+            action: match ? "match" : "create",
+            createName: trimmed,
+            locationId: match?.locationId || null,
+        });
+    }
+    return key;
+}
 
 function sectionId() {
     return crypto.randomBytes(8).toString("hex");
@@ -57,7 +77,8 @@ function buildSalesLedgerSection(ctx) {
 }
 
 function buildGenericPeopleRows(ctx, { requirePhone = true } = {}) {
-    const { columnMap, dataRows } = ctx;
+    const { columnMap, dataRows, locations = [] } = ctx;
+    const branchValues = new Map();
     const rows = [];
     dataRows.forEach((rawRow, index) => {
         const name = String(cellAt(rawRow, columnMap, "name") || "").trim();
@@ -66,7 +87,12 @@ function buildGenericPeopleRows(ctx, { requirePhone = true } = {}) {
         const gender = String(cellAt(rawRow, columnMap, "gender") || "").trim();
         const source = String(cellAt(rawRow, columnMap, "source") || "").trim();
         const statusValue = String(cellAt(rawRow, columnMap, "status") || "").trim();
+        const email = String(cellAt(rawRow, columnMap, "email") || "").trim().toLowerCase();
+        const branch = String(cellAt(rawRow, columnMap, "branch") || "").trim();
+        const salesman = String(cellAt(rawRow, columnMap, "salesman") || "").trim();
+        const coach = String(cellAt(rawRow, columnMap, "coach") || "").trim();
         if (!name && !phone.phoneKey) return;
+        const branchKey = registerBranch(branchValues, branch, locations);
         const issues = [];
         if (!name) issues.push("Missing name");
         if (requirePhone && !phone.phoneKey) issues.push("Missing or invalid phone");
@@ -78,30 +104,36 @@ function buildGenericPeopleRows(ctx, { requirePhone = true } = {}) {
             name,
             phone: phone.display || String(phoneRaw ?? ""),
             phoneKey: phone.phoneKey,
+            email,
             gender,
             source,
             statusValue,
+            branch,
+            branchKey,
+            salesman,
+            coach,
             offerKind: "guest",
         });
     });
-    return rows;
+    return { rows, branchMap: [...branchValues.values()] };
 }
 
 function buildMembersSection(ctx) {
-    const rows = buildGenericPeopleRows(ctx, { requirePhone: true });
+    const { rows, branchMap } = buildGenericPeopleRows(ctx, { requirePhone: true });
     return {
         columns: ctx.columns,
         columnMap: ctx.columnMap,
         rows,
-        branchMap: [],
+        branchMap,
         packageMap: [],
         summary: summarizeRows(rows),
     };
 }
 
 function buildContractsSection(ctx) {
-    const { columnMap, dataRows, packages } = ctx;
+    const { columnMap, dataRows, packages = [], locations = [] } = ctx;
     const packageValues = new Map();
+    const branchValues = new Map();
     const rows = [];
     dataRows.forEach((rawRow, index) => {
         const name = String(cellAt(rawRow, columnMap, "name") || "").trim();
@@ -117,20 +149,29 @@ function buildContractsSection(ctx) {
             : Number(String(amountRaw).replace(/,/g, ""));
         const start = parseRowDate(cellAt(rawRow, columnMap, "startDate") || cellAt(rawRow, columnMap, "date"));
         const end = parseRowDate(cellAt(rawRow, columnMap, "endDate"));
+        const branch = String(cellAt(rawRow, columnMap, "branch") || "").trim();
+        const salesman = String(cellAt(rawRow, columnMap, "salesman") || "").trim();
+        const coach = String(cellAt(rawRow, columnMap, "coach") || "").trim();
+        const payRaw = String(cellAt(rawRow, columnMap, "paymentMethod") || "").trim().toLowerCase();
+        const paymentMethod = ["cash", "card", "wallet"].includes(payRaw) ? payRaw : "cash";
         if (!name && !phone.phoneKey && !packageName) return;
+
+        const branchKey = registerBranch(branchValues, branch, locations);
 
         let packageKey = null;
         if (packageName) {
             const offer = parseOfferText(packageName, amount);
             packageKey = packageKeyFromParsed(offer) || `name:${packageName.toLowerCase()}`;
             if (!packageValues.has(packageKey)) {
+                const match = matchExistingPackage(offer, packages)
+                    || packages.find((p) => String(p.name || "").trim().toLowerCase() === packageName.toLowerCase());
                 packageValues.set(packageKey, {
                     key: packageKey,
                     label: packageName,
-                    action: "create",
-                    packageId: null,
+                    action: match?._id || match?.packageId ? "match" : "create",
+                    packageId: match?._id ? String(match._id) : (match?.packageId || null),
                     parsed: {
-                        kind: "membership",
+                        kind: offer.kind === "session_pack" ? "session_pack" : "membership",
                         duration: offer.packageDuration || formatPackageDuration(1),
                         durationMonths: offer.durationMonths || 1,
                         freezeDays: offer.freezeDays || 0,
@@ -160,15 +201,19 @@ function buildContractsSection(ctx) {
             amount: Number.isFinite(amount) ? amount : null,
             date: start,
             endDate: end,
+            branch,
+            branchKey,
+            salesman,
+            coach,
             packageKey,
-            paymentMethod: "cash",
+            paymentMethod,
         });
     });
     return {
         columns: ctx.columns,
         columnMap: ctx.columnMap,
         rows,
-        branchMap: [],
+        branchMap: [...branchValues.values()],
         packageMap: [...packageValues.values()],
         summary: summarizeRows(rows),
     };
@@ -282,14 +327,17 @@ function buildLocationsSection(ctx) {
 }
 
 function buildStaffSection(ctx) {
-    const { columnMap, dataRows } = ctx;
+    const { columnMap, dataRows, locations = [] } = ctx;
+    const branchValues = new Map();
     const rows = [];
     dataRows.forEach((rawRow, index) => {
         const name = String(cellAt(rawRow, columnMap, "name") || "").trim();
         const email = String(cellAt(rawRow, columnMap, "email") || "").trim().toLowerCase();
         const role = String(cellAt(rawRow, columnMap, "role") || "Sales").trim();
         const phone = normalizeMigrationPhone(cellAt(rawRow, columnMap, "phone"));
+        const branch = String(cellAt(rawRow, columnMap, "branch") || "").trim();
         if (!name && !email) return;
+        const branchKey = registerBranch(branchValues, branch, locations);
         const issues = [];
         if (!name) issues.push("Missing name");
         if (!email) issues.push("Missing email");
@@ -303,6 +351,8 @@ function buildStaffSection(ctx) {
             role,
             phone: phone.display || "",
             phoneKey: phone.phoneKey,
+            branch,
+            branchKey,
             offerKind: "staff",
         });
     });
@@ -310,7 +360,7 @@ function buildStaffSection(ctx) {
         columns: ctx.columns,
         columnMap: ctx.columnMap,
         rows,
-        branchMap: [],
+        branchMap: [...branchValues.values()],
         packageMap: [],
         summary: summarizeRows(rows),
     };
@@ -669,6 +719,7 @@ async function buildDraftFromWorkbook({
     locations = [],
     packages = [],
     defaultAssigneeUserId = null,
+    forcedEntityType = null,
 }) {
     const sheets = await readAllSheetsFromBuffer(buffer, fileName);
     if (!sheets.length) {
@@ -677,7 +728,7 @@ async function buildDraftFromWorkbook({
         throw error;
     }
 
-    const rawSections = splitWorkbookSections(sheets);
+    const rawSections = splitWorkbookSections(sheets, { allowStackedSplit: !forcedEntityType });
     if (!rawSections.length) {
         const error = new Error("No tables detected in this spreadsheet");
         error.statusCode = 400;
@@ -685,17 +736,35 @@ async function buildDraftFromWorkbook({
     }
 
     const knownBranches = locations.map((l) => l.name);
+    const { classifyColumns } = require("./columnClassifier");
     const sections = [];
 
     for (const raw of rawSections) {
         const dataRows = raw.dataRows?.length ? raw.dataRows : trimMatrix(raw.matrix || []);
-        const meta = classifySectionEntity({
-            sheetName: raw.sheetName,
-            headers: raw.headers,
-            dataRows,
-            columnCount: raw.columnCount,
-            knownBranches,
-        });
+        let meta;
+        if (forcedEntityType && BUILDERS[forcedEntityType]) {
+            const classified = classifyColumns({
+                dataRows,
+                headers: raw.headers,
+                columnCount: raw.columnCount,
+                knownBranches,
+            });
+            meta = {
+                entityType: forcedEntityType,
+                entityConfidence: "high",
+                entityScore: 1,
+                columns: classified.columns,
+                columnMap: classified.columnMap,
+            };
+        } else {
+            meta = classifySectionEntity({
+                sheetName: raw.sheetName,
+                headers: raw.headers,
+                dataRows,
+                columnCount: raw.columnCount,
+                knownBranches,
+            });
+        }
 
         const ctx = {
             fileName,
@@ -748,11 +817,68 @@ function recomputeSectionStatus(section) {
     };
 }
 
+async function validateStaffAssigneesForSections(sections) {
+    const pendingStaff = [];
+    for (const s of sections || []) {
+        if (s.entityType === "staff" && s.include !== false && s.status !== "excluded") {
+            for (const r of s.rows || []) {
+                if (r.include !== false && r.status !== "excluded" && r.name) {
+                    pendingStaff.push({
+                        name: r.name,
+                        email: r.email || "",
+                        role: r.role || "Sales",
+                    });
+                }
+            }
+        }
+    }
+
+    const cache = new Map();
+    const targetTypes = new Set(["members", "contracts", "sales_ledger", "dropins"]);
+
+    for (const section of sections || []) {
+        if (!targetTypes.has(section.entityType)) continue;
+        for (const row of section.rows || []) {
+            if (row.include === false || row.status === "excluded") continue;
+            const issues = (row.issues || []).filter(
+                (msg) => !/^Unmatched (sales rep|coach):/i.test(msg)
+            );
+
+            if (row.salesman && !row.salesmanId) {
+                const hit = await resolveSalesUserByLabel(row.salesman, { cache, pendingStaff });
+                if (!hit) {
+                    issues.push(`Unmatched sales rep: ${row.salesman}`);
+                }
+            }
+            if (row.coach && !row.coachId) {
+                const hit = await resolveCoachUserByLabel(row.coach, { cache, pendingStaff });
+                if (!hit) {
+                    issues.push(`Unmatched coach: ${row.coach}`);
+                }
+            }
+
+            row.issues = issues;
+            if (issues.length) {
+                row.status = "needs_review";
+                if (!row.confidence || row.confidence === "high") row.confidence = "medium";
+            } else if (row.status === "needs_review") {
+                row.status = "ready";
+                row.confidence = "high";
+            }
+        }
+        const updated = recomputeSectionStatus(section);
+        section.status = updated.status;
+        section.summary = updated.summary;
+    }
+    return sections;
+}
+
 module.exports = {
     buildDraftFromWorkbook,
     rebuildSection,
     recomputeSectionStatus,
     recomputeRowStatus,
+    validateStaffAssigneesForSections,
     BUILDERS,
     summarizeRows,
 };

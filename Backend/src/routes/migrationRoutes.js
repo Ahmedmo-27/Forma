@@ -4,10 +4,12 @@ const { protect } = require("../middleware/authMiddleware");
 const { allowRoles } = require("../middleware/accessMiddleware");
 const { requireFeature } = require("../middleware/featureGating");
 const { enforceSubscriptionStatus, enforceMemberLimit } = require("../middleware/tenantStatus");
-const { uploadSpreadsheet } = require("../config/multer");
+const { uploadSpreadsheet, uploadMigrationTables } = require("../config/multer");
 const { locationScopeOptional } = require("../middleware/locationScope");
 const {
     analyzeMigration,
+    analyzeMultiMigration,
+    downloadMigrationTemplate,
     getMigrationDraft,
     patchMigrationDraft,
     confirmMigrationDraft,
@@ -29,7 +31,9 @@ router.use(requireFeature("members"));
 router.use(locationScopeOptional);
 
 router.get("/assignees", canImport, requireFeature("excel_import"), listAssigneeOptions);
+router.get("/templates/:entityType", canImport, requireFeature("excel_import"), downloadMigrationTemplate);
 router.post("/analyze", canImport, requireFeature("excel_import"), enforceMemberLimit, uploadSpreadsheet, analyzeMigration);
+router.post("/analyze-multi", canImport, requireFeature("excel_import"), enforceMemberLimit, uploadMigrationTables, analyzeMultiMigration);
 router.get("/drafts/:draftId", canImport, requireFeature("excel_import"), getMigrationDraft);
 router.patch("/drafts/:draftId", canImport, requireFeature("excel_import"), patchMigrationDraft);
 router.post("/drafts/:draftId/confirm", canImport, requireFeature("excel_import"), enforceMemberLimit, confirmMigrationDraft);
