@@ -452,17 +452,30 @@ function buildDepositPaymentPlan({
         throw error;
     }
 
-    const settle = resolveSettleBy({ settleBy, settleByMode, periodDays, from: now });
     const paymentMethod = normalizePaymentMethod(method, { required: true });
     const balanceDue = roundMoney(Math.max(0, price - paid));
     const settled = balanceDue <= 0.001;
 
+    // Paying the full list price at assign is a full payment — do not keep deposit metadata
+    // (expected 2nd deposit date, deposit status) that confuses the package detail UI.
+    if (settled) {
+        return buildFullPaymentPlan({
+            listPrice: roundMoney(price),
+            amountPaid: paid,
+            method: paymentMethod,
+            recordedBy,
+            now,
+        });
+    }
+
+    const settle = resolveSettleBy({ settleBy, settleByMode, periodDays, from: now });
+
     return {
         mode: "deposit",
         listPrice: roundMoney(price),
-        amountPaidTotal: settled ? roundMoney(price) : paid,
-        balanceDue: settled ? 0 : balanceDue,
-        status: settled ? "settled" : "active",
+        amountPaidTotal: paid,
+        balanceDue,
+        status: "active",
         deposit: {
             initialPaid: paid,
             initialPercent: pct || null,

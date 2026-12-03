@@ -29,6 +29,25 @@ describe("memberPaymentPlan helpers", () => {
         expect(plan).toMatchObject({ mode: "full", status: "settled", amountPaidTotal: 500, balanceDue: 0 });
     });
 
+    it("coerces a fully paid deposit into a full payment plan", () => {
+        const plan = buildDepositPaymentPlan({
+            listPrice: 1000,
+            amountPaid: 1000,
+            settleBy: "2026-04-01",
+            method: "cash",
+            recordedBy: "user1",
+            now: NOW,
+        });
+        expect(plan).toMatchObject({
+            mode: "full",
+            status: "settled",
+            amountPaidTotal: 1000,
+            balanceDue: 0,
+        });
+        expect(plan.deposit).toBeUndefined();
+        expect(plan.payments[0].kind).toBe("full");
+    });
+
     it("builds a deposit plan and rejects zero deposit", () => {
         const plan = buildDepositPaymentPlan({
             listPrice: 1000,
