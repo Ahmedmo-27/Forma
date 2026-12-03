@@ -130,6 +130,13 @@ export const analyzeMigrationSheet = (formData) => api.post('/migration/analyze'
   headers: { 'Content-Type': 'multipart/form-data' },
   timeout: 120000,
 });
+export const analyzeMultiMigration = (formData) => api.post('/migration/analyze-multi', formData, {
+  headers: { 'Content-Type': 'multipart/form-data' },
+  timeout: 120000,
+});
+export const downloadMigrationTemplate = (entityType) => api.get(`/migration/templates/${entityType}`, {
+  responseType: 'blob',
+});
 export const getMigrationDraft = (draftId) => api.get(`/migration/drafts/${draftId}`);
 export const patchMigrationDraft = (draftId, data) => api.patch(`/migration/drafts/${draftId}`, data);
 export const confirmMigrationDraft = (draftId, data = {}) =>

@@ -7,15 +7,37 @@ import usePageTitle from '../../hooks/usePageTitle';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { tr } from '../../i18n/translate';
+import { useAuth } from '../../context/AuthContext';
 import {
   analyzeMigrationSheet,
+  analyzeMultiMigration,
   bulkImportMembers,
+  downloadMigrationTemplate,
   getMemberImportJob,
 } from '../../api/endpoints';
 import { validateFile, SPREADSHEET_EXTENSIONS } from '../../lib/validation';
 import {
-  AlertTriangle, BarChart3, Check, Circle, CircleDot, Download, FolderOpen, X,
+  AlertTriangle, BarChart3, Check, Circle, CircleDot, Download, FileSpreadsheet, FolderOpen, Lock, X,
 } from 'lucide-react';
+
+const ROLE_ENTITY_ALLOW = {
+  Sales: ['sales_ledger', 'members', 'contracts', 'dropins'],
+  'Sales Manager': ['sales_ledger', 'members', 'contracts', 'dropins', 'packages', 'products', 'retail_sales'],
+  'General Manager': ['sales_ledger', 'members', 'contracts', 'dropins', 'packages', 'products', 'retail_sales', 'staff', 'classes'],
+  Owner: ['locations', 'staff', 'packages', 'classes', 'products', 'members', 'contracts', 'dropins', 'retail_sales', 'sales_ledger'],
+};
+
+const TABLE_SLOTS = [
+  { key: 'locations', title: tr('Locations'), hint: tr('Location Name, Location ID') },
+  { key: 'staff', title: tr('Staff'), hint: tr('Name, Email, Role, Phone, Branch') },
+  { key: 'packages', title: tr('Packages'), hint: tr('Package Name, Duration, Price, Freeze Days, Sessions') },
+  { key: 'classes', title: tr('Classes'), hint: tr('Class Name, Category, Duration, Capacity') },
+  { key: 'products', title: tr('Products'), hint: tr('Product Name, Category, Price, SKU, Stock, Branch') },
+  { key: 'members', title: tr('Members'), hint: tr('Name, Phone, Gender, Source, Branch, Assigned Sales, Assigned Coach') },
+  { key: 'contracts', title: tr('Contracts'), hint: tr('Name, Phone, Package, Amount, Start/End Date, Payment, Branch, Assigned Sales, Assigned Coach') },
+  { key: 'dropins', title: tr('Drop-ins'), hint: tr('Name, Phone, Amount, Date, Branch, Assigned Sales') },
+  { key: 'retail_sales', title: tr('Retail Sales'), hint: tr('Receipt, Date, Items, Amount, Payment Method, Branch') },
+];
 
 const STEPS = [
   { key: 'received', label: tr('File received') },
@@ -41,20 +63,27 @@ function stepState(job, key) {
 export default function ImportMembers() {
   const { t } = useI18n();
   const { fmtNumber } = useFormat();
+  const { user } = useAuth();
   usePageTitle(t('Import Members'));
   const navigate = useNavigate();
   const fileRef = useRef(null);
   const guestFileRef = useRef(null);
+  const multiRefs = useRef({});
   const pollRef = useRef(null);
   const toldRef = useRef(false);
   const sawRunningRef = useRef(false);
 
-  const [mode, setMode] = useState('smart');
+  const [mode, setMode] = useState('multi');
   const [file, setFile] = useState(null);
+  const [tableFiles, setTableFiles] = useState({});
+  const [downloadingTemplate, setDownloadingTemplate] = useState(null);
   const [guestFile, setGuestFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [job, setJob] = useState(null);
   const [dragOver, setDragOver] = useState(false);
+
+  const allowedTables = new Set(ROLE_ENTITY_ALLOW[user?.role] || ROLE_ENTITY_ALLOW.Sales);
+  const selectedTableCount = Object.values(tableFiles).filter(Boolean).length;
 
   useEffect(() => {
     const saved = sessionStorage.getItem('ff_member_import_job');
@@ -117,6 +146,64 @@ export default function ImportMembers() {
     setJob(null);
     toldRef.current = false;
     sawRunningRef.current = false;
+  };
+
+  const handleMultiFile = (tableKey, nextFile) => {
+    if (!nextFile) return;
+    const check = validateFile(nextFile, { maxSizeMB: 5, allowedExtensions: SPREADSHEET_EXTENSIONS });
+    if (!check.valid) { toast.error(check.error); return; }
+    setTableFiles((prev) => ({ ...prev, [tableKey]: nextFile }));
+  };
+
+  const clearMultiFile = (tableKey) => {
+    setTableFiles((prev) => {
+      const next = { ...prev };
+      delete next[tableKey];
+      return next;
+    });
+    if (multiRefs.current[tableKey]) multiRefs.current[tableKey].value = '';
+  };
+
+  const handleDownloadTemplate = async (tableKey) => {
+    setDownloadingTemplate(tableKey);
+    try {
+      const res = await downloadMigrationTemplate(tableKey);
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${tableKey}-template.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast.error(err.response?.data?.message || t('Could not download template'));
+    } finally {
+      setDownloadingTemplate(null);
+    }
+  };
+
+  const handleAnalyzeMulti = async () => {
+    const entries = Object.entries(tableFiles).filter(([, f]) => Boolean(f));
+    if (!entries.length) {
+      toast.error(t('Please select at least one table file'));
+      return;
+    }
+    setUploading(true);
+    try {
+      const body = new FormData();
+      for (const [key, f] of entries) {
+        body.append(key, f);
+      }
+      const res = await analyzeMultiMigration(body);
+      const draftId = res.data.draftId;
+      sessionStorage.setItem('ff_migration_draft', draftId);
+      toast.success(t('Tables analyzed — review before importing'));
+      navigate(`/sales/import/review/${draftId}`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || t('Could not analyze uploaded tables'));
+      setUploading(false);
+    }
   };
 
   const handleAnalyze = async () => {
@@ -188,6 +275,13 @@ export default function ImportMembers() {
         <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
           <Btn
             size="sm"
+            variant={mode === 'multi' ? 'primary' : 'outline'}
+            onClick={() => setMode('multi')}
+          >
+            {t('Multi-table setup')}
+          </Btn>
+          <Btn
+            size="sm"
             variant={mode === 'smart' ? 'primary' : 'outline'}
             onClick={() => setMode('smart')}
           >
@@ -201,6 +295,135 @@ export default function ImportMembers() {
             {t('Guest CSV')}
           </Btn>
         </div>
+
+        {mode === 'multi' && (
+          <>
+            <Card>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
+                <div style={{ width: 40, height: 40, borderRadius: 10, background: 'color-mix(in srgb, var(--navy) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--navy) 20%, transparent)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: 'var(--navy)' }}>
+                  <FileSpreadsheet size={20} aria-hidden />
+                </div>
+                <div>
+                  <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--t1)', marginBottom: 6 }}>
+                    {t('Full Tenant Multi-Table Import')}
+                  </h3>
+                  <p style={{ fontSize: 13, color: 'var(--t3)', lineHeight: 1.6 }}>
+                    {t('Upload separate Excel or CSV sheets for each table. Tables are processed in dependency order (Locations → Staff → Packages → Members → Contracts) so assigned sales reps, coaches, branches, and packages link automatically.')}
+                  </p>
+                </div>
+              </div>
+            </Card>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 14, marginTop: 14 }}>
+              {TABLE_SLOTS.map((slot, idx) => {
+                const allowed = allowedTables.has(slot.key);
+                const selectedFile = tableFiles[slot.key];
+                return (
+                  <Card key={slot.key} style={{ opacity: allowed ? 1 : 0.6 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{
+                          width: 22, height: 22, borderRadius: 999, fontSize: 11, fontWeight: 700,
+                          background: selectedFile ? 'var(--green)' : 'color-mix(in srgb, var(--navy) 12%, transparent)',
+                          color: selectedFile ? '#fff' : 'var(--navy)',
+                          display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                        }}>
+                          {selectedFile ? <Check size={12} /> : idx + 1}
+                        </span>
+                        <h4 style={{ fontSize: 14, fontWeight: 700, color: 'var(--t1)' }}>{t(slot.title)}</h4>
+                      </div>
+                      <Btn
+                        size="xs"
+                        variant="outline"
+                        disabled={downloadingTemplate === slot.key}
+                        onClick={() => handleDownloadTemplate(slot.key)}
+                      >
+                        <Download size={12} aria-hidden />
+                        {downloadingTemplate === slot.key ? t('…') : t('Template')}
+                      </Btn>
+                    </div>
+
+                    <p style={{ fontSize: 11, color: 'var(--t4)', marginBottom: 10, minHeight: 30, lineHeight: 1.4 }}>
+                      {t(slot.hint)}
+                    </p>
+
+                    <input
+                      ref={(el) => { multiRefs.current[slot.key] = el; }}
+                      type="file"
+                      accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+                      style={{ display: 'none' }}
+                      disabled={!allowed || uploading}
+                      onChange={(e) => handleMultiFile(slot.key, e.target.files[0])}
+                    />
+
+                    {!allowed ? (
+                      <div style={{
+                        border: '1px dashed var(--border)', borderRadius: 10, padding: '14px 12px',
+                        textAlign: 'center', fontSize: 12, color: 'var(--t4)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
+                      }}>
+                        <Lock size={13} aria-hidden /> {t('Not available for your role')}
+                      </div>
+                    ) : selectedFile ? (
+                      <div style={{
+                        border: '1px solid var(--green)', background: 'rgba(34,197,94,0.05)',
+                        borderRadius: 10, padding: '10px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+                      }}>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {selectedFile.name}
+                          </div>
+                          <div style={{ fontSize: 11, color: 'var(--t4)' }}>
+                            {t('{size} KB', { size: (selectedFile.size / 1024).toFixed(1) })}
+                          </div>
+                        </div>
+                        {!uploading && (
+                          <button
+                            type="button"
+                            onClick={() => clearMultiFile(slot.key)}
+                            style={{ background: 'none', border: 'none', color: 'var(--red)', cursor: 'pointer', padding: 4 }}
+                            aria-label={t('Remove')}
+                          >
+                            <X size={14} />
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div
+                        onClick={() => !uploading && multiRefs.current[slot.key]?.click()}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (!uploading) handleMultiFile(slot.key, e.dataTransfer.files[0]);
+                        }}
+                        style={{
+                          border: '1.5px dashed var(--border-md)', borderRadius: 10, padding: '14px 12px',
+                          textAlign: 'center', background: 'var(--bg)', cursor: uploading ? 'default' : 'pointer',
+                          fontSize: 12, color: 'var(--t3)',
+                        }}
+                      >
+                        {t('Drop .xlsx / .csv or click to browse')}
+                      </div>
+                    )}
+                  </Card>
+                );
+              })}
+            </div>
+
+            <Card style={{ marginTop: 16 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <div style={{ fontSize: 13, color: 'var(--t2)' }}>
+                  {selectedTableCount === 0
+                    ? t('Select one or more tables above to begin.')
+                    : t('{count} table(s) ready to analyze', { count: selectedTableCount })}
+                </div>
+                <Btn size="md" disabled={uploading || selectedTableCount === 0} onClick={handleAnalyzeMulti}>
+                  {uploading ? <Spinner size="sm" /> : <Download size={16} aria-hidden />}
+                  {uploading ? t('Analyzing…') : t('Analyze All & Review')}
+                </Btn>
+              </div>
+            </Card>
+          </>
+        )}
 
         {mode === 'smart' && (
           <>

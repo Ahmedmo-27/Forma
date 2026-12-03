@@ -16,7 +16,7 @@ import {
 import { AlertTriangle, Check, Circle, CircleDot } from 'lucide-react';
 
 const COLUMN_ROLES = [
-  'ignore', 'date', 'name', 'phone', 'offer', 'amount', 'branch', 'salesman', 'gender', 'source',
+  'ignore', 'date', 'name', 'phone', 'offer', 'amount', 'branch', 'salesman', 'coach', 'gender', 'source',
   'email', 'role', 'status', 'duration', 'freeze', 'sessions', 'packageName', 'startDate', 'endDate',
   'locationCode', 'productName', 'sku', 'stock', 'category', 'receipt', 'paymentMethod', 'items',
   'className', 'capacity',
@@ -61,6 +61,7 @@ export default function MigrateReview() {
 
   const [draft, setDraft] = useState(null);
   const [assignees, setAssignees] = useState([]);
+  const [coaches, setCoaches] = useState([]);
   const [assigneeLocked, setAssigneeLocked] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -92,6 +93,7 @@ export default function MigrateReview() {
         setDraft(draftRes.data);
         setActiveSectionId(draftRes.data.sections?.[0]?.id || null);
         setAssignees(assigneeRes.data.assignees || []);
+        setCoaches(assigneeRes.data.coaches || []);
         setAssigneeLocked(Boolean(assigneeRes.data.locked || draftRes.data.assigneeLocked));
         if (draftRes.data.jobId && draftRes.data.status !== 'review') {
           watchJob(draftRes.data.jobId);
@@ -599,6 +601,12 @@ export default function MigrateReview() {
                           <th style={{ padding: '8px 6px' }}>{t('Detail')}</th>
                           <th style={{ padding: '8px 6px' }}>{t('Kind')}</th>
                           <th style={{ padding: '8px 6px' }}>{t('Amount')}</th>
+                          {['members', 'contracts', 'sales_ledger', 'dropins'].includes(section.entityType) && (
+                            <>
+                              <th style={{ padding: '8px 6px' }}>{t('Sales Rep')}</th>
+                              <th style={{ padding: '8px 6px' }}>{t('Coach')}</th>
+                            </>
+                          )}
                           <th style={{ padding: '8px 6px' }}>{t('Status')}</th>
                         </tr>
                       </thead>
@@ -699,6 +707,55 @@ export default function MigrateReview() {
                                 style={{ width: 80, fontFamily: 'inherit', fontSize: 12, padding: '4px 6px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)' }}
                               />
                             </td>
+                            {['members', 'contracts', 'sales_ledger', 'dropins'].includes(section.entityType) && (
+                              <>
+                                <td style={{ padding: '6px' }}>
+                                  <select
+                                    value={row.salesmanId || ''}
+                                    disabled={assigneeLocked}
+                                    onChange={async (e) => {
+                                      const picked = assignees.find((a) => a._id === e.target.value);
+                                      await savePatch({
+                                        sectionId: section.id,
+                                        rows: [{
+                                          line: row.line,
+                                          salesmanId: e.target.value || null,
+                                          salesman: picked ? picked.name : row.salesman,
+                                        }],
+                                      });
+                                    }}
+                                    style={{ fontFamily: 'inherit', fontSize: 12, padding: '4px 6px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)', maxWidth: 140 }}
+                                  >
+                                    <option value="">{row.salesman ? t('{name} (auto)', { name: row.salesman }) : t('Default')}</option>
+                                    {assignees.map((a) => (
+                                      <option key={a._id} value={a._id}>{a.name}</option>
+                                    ))}
+                                  </select>
+                                </td>
+                                <td style={{ padding: '6px' }}>
+                                  <select
+                                    value={row.coachId || ''}
+                                    onChange={async (e) => {
+                                      const picked = coaches.find((c) => c._id === e.target.value);
+                                      await savePatch({
+                                        sectionId: section.id,
+                                        rows: [{
+                                          line: row.line,
+                                          coachId: e.target.value || null,
+                                          coach: picked ? picked.name : '',
+                                        }],
+                                      });
+                                    }}
+                                    style={{ fontFamily: 'inherit', fontSize: 12, padding: '4px 6px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)', maxWidth: 140 }}
+                                  >
+                                    <option value="">{row.coach ? t('{name} (auto)', { name: row.coach }) : t('None')}</option>
+                                    {coaches.map((c) => (
+                                      <option key={c._id} value={c._id}>{c.name}</option>
+                                    ))}
+                                  </select>
+                                </td>
+                              </>
+                            )}
                             <td style={{ padding: '6px' }}>
                               <span style={{ color: confidenceColor(row.status === 'ready' ? 'high' : 'low'), fontWeight: 700 }}>
                                 {row.status}
