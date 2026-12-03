@@ -24,6 +24,9 @@ describe("Sales Manager", () => {
             "staff",
             "transfer",
             "packages",
+            "packages_create",
+            "packages_update",
+            "packages_delete",
             "request_package",
             "edit_member_profile",
             "manager_call_center",
@@ -56,6 +59,9 @@ describe("Sales Manager", () => {
         const user = manager();
         expectAllowed("transfer", ["Sales Manager", "Owner"], user);
         expectAllowed("packages", ["Owner", "Sales Manager"], user);
+        expectAllowed("packages_create", ["Owner", "General Manager", "Sales Manager", "Sales", "Head Coach", "Coach", "Receptionist", "Accountant"], user);
+        expectAllowed("packages_update", ["Owner", "Sales Manager", "General Manager"], user);
+        expectAllowed("packages_delete", ["Owner", "Sales Manager", "General Manager"], user);
         expectAllowed("request_package", ["Sales", "Sales Manager"], user);
         expectAllowed("approve_requests", ["Sales Manager", "Owner"], user);
         expectAllowed("staff", ["Sales Manager", "Owner", "Head Coach"], user);

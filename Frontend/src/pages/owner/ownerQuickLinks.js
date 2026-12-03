@@ -12,7 +12,7 @@ export const OWNER_QUICK_LINK_DEFS = [
   { key: 'executive', to: '/reports/executive', access: ['reports', 'owner_dashboard'] },
   { key: 'members', to: '/members', access: 'members' },
   { key: 'sales_dashboard', to: '/sales/dashboard', access: 'sales_dashboard' },
-  { key: 'packages', to: '/sales/packages', access: 'packages' },
+  { key: 'packages', to: '/sales/packages', access: ['packages', 'packages_create', 'packages_update', 'packages_delete'] },
   { key: 'transfer', to: '/management/quick-transfer', access: ['transfer', 'coach_transfer'] },
   { key: 'contracts', to: '/accounting/contract-history', access: 'contracts' },
   { key: 'revenue', to: '/sales/targets', access: 'targets' },

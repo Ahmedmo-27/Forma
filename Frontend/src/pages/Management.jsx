@@ -81,7 +81,7 @@ export default function Management() {
   const whatsappTo = user?.role === 'Head Coach' ? '/coach/whatsapp-templates' : '/sales/whatsapp-templates';
   const show = {
     requests: allow(['approve_requests', 'request_assignment', 'request_takeover'], '/sales/requests'),
-    packages: allow('packages', '/sales/packages'),
+    packages: allow(['packages', 'packages_create', 'packages_update', 'packages_delete'], '/sales/packages'),
     classes: isGymClassesMode && allow('packages', '/sales/classes'),
     classCategories: isGymClassesMode && allow('packages', '/sales/class-categories'),
     schedule: isGymClassesMode && allow('packages', '/sales/schedule'),

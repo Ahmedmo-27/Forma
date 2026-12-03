@@ -29,8 +29,9 @@ describe("Sales", () => {
             "view_phones",
             "reports",
             "contracts",
+            "packages_create",
         ]);
-        expectAreas("Sales", ["checkin", "members", "sales", "whatsapp", "accounting", "reports"]);
+        expectAreas("Sales", ["checkin", "members", "sales", "whatsapp", "packages", "accounting", "reports"]);
         expectList("Sales", "scoped");
     });
 
@@ -49,9 +50,12 @@ describe("Sales", () => {
         );
     });
 
-    it("can request packages for approval, but cannot edit the catalog or approve", () => {
+    it("can create catalog packages and request assignment, but cannot update, delete, or approve", () => {
         const user = rep();
         expectAllowed("request_package", ["Sales", "Sales Manager"], user);
+        expectAllowed("packages_create", ["Owner", "General Manager", "Sales Manager", "Sales", "Head Coach", "Coach", "Receptionist", "Accountant"], user);
+        expectDenied("packages_update", ["Owner", "Sales Manager", "General Manager"], user);
+        expectDenied("packages_delete", ["Owner", "Sales Manager", "General Manager"], user);
         expectDenied("refunds", ["Owner", "Accountant"], user);
         expectDenied("packages", ["Owner", "Sales Manager"], user);
         expectDenied("package_approvals", ["Accountant", "Owner", "General Manager"], user);
@@ -59,6 +63,10 @@ describe("Sales", () => {
         expectDenied("settings", ["Owner"], user);
         expectDenied("change_role", ["Owner", "General Manager", "Sales Manager"], user);
         expectDenied("transfer", ["Sales Manager", "Owner"], user);
+        const grantedUpdate = staff("Sales", {
+            featureAccess: { grants: ["packages_update"], revokes: [] },
+        });
+        expectAllowed("packages_update", ["Owner", "Sales Manager", "General Manager"], grantedUpdate);
     });
 
     it("cannot edit member profiles until a manager grants the ability", () => {

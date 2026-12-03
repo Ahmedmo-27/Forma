@@ -32,7 +32,7 @@ describe('owner quick links', () => {
   it('hides a link when the access key is revoked even if the plan allows the page', () => {
     const revoked = {
       role: 'Owner',
-      access: EXPECTED_KEYS.Owner.filter((key) => key !== 'packages'),
+      access: EXPECTED_KEYS.Owner.filter((key) => !key.startsWith('packages')),
     };
     expect(canShowOwnerQuickLink(revoked, allFeatures, OWNER_QUICK_LINK_DEFS.find((l) => l.key === 'packages'))).toBe(false);
     expect(canShowOwnerQuickLink(owner, allFeatures, OWNER_QUICK_LINK_DEFS.find((l) => l.key === 'packages'))).toBe(true);

@@ -33,8 +33,9 @@ describe("Head Coach", () => {
             "coach_targets",
             "coach_attendance",
             "access_control",
+            "packages_create",
         ]);
-        expectAreas("Head Coach", ["members", "whatsapp", "reports", "coaching", "staff"]);
+        expectAreas("Head Coach", ["members", "whatsapp", "packages", "reports", "coaching", "staff"]);
         expectList("Head Coach", "scoped");
     });
 
@@ -70,12 +71,15 @@ describe("Head Coach", () => {
         expectAllowed("whatsapp_templates", ["Owner", "Sales Manager", "Accountant", "Head Coach"], user);
     });
 
-    it("cannot refund, change roles, or edit sales packages", () => {
+    it("can create packages but cannot refund, change roles, or update/delete the catalog", () => {
         const user = lead();
+        expectAllowed("packages_create", ["Owner", "General Manager", "Sales Manager", "Sales", "Head Coach", "Coach", "Receptionist", "Accountant"], user);
         expectDenied("refunds", ["Owner", "Accountant"], user);
         expectDenied("change_role", ["Owner", "General Manager", "Sales Manager"], user);
         expectDenied("settings", ["Owner"], user);
         expectDenied("packages", ["Owner", "Sales Manager"], user);
+        expectDenied("packages_update", ["Owner", "Sales Manager", "General Manager"], user);
+        expectDenied("packages_delete", ["Owner", "Sales Manager", "General Manager"], user);
     });
 
     it("cannot move members after the owner removes coaching", () => {

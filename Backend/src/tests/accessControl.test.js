@@ -43,6 +43,26 @@ describe("access control resolver", () => {
         expect(hasExplicitGrant(grantedSales, "edit_member_profile")).toBe(true);
     });
 
+    it("defaults packages_create for all staff except Retail, and keeps update/delete managerial", () => {
+        const blank = { featureAccess: { grants: [], revokes: [] } };
+        expect(hasAccess({ role: "Sales", ...blank }, "packages_create")).toBe(true);
+        expect(hasAccess({ role: "Receptionist", ...blank }, "packages_create")).toBe(true);
+        expect(hasAccess({ role: "Coach", ...blank }, "packages_create")).toBe(true);
+        expect(hasAccess({ role: "Accountant", ...blank }, "packages_create")).toBe(true);
+        expect(hasAccess({ role: "Retail", ...blank }, "packages_create")).toBe(false);
+        expect(hasAccess({ role: "Sales", ...blank }, "packages_update")).toBe(false);
+        expect(hasAccess({ role: "Sales", ...blank }, "packages_delete")).toBe(false);
+        expect(hasAccess({ role: "Sales Manager", ...blank }, "packages_update")).toBe(true);
+        expect(hasAccess({ role: "Sales Manager", ...blank }, "packages_delete")).toBe(true);
+        const granted = {
+            role: "Sales",
+            featureAccess: { grants: ["packages_update", "packages_delete"], revokes: [] },
+        };
+        expect(hasAccess(granted, "packages_update")).toBe(true);
+        expect(hasAccess(granted, "packages_delete")).toBe(true);
+        expect(hasExplicitGrant(granted, "packages_update")).toBe(true);
+    });
+
     it("treats a legacy ability turned off as a revoke when no overrides are stored", () => {
         const user = {
             role: "Sales",

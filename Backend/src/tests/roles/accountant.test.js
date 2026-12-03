@@ -25,8 +25,9 @@ describe("Accountant", () => {
             "refunds",
             "package_transfers",
             "retail_reports",
+            "packages_create",
         ]);
-        expectAreas("Accountant", ["members", "sales", "whatsapp", "accounting", "exception_approvals", "retail"]);
+        expectAreas("Accountant", ["members", "sales", "whatsapp", "packages", "accounting", "exception_approvals", "retail"]);
         expectList("Accountant", "all");
     });
 
@@ -40,10 +41,13 @@ describe("Accountant", () => {
         expectAllowed("sales_team", ["Sales Manager", "Owner", "Accountant"], user);
     });
 
-    it("cannot change roles, edit packages, or open gym settings", () => {
+    it("can create packages but cannot change roles, update/delete the catalog, or open gym settings", () => {
         const user = books();
+        expectAllowed("packages_create", ["Owner", "General Manager", "Sales Manager", "Sales", "Head Coach", "Coach", "Receptionist", "Accountant"], user);
         expectDenied("change_role", ["Owner", "General Manager", "Sales Manager"], user);
         expectDenied("packages", ["Owner", "Sales Manager"], user);
+        expectDenied("packages_update", ["Owner", "Sales Manager", "General Manager"], user);
+        expectDenied("packages_delete", ["Owner", "Sales Manager", "General Manager"], user);
         expectDenied("settings", ["Owner"], user);
         expectDenied("check_in", ["Receptionist", "Owner", "Sales Manager", "Sales"], user);
     });

@@ -20,6 +20,8 @@ import { useTourReveal } from '../../tutorials/walkthrough-context';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { useTenant } from '../../context/TenantContext';
+import { useAuth } from '../../context/AuthContext';
+import { hasAccess } from '../../lib/access';
 import { packageDurationLabel } from '../../lib/packageDuration';
 
 const PAGE_SIZE = 15;
@@ -66,7 +68,11 @@ export default function ManagePackages() {
   const { t } = useI18n();
   const { fmtDate, fmtNumber } = useFormat();
   const { isGymClassesMode } = useTenant();
+  const { user } = useAuth();
   usePageTitle(t('Packages'));
+  const canCreate = hasAccess(user, 'packages_create');
+  const canUpdate = hasAccess(user, 'packages_update');
+  const canDelete = hasAccess(user, 'packages_delete');
   const fmtCreated = (d) => (d ? fmtDate(d, {
     timeZone: CAIRO_ZONE,
     day: '2-digit',
@@ -80,7 +86,7 @@ export default function ManagePackages() {
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0, limit: PAGE_SIZE });
 
   const [showCreate,    setShowCreate]    = useState(false);
-  useTourReveal('new-package', () => setShowCreate(true), () => setShowCreate(false));
+  useTourReveal('new-package', () => { if (canCreate) setShowCreate(true); }, () => setShowCreate(false));
   const [createForm,    setCreateForm]    = useState(EMPTY_PACKAGE_FORM);
   const [createErrors,  setCreateErrors]  = useState({});
   const [creating,      setCreating]      = useState(false);
@@ -169,6 +175,7 @@ export default function ManagePackages() {
         backTo="/management"
         backLabel={t('Management')}
       >
+        {canCreate && (
         <span data-walkthrough="packages-new">
         <Btn variant="blue" size="sm" onClick={() => { setCreateForm(EMPTY_PACKAGE_FORM); setCreateErrors({}); setShowCreate(true); }}>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
@@ -177,6 +184,7 @@ export default function ManagePackages() {
           {t('New Package')}
         </Btn>
         </span>
+        )}
       </PageHeader>
 
       <div className="page-wrap" data-walkthrough="packages-board" style={{ paddingTop: 20, paddingBottom: 32 }}>
@@ -251,10 +259,12 @@ export default function ManagePackages() {
                 </td>
                 <td style={{ padding: '11px 14px', color: 'var(--t4)', fontSize: 12 }}>{fmtCreated(pkg.createdAt)}</td>
                 <td style={{ padding: '11px 14px' }}>
+                  {(canUpdate || canDelete) && (
                   <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                    <Btn variant="outline" size="xs" onClick={() => openEdit(pkg)}>{t('Edit')}</Btn>
-                    <Btn variant="danger"  size="xs" onClick={() => setDeleteTarget(pkg)}>{t('Delete')}</Btn>
+                    {canUpdate && <Btn variant="outline" size="xs" onClick={() => openEdit(pkg)}>{t('Edit')}</Btn>}
+                    {canDelete && <Btn variant="danger"  size="xs" onClick={() => setDeleteTarget(pkg)}>{t('Delete')}</Btn>}
                   </div>
+                  )}
                 </td>
               </tr>
             ))}

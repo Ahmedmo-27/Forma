@@ -35,6 +35,9 @@ describe("General Manager", () => {
         expect(teams.roles).toEqual(["Owner", "General Manager"]);
         expect(teams.access).toBe("teams_overview");
         expectAllowed("packages", ["Owner", "Sales Manager", "General Manager"], user);
+        expectAllowed("packages_create", ["Owner", "General Manager", "Sales Manager", "Sales", "Head Coach", "Coach", "Receptionist", "Accountant"], user);
+        expectAllowed("packages_update", ["Owner", "Sales Manager", "General Manager"], user);
+        expectAllowed("packages_delete", ["Owner", "Sales Manager", "General Manager"], user);
         expectAllowed("package_approvals", ["Accountant", "Owner", "General Manager"], user);
         expectAllowed("refunds", ["Owner", "Accountant"], user);
         expectAllowed("teams_overview", ["Owner"], user);

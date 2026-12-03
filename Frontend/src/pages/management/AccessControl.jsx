@@ -899,12 +899,12 @@ export default function AccessControl({ defaultTab = 'staff' }) {
                             </span>
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 2 }}>
-                                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--t1)' }}>{feature.label}</span>
+                                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--t1)' }}>{t(feature.label)}</span>
                                 {label && (
                                   <span style={{ fontSize: 10, fontWeight: 700, color: label.color, letterSpacing: '0.3px' }}>{t(label.text)}</span>
                                 )}
                               </div>
-                              <div style={{ fontSize: 12, color: 'var(--t4)' }}>{feature.description}</div>
+                              <div style={{ fontSize: 12, color: 'var(--t4)' }}>{t(feature.description)}</div>
                               {feature.locked && feature.lockReason && (
                                 <div style={{ fontSize: 11, color: 'var(--t3)', marginTop: 4 }}>{feature.lockReason}</div>
                               )}

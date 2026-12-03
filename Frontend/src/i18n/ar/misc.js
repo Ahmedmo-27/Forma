@@ -221,8 +221,11 @@ const AR = {
   'Could not start chat': 'تعذر بدء المحادثة',
   'Retry': 'إعادة المحاولة',
   'Could not play media': 'تعذر تشغيل الوسائط',
+  'Could not load media': 'تعذر تحميل الوسائط',
   'browser could not decode this audio': 'تعذر على المتصفح فك ترميز هذا الصوت',
   'reconnect WhatsApp and try again': 'أعد ربط واتساب وحاول مرة أخرى',
+  'download may be incomplete — try Retry': 'قد يكون التنزيل غير مكتمل — جرّب إعادة المحاولة',
+  'try Retry, or open the chat again': 'جرّب إعادة المحاولة أو افتح المحادثة مرة أخرى',
   'Close': 'إغلاق',
   'Cancel': 'إلغاء',
   'Media unavailable — reconnect WhatsApp or tap Re-sync for new messages': 'الوسائط غير متاحة — أعد ربط واتساب أو اضغط إعادة المزامنة للرسائل الجديدة',
@@ -240,6 +243,8 @@ const AR = {
   'Missing conversation id for media fetch': 'معرّف المحادثة مفقود لجلب الوسائط',
   'Download failed': 'فشل التنزيل',
   '{reason} (HTTP {status})': '{reason} (HTTP {status})',
+  'Exporting…': 'جارٍ التصدير…',
+  'Export failed': 'فشل التصدير',
 };
 
 export default AR;

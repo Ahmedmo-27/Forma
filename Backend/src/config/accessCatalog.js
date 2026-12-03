@@ -243,7 +243,7 @@ const ACCESS_CATALOG = [
     {
         key: "packages",
         label: "Packages",
-        description: "Manage membership packages",
+        description: "Open the packages catalog and related class tools",
         icon: "Package",
         group: "Sales Manager",
         domain: "owner",
@@ -251,6 +251,39 @@ const ACCESS_CATALOG = [
         planFeature: "packages",
         path: "/sales/packages",
         nav: { to: "/sales/packages", label: "Packages" },
+    },
+    {
+        key: "packages_create",
+        label: "Create packages",
+        description: "Add new membership packages to the catalog. On for every role except Retail; revoke on the access page if needed.",
+        icon: "PackagePlus",
+        group: "Sales Manager",
+        domain: "owner",
+        defaultRoles: [...ALL_STAFF],
+        planFeature: "packages",
+        // Ability-only — page access stays on `packages`; this unlocks create.
+    },
+    {
+        key: "packages_update",
+        label: "Update packages",
+        description: "Edit existing membership packages. Managers only by default; grant on the access page for others.",
+        icon: "Pencil",
+        group: "Sales Manager",
+        domain: "owner",
+        defaultRoles: ["Sales Manager", "Owner"],
+        planFeature: "packages",
+        // Ability-only — Owner / General Manager can grant this on the access page.
+    },
+    {
+        key: "packages_delete",
+        label: "Delete packages",
+        description: "Deactivate membership packages. Managers only by default; grant on the access page for others.",
+        icon: "Trash2",
+        group: "Sales Manager",
+        domain: "owner",
+        defaultRoles: ["Sales Manager", "Owner"],
+        planFeature: "packages",
+        // Ability-only — Owner / General Manager can grant this on the access page.
     },
     {
         key: "bypass_package_approval",

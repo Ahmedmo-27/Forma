@@ -23,8 +23,9 @@ describe("Coach", () => {
             "assign_pt",
             "my_transfers",
             "coach_notes",
+            "packages_create",
         ]);
-        expectAreas("Coach", ["members", "sales", "coaching"]);
+        expectAreas("Coach", ["members", "sales", "packages", "coaching"]);
         expectList("Coach", "scoped");
     });
 
@@ -38,9 +39,12 @@ describe("Coach", () => {
         expectAllowed("member_profile", ["Receptionist", "Owner", "Sales", "Sales Manager", "Coach", "Head Coach", "Accountant"], user);
     });
 
-    it("cannot edit packages, refund, or move members between coaches", () => {
+    it("can create packages but cannot update, delete, refund, or move members between coaches", () => {
         const user = coach();
+        expectAllowed("packages_create", ["Owner", "General Manager", "Sales Manager", "Sales", "Head Coach", "Coach", "Receptionist", "Accountant"], user);
         expectDenied("packages", ["Owner", "Sales Manager"], user);
+        expectDenied("packages_update", ["Owner", "Sales Manager", "General Manager"], user);
+        expectDenied("packages_delete", ["Owner", "Sales Manager", "General Manager"], user);
         expectDenied("refunds", ["Owner", "Accountant"], user);
         expectDenied("coach_transfer", ["Head Coach", "Owner"], user);
         expectDenied("settings", ["Owner"], user);

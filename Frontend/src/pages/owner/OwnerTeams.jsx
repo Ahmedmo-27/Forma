@@ -6,6 +6,7 @@ import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
 import { PageHeader, Spinner, EmptyState, Avatar, Pagination } from '../../components/ui';
 import { getSalesTeam, getCoachTeam, getAllTeams } from '../../api/endpoints';
+import ExportExcelButton from '../../components/ExportExcelButton';
 import { tr } from '../../i18n/translate';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
@@ -132,7 +133,9 @@ export default function OwnerTeams() {
         title={t('All Teams')}
         backTo="/management"
         backLabel={t('Management')}
-      />
+      >
+        <ExportExcelButton resource="staff" />
+      </PageHeader>
 
       <div className="page-wrap" data-walkthrough="teams-board" style={{ paddingTop: 20, paddingBottom: 32 }}>
 

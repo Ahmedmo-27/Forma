@@ -28,6 +28,9 @@ describe("Owner", () => {
         expectAllowed("refunds", ["Owner", "Accountant"], user);
         expectAllowed("transfer", ["Sales Manager", "Owner"], user);
         expectAllowed("packages", ["Owner", "Sales Manager"], user);
+        expectAllowed("packages_create", ["Owner", "General Manager", "Sales Manager", "Sales", "Head Coach", "Coach", "Receptionist", "Accountant"], user);
+        expectAllowed("packages_update", ["Owner", "Sales Manager", "General Manager"], user);
+        expectAllowed("packages_delete", ["Owner", "Sales Manager", "General Manager"], user);
         expectAllowed("teams_overview", ["Owner"], user);
         expectAllowed("check_in", ["Receptionist", "Owner", "Sales Manager", "Sales"], user);
     });

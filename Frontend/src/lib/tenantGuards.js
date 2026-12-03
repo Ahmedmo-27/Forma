@@ -36,7 +36,7 @@ export const TENANT_GUARDS = [
   { path: '/sales/team/:id', roles: ['Sales Manager', 'Owner', 'General Manager', 'Accountant'], feature: 'sales_crm', access: 'sales_team', page: 'SalesPersonProfile' },
   { path: '/sales/callcenter', roles: ['Sales Manager', 'Owner', 'General Manager'], feature: 'sales_crm', access: 'manager_call_center', page: 'CallCenter' },
   { path: '/sales/staff', roles: ['Sales Manager', 'Owner', 'General Manager'], feature: 'staff_management', access: 'staff', page: 'ManageStaff' },
-  { path: '/sales/packages', roles: ['Sales Manager', 'Owner', 'General Manager'], feature: 'packages', access: 'packages', page: 'ManagePackages' },
+  { path: '/sales/packages', roles: ['Sales Manager', 'Owner', 'General Manager'], feature: 'packages', access: ['packages', 'packages_create', 'packages_update', 'packages_delete'], page: 'ManagePackages' },
   { path: '/sales/classes', roles: ['Sales Manager', 'Owner', 'General Manager'], feature: 'packages', access: 'packages', page: 'ManageClasses' },
   { path: '/sales/class-categories', roles: ['Sales Manager', 'Owner', 'General Manager'], feature: 'packages', access: 'packages', page: 'ManageClassCategories' },
   { path: '/sales/schedule', roles: ['Sales Manager', 'Owner', 'General Manager'], feature: 'packages', access: 'packages', page: 'ClassSchedule' },

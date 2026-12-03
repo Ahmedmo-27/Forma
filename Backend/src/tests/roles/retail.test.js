@@ -23,10 +23,13 @@ describe("Retail", () => {
         expectAllowed("retail_pos", ["Receptionist", "Owner", "General Manager", "Retail"], user);
     });
 
-    it("cannot manage vendors, read revenue, or open settings by default", () => {
+    it("cannot manage vendors, create packages, read revenue, or open settings by default", () => {
         const user = desk();
         expectDenied("retail_manage", ["Owner", "General Manager"], user);
         expectDenied("retail_reports", ["Accountant", "Owner", "General Manager"], user);
+        expectDenied("packages_create", ["Owner", "General Manager", "Sales Manager", "Sales", "Head Coach", "Coach", "Receptionist", "Accountant"], user);
+        expectDenied("packages_update", ["Owner", "Sales Manager", "General Manager"], user);
+        expectDenied("packages_delete", ["Owner", "Sales Manager", "General Manager"], user);
         expectDenied("settings", ["Owner"], user);
         expectDenied("members", ["Receptionist", "Owner", "Sales Manager", "Sales"], user);
         expectDenied("check_in", ["Receptionist", "Owner", "Sales Manager", "Sales"], user);

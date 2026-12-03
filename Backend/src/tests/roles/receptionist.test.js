@@ -13,7 +13,7 @@ const desk = () => staff("Receptionist");
 
 describe("Receptionist", () => {
     it("defaults to check-in, the member directory, profiles, and phone numbers", () => {
-        expectKeys("Receptionist", ["check_in", "members", "member_profile", "maintenance_checklist", "retail_pos", "view_phones"]);
+        expectKeys("Receptionist", ["check_in", "members", "member_profile", "maintenance_checklist", "retail_pos", "view_phones", "packages_create"]);
         expectDenied(
             "edit_member_profile",
             ["Sales Manager", "Owner", "General Manager"],
@@ -24,7 +24,7 @@ describe("Receptionist", () => {
             ["Sales Manager", "Owner", "General Manager"],
             staff("Receptionist", { featureAccess: { grants: ["edit_member_profile"], revokes: [] } })
         );
-        expectAreas("Receptionist", ["checkin", "members", "sales", "maintenance", "retail"]);
+        expectAreas("Receptionist", ["checkin", "members", "sales", "packages", "maintenance", "retail"]);
         expectList("Receptionist", "all");
     });
 
@@ -41,6 +41,9 @@ describe("Receptionist", () => {
         expectDenied("refunds", ["Owner", "Accountant"], user);
         expectDenied("settings", ["Owner"], user);
         expectDenied("packages", ["Owner", "Sales Manager"], user);
+        expectAllowed("packages_create", ["Owner", "General Manager", "Sales Manager", "Sales", "Head Coach", "Coach", "Receptionist", "Accountant"], user);
+        expectDenied("packages_update", ["Owner", "Sales Manager", "General Manager"], user);
+        expectDenied("packages_delete", ["Owner", "Sales Manager", "General Manager"], user);
     });
 
     it("cannot check in after the owner removes that area", () => {
