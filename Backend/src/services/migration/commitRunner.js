@@ -171,7 +171,30 @@ function parsePromotionsText(raw) {
     return list;
 }
 
-async function ensurePackages(packageMap, userId, counters) {
+async function resolvePackageEligibleLocationIds(parsed, locationByKey) {
+    if (parsed.locationScope !== "branches" || !Array.isArray(parsed.branchKeys) || !parsed.branchKeys.length) {
+        return { locationScope: "all", eligibleLocationIds: [] };
+    }
+    const ids = [];
+    for (const key of parsed.branchKeys) {
+        let locId = locationByKey?.get(key) || null;
+        if (!locId) {
+            const found = await Location.findOne({
+                name: new RegExp(`^${String(key).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
+            }).select("_id").lean();
+            if (found) locId = String(found._id);
+        }
+        if (locId && !ids.includes(String(locId))) {
+            ids.push(String(locId));
+        }
+    }
+    return {
+        locationScope: ids.length ? "branches" : "all",
+        eligibleLocationIds: ids.map((id) => new mongoose.Types.ObjectId(id)),
+    };
+}
+
+async function ensurePackages(packageMap, userId, counters, locationByKey = new Map()) {
     const resolved = new Map();
     for (const entry of packageMap || []) {
         if (!entry || entry.action === "ignore") continue;
@@ -189,6 +212,7 @@ async function ensurePackages(packageMap, userId, counters) {
             const promotions = Array.isArray(parsed.promotions)
                 ? parsed.promotions
                 : parsePromotionsText(parsed.promotions);
+            const { locationScope, eligibleLocationIds } = await resolvePackageEligibleLocationIds(parsed, locationByKey);
             const doc = await Package.create({
                 name: entry.label || "Imported package",
                 duration,
@@ -202,6 +226,8 @@ async function ensurePackages(packageMap, userId, counters) {
                 sharedMemberCount: parsed.shared ? Math.max(2, Number(parsed.sharedMemberCount) || 2) : 2,
                 free_pt_sessions: Number(parsed.ptSessions) || 0,
                 promotions,
+                locationScope,
+                eligibleLocationIds,
                 description: parsed.description || `Auto-created from migration: ${entry.key}`,
                 createdBy: userId,
                 isActive: true,
@@ -643,7 +669,7 @@ async function processSection(section, ctx) {
 
     const locMap = await ensureLocations(section.branchMap, counters, jobFields, getTenantId());
     for (const [k, v] of locMap) locationByKey.set(k, v);
-    const pkgMap = await ensurePackages(section.packageMap, userId, counters);
+    const pkgMap = await ensurePackages(section.packageMap, userId, counters, locationByKey);
     for (const [k, v] of pkgMap) packageByKey.set(k, v);
 
     if (section.entityType === "locations") {
@@ -687,9 +713,11 @@ async function processSection(section, ctx) {
                         renewalDiscountPercent: row.renewalDiscountPercent || 0,
                         promotions: row.promotions || "",
                         description: row.description || "",
+                        locationScope: row.locationScope || "all",
+                        branchKeys: row.branchKeys || [],
                         price: row.amount,
                     },
-                }], userId, counters);
+                }], userId, counters, locationByKey);
                 for (const [k, v] of created) packageByKey.set(k, v);
             }
             await markRowApplied(jobId, sectionId, row.line);

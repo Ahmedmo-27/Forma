@@ -9,6 +9,7 @@ const {
     recomputeSectionStatus,
     recomputeRowStatus,
     validateStaffAssigneesForSections,
+    parsePackageLocations,
     summarizeRows,
 } = require("../services/migration/sectionDraftBuilder");
 const { normalizeMigrationPhone } = require("../services/migration/phoneNormalize");
@@ -214,6 +215,9 @@ function patchSectionRows(section, rowPatches) {
         if (section.entityType === "packages" && current.name) {
             current.offerKind = Number(current.sessionLimit) > 0 ? "session_pack" : "membership";
             current.packageKey = `pkg:${current.name.toLowerCase()}|${current.duration || ""}|${current.amount ?? ""}`;
+            const locInfo = parsePackageLocations(current.branch);
+            current.locationScope = locInfo.locationScope;
+            current.branchKeys = locInfo.branchKeys;
         }
 
         if (patch.include === false || patch.status === "excluded") {
@@ -271,6 +275,8 @@ function patchSectionRows(section, rowPatches) {
                     renewalDiscountPercent: r.renewalDiscountPercent || 0,
                     promotions: r.promotions || "",
                     description: r.description || "",
+                    locationScope: r.locationScope || "all",
+                    branchKeys: r.branchKeys || [],
                     price: r.amount,
                     shared: false,
                 },

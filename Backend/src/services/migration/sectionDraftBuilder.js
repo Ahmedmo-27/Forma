@@ -34,6 +34,39 @@ function registerBranch(branchValues, branchText, locations) {
     return key;
 }
 
+const ALL_BRANCHES_RE = /^(all|all\s+branches|all\s+locations|كل\s*الفروع|جميع\s*الفروع)$/i;
+
+function parsePackageLocations(branchRaw, locations = [], branchValues = null) {
+    const raw = String(branchRaw || "").trim();
+    if (!raw || ALL_BRANCHES_RE.test(raw)) {
+        return {
+            branch: raw ? "All branches" : "",
+            locationScope: "all",
+            branchKeys: [],
+        };
+    }
+    const parts = raw.split(/[,;|]+/).map((p) => p.trim()).filter(Boolean);
+    if (!parts.length || (parts.length === 1 && ALL_BRANCHES_RE.test(parts[0]))) {
+        return {
+            branch: "All branches",
+            locationScope: "all",
+            branchKeys: [],
+        };
+    }
+    const branchKeys = [];
+    for (const part of parts) {
+        const bKey = branchValues
+            ? registerBranch(branchValues, part, locations)
+            : (normalizeBranchKey(part) || part.toLowerCase());
+        if (bKey && !branchKeys.includes(bKey)) branchKeys.push(bKey);
+    }
+    return {
+        branch: parts.join(", "),
+        locationScope: branchKeys.length ? "branches" : "all",
+        branchKeys,
+    };
+}
+
 function sectionId() {
     return crypto.randomBytes(8).toString("hex");
 }
@@ -231,7 +264,8 @@ function buildContractsSection(ctx) {
 }
 
 function buildPackagesSection(ctx) {
-    const { columnMap, dataRows } = ctx;
+    const { columnMap, dataRows, locations = [] } = ctx;
+    const branchValues = new Map();
     const rows = [];
     dataRows.forEach((rawRow, index) => {
         const name = String(
@@ -249,6 +283,7 @@ function buildPackagesSection(ctx) {
         const renewalDiscountPercent = Number(cellAt(rawRow, columnMap, "discount")) || 0;
         const promotions = String(cellAt(rawRow, columnMap, "promotions") || "").trim();
         const description = String(cellAt(rawRow, columnMap, "notes") || "").trim();
+        const locInfo = parsePackageLocations(cellAt(rawRow, columnMap, "branch"), locations, branchValues);
         if (!name) return;
         const inferredDuration = !durationRaw && !sessions ? parseOfferText(name, price)?.packageDuration : "";
         const duration = durationRaw
@@ -273,6 +308,9 @@ function buildPackagesSection(ctx) {
             renewalDiscountPercent,
             promotions,
             description,
+            branch: locInfo.branch,
+            branchKeys: locInfo.branchKeys,
+            locationScope: locInfo.locationScope,
             offerKind: sessions ? "session_pack" : "membership",
             packageKey: `pkg:${name.toLowerCase()}|${duration}|${price}`,
         });
@@ -294,13 +332,15 @@ function buildPackagesSection(ctx) {
             renewalDiscountPercent: r.renewalDiscountPercent || 0,
             promotions: r.promotions || "",
             description: r.description || "",
+            locationScope: r.locationScope || "all",
+            branchKeys: r.branchKeys || [],
         },
     }));
     return {
         columns: ctx.columns,
         columnMap: ctx.columnMap,
         rows,
-        branchMap: [],
+        branchMap: [...branchValues.values()],
         packageMap,
         summary: summarizeRows(rows),
     };
@@ -898,6 +938,7 @@ module.exports = {
     recomputeSectionStatus,
     recomputeRowStatus,
     validateStaffAssigneesForSections,
+    parsePackageLocations,
     BUILDERS,
     summarizeRows,
 };

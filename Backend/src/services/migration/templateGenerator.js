@@ -34,13 +34,14 @@ const TABLE_TEMPLATES = {
     packages: {
         sheetName: "Packages",
         headers: [
-            "Package Name", "Duration", "Price", "Freeze Days", "Sessions",
+            "Package Name", "Duration", "Price", "Branch", "Freeze Days", "Sessions",
             "Free PT Sessions", "Invitations", "Discount", "Promotions", "Notes",
         ],
         columnSpecs: [
             ["Package Name", "REQUIRED", "Text (e.g. 3 Months VIP)", "Catalog package title; matched by name in Contracts."],
             ["Duration", "REQUIRED", "N month(s) or 1 year", "e.g. 1 month, 3 months, 6 months, 12 months."],
             ["Price", "REQUIRED", "Number (e.g. 3200)", "Standard catalog price."],
+            ["Branch", "Optional", "All branches | Branch1 | Branch1, Branch2, Branch6", "Leave blank or 'All branches' for all locations, or list one/multiple branches separated by commas."],
             ["Freeze Days", "Optional", "Integer >= 0", "Max freeze days allowed per subscription (default 0)."],
             ["Sessions", "Optional", "Integer >= 0", "If > 0, creates a session-pack instead of unlimited access."],
             ["Free PT Sessions", "Optional", "Integer >= 0", "Complimentary PT sessions credited on assignment."],
@@ -50,9 +51,9 @@ const TABLE_TEMPLATES = {
             ["Notes", "Optional", "Text", "Package description shown in catalog."],
         ],
         sampleRows: [
-            ["1 Month Open Gym", "1 month", 1200, 0, 0, 0, 1, 0, "", "Standard monthly open gym access"],
-            ["3 Months VIP", "3 months", 3200, 14, 0, 2, 3, 10, "freeze_days:7 | invitations:2 | pt_sessions:2", "Includes freeze & guest passes"],
-            ["12 PT Sessions", "2 months", 4000, 7, 12, 0, 0, 5, "pt_sessions:1", "Personal training session pack"],
+            ["1 Month Open Gym", "1 month", 1200, "All branches", 0, 0, 0, 1, 0, "", "Standard monthly open gym access"],
+            ["3 Months VIP", "3 months", 3200, "Maadi Branch, Zamalek Branch", 14, 0, 2, 3, 10, "freeze_days:7 | invitations:2 | pt_sessions:2", "Includes freeze & guest passes"],
+            ["12 PT Sessions", "2 months", 4000, "Maadi Branch", 7, 12, 0, 0, 5, "pt_sessions:1", "Personal training session pack"],
         ],
     },
     classes: {

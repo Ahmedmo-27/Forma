@@ -47,6 +47,7 @@ const ENTITY_COLUMNS = {
     { key: 'name', label: tr('Package Name'), type: 'text', minWidth: 150 },
     { key: 'duration', label: tr('Duration'), type: 'text', minWidth: 100 },
     { key: 'amount', label: tr('Price'), type: 'number', width: 90 },
+    { key: 'branch', label: tr('Branch'), type: 'text', minWidth: 160 },
     { key: 'freezeDays', label: tr('Freeze Days'), type: 'number', width: 80 },
     { key: 'sessionLimit', label: tr('Sessions'), type: 'number', width: 80 },
     { key: 'freePtSessions', label: tr('Free PT'), type: 'number', width: 80 },

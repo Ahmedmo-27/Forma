@@ -182,6 +182,34 @@ describe("multi-table onboarding, coach resolution, and full commit", () => {
         expect(rows[0].status).toBe("ready");
     });
 
+    it("parses package Branch column for single branch, comma-separated branches, and all branches", async () => {
+        const pkgBuf = await makeXlsxBuffer(
+            ["Package Name", "Duration", "Price", "Branch"],
+            [
+                ["All Gym", "1 month", "1200 EGP", "All branches"],
+                ["Single Branch", "1 month", "1500 EGP", "branch1"],
+                ["Multi Branch", "3 months", "4000 EGP", "branch1, branch2, branch6"],
+            ]
+        );
+        const draft = await buildDraftFromWorkbook({
+            buffer: pkgBuf,
+            fileName: "packages.xlsx",
+            forcedEntityType: "packages",
+        });
+        const rows = draft.sections[0].rows;
+        expect(rows).toHaveLength(3);
+        expect(rows[0].locationScope).toBe("all");
+        expect(rows[0].branchKeys).toEqual([]);
+
+        expect(rows[1].locationScope).toBe("branches");
+        expect(rows[1].branchKeys).toEqual(["branch1"]);
+
+        expect(rows[2].locationScope).toBe("branches");
+        expect(rows[2].branchKeys).toEqual(["branch1", "branch2", "branch6"]);
+        expect(draft.sections[0].packageMap[2].parsed.locationScope).toBe("branches");
+        expect(draft.sections[0].packageMap[2].parsed.branchKeys).toEqual(["branch1", "branch2", "branch6"]);
+    });
+
     it("buildTemplateWorkbookBuffer generates valid xlsx buffers for core tables", async () => {
         for (const entity of ["locations", "staff", "packages", "members", "contracts"]) {
             const { buffer, fileName } = await buildTemplateWorkbookBuffer(entity);
