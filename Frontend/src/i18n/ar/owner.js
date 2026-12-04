@@ -11,6 +11,7 @@ const AR = {
   'there': 'عزيزي المستخدم',
   'Full overview of {gymName} — members, sales, coaches, packages and revenue all in one place.': 'نظرة شاملة على {gymName}: الأعضاء والمبيعات والمدربون والباقات والإيرادات في مكان واحد.',
   'Pending Packages': 'الباقات المعلقة',
+  'Pending Contracts': 'العقود المعلقة',
   "Today's Check-Ins": 'تسجيلات الحضور اليوم',
   'No members expiring this week': 'لا يوجد أعضاء تنتهي اشتراكاتهم هذا الأسبوع',
   'Recent Contracts': 'أحدث العقود',

@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
 import { hasAccess } from '../../lib/access';
+import { canSeeRoute } from '../../lib/canSeeRoute';
+import { CONTRACT_REVIEW_ROLES } from '../../lib/roles';
 import { useTenant } from '../../context/TenantContext';
 import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
@@ -84,6 +86,7 @@ export default function OwnerDashboard() {
   const [checkIns, setCheckIns]     = useState([]);
   const [revenue, setRevenue]       = useState(null);
   const [pendingCount, setPendingCount] = useState(0);
+  const [pendingContractsCount, setPendingContractsCount] = useState(0);
   const [recentContracts, setRecentContracts] = useState([]);
   const [showActivity, setShowActivity] = useState(false);
 
@@ -138,7 +141,10 @@ export default function OwnerDashboard() {
       if (ciRes.status === 'fulfilled')  setCheckIns(ciRes.value.data.checkIns ?? []);
       if (revRes.status === 'fulfilled') setRevenue(revRes.value.data);
       if (pkgRes.status === 'fulfilled') setPendingCount(pkgRes.value.data.pagination?.total ?? 0);
-      if (contractRes.status === 'fulfilled') setRecentContracts(contractRes.value.data.contracts ?? []);
+      if (contractRes.status === 'fulfilled') {
+        setRecentContracts(contractRes.value.data.contracts ?? []);
+        setPendingContractsCount(contractRes.value.data.pendingReviewCount ?? 0);
+      }
     } catch {
       toast.error(t('Failed to load dashboard data'));
     } finally {
@@ -184,6 +190,8 @@ export default function OwnerDashboard() {
   });
 
   const firstName = user?.name?.split(' ')[0] ?? t('there');
+  const canOpenContracts = canSeeRoute(user, hasFeature, '/accounting/contract-history');
+  const canReviewContracts = CONTRACT_REVIEW_ROLES.has(user?.role) && canOpenContracts;
 
   const quickLinks = visibleOwnerQuickLinks(user, hasFeature).map((link) => {
     const ui = QUICK_LINK_UI[link.key];
@@ -228,12 +236,15 @@ export default function OwnerDashboard() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap: 12, marginBottom: 20 }}>
               <StatCard label={t('Total Members')}    value={members.length}   color="brand"    onClick={hasAccess(user, 'members') ? () => navigate('/members') : undefined} />
               <div style={{ opacity: dayLoading ? 0.55 : 1, transition: 'opacity 0.15s' }}>
-                <StatCard label={revenueLabel}  value={t('{amount} EGP', { amount: fmt(dayRevenue) })} color="success" onClick={hasAccess(user, 'targets') ? () => navigate('/sales/targets') : undefined} />
+                <StatCard label={revenueLabel}  value={t('{amount} EGP', { amount: fmt(dayRevenue) })} color="success" onClick={canOpenContracts ? () => navigate('/accounting/contract-history') : undefined} />
               </div>
               <div style={{ opacity: dayLoading ? 0.55 : 1, transition: 'opacity 0.15s' }}>
                 <StatCard label={t('This Month')}       value={t('{amount} EGP', { amount: fmt(monthRevenue) })}             color="brand"   onClick={hasAccess(user, 'targets') ? () => navigate('/sales/targets') : undefined} />
               </div>
               <StatCard label={t('Pending Packages')} value={pendingCount}     color={pendingCount > 0 ? 'warning' : 'default'} onClick={hasAccess(user, 'package_approvals') ? () => navigate('/accounting/package-requests') : undefined} />
+              {canReviewContracts && (
+                <StatCard label={t('Pending Contracts')} value={pendingContractsCount} color={pendingContractsCount > 0 ? 'warning' : 'default'} onClick={() => navigate('/accounting/contract-history')} />
+              )}
               <StatCard label={t('Pending Requests')} value={pendingReqs}      color={pendingReqs > 0 ? 'warning' : 'default'}  onClick={hasAccess(user, 'approve_requests') ? () => navigate('/sales/requests') : undefined} />
               <div style={{ opacity: dayLoading ? 0.55 : 1, transition: 'opacity 0.15s' }}>
                 <StatCard label={checkInsLabel} value={checkIns.length} color="blue"    onClick={() => setShowActivity(true)} />

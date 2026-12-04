@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
 import { hasAccess } from '../../lib/access';
 import { canSeeRoute } from '../../lib/canSeeRoute';
+import { CONTRACT_REVIEW_ROLES } from '../../lib/roles';
 import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
@@ -86,6 +87,7 @@ export default function AccountantDashboard() {
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState([]);
   const [pendingTotal, setPendingTotal] = useState(0);
+  const [pendingContractsCount, setPendingContractsCount] = useState(0);
   const [recentContracts, setRecentContracts] = useState([]);
   const [todayContracts, setTodayContracts] = useState(0);
   const [monthContracts, setMonthContracts] = useState(0);
@@ -118,7 +120,10 @@ export default function AccountantDashboard() {
       }
       if (todayContractsRes.status === 'fulfilled') setTodayContracts(todayContractsRes.value.data.count ?? 0);
       if (monthContractsRes.status === 'fulfilled') setMonthContracts(monthContractsRes.value.data.count ?? 0);
-      if (recentRes.status === 'fulfilled') setRecentContracts(recentRes.value.data.contracts ?? []);
+      if (recentRes.status === 'fulfilled') {
+        setRecentContracts(recentRes.value.data.contracts ?? []);
+        setPendingContractsCount(recentRes.value.data.pendingReviewCount ?? 0);
+      }
       if (revenueRes.status === 'fulfilled') {
         setTodayRevenue(revenueRes.value.data.todayRevenue ?? 0);
         const breakdown = revenueRes.value.data.monthlyBreakdown ?? [];
@@ -139,6 +144,8 @@ export default function AccountantDashboard() {
   useLocationEffect(() => { load(); }, [load]);
 
   const firstName = user?.name?.split(' ')[0] ?? t('there');
+  const canOpenContracts = canSeeRoute(user, hasFeature, '/accounting/contract-history');
+  const canReviewContracts = CONTRACT_REVIEW_ROLES.has(user?.role) && canOpenContracts;
   const dateLabel = fmtDateLocal(new Date(), {
     timeZone: 'Africa/Cairo',
     weekday: 'long', day: '2-digit', month: 'long', year: 'numeric',
@@ -179,6 +186,15 @@ export default function AccountantDashboard() {
             sub={pendingTotal > 0 ? t('Needs your review') : t('All caught up')}
             onClick={hasAccess(user, 'package_approvals') ? () => navigate('/accounting/package-requests') : undefined}
           />
+          {canReviewContracts && (
+            <StatCard
+              label={t('Pending Contracts')}
+              value={loading ? '—' : pendingContractsCount}
+              color={pendingContractsCount > 0 ? 'warning' : 'default'}
+              sub={pendingContractsCount > 0 ? t('Needs your review') : t('All caught up')}
+              onClick={() => navigate('/accounting/contract-history')}
+            />
+          )}
           <StatCard
             label={t("Today's Revenue")}
             value={loading ? '—' : `${fmt(todayRevenue)} ${currency}`}
@@ -186,7 +202,7 @@ export default function AccountantDashboard() {
             sub={todayContracts !== 1
               ? t('{count} contracts today', { count: todayContracts })
               : t('1 contract today')}
-            onClick={hasAccess(user, 'targets') ? () => navigate('/sales/targets') : undefined}
+            onClick={canOpenContracts ? () => navigate('/accounting/contract-history') : undefined}
           />
           <StatCard
             label={t('This Month')}

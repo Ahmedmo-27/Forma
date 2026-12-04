@@ -5,13 +5,14 @@ import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
 import { hasAccess } from '../../lib/access';
 import { canSeeRoute } from '../../lib/canSeeRoute';
+import { CONTRACT_REVIEW_ROLES } from '../../lib/roles';
 import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, StatCard, Avatar, EmptyState, toLocalDateString, DashboardSkeleton, CAIRO_ZONE } from '../../components/ui';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
-import { getAllMembers, getSalesTeam, getRequests, getTodayCheckIns, getSalesManagerRevenue, getSalesMySubscriptions } from '../../api/endpoints';
+import { getAllMembers, getSalesTeam, getRequests, getTodayCheckIns, getSalesManagerRevenue, getSalesMySubscriptions, getContracts } from '../../api/endpoints';
 import {
   BarChart3,
   Check,
@@ -111,6 +112,8 @@ export default function SalesDashboard() {
   const { hasFeature } = useTenant();
   const navigate = useNavigate();
   const isManager = ['Sales Manager', 'Owner', 'General Manager'].includes(user?.role);
+  const canOpenContracts = canSeeRoute(user, hasFeature, '/accounting/contract-history');
+  const canReviewContracts = CONTRACT_REVIEW_ROLES.has(user?.role) && canOpenContracts;
 
   const [loading, setLoading]   = useState(true);
   const [members, setMembers]   = useState([]);
@@ -119,6 +122,7 @@ export default function SalesDashboard() {
   const [checkIns, setCheckIns] = useState([]);
   const [revenue, setRevenue]   = useState(null);
   const [myTodaySubs, setMyTodaySubs] = useState(null);
+  const [pendingContractsCount, setPendingContractsCount] = useState(0);
   const [showTodaySubs, setShowTodaySubs] = useState(false);
   const [showActivity, setShowActivity]   = useState(false);
   const [repSearch, setRepSearch]         = useState('');
@@ -133,9 +137,10 @@ export default function SalesDashboard() {
         getTodayCheckIns(),
         isManager ? getSalesTeam() : Promise.resolve(null),
         isManager ? getSalesManagerRevenue() : getSalesMySubscriptions({ dateFrom: todayKey, dateTo: todayKey }),
+        canReviewContracts ? getContracts({ reviewStatus: 'under_review', page: 1, limit: 1 }) : Promise.resolve(null),
       ]);
 
-      const [mRes, rRes, cRes, tRes, revRes] = settled;
+      const [mRes, rRes, cRes, tRes, revRes, pendingContractsRes] = settled;
       const anyFailed = settled.some(r => r.status === 'rejected');
 
       // If all failed and we haven't retried yet, wait 3s and try once more
@@ -156,6 +161,12 @@ export default function SalesDashboard() {
 
       if (cRes.status === 'fulfilled') setCheckIns(cRes.value.data.checkIns ?? []);
       else { setCheckIns([]); failed = true; }
+
+      if (canReviewContracts && pendingContractsRes?.status === 'fulfilled') {
+        setPendingContractsCount(pendingContractsRes.value?.data?.pagination?.total ?? pendingContractsRes.value?.data?.count ?? 0);
+      } else {
+        setPendingContractsCount(0);
+      }
 
       if (isManager) {
         setMyTodaySubs(null);
@@ -183,7 +194,7 @@ export default function SalesDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [isManager, t]);
+  }, [isManager, canReviewContracts, t]);
 
   useLocationEffect(() => { load(); }, [load]);
 
@@ -317,12 +328,12 @@ export default function SalesDashboard() {
               {isManager && revenue && (
                 <StatCard label={t("Today's Revenue")} value={`${fmt(revenue.todayRevenue)} EGP`} color="brand"
                   sub={contractsTodayLabel}
-                  onClick={() => setShowTodaySubs(true)} />
+                  onClick={canOpenContracts ? () => navigate('/accounting/contract-history') : () => setShowTodaySubs(true)} />
               )}
               {!isManager && (
                 <StatCard label={t("Today's Revenue")} value={`${fmt(todayRevenue)} EGP`} color="brand"
                   sub={contractsTodayLabel}
-                  onClick={() => setShowTodaySubs(true)} />
+                  onClick={canOpenContracts ? () => navigate('/accounting/contract-history') : () => setShowTodaySubs(true)} />
               )}
               <StatCard label={t('Active Members')}  value={activeCount}   color="success" onClick={() => navigate('/sales/members')} />
               <StatCard label={t('Frozen')}          value={frozenCount}   color="info" />
@@ -331,6 +342,10 @@ export default function SalesDashboard() {
               {isManager && (
                 <StatCard label={t('Pending Requests')} value={pendingReqs} color="warning"
                   sub={pendingReqs > 0 ? t('Needs review') : t('All clear')} onClick={() => navigate('/sales/requests')} />
+              )}
+              {canReviewContracts && (
+                <StatCard label={t('Pending Contracts')} value={pendingContractsCount} color={pendingContractsCount > 0 ? 'warning' : 'default'}
+                  sub={pendingContractsCount > 0 ? t('Needs review') : t('All clear')} onClick={() => navigate('/accounting/contract-history')} />
               )}
             </div>
 

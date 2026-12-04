@@ -8,6 +8,7 @@ import PaymentPlanSettlementModal from '../PaymentPlanSettlementModal';
 import { getSalesUsers, getClassCategories, updateMemberSubscription, reviewMemberSubscription } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
+import { CONTRACT_REVIEW_ROLES as REVIEW_ROLES } from '../../lib/roles';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { formatPaymentMethods, isOpenPaymentPlan, paymentMethodLabel } from '../../lib/paymentMethods';
@@ -20,7 +21,6 @@ import {
 
 const ACTIVITY_TYPES = ['gym', 'classes'];
 const EDIT_ROLES = new Set(['Owner', 'General Manager', 'Sales Manager']);
-const REVIEW_ROLES = new Set(['Owner', 'General Manager', 'Sales Manager', 'Accountant']);
 const SETTLE_ROLES = new Set(['Owner', 'General Manager', 'Sales Manager', 'Accountant']);
 
 function contractReviewStatus(contract) {

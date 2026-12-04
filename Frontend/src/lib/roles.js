@@ -1,3 +1,6 @@
+/** Roles that have managerial privilege to approve or deny contracts under review. */
+export const CONTRACT_REVIEW_ROLES = new Set(['Owner', 'General Manager', 'Sales Manager', 'Accountant']);
+
 /** Roles each actor can assign. The Owner role stays assigned only at account creation. */
 export const ASSIGNABLE_ROLES = {
   Owner: ['General Manager', 'Sales Manager', 'Sales', 'Head Coach', 'Coach', 'Receptionist', 'Accountant', 'Retail'],
