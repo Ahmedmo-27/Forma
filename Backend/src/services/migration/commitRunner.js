@@ -139,7 +139,12 @@ async function ensureLocations(branchMap, counters, jobFields, tenantId) {
             }
             const seq = await nextSequence("locationId", 1);
             const locationId = `LOC-${String(seq).padStart(3, "0")}`;
-            const created = await Location.create({ name, locationId });
+            const created = await Location.create({
+                name,
+                locationId,
+                branch_location: entry.branch_location || "",
+                openGymDropInPrice: entry.openGymDropInPrice ?? null,
+            });
             counters.createdLocations += 1;
             if (capacity) capacity.remaining -= 1;
             resolved.set(entry.key, String(created._id));
@@ -152,7 +157,8 @@ const VALID_PROMO_TYPES = new Set([
     "package", "product", "freeze_days", "invitations", "pt_sessions", "class_credits",
 ]);
 
-function parsePromotionsText(raw) {
+async function resolvePromotionsList(raw) {
+    if (Array.isArray(raw)) return raw;
     const s = String(raw || "").trim();
     if (!s) return [];
     const list = [];
@@ -162,7 +168,20 @@ function parsePromotionsText(raw) {
         const chunks = seg.split(":").map((x) => x.trim());
         const type = chunks[0]?.toLowerCase();
         if (!VALID_PROMO_TYPES.has(type)) continue;
-        if (chunks.length >= 3) {
+        if (type === "product" || type === "package") {
+            const targetName = chunks.length >= 3 ? chunks[1] : chunks[1];
+            const qty = chunks.length >= 3 ? Math.max(1, Number(chunks[2]) || 1) : 1;
+            if (!targetName) continue;
+            const regex = new RegExp(`^${targetName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
+            const doc = type === "product"
+                ? await Product.findOne({ name: regex }).select("_id name").lean()
+                : await Package.findOne({ name: regex }).select("_id name").lean();
+            if (doc?._id) {
+                list.push({ type, refId: doc._id, name: doc.name, quantity: qty });
+            } else {
+                list.push({ type, refId: null, name: targetName, quantity: qty });
+            }
+        } else if (chunks.length >= 3) {
             list.push({ type, name: chunks[1], quantity: Math.max(1, Number(chunks[2]) || 1) });
         } else {
             list.push({ type, name: "", quantity: Math.max(1, Number(chunks[1]) || 1) });
@@ -209,19 +228,18 @@ async function ensurePackages(packageMap, userId, counters, locationByKey = new 
                 || "1 month";
             const isSessions = parsed.kind === "session_pack"
                 || (parsed.sessionLimit > 0 && !parsed.durationMonths);
-            const promotions = Array.isArray(parsed.promotions)
-                ? parsed.promotions
-                : parsePromotionsText(parsed.promotions);
+            const promotions = await resolvePromotionsList(parsed.promotions);
             const { locationScope, eligibleLocationIds } = await resolvePackageEligibleLocationIds(parsed, locationByKey);
             const doc = await Package.create({
                 name: entry.label || "Imported package",
+                activityType: parsed.activityType === "classes" ? "classes" : "gym",
                 duration,
                 price: Number(parsed.price) || 0,
                 freezeLimitDays: Number(parsed.freezeDays) || 0,
                 invitationLimit: Number(parsed.invitationLimit) || 0,
                 renewalDiscountPercent: Math.min(100, Math.max(0, Number(parsed.renewalDiscountPercent) || 0)),
-                accessType: isSessions ? "sessions" : "unlimited",
-                sessionLimit: isSessions ? (Number(parsed.sessionLimit) || 0) : 0,
+                accessType: parsed.accessType === "sessions" || isSessions ? "sessions" : "unlimited",
+                sessionLimit: (parsed.accessType === "sessions" || isSessions) ? (Number(parsed.sessionLimit) || 0) : 0,
                 isShared: Boolean(parsed.shared),
                 sharedMemberCount: parsed.shared ? Math.max(2, Number(parsed.sharedMemberCount) || 2) : 2,
                 free_pt_sessions: Number(parsed.ptSessions) || 0,
@@ -811,8 +829,10 @@ async function processSection(section, ctx) {
                     await ClassModel.create({
                         name: row.name,
                         categoryId,
+                        description: row.description || null,
                         defaultDurationMinutes: Number(row.duration) || 60,
                         defaultCapacity: Number(row.capacity) || 20,
+                        dropInPrice: row.dropInPrice ?? null,
                         isActive: true,
                         createdBy: userId,
                     });

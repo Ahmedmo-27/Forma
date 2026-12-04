@@ -37,6 +37,12 @@ const ROLES = [
     "nationalId",
     "birthdate",
     "notes",
+    "activityType",
+    "accessType",
+    "shared",
+    "sharedCount",
+    "mapsUrl",
+    "dropInPrice",
     "ignore",
 ];
 
@@ -76,12 +82,20 @@ const HEADER_ALIASES = {
     discount: ["discount", "discount percent", "discount %", "خصم"],
     nationalId: ["national id", "id number", "nid", "الرقم القومي"],
     birthdate: ["birthdate", "dob", "date of birth", "birthday", "تاريخ الميلاد"],
-    notes: ["notes", "note", "remarks", "ملاحظات"],
+    notes: ["notes", "note", "remarks", "description", "ملاحظات", "الوصف"],
+    activityType: ["activity type", "activity", "نوع النشاط"],
+    accessType: ["access type", "access", "نوع الدخول"],
+    shared: ["shared", "is shared", "مشترك"],
+    sharedCount: ["shared count", "shared member count", "عدد المشتركين"],
+    mapsUrl: ["google maps", "google maps link", "maps link", "branch location", "رابط الخريطة"],
+    dropInPrice: ["drop in price", "open gym drop in price", "dropin price", "سعر الزيارة"],
 };
 
 function normalizeHeader(value) {
     return String(value ?? "")
         .toLowerCase()
+        .replace(/\((?:required|optional)\)/gi, "")
+        .replace(/\*/g, "")
         .trim()
         .replace(/[_-]+/g, " ")
         .replace(/\s+/g, " ");
@@ -271,6 +285,12 @@ function scoreColumn(values, header, knownBranches = []) {
     scores.nationalId = headerScore(header, "nationalId");
     scores.birthdate = headerScore(header, "birthdate");
     scores.notes = headerScore(header, "notes");
+    scores.activityType = headerScore(header, "activityType");
+    scores.accessType = headerScore(header, "accessType");
+    scores.shared = headerScore(header, "shared");
+    scores.sharedCount = headerScore(header, "sharedCount");
+    scores.mapsUrl = headerScore(header, "mapsUrl");
+    scores.dropInPrice = headerScore(header, "dropInPrice");
 
     // Disambiguate name vs packageName/productName/className when header-driven
     if (headerScore(header, "packageName") > 0.5) scores.name = Math.min(scores.name, 0.3);

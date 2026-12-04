@@ -196,6 +196,12 @@ function patchSectionRows(section, rowPatches) {
         if (patch.discountPercent !== undefined) current.discountPercent = Number(patch.discountPercent) || 0;
         if (patch.promotions != null) current.promotions = String(patch.promotions).trim();
         if (patch.description != null) current.description = String(patch.description).trim();
+        if (patch.activityType != null) current.activityType = String(patch.activityType).trim().toLowerCase() === "classes" ? "classes" : "gym";
+        if (patch.accessType != null) current.accessType = String(patch.accessType).trim().toLowerCase() === "sessions" ? "sessions" : "unlimited";
+        if (patch.isShared !== undefined) current.isShared = Boolean(patch.isShared);
+        if (patch.sharedMemberCount !== undefined) current.sharedMemberCount = Math.min(10, Math.max(2, Number(patch.sharedMemberCount) || 2));
+        if (patch.mapsUrl != null) current.mapsUrl = String(patch.mapsUrl).trim();
+        if (patch.dropInPrice !== undefined) current.dropInPrice = patch.dropInPrice === "" || patch.dropInPrice == null ? null : Number(patch.dropInPrice);
         if (patch.notes != null) current.notes = String(patch.notes).trim();
         if (patch.gender != null) current.gender = String(patch.gender).trim();
         if (patch.birthdate !== undefined) current.birthdate = patch.birthdate || null;
@@ -267,6 +273,8 @@ function patchSectionRows(section, rowPatches) {
                 packageId: null,
                 parsed: {
                     kind: r.offerKind || (Number(r.sessionLimit) > 0 ? "session_pack" : "membership"),
+                    activityType: r.activityType || "gym",
+                    accessType: r.accessType || (Number(r.sessionLimit) > 0 ? "sessions" : "unlimited"),
                     duration: r.duration || "1 month",
                     freezeDays: r.freezeDays || 0,
                     sessionLimit: r.sessionLimit || 0,
@@ -278,7 +286,8 @@ function patchSectionRows(section, rowPatches) {
                     locationScope: r.locationScope || "all",
                     branchKeys: r.branchKeys || [],
                     price: r.amount,
-                    shared: false,
+                    shared: Boolean(r.isShared),
+                    sharedMemberCount: r.sharedMemberCount || 2,
                 },
             }));
     }

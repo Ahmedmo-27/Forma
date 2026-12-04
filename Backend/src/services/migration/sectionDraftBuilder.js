@@ -283,6 +283,13 @@ function buildPackagesSection(ctx) {
         const renewalDiscountPercent = Number(cellAt(rawRow, columnMap, "discount")) || 0;
         const promotions = String(cellAt(rawRow, columnMap, "promotions") || "").trim();
         const description = String(cellAt(rawRow, columnMap, "notes") || "").trim();
+        const activityRaw = String(cellAt(rawRow, columnMap, "activityType") || "").trim().toLowerCase();
+        const activityType = activityRaw === "classes" ? "classes" : "gym";
+        const accessRaw = String(cellAt(rawRow, columnMap, "accessType") || "").trim().toLowerCase();
+        const accessType = accessRaw === "sessions" || sessions > 0 ? "sessions" : "unlimited";
+        const sharedRaw = String(cellAt(rawRow, columnMap, "shared") || "").trim().toLowerCase();
+        const isShared = /^(true|yes|1|نعم|مشترك)$/i.test(sharedRaw);
+        const sharedMemberCount = isShared ? Math.min(10, Math.max(2, Number(cellAt(rawRow, columnMap, "sharedCount")) || 2)) : 2;
         const locInfo = parsePackageLocations(cellAt(rawRow, columnMap, "branch"), locations, branchValues);
         if (!name) return;
         const inferredDuration = !durationRaw && !sessions ? parseOfferText(name, price)?.packageDuration : "";
@@ -308,10 +315,14 @@ function buildPackagesSection(ctx) {
             renewalDiscountPercent,
             promotions,
             description,
+            activityType,
+            accessType,
+            isShared,
+            sharedMemberCount,
             branch: locInfo.branch,
             branchKeys: locInfo.branchKeys,
             locationScope: locInfo.locationScope,
-            offerKind: sessions ? "session_pack" : "membership",
+            offerKind: accessType === "sessions" ? "session_pack" : "membership",
             packageKey: `pkg:${name.toLowerCase()}|${duration}|${price}`,
         });
     });
@@ -322,11 +333,14 @@ function buildPackagesSection(ctx) {
         packageId: null,
         parsed: {
             kind: r.offerKind,
+            activityType: r.activityType || "gym",
+            accessType: r.accessType || "unlimited",
             duration: r.duration,
             freezeDays: r.freezeDays,
             sessionLimit: r.sessionLimit,
             price: r.amount,
-            shared: false,
+            shared: Boolean(r.isShared),
+            sharedMemberCount: r.sharedMemberCount || 2,
             ptSessions: r.freePtSessions || 0,
             invitationLimit: r.invitationLimit || 0,
             renewalDiscountPercent: r.renewalDiscountPercent || 0,
@@ -357,6 +371,8 @@ function buildLocationsSection(ctx) {
             || ""
         ).trim();
         const code = String(cellAt(rawRow, columnMap, "locationCode") || "").trim();
+        const mapsUrl = String(cellAt(rawRow, columnMap, "mapsUrl") || "").trim();
+        const dropInPrice = parseAmountValue(cellAt(rawRow, columnMap, "dropInPrice"));
         if (!name) return;
         const match = fuzzyMatchLocation(name, locations);
         const key = normalizeBranchKey(name) || name.toLowerCase();
@@ -366,6 +382,8 @@ function buildLocationsSection(ctx) {
             action: match ? "match" : "create",
             createName: name,
             locationId: match?.locationId || null,
+            branch_location: mapsUrl,
+            openGymDropInPrice: dropInPrice,
         });
         const issues = [];
         if (!name) issues.push("Missing location name");
@@ -376,6 +394,8 @@ function buildLocationsSection(ctx) {
             ...st,
             name,
             locationCode: code,
+            mapsUrl,
+            dropInPrice,
             branch: name,
             branchKey: key,
             offerKind: "location",
@@ -578,6 +598,8 @@ function buildClassesSection(ctx) {
         const duration = Number(cellAt(rawRow, columnMap, "duration")) || 60;
         const capacity = Number(cellAt(rawRow, columnMap, "capacity")) || 0;
         const category = String(cellAt(rawRow, columnMap, "category") || "").trim();
+        const description = String(cellAt(rawRow, columnMap, "notes") || "").trim();
+        const dropInPrice = parseAmountValue(cellAt(rawRow, columnMap, "dropInPrice"));
         if (!name) return;
         const issues = [];
         if (!name) issues.push("Missing class name");
@@ -590,6 +612,8 @@ function buildClassesSection(ctx) {
             duration,
             capacity,
             category,
+            description,
+            dropInPrice,
             offerKind: "class",
         });
     });
