@@ -210,12 +210,12 @@ describe("multi-table onboarding, coach resolution, and full commit", () => {
         expect(draft.sections[0].packageMap[2].parsed.branchKeys).toEqual(["branch1", "branch2", "branch6"]);
     });
 
-    it("buildTemplateWorkbookBuffer generates valid xlsx buffers for core tables", async () => {
+    it("buildTemplateWorkbookBuffer generates valid csv buffers for core tables", async () => {
         for (const entity of ["locations", "staff", "packages", "members", "contracts"]) {
             const { buffer, fileName } = await buildTemplateWorkbookBuffer(entity);
-            expect(fileName).toBe(`${entity}-template.xlsx`);
+            expect(fileName).toBe(`${entity}-template.csv`);
             expect(Buffer.isBuffer(buffer)).toBe(true);
-            expect(buffer.length).toBeGreaterThan(1000);
+            expect(buffer.toString("utf8")).toContain("(Required)");
         }
     });
 

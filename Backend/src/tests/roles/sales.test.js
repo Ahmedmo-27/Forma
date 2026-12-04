@@ -30,9 +30,8 @@ describe("Sales", () => {
             "reports",
             "contracts",
             "packages_create",
-            "import_members",
         ]);
-        expectAreas("Sales", ["checkin", "members", "sales", "whatsapp", "packages", "excel_import", "accounting", "reports"]);
+        expectAreas("Sales", ["checkin", "members", "sales", "whatsapp", "packages", "accounting", "reports"]);
         expectList("Sales", "scoped");
     });
 

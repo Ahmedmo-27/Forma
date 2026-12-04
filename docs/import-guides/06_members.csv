@@ -1,0 +1,4 @@
+﻿Name (Required),Phone (Required),Gender (Optional),Birthdate (Optional),National ID (Optional),Source (Optional),Branch (Optional),Assigned Sales (Optional),Assigned Coach (Optional),Notes (Optional)
+Omar Hassan,01012345678,male,1994-05-12,29405120101234,Walk in,Maadi Branch,Sara Ahmed,Coach Karim,Morning shift preference
+Yasmine Mahmoud,01098765432,female,1997-09-20,29709200105678,Social media,Zamalek Branch,Mona Adel,Coach Tarek,
+Youssef Ibrahim,01122334455,male,1991-02-03,,referral,Maadi Branch,Sara Ahmed,Coach Karim,

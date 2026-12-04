@@ -21,8 +21,7 @@ const canImport = allowRoles(
     "import_members",
     "Owner",
     "General Manager",
-    "Sales Manager",
-    "Sales"
+    "Accountant"
 );
 
 router.use(protect);

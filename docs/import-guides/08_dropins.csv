@@ -1,0 +1,3 @@
+﻿Amount (Required),Branch (Required),Name (Optional),Phone (Optional),Date (Optional),Payment Method (Optional),Assigned Sales (Optional),Notes (Optional)
+200,Maadi Branch,Khaled Mostafa,01234567890,2026-12-01,cash,Sara Ahmed,Day pass
+250,Zamalek Branch,Salma Nabil,01555667788,2026-12-02,card,Mona Adel,Weekend pass

@@ -97,11 +97,14 @@ describe("migration gap fixes", () => {
     });
 
     describe("role entity allow-lists", () => {
-        test("Sales cannot use staff or locations", () => {
+        test("Sales cannot import; Owner, GM, and Accountant can", () => {
             expect(roleCanUseEntity("Sales", "staff")).toBe(false);
             expect(roleCanUseEntity("Sales", "locations")).toBe(false);
-            expect(roleCanUseEntity("Sales", "sales_ledger")).toBe(true);
+            expect(roleCanUseEntity("Sales", "sales_ledger")).toBe(false);
+            expect(roleCanUseEntity("Accountant", "sales_ledger")).toBe(true);
             expect(allowedEntityTypesForRole("Owner")).toContain("locations");
+            expect(allowedEntityTypesForRole("General Manager")).toContain("locations");
+            expect(allowedEntityTypesForRole("Accountant")).toContain("locations");
         });
 
         test("applyRoleEntityGates excludes disallowed sections", () => {
@@ -125,7 +128,8 @@ describe("migration gap fixes", () => {
             ], "Sales");
             expect(gated[0].include).toBe(false);
             expect(gated[0].status).toBe("excluded");
-            expect(gated[1].include).toBe(true);
+            expect(gated[1].include).toBe(false);
+            expect(gated[1].status).toBe("excluded");
         });
     });
 

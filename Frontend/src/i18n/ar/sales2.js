@@ -291,6 +291,10 @@ const AR = {
   // Smart import & migration review
   'Multi-table setup': 'إعداد متعدد الجداول',
   'Full Tenant Multi-Table Import': 'استيراد كامل للفرع متعدد الجداول',
+  'Download Import Guide': 'تحميل دليل الاستيراد',
+  'Upload separate CSV sheets for each table. Tables are processed in dependency order (Locations → Staff → Packages → Members → Contracts) so assigned sales reps, coaches, branches, and packages link automatically.': 'ارفع ملفات CSV منفصلة لكل جدول. تتم معالجة الجداول حسب الترتيب (الفروع ← الموظفون ← الباقات ← الأعضاء ← العقود) لربط مندوبي المبيعات والمدربين والفروع والباقات تلقائياً.',
+  'Read the Import Guide first, then download each CSV template, delete the dummy sample rows, and enter your own data. Only .csv files are accepted (XLSX files are not accepted for security reasons).': 'اقرأ دليل الاستيراد أولاً، ثم حمّل كل نموذج CSV واحذف صفوف الأمثلة الوهمية وأدخل بياناتك. يُقبل فقط ملفات .csv (ملفات XLSX غير مقبولة لأسباب أمنية).',
+  'Drop .csv file or click to browse': 'أسقط ملف .csv أو انقر للاستعراض',
   'Upload separate Excel or CSV sheets for each table. Tables are processed in dependency order (Locations → Staff → Packages → Members → Contracts) so assigned sales reps, coaches, branches, and packages link automatically.': 'ارفع ملفات Excel أو CSV منفصلة لكل جدول. تتم معالجة الجداول حسب الترتيب (الفروع ← الموظفون ← الباقات ← الأعضاء ← العقود) لربط مندوبي المبيعات والمدربين والفروع والباقات تلقائياً.',
   'Location Name, Location ID': 'اسم الفرع، كود الفرع',
   'Name, Email, Role, Phone, Branch': 'الاسم، البريد الإلكتروني، الدور، الهاتف، الفرع',

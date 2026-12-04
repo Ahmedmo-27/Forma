@@ -1,0 +1,5 @@
+﻿Package Name (Required),Duration (Required),Price (Required),Activity Type (Optional),Access Type (Optional),Sessions (Optional),Branch (Optional),Freeze Days (Optional),Invitations (Optional),Renewal Discount % (Optional),Free PT Sessions (Optional),Shared (Optional),Shared Count (Optional),Promotions (Optional),Description (Optional)
+1 Month Open Gym,1 month,1200,gym,unlimited,0,All branches,0,1,0,0,false,2,,Standard monthly open gym access
+3 Months VIP,3 months,3200,gym,unlimited,0,"Maadi Branch, Zamalek Branch",14,3,10,2,false,2,freeze_days:7 | invitations:2 | pt_sessions:2 | product:Whey Protein Shake:1,"Includes freeze, guest passes & gift shake"
+12 PT Sessions,2 months,4000,gym,sessions,12,Maadi Branch,7,0,5,0,false,2,pt_sessions:1,Personal training session pack
+Couples 3 Months,3 months,5500,gym,unlimited,0,All branches,14,4,10,0,true,2,,Shared membership for 2 members

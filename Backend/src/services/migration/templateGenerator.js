@@ -1,5 +1,3 @@
-const ExcelJS = require("exceljs");
-
 const TABLE_TEMPLATES = {
     locations: {
         sheetName: "Locations",
@@ -268,30 +266,21 @@ const TABLE_TEMPLATES = {
     },
 };
 
-function styleTemplateHeaders(ws, headers) {
-    const row = ws.getRow(1);
-    row.font = { bold: true };
-    headers.forEach((h, idx) => {
-        const cell = row.getCell(idx + 1);
-        const isReq = /\(Required\)/i.test(String(h));
-        cell.fill = {
-            type: "pattern",
-            pattern: "solid",
-            fgColor: { argb: isReq ? "FF1E3A8A" : "FFE2E8F0" },
-        };
-        cell.font = {
-            bold: true,
-            color: { argb: isReq ? "FFFFFFFF" : "FF0F172A" },
-        };
-    });
+function escapeCsvCell(value) {
+    const s = value == null ? "" : String(value);
+    if (/[",\r\n]/.test(s)) {
+        return `"${s.replace(/"/g, '""')}"`;
+    }
+    return s;
 }
 
-function autoFitColumns(ws, headers, rows, minWidth = 16) {
-    ws.columns.forEach((col, i) => {
-        const headerLen = String(headers[i] || "").length;
-        const maxRow = Math.max(0, ...rows.map((r) => String(r[i] ?? "").length));
-        col.width = Math.min(60, Math.max(minWidth, headerLen + 4, maxRow + 4));
-    });
+function toCsvBuffer(headers, rows) {
+    const lines = [headers.map(escapeCsvCell).join(",")];
+    for (const row of rows || []) {
+        lines.push(row.map(escapeCsvCell).join(","));
+    }
+    // Prefix UTF-8 BOM so Excel opens Arabic and special characters cleanly
+    return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n`, "utf8");
 }
 
 async function buildTemplateWorkbookBuffer(entityType) {
@@ -302,64 +291,41 @@ async function buildTemplateWorkbookBuffer(entityType) {
         throw err;
     }
 
-    const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet(spec.sheetName);
-    ws.addRow(spec.headers);
-    for (const row of spec.sampleRows) {
-        ws.addRow(row);
-    }
-    styleTemplateHeaders(ws, spec.headers);
-    autoFitColumns(ws, spec.headers, spec.sampleRows);
-
-    const buffer = await wb.xlsx.writeBuffer();
     return {
-        buffer: Buffer.from(buffer),
-        fileName: `${entityType}-template.xlsx`,
+        buffer: toCsvBuffer(spec.headers, spec.sampleRows),
+        fileName: `${entityType}-template.csv`,
     };
 }
 
 async function buildMasterGuideWorkbookBuffer() {
-    const wb = new ExcelJS.Workbook();
-    const overview = wb.addWorksheet("00_Overview");
-    const ovHeaders = ["Step", "File", "Table", "Required Columns", "Optional Columns", "Notes"];
-    overview.addRow(ovHeaders);
-
     const order = [
         "locations", "staff", "packages", "classes", "products",
         "members", "contracts", "dropins", "retail_sales",
     ];
-    const ovRows = order.map((key, idx) => {
-        const spec = TABLE_TEMPLATES[key];
-        const reqCols = spec.columnSpecs.filter((c) => c[1].startsWith("REQUIRED")).map((c) => c[0]).join(", ");
-        const optCols = spec.columnSpecs.filter((c) => !c[1].startsWith("REQUIRED")).map((c) => c[0]).join(", ");
-        return [
-            idx + 1,
-            `${String(idx + 1).padStart(2, "0")}_${key}.xlsx`,
-            spec.sheetName,
-            reqCols,
-            optCols,
-            "Blue headers = Required, Gray headers = Optional. Upload in Multi-table setup on /sales/import",
-        ];
-    });
-    for (const r of ovRows) overview.addRow(r);
-    overview.getRow(1).font = { bold: true };
-    autoFitColumns(overview, ovHeaders, ovRows, 18);
-
+    const headers = [
+        "Step", "File", "Table", "Column Header", "Requirement",
+        "Accepted Format / Values", "Description & Linking",
+    ];
+    const rows = [
+        [
+            0,
+            "INSTRUCTIONS",
+            "All Tables",
+            "CSV ONLY",
+            "REQUIRED",
+            ".csv UTF-8 files only (XLSX/XLS not accepted)",
+            "Download each CSV template, DELETE the dummy sample rows, enter your own data, and upload the .csv file on /sales/import.",
+        ],
+    ];
     for (let i = 0; i < order.length; i += 1) {
         const key = order[i];
         const spec = TABLE_TEMPLATES[key];
-        const ws = wb.addWorksheet(`${String(i + 1).padStart(2, "0")}_${spec.sheetName}`);
-        const headers = ["Column Header", "Requirement", "Accepted Format / Values", "Description & Linking"];
-        ws.addRow(headers);
-        for (const row of spec.columnSpecs) {
-            ws.addRow(row);
+        const fileName = `${String(i + 1).padStart(2, "0")}_${key}.csv`;
+        for (const col of spec.columnSpecs) {
+            rows.push([i + 1, fileName, spec.sheetName, col[0], col[1], col[2], col[3]]);
         }
-        ws.getRow(1).font = { bold: true };
-        autoFitColumns(ws, headers, spec.columnSpecs, 18);
     }
-
-    const buffer = await wb.xlsx.writeBuffer();
-    return Buffer.from(buffer);
+    return toCsvBuffer(headers, rows);
 }
 
 module.exports = {

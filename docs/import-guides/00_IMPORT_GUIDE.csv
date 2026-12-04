@@ -1,0 +1,76 @@
+﻿Step,File,Table,Column Header,Requirement,Accepted Format / Values,Description & Linking
+0,INSTRUCTIONS,All Tables,CSV ONLY,REQUIRED,.csv UTF-8 files only (XLSX/XLS not accepted),"Download each CSV template, DELETE the dummy sample rows, enter your own data, and upload the .csv file on /sales/import."
+1,01_locations.csv,Locations,Location Name (Required),REQUIRED,Text (e.g. Maadi Branch),"Unique branch name used to link Staff, Products, Members, Packages, and Contracts."
+1,01_locations.csv,Locations,Location ID (Optional),Optional,Code (e.g. LOC-001),"Custom branch code. Auto-generated (LOC-001, LOC-002...) if left blank."
+1,01_locations.csv,Locations,Google Maps Link (Optional),Optional,URL,Google Maps link for this branch.
+1,01_locations.csv,Locations,Open Gym Drop-in Price (Optional),Optional,Number >= 0,Branch-specific day-use drop-in price (uses tenant default if blank).
+2,02_staff.csv,Staff,Name (Required),REQUIRED,Full name,Staff display name; used to match Assigned Sales / Assigned Coach in Members & Contracts.
+2,02_staff.csv,Staff,Email (Required),REQUIRED,Valid email address,Unique login & password-setup invite email.
+2,02_staff.csv,Staff,Role (Optional),Optional,Owner | General Manager | Sales Manager | Sales | Head Coach | Coach | Receptionist | Accountant | Retail,Defaults to Sales if omitted.
+2,02_staff.csv,Staff,Phone (Optional),Optional,Mobile number,Staff contact number.
+2,02_staff.csv,Staff,Branch (Optional),Optional,Location Name,"Scopes branch-restricted roles (Sales, Coach, Receptionist, Retail) to this location."
+3,03_packages.csv,Packages,Package Name (Required),REQUIRED,Text (e.g. 3 Months VIP),Catalog package title; matched by name in Contracts.
+3,03_packages.csv,Packages,Duration (Required),REQUIRED,N month(s) or 1 year,"e.g. 1 month, 3 months, 6 months, 12 months."
+3,03_packages.csv,Packages,Price (Required),REQUIRED,"Number (e.g. 3200 or 3,200 EGP)",Standard catalog price.
+3,03_packages.csv,Packages,Activity Type (Optional),Optional,gym | classes,Defaults to gym.
+3,03_packages.csv,Packages,Access Type (Optional),Optional,unlimited | sessions,Defaults to unlimited (or sessions if Sessions > 0).
+3,03_packages.csv,Packages,Sessions (Optional),Optional,Integer >= 0,Max check-ins when Access Type is sessions.
+3,03_packages.csv,Packages,Branch (Optional),Optional,"All branches | Branch1 | Branch1, Branch2, Branch6","Leave blank or 'All branches' for all locations, or comma-separated branch names."
+3,03_packages.csv,Packages,Freeze Days (Optional),Optional,Integer >= 0,"Freeze period (max freeze days allowed per subscription, default 0)."
+3,03_packages.csv,Packages,Invitations (Optional),Optional,Integer >= 0,Guest invitation slots included with the package (default 0).
+3,03_packages.csv,Packages,Renewal Discount % (Optional),Optional,0–100 (%),Discount % auto-applied on renewal (default 0).
+3,03_packages.csv,Packages,Free PT Sessions (Optional),Optional,Integer >= 0,Complimentary PT sessions credited on assignment (default 0).
+3,03_packages.csv,Packages,Shared (Optional),Optional,true | false,Shared membership with pooled usage budget (default false).
+3,03_packages.csv,Packages,Shared Count (Optional),Optional,Integer 2–10,Total holders including primary when Shared is true (default 2).
+3,03_packages.csv,Packages,Promotions (Optional),Optional,type:qty or type:name:qty separated by |,Gift lines: freeze_days:7 | invitations:2 | pt_sessions:3 | class_credits:5 | product:Whey Protein Shake:1 | package:1 Month Open Gym:1
+3,03_packages.csv,Packages,Description (Optional),Optional,Text,Package description shown in catalog.
+4,04_classes.csv,Classes,Class Name (Required),REQUIRED,Text (e.g. HIIT Burn),Unique class name.
+4,04_classes.csv,Classes,Category (Optional),Optional,Text (e.g. Cardio),Auto-creates ClassCategory if not found.
+4,04_classes.csv,Classes,Duration (Optional),Optional,Minutes (default 60),Default class duration in minutes.
+4,04_classes.csv,Classes,Capacity (Optional),Optional,Integer (default 20),Default max roster capacity.
+4,04_classes.csv,Classes,Drop-in Price (Optional),Optional,Number >= 0,Per-class drop-in price (uses tenant default if blank).
+4,04_classes.csv,Classes,Description (Optional),Optional,Text,Class description.
+5,05_products.csv,Products,Product Name (Required),REQUIRED,Text,Product display name.
+5,05_products.csv,Products,Price (Required),REQUIRED,Number >= 0,Unit selling price.
+5,05_products.csv,Products,Branch (Required),REQUIRED,Location Name,Branch where this product is stocked (falls back to 1st branch if omitted).
+5,05_products.csv,Products,Category (Optional),Optional,Text (default Imported),Auto-creates ProductCategory if not found.
+5,05_products.csv,Products,SKU (Optional),Optional,Text,Unique SKU / barcode per branch.
+5,05_products.csv,Products,Stock (Optional),Optional,Integer >= 0,"If provided, enables stock tracking with this initial quantity."
+6,06_members.csv,Members,Name (Required),REQUIRED,Full name,Member full name.
+6,06_members.csv,Members,Phone (Required),REQUIRED,Mobile number,Primary lookup key (links Contracts & prevents duplicates).
+6,06_members.csv,Members,Gender (Optional),Optional,male | female (or ذكر / أنثى),Member gender.
+6,06_members.csv,Members,Birthdate (Optional),Optional,YYYY-MM-DD,Member date of birth.
+6,06_members.csv,Members,National ID (Optional),Optional,Text / Digits,National ID or passport number.
+6,06_members.csv,Members,Source (Optional),Optional,Social media | Walk in | Word of mouth | referral | sales call | data entry | others,Lead acquisition source.
+6,06_members.csv,Members,Branch (Optional),Optional,Location Name,Primary branch for the member.
+6,06_members.csv,Members,Assigned Sales (Optional),Optional,"Staff Name, Email, or Username",Must match a Sales / Sales Manager in DB or Staff sheet.
+6,06_members.csv,Members,Assigned Coach (Optional),Optional,"Coach Name, Email, or Username",Must match a Coach / Head Coach in DB or Staff sheet.
+6,06_members.csv,Members,Notes (Optional),Optional,Text,Additional member notes.
+7,07_contracts.csv,Contracts,Name (Required),REQUIRED,Full name,Member name (must match Members sheet if phone matches).
+7,07_contracts.csv,Contracts,Phone (Required),REQUIRED,Mobile number,Links contract to existing or newly created Member.
+7,07_contracts.csv,Contracts,Package Name (Required),REQUIRED,Package Name or Offer text,Matches Packages sheet / catalog by name.
+7,07_contracts.csv,Contracts,Amount (Optional),Optional,Number >= 0,Amount paid. Defaults to Package price if omitted.
+7,07_contracts.csv,Contracts,Discount % (Optional),Optional,0–100 (%),Discount percentage applied to this contract.
+7,07_contracts.csv,Contracts,Start Date (Optional),Optional,YYYY-MM-DD,Contract start date (defaults to today if omitted).
+7,07_contracts.csv,Contracts,End Date (Optional),Optional,YYYY-MM-DD,"If in the past, contract & member status are marked expired automatically."
+7,07_contracts.csv,Contracts,Payment Method (Optional),Optional,cash | card | wallet,Defaults to cash if omitted.
+7,07_contracts.csv,Contracts,Branch (Optional),Optional,Location Name,Branch where contract was sold.
+7,07_contracts.csv,Contracts,Assigned Sales (Optional),Optional,"Staff Name, Email, or Username",Sets member.assignedSales & subscription.salesManager.
+7,07_contracts.csv,Contracts,Assigned Coach (Optional),Optional,"Coach Name, Email, or Username",Sets member.current_couch & couch_subscription_status.
+7,07_contracts.csv,Contracts,Promotions (Optional),Optional,type:qty separated by |,Extra promotional gifts on this contract (e.g. freeze_days:7 | pt_sessions:2).
+7,07_contracts.csv,Contracts,Notes (Optional),Optional,Text,Recorded in member activity log.
+8,08_dropins.csv,Drop-ins,Amount (Required),REQUIRED,Number >= 0,Drop-in fee paid.
+8,08_dropins.csv,Drop-ins,Branch (Required),REQUIRED,Location Name,Branch where drop-in occurred.
+8,08_dropins.csv,Drop-ins,Name (Optional),Optional,Text,Guest or member name.
+8,08_dropins.csv,Drop-ins,Phone (Optional),Optional,Mobile number,Links to member if phone is provided.
+8,08_dropins.csv,Drop-ins,Date (Optional),Optional,YYYY-MM-DD,Visit date (defaults to today).
+8,08_dropins.csv,Drop-ins,Payment Method (Optional),Optional,cash | card | wallet,Defaults to cash.
+8,08_dropins.csv,Drop-ins,Assigned Sales (Optional),Optional,"Staff Name, Email, or Username",Sales rep who handled the visit.
+8,08_dropins.csv,Drop-ins,Notes (Optional),Optional,Text,Visit note.
+9,09_retail_sales.csv,Retail Sales,Items (Required),REQUIRED,Product Name,Auto-creates product if not already in Products sheet.
+9,09_retail_sales.csv,Retail Sales,Amount (Required),REQUIRED,Number >= 0,Total sale amount.
+9,09_retail_sales.csv,Retail Sales,Branch (Required),REQUIRED,Location Name,Branch where sale occurred.
+9,09_retail_sales.csv,Retail Sales,Receipt (Optional),Optional,Text / Number,Receipt or invoice number (auto-generated if omitted).
+9,09_retail_sales.csv,Retail Sales,Date (Optional),Optional,YYYY-MM-DD,Sale date.
+9,09_retail_sales.csv,Retail Sales,Payment Method (Optional),Optional,cash | card | wallet,Defaults to cash.
+9,09_retail_sales.csv,Retail Sales,Name (Optional),Optional,Member Name,Optional customer/member name.

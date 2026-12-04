@@ -1,0 +1,6 @@
+﻿Name (Required),Email (Required),Role (Optional),Phone (Optional),Branch (Optional)
+Sara Ahmed,sara@gym-example.com,Sales,01001234567,Maadi Branch
+Mona Adel,mona@gym-example.com,Sales Manager,01002223344,Zamalek Branch
+Coach Karim,karim@gym-example.com,Coach,01005556677,Maadi Branch
+Coach Tarek,tarek@gym-example.com,Head Coach,01008889900,Zamalek Branch
+Nourhan Ali,nourhan@gym-example.com,Receptionist,01011112233,Maadi Branch

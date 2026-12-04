@@ -8,12 +8,12 @@ const off = () => false;
 const NAV_PATHS = {
     Owner: ["/owner/dashboard", "/members", "/tasks", "/checkin", "/inbox", "/maintenance", "/retail/pos", "/reports", "/sales/import", "/management", "/sales/callcenter", "/owner/access", "/analytics", "/contacts", "/owner/settings"],
     "General Manager": ["/owner/dashboard", "/members", "/tasks", "/checkin", "/inbox", "/maintenance", "/retail/pos", "/reports", "/sales/import", "/management", "/sales/callcenter", "/owner/access", "/analytics", "/contacts"],
-    "Sales Manager": ["/sales/dashboard", "/members", "/tasks", "/checkin", "/inbox", "/reports", "/sales/import", "/management", "/sales/callcenter", "/analytics", "/owner/access", "/contacts"],
-    Sales: ["/sales/dashboard", "/sales/members", "/tasks", "/checkin", "/inbox", "/reports", "/sales/import", "/accounting/contract-history", "/sales/my-callcenter", "/contacts"],
+    "Sales Manager": ["/sales/dashboard", "/members", "/tasks", "/checkin", "/inbox", "/reports", "/management", "/sales/callcenter", "/analytics", "/owner/access", "/contacts"],
+    Sales: ["/sales/dashboard", "/sales/members", "/tasks", "/checkin", "/inbox", "/reports", "/accounting/contract-history", "/sales/my-callcenter", "/contacts"],
     "Head Coach": ["/coach/dashboard", "/coach/members", "/tasks", "/coach/checkin", "/coach/attendance", "/reports", "/management", "/contacts"],
     Coach: ["/coach/dashboard", "/coach/members", "/tasks", "/coach/checkin", "/coach/my-transfers", "/contacts"],
     Receptionist: ["/checkin", "/members", "/maintenance", "/retail/pos", "/contacts"],
-    Accountant: ["/accounting/dashboard", "/members", "/tasks", "/accounting/contract-history", "/sales/targets", "/accounting/package-requests", "/retail/reports", "/analytics", "/contacts", "/reports"],
+    Accountant: ["/accounting/dashboard", "/members", "/tasks", "/sales/import", "/accounting/contract-history", "/sales/targets", "/accounting/package-requests", "/retail/reports", "/analytics", "/contacts", "/reports"],
     Retail: ["/retail/pos", "/contacts"],
 };
 

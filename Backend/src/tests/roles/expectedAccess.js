@@ -198,7 +198,6 @@ export const EXPECTED_KEYS = {
         "request_package",
         "edit_member_profile",
         "manager_call_center",
-        "import_members",
         "targets",
         "approve_requests",
         "whatsapp_templates",
@@ -224,7 +223,6 @@ export const EXPECTED_KEYS = {
         "reports",
         "contracts",
         "packages_create",
-        "import_members",
     ],
     "Head Coach": [
         "members",
@@ -272,6 +270,7 @@ export const EXPECTED_KEYS = {
         "refunds",
         "package_transfers",
         "packages_create",
+        "import_members",
     ],
     Retail: ["retail_pos"],
 };

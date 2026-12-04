@@ -15,15 +15,14 @@ import {
   downloadMigrationTemplate,
   getMemberImportJob,
 } from '../../api/endpoints';
-import { validateFile, SPREADSHEET_EXTENSIONS } from '../../lib/validation';
+import { validateFile } from '../../lib/validation';
 import {
   AlertTriangle, BarChart3, Check, Circle, CircleDot, Download, FileSpreadsheet, FolderOpen, Lock, X,
 } from 'lucide-react';
 
 const ROLE_ENTITY_ALLOW = {
-  Sales: ['sales_ledger', 'members', 'contracts', 'dropins'],
-  'Sales Manager': ['sales_ledger', 'members', 'contracts', 'dropins', 'packages', 'products', 'retail_sales'],
-  'General Manager': ['sales_ledger', 'members', 'contracts', 'dropins', 'packages', 'products', 'retail_sales', 'staff', 'classes'],
+  'General Manager': ['locations', 'staff', 'packages', 'classes', 'products', 'members', 'contracts', 'dropins', 'retail_sales', 'sales_ledger'],
+  Accountant: ['locations', 'staff', 'packages', 'classes', 'products', 'members', 'contracts', 'dropins', 'retail_sales', 'sales_ledger'],
   Owner: ['locations', 'staff', 'packages', 'classes', 'products', 'members', 'contracts', 'dropins', 'retail_sales', 'sales_ledger'],
 };
 
@@ -82,7 +81,7 @@ export default function ImportMembers() {
   const [job, setJob] = useState(null);
   const [dragOver, setDragOver] = useState(false);
 
-  const allowedTables = new Set(ROLE_ENTITY_ALLOW[user?.role] || ROLE_ENTITY_ALLOW.Sales);
+  const allowedTables = new Set(ROLE_ENTITY_ALLOW[user?.role] || []);
   const selectedTableCount = Object.values(tableFiles).filter(Boolean).length;
 
   useEffect(() => {
@@ -133,7 +132,7 @@ export default function ImportMembers() {
 
   const handleSmartFile = (nextFile) => {
     if (!nextFile) return;
-    const check = validateFile(nextFile, { maxSizeMB: 5, allowedExtensions: SPREADSHEET_EXTENSIONS });
+    const check = validateFile(nextFile, { maxSizeMB: 5, allowedExtensions: ['.csv'] });
     if (!check.valid) { toast.error(check.error); return; }
     setFile(nextFile);
   };
@@ -150,7 +149,7 @@ export default function ImportMembers() {
 
   const handleMultiFile = (tableKey, nextFile) => {
     if (!nextFile) return;
-    const check = validateFile(nextFile, { maxSizeMB: 5, allowedExtensions: SPREADSHEET_EXTENSIONS });
+    const check = validateFile(nextFile, { maxSizeMB: 5, allowedExtensions: ['.csv'] });
     if (!check.valid) { toast.error(check.error); return; }
     setTableFiles((prev) => ({ ...prev, [tableKey]: nextFile }));
   };
@@ -171,7 +170,7 @@ export default function ImportMembers() {
       const url = URL.createObjectURL(res.data);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${tableKey}-template.xlsx`;
+      a.download = tableKey === 'guide' ? '00_IMPORT_GUIDE.csv' : `${tableKey}-template.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -275,18 +274,36 @@ export default function ImportMembers() {
         {mode === 'multi' && (
           <>
             <Card>
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
-                <div style={{ width: 40, height: 40, borderRadius: 10, background: 'color-mix(in srgb, var(--navy) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--navy) 20%, transparent)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: 'var(--navy)' }}>
-                  <FileSpreadsheet size={20} aria-hidden />
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, flex: '1 1 320px' }}>
+                  <div style={{ width: 40, height: 40, borderRadius: 10, background: 'color-mix(in srgb, var(--navy) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--navy) 20%, transparent)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: 'var(--navy)' }}>
+                    <FileSpreadsheet size={20} aria-hidden />
+                  </div>
+                  <div>
+                    <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--t1)', marginBottom: 6 }}>
+                      {t('Full Tenant Multi-Table Import')}
+                    </h3>
+                    <p style={{ fontSize: 13, color: 'var(--t3)', lineHeight: 1.6, marginBottom: 8 }}>
+                      {t('Upload separate CSV sheets for each table. Tables are processed in dependency order (Locations → Staff → Packages → Members → Contracts) so assigned sales reps, coaches, branches, and packages link automatically.')}
+                    </p>
+                    <div style={{
+                      fontSize: 12, color: 'var(--navy)', background: 'color-mix(in srgb, var(--navy) 7%, transparent)',
+                      border: '1px solid color-mix(in srgb, var(--navy) 18%, transparent)',
+                      borderRadius: 8, padding: '8px 12px', lineHeight: 1.5,
+                    }}>
+                      {t('Read the Import Guide first, then download each CSV template, delete the dummy sample rows, and enter your own data. Only .csv files are accepted (XLSX files are not accepted for security reasons).')}
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--t1)', marginBottom: 6 }}>
-                    {t('Full Tenant Multi-Table Import')}
-                  </h3>
-                  <p style={{ fontSize: 13, color: 'var(--t3)', lineHeight: 1.6 }}>
-                    {t('Upload separate Excel or CSV sheets for each table. Tables are processed in dependency order (Locations → Staff → Packages → Members → Contracts) so assigned sales reps, coaches, branches, and packages link automatically.')}
-                  </p>
-                </div>
+                <Btn
+                  size="sm"
+                  variant="primary"
+                  disabled={downloadingTemplate === 'guide'}
+                  onClick={() => handleDownloadTemplate('guide')}
+                >
+                  <Download size={14} aria-hidden />
+                  {downloadingTemplate === 'guide' ? t('…') : t('Download Import Guide')}
+                </Btn>
               </div>
             </Card>
 
@@ -326,7 +343,7 @@ export default function ImportMembers() {
                     <input
                       ref={(el) => { multiRefs.current[slot.key] = el; }}
                       type="file"
-                      accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+                      accept=".csv,text/csv"
                       style={{ display: 'none' }}
                       disabled={!allowed || uploading}
                       onChange={(e) => handleMultiFile(slot.key, e.target.files[0])}
@@ -377,7 +394,7 @@ export default function ImportMembers() {
                           fontSize: 12, color: 'var(--t3)',
                         }}
                       >
-                        {t('Drop .xlsx / .csv or click to browse')}
+                        {t('Drop .csv file or click to browse')}
                       </div>
                     )}
                   </Card>

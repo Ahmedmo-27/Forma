@@ -30,7 +30,6 @@ describe("Sales Manager", () => {
             "request_package",
             "edit_member_profile",
             "manager_call_center",
-            "import_members",
             "targets",
             "approve_requests",
             "whatsapp_templates",
@@ -47,7 +46,6 @@ describe("Sales Manager", () => {
             "sales",
             "whatsapp",
             "packages",
-            "excel_import",
             "accounting",
             "reports",
             "staff",
@@ -67,7 +65,7 @@ describe("Sales Manager", () => {
         expectAllowed("staff", ["Sales Manager", "Owner", "Head Coach"], user);
         expectAllowed("targets", ["Sales Manager", "Owner", "Accountant"], user);
         expectAllowed("manager_call_center", ["Sales Manager", "Owner"], user);
-        expectAllowed("import_members", ["Sales Manager", "Owner", "Sales"], user);
+        expectDenied("import_members", ["Owner", "General Manager", "Accountant"], user);
     });
 
     it("cannot bypass package approval until the owner grants it", () => {

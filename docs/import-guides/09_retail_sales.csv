@@ -1,0 +1,3 @@
+﻿Items (Required),Amount (Required),Branch (Required),Receipt (Optional),Date (Optional),Payment Method (Optional),Name (Optional)
+Whey Protein Shake,120,Maadi Branch,REC-1001,2026-12-01,cash,Omar Hassan
+Gym Lifting Straps,350,Zamalek Branch,REC-1002,2026-12-02,card,Yasmine Mahmoud

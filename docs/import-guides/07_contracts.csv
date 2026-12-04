@@ -1,0 +1,4 @@
+﻿Name (Required),Phone (Required),Package Name (Required),Amount (Optional),Discount % (Optional),Start Date (Optional),End Date (Optional),Payment Method (Optional),Branch (Optional),Assigned Sales (Optional),Assigned Coach (Optional),Promotions (Optional),Notes (Optional)
+Omar Hassan,01012345678,3 Months VIP,3200,0,2026-11-01,2027-02-01,cash,Maadi Branch,Sara Ahmed,Coach Karim,freeze_days:7,VIP onboarding
+Yasmine Mahmoud,01098765432,12 PT Sessions,3600,10,2026-11-15,2027-01-15,card,Zamalek Branch,Mona Adel,Coach Tarek,invitations:2,10% corporate discount
+Youssef Ibrahim,01122334455,1 Month Open Gym,1200,0,2025-01-01,2025-02-01,wallet,Maadi Branch,Sara Ahmed,Coach Karim,,Historical expired contract

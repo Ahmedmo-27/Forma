@@ -19,7 +19,7 @@ const {
     suggestPackageName,
 } = require("../services/migration/offerParser");
 const { ENTITY_TYPES, COMMIT_ORDER } = require("../services/migration/entityRegistry");
-const { buildTemplateWorkbookBuffer } = require("../services/migration/templateGenerator");
+const { buildTemplateWorkbookBuffer, buildMasterGuideWorkbookBuffer } = require("../services/migration/templateGenerator");
 const {
     presentMigrationJob,
     startMigrationJob,
@@ -37,7 +37,7 @@ const {
 } = require("../services/migration/draftRowsStore");
 const { getTenantId } = require("../context/tenantContext");
 
-const IMPORT_ROLES = ["Owner", "General Manager", "Sales Manager", "Sales"];
+const IMPORT_ROLES = ["Owner", "General Manager", "Accountant"];
 
 function stripRowsForDraftDoc(section) {
     const plain = typeof section.toObject === "function" ? section.toObject() : { ...section };
@@ -298,7 +298,10 @@ function patchSectionRows(section, rowPatches) {
 const analyzeMigration = async (req, res) => {
     try {
         if (!req.file?.buffer) {
-            return res.status(400).json({ message: "Please upload a spreadsheet file" });
+            return res.status(400).json({ message: "Please upload a CSV file" });
+        }
+        if (!/\.csv$/i.test(req.file.originalname || "")) {
+            return res.status(400).json({ message: "Only .csv files are allowed" });
         }
 
         const locations = await Location.find({}).select("_id name locationId").lean();
@@ -360,7 +363,10 @@ const analyzeMultiMigration = async (req, res) => {
 
         for (const entityType of tableKeys) {
             const file = filesObj[entityType][0];
-            fileNames.push(file.originalname || `${entityType}.xlsx`);
+            if (!/\.csv$/i.test(file.originalname || "")) {
+                return res.status(400).json({ message: "Only .csv files are allowed" });
+            }
+            fileNames.push(file.originalname || `${entityType}.csv`);
             const built = await buildDraftFromWorkbook({
                 buffer: file.buffer,
                 fileName: file.originalname || `${entityType}.xlsx`,
@@ -424,8 +430,14 @@ const analyzeMultiMigration = async (req, res) => {
 
 const downloadMigrationTemplate = async (req, res) => {
     try {
+        if (req.params.entityType === "guide") {
+            const buffer = await buildMasterGuideWorkbookBuffer();
+            res.setHeader("Content-Type", "text/csv; charset=utf-8");
+            res.setHeader("Content-Disposition", 'attachment; filename="00_IMPORT_GUIDE.csv"');
+            return res.send(buffer);
+        }
         const { buffer, fileName } = await buildTemplateWorkbookBuffer(req.params.entityType);
-        res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
         res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
         res.send(buffer);
     } catch (err) {

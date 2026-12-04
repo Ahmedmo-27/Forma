@@ -2,21 +2,13 @@ const { ENTITY_TYPES } = require("./entityRegistry");
 
 /** Entity types each role may include during migration. */
 const ROLE_ENTITY_ALLOW = {
-    Sales: ["sales_ledger", "members", "contracts", "dropins"],
-    "Sales Manager": [
-        "sales_ledger", "members", "contracts", "dropins",
-        "packages", "products", "retail_sales",
-    ],
-    "General Manager": [
-        "sales_ledger", "members", "contracts", "dropins",
-        "packages", "products", "retail_sales",
-        "staff", "classes",
-    ],
+    "General Manager": [...ENTITY_TYPES],
+    Accountant: [...ENTITY_TYPES],
     Owner: [...ENTITY_TYPES],
 };
 
 function allowedEntityTypesForRole(role) {
-    return ROLE_ENTITY_ALLOW[role] || ROLE_ENTITY_ALLOW.Sales;
+    return ROLE_ENTITY_ALLOW[role] || [];
 }
 
 function roleCanUseEntity(role, entityType) {
