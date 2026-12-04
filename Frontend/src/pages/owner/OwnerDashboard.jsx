@@ -236,7 +236,7 @@ export default function OwnerDashboard() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap: 12, marginBottom: 20 }}>
               <StatCard label={t('Total Members')}    value={members.length}   color="brand"    onClick={hasAccess(user, 'members') ? () => navigate('/members') : undefined} />
               <div style={{ opacity: dayLoading ? 0.55 : 1, transition: 'opacity 0.15s' }}>
-                <StatCard label={revenueLabel}  value={t('{amount} EGP', { amount: fmt(dayRevenue) })} color="success" onClick={canOpenContracts ? () => navigate('/accounting/contract-history') : undefined} />
+                <StatCard label={revenueLabel}  value={t('{amount} EGP', { amount: fmt(dayRevenue) })} color="success" onClick={hasAccess(user, 'targets') ? () => navigate('/sales/targets') : undefined} />
               </div>
               <div style={{ opacity: dayLoading ? 0.55 : 1, transition: 'opacity 0.15s' }}>
                 <StatCard label={t('This Month')}       value={t('{amount} EGP', { amount: fmt(monthRevenue) })}             color="brand"   onClick={hasAccess(user, 'targets') ? () => navigate('/sales/targets') : undefined} />

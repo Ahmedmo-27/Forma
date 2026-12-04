@@ -202,7 +202,7 @@ export default function AccountantDashboard() {
             sub={todayContracts !== 1
               ? t('{count} contracts today', { count: todayContracts })
               : t('1 contract today')}
-            onClick={canOpenContracts ? () => navigate('/accounting/contract-history') : undefined}
+            onClick={hasAccess(user, 'targets') ? () => navigate('/sales/targets') : undefined}
           />
           <StatCard
             label={t('This Month')}

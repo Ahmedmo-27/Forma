@@ -328,12 +328,12 @@ export default function SalesDashboard() {
               {isManager && revenue && (
                 <StatCard label={t("Today's Revenue")} value={`${fmt(revenue.todayRevenue)} EGP`} color="brand"
                   sub={contractsTodayLabel}
-                  onClick={canOpenContracts ? () => navigate('/accounting/contract-history') : () => setShowTodaySubs(true)} />
+                  onClick={canSeeRoute(user, hasFeature, '/sales/targets') ? () => navigate('/sales/targets') : () => setShowTodaySubs(true)} />
               )}
               {!isManager && (
                 <StatCard label={t("Today's Revenue")} value={`${fmt(todayRevenue)} EGP`} color="brand"
                   sub={contractsTodayLabel}
-                  onClick={canOpenContracts ? () => navigate('/accounting/contract-history') : () => setShowTodaySubs(true)} />
+                  onClick={canSeeRoute(user, hasFeature, '/sales/targets') ? () => navigate('/sales/targets') : () => setShowTodaySubs(true)} />
               )}
               <StatCard label={t('Active Members')}  value={activeCount}   color="success" onClick={() => navigate('/sales/members')} />
               <StatCard label={t('Frozen')}          value={frozenCount}   color="info" />
