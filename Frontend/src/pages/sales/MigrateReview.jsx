@@ -21,58 +21,69 @@ const COLUMN_ROLES = [
   'email', 'role', 'status', 'duration', 'freeze', 'sessions', 'packageName', 'startDate', 'endDate',
   'locationCode', 'productName', 'sku', 'stock', 'category', 'receipt', 'paymentMethod', 'items',
   'className', 'capacity', 'promotions', 'freePt', 'invitations', 'discount', 'nationalId', 'birthdate', 'notes',
+  'activityType', 'accessType', 'shared', 'sharedCount', 'mapsUrl', 'dropInPrice',
 ];
 
 const STAFF_ROLE_OPTIONS = [
   'Owner', 'General Manager', 'Sales Manager', 'Sales', 'Head Coach', 'Coach', 'Receptionist', 'Accountant', 'Retail',
 ];
 
+const ACTIVITY_OPTIONS = ['gym', 'classes'];
+const ACCESS_OPTIONS = ['unlimited', 'sessions'];
 const PAYMENT_OPTIONS = ['cash', 'card', 'wallet'];
 const GENDER_OPTIONS = ['', 'male', 'female'];
 const SOURCE_OPTIONS = ['', 'Social media', 'Walk in', 'Word of mouth', 'referral', 'sales call', 'data entry', 'others'];
 
 const ENTITY_COLUMNS = {
   locations: [
-    { key: 'name', label: tr('Location Name'), type: 'text', minWidth: 160 },
+    { key: 'name', label: tr('Location Name'), type: 'text', minWidth: 160, required: true },
     { key: 'locationCode', label: tr('Location ID'), type: 'text', minWidth: 110 },
+    { key: 'mapsUrl', label: tr('Google Maps'), type: 'text', minWidth: 180, dir: 'ltr' },
+    { key: 'dropInPrice', label: tr('Drop-in Price'), type: 'number', width: 95 },
   ],
   staff: [
-    { key: 'name', label: tr('Name'), type: 'text', minWidth: 140 },
-    { key: 'email', label: tr('Email'), type: 'text', minWidth: 170, dir: 'ltr' },
+    { key: 'name', label: tr('Name'), type: 'text', minWidth: 140, required: true },
+    { key: 'email', label: tr('Email'), type: 'text', minWidth: 170, dir: 'ltr', required: true },
     { key: 'role', label: tr('Role'), type: 'select', options: STAFF_ROLE_OPTIONS, minWidth: 120 },
     { key: 'phone', label: tr('Phone'), type: 'text', minWidth: 120, dir: 'ltr' },
     { key: 'branch', label: tr('Branch'), type: 'text', minWidth: 130 },
   ],
   packages: [
-    { key: 'name', label: tr('Package Name'), type: 'text', minWidth: 150 },
-    { key: 'duration', label: tr('Duration'), type: 'text', minWidth: 100 },
-    { key: 'amount', label: tr('Price'), type: 'number', width: 90 },
+    { key: 'name', label: tr('Package Name'), type: 'text', minWidth: 150, required: true },
+    { key: 'duration', label: tr('Duration'), type: 'text', minWidth: 100, required: true },
+    { key: 'amount', label: tr('Price'), type: 'number', width: 90, required: true },
+    { key: 'activityType', label: tr('Activity'), type: 'select', options: ACTIVITY_OPTIONS, minWidth: 90 },
+    { key: 'accessType', label: tr('Access'), type: 'select', options: ACCESS_OPTIONS, minWidth: 95 },
+    { key: 'sessionLimit', label: tr('Sessions'), type: 'number', width: 80 },
     { key: 'branch', label: tr('Branch'), type: 'text', minWidth: 160 },
     { key: 'freezeDays', label: tr('Freeze Days'), type: 'number', width: 80 },
-    { key: 'sessionLimit', label: tr('Sessions'), type: 'number', width: 80 },
-    { key: 'freePtSessions', label: tr('Free PT'), type: 'number', width: 80 },
     { key: 'invitationLimit', label: tr('Invitations'), type: 'number', width: 80 },
     { key: 'renewalDiscountPercent', label: tr('Discount %'), type: 'number', width: 85 },
-    { key: 'promotions', label: tr('Promotions'), type: 'text', minWidth: 180 },
+    { key: 'freePtSessions', label: tr('Free PT'), type: 'number', width: 80 },
+    { key: 'isShared', label: tr('Shared'), type: 'checkbox', width: 65 },
+    { key: 'sharedMemberCount', label: tr('Shared Count'), type: 'number', width: 80 },
+    { key: 'promotions', label: tr('Promotions'), type: 'text', minWidth: 200 },
     { key: 'description', label: tr('Notes'), type: 'text', minWidth: 150 },
   ],
   classes: [
-    { key: 'name', label: tr('Class Name'), type: 'text', minWidth: 150 },
+    { key: 'name', label: tr('Class Name'), type: 'text', minWidth: 150, required: true },
     { key: 'category', label: tr('Category'), type: 'text', minWidth: 120 },
     { key: 'duration', label: tr('Duration'), type: 'number', width: 85 },
     { key: 'capacity', label: tr('Capacity'), type: 'number', width: 85 },
+    { key: 'dropInPrice', label: tr('Drop-in Price'), type: 'number', width: 95 },
+    { key: 'description', label: tr('Notes'), type: 'text', minWidth: 150 },
   ],
   products: [
-    { key: 'name', label: tr('Product Name'), type: 'text', minWidth: 150 },
+    { key: 'name', label: tr('Product Name'), type: 'text', minWidth: 150, required: true },
+    { key: 'amount', label: tr('Price'), type: 'number', width: 85, required: true },
+    { key: 'branch', label: tr('Branch'), type: 'text', minWidth: 120, required: true },
     { key: 'category', label: tr('Category'), type: 'text', minWidth: 120 },
-    { key: 'amount', label: tr('Price'), type: 'number', width: 85 },
     { key: 'sku', label: tr('SKU'), type: 'text', minWidth: 100 },
     { key: 'stock', label: tr('Stock'), type: 'number', width: 80 },
-    { key: 'branch', label: tr('Branch'), type: 'text', minWidth: 120 },
   ],
   members: [
-    { key: 'name', label: tr('Name'), type: 'text', minWidth: 140 },
-    { key: 'phone', label: tr('Phone'), type: 'text', minWidth: 120, dir: 'ltr' },
+    { key: 'name', label: tr('Name'), type: 'text', minWidth: 140, required: true },
+    { key: 'phone', label: tr('Phone'), type: 'text', minWidth: 120, dir: 'ltr', required: true },
     { key: 'gender', label: tr('Gender'), type: 'select', options: GENDER_OPTIONS, minWidth: 90 },
     { key: 'birthdate', label: tr('Birthdate'), type: 'date', minWidth: 125 },
     { key: 'nationalId', label: tr('National ID'), type: 'text', minWidth: 130, dir: 'ltr' },
@@ -83,9 +94,9 @@ const ENTITY_COLUMNS = {
     { key: 'notes', label: tr('Notes'), type: 'text', minWidth: 140 },
   ],
   contracts: [
-    { key: 'name', label: tr('Name'), type: 'text', minWidth: 140 },
-    { key: 'phone', label: tr('Phone'), type: 'text', minWidth: 120, dir: 'ltr' },
-    { key: 'offerRaw', label: tr('Package'), type: 'text', minWidth: 140 },
+    { key: 'name', label: tr('Name'), type: 'text', minWidth: 140, required: true },
+    { key: 'phone', label: tr('Phone'), type: 'text', minWidth: 120, dir: 'ltr', required: true },
+    { key: 'offerRaw', label: tr('Package'), type: 'text', minWidth: 140, required: true },
     { key: 'amount', label: tr('Amount'), type: 'number', width: 85 },
     { key: 'discountPercent', label: tr('Discount %'), type: 'number', width: 80 },
     { key: 'date', label: tr('Start Date'), type: 'date', minWidth: 125 },
@@ -98,22 +109,22 @@ const ENTITY_COLUMNS = {
     { key: 'notes', label: tr('Notes'), type: 'text', minWidth: 130 },
   ],
   dropins: [
+    { key: 'amount', label: tr('Amount'), type: 'number', width: 85, required: true },
+    { key: 'branch', label: tr('Branch'), type: 'text', minWidth: 120, required: true },
     { key: 'name', label: tr('Name'), type: 'text', minWidth: 140 },
     { key: 'phone', label: tr('Phone'), type: 'text', minWidth: 120, dir: 'ltr' },
-    { key: 'amount', label: tr('Amount'), type: 'number', width: 85 },
     { key: 'date', label: tr('Date'), type: 'date', minWidth: 125 },
     { key: 'paymentMethod', label: tr('Payment'), type: 'select', options: PAYMENT_OPTIONS, minWidth: 90 },
-    { key: 'branch', label: tr('Branch'), type: 'text', minWidth: 120 },
     { key: 'salesman', label: tr('Sales Rep'), type: 'salesman', minWidth: 130 },
     { key: 'notes', label: tr('Notes'), type: 'text', minWidth: 130 },
   ],
   retail_sales: [
+    { key: 'items', label: tr('Items'), type: 'text', minWidth: 150, required: true },
+    { key: 'amount', label: tr('Amount'), type: 'number', width: 85, required: true },
+    { key: 'branch', label: tr('Branch'), type: 'text', minWidth: 120, required: true },
     { key: 'receipt', label: tr('Receipt'), type: 'text', minWidth: 100 },
     { key: 'date', label: tr('Date'), type: 'date', minWidth: 125 },
-    { key: 'items', label: tr('Items'), type: 'text', minWidth: 150 },
-    { key: 'amount', label: tr('Amount'), type: 'number', width: 85 },
     { key: 'paymentMethod', label: tr('Payment'), type: 'select', options: PAYMENT_OPTIONS, minWidth: 90 },
-    { key: 'branch', label: tr('Branch'), type: 'text', minWidth: 120 },
     { key: 'name', label: tr('Name'), type: 'text', minWidth: 130 },
   ],
   sales_ledger: [
@@ -724,7 +735,14 @@ export default function MigrateReview() {
                               <th style={{ padding: '8px 6px' }}>{t('Line')}</th>
                               {cols.map((col) => (
                                 <th key={col.key} style={{ padding: '8px 6px', minWidth: col.minWidth || col.width || 100 }}>
-                                  {t(col.label)}
+                                  <span>{t(col.label)}</span>
+                                  {col.required ? (
+                                    <span style={{ color: 'var(--red)', marginInlineStart: 3 }}>*</span>
+                                  ) : (
+                                    <span style={{ color: 'var(--t4)', fontWeight: 400, fontSize: 10, marginInlineStart: 4 }}>
+                                      ({t('Optional')})
+                                    </span>
+                                  )}
                                 </th>
                               ))}
                               <th style={{ padding: '8px 6px', minWidth: 130 }}>{t('Status')}</th>
@@ -823,6 +841,22 @@ export default function MigrateReview() {
                                           <option value="class">{t('class')}</option>
                                           <option value="unknown">{t('unknown')}</option>
                                         </select>
+                                      </td>
+                                    );
+                                  }
+                                  if (col.type === 'checkbox') {
+                                    return (
+                                      <td key={col.key} style={{ padding: '6px', textAlign: 'center' }}>
+                                        <input
+                                          type="checkbox"
+                                          checked={Boolean(row[col.key])}
+                                          onChange={async (e) => {
+                                            await savePatch({
+                                              sectionId: section.id,
+                                              rows: [{ line: row.line, [col.key]: e.target.checked }],
+                                            });
+                                          }}
+                                        />
                                       </td>
                                     );
                                   }

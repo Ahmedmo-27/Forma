@@ -73,7 +73,7 @@ export default function ImportMembers() {
   const toldRef = useRef(false);
   const sawRunningRef = useRef(false);
 
-  const [mode, setMode] = useState('multi');
+  const [mode] = useState('multi');
   const [file, setFile] = useState(null);
   const [tableFiles, setTableFiles] = useState({});
   const [downloadingTemplate, setDownloadingTemplate] = useState(null);
@@ -272,30 +272,6 @@ export default function ImportMembers() {
       />
 
       <div className="page-wrap" data-walkthrough="import-board" style={{ paddingTop: 20, paddingBottom: 40 }}>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
-          <Btn
-            size="sm"
-            variant={mode === 'multi' ? 'primary' : 'outline'}
-            onClick={() => setMode('multi')}
-          >
-            {t('Multi-table setup')}
-          </Btn>
-          <Btn
-            size="sm"
-            variant={mode === 'smart' ? 'primary' : 'outline'}
-            onClick={() => setMode('smart')}
-          >
-            {t('Smart import')}
-          </Btn>
-          <Btn
-            size="sm"
-            variant={mode === 'guest' ? 'primary' : 'outline'}
-            onClick={() => setMode('guest')}
-          >
-            {t('Guest CSV')}
-          </Btn>
-        </div>
-
         {mode === 'multi' && (
           <>
             <Card>
@@ -314,12 +290,12 @@ export default function ImportMembers() {
               </div>
             </Card>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 14, marginTop: 14 }}>
+            <div data-walkthrough="import-columns" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 14, marginTop: 14 }}>
               {TABLE_SLOTS.map((slot, idx) => {
                 const allowed = allowedTables.has(slot.key);
                 const selectedFile = tableFiles[slot.key];
                 return (
-                  <Card key={slot.key} style={{ opacity: allowed ? 1 : 0.6 }}>
+                  <Card key={slot.key} walkthrough={idx === 0 ? 'import-drop' : undefined} style={{ opacity: allowed ? 1 : 0.6 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 8 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <span style={{

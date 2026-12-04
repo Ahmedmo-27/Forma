@@ -158,9 +158,9 @@ export function isNavItemActive(item, pathname, visibleItems = []) {
     return cleanPath === '/tasks' || cleanPath.startsWith('/tasks/');
   }
 
-  // 5. Members tab: matches /members, /members/*, /sales/import
+  // 5. Members tab: matches /members, /members/*
   if (itemTo === '/members') {
-    return cleanPath === '/members' || cleanPath.startsWith('/members/') || cleanPath === '/sales/import';
+    return cleanPath === '/members' || cleanPath.startsWith('/members/');
   }
   if (itemTo === '/sales/members') {
     return cleanPath === '/sales/members' || cleanPath.startsWith('/sales/members/');
