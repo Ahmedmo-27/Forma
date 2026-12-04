@@ -79,6 +79,18 @@ const logSchema = new mongoose.Schema({
         ref: "ClassSession",
         default: null,
     },
+    // Assigned coach at the time of a PT session check-in (credit stays with this coach if reassigned later)
+    coachId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null,
+    },
+    // Number of PT sessions consumed by this check-in (usually 1; Head Coach may check in multiple)
+    sessionCount: {
+        type: Number,
+        default: 1,
+        min: 1,
+    },
 }, { timestamps: true });
 
 const freezeSchema = new mongoose.Schema({

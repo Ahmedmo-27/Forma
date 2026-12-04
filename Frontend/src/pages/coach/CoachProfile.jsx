@@ -118,6 +118,7 @@ export default function CoachProfile() {
 
   const ptTotal = stats?.totalPTSessions ?? 0;
   const ptUsed = stats?.usedPTSessions ?? 0;
+  const monthlyPT = stats?.monthlyPTSessions ?? 0;
 
   return (
     <Layout>
@@ -161,13 +162,14 @@ export default function CoachProfile() {
               </div>
 
               {/* Stats */}
-              <div className="grid-stats-5" style={{ background: 'var(--border)', borderRadius: 6, overflow: 'hidden' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 100px), 1fr))', gap: 1, background: 'var(--border)', borderRadius: 6, overflow: 'hidden' }}>
                 {[
                   { l: tr('Total'),       v: stats?.total ?? 0,       c: 'var(--navy)' },
                   { l: tr('Active'),      v: stats?.active ?? 0,      c: 'var(--green)' },
                   { l: tr('Transferred'), v: stats?.transferred ?? 0, c: 'var(--sky)' },
                   { l: tr('PT Used'),     v: ptUsed,                  c: 'var(--amber)' },
                   { l: tr('PT Total'),    v: ptTotal,                 c: 'var(--blue)' },
+                  { l: tr('This Month'),  v: monthlyPT,               c: 'var(--navy)' },
                 ].map(s => (
                   <div key={s.l} style={{ background: 'var(--card)', padding: '10px 0', textAlign: 'center' }}>
                     <div style={{ fontSize: 20, fontWeight: 800, color: s.c }}>{s.v}</div>

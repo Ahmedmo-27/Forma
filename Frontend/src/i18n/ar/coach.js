@@ -38,6 +38,7 @@ const AR = {
   'No members assigned': 'لا يوجد أعضاء مسندون',
   'Members will appear here once assigned': 'سيظهر الأعضاء هنا بعد إسنادهم',
   'Session Check-in': 'تسجيل حضور الجلسات',
+  'Sessions This Month': 'جلسات هذا الشهر',
   'Used Sessions': 'الجلسات المستخدمة',
   'Interested': 'مهتم',
 

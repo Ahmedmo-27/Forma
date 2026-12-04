@@ -1519,29 +1519,45 @@ const COACH_STATUS_KEYS = {
     "not interested": "notInterested",
 };
 
-function buildCoachStats(members, coachId) {
+function buildCoachStats(members, coachId, now = new Date()) {
     const stats = {
-        total:          0,
-        active:         0,
-        transferred:    0,
-        expired:        0,
-        interested:     0,
-        notInterested:  0,
-        totalPTSessions: 0,
-        usedPTSessions:  0,
+        total:             0,
+        active:            0,
+        transferred:       0,
+        expired:           0,
+        interested:        0,
+        notInterested:     0,
+        totalPTSessions:   0,
+        usedPTSessions:    0,
+        monthlyPTSessions: 0,
     };
     const coachKey = coachId.toString();
+    const currentMonthKey = monthKey(now);
 
     members.forEach((member) => {
-        const assignedId = member.current_couch?._id?.toString() || member.current_couch?.toString();
-        if (assignedId !== coachKey) return;
+        const assignedId = member.current_couch?._id?.toString() || member.current_couch?.toString() || null;
 
-        stats.total += 1;
-        const statKey = COACH_STATUS_KEYS[member.couch_subscription_status];
-        if (statKey) stats[statKey] += 1;
+        if (assignedId === coachKey) {
+            stats.total += 1;
+            const statKey = COACH_STATUS_KEYS[member.couch_subscription_status];
+            if (statKey) stats[statKey] += 1;
 
-        stats.totalPTSessions += member.PT_sessions   || 0;
-        stats.usedPTSessions  += member.used_PT_sessions || 0;
+            stats.totalPTSessions += member.PT_sessions   || 0;
+            stats.usedPTSessions  += member.used_PT_sessions || 0;
+        }
+
+        // Monthly PT sessions are credited to the coach assigned at the time of each check-in,
+        // so changing a member's coach stops X's count and starts Y's count.
+        for (const log of member.userlog || []) {
+            if (log.type !== "pt-session") continue;
+            if (monthKey(log.createdAt) !== currentMonthKey) continue;
+            const logCoachId = log.coachId !== undefined
+                ? (log.coachId?._id?.toString() || log.coachId?.toString() || null)
+                : assignedId;
+            if (logCoachId !== coachKey) continue;
+            const count = Number(log.sessionCount) > 0 ? Number(log.sessionCount) : 1;
+            stats.monthlyPTSessions += count;
+        }
     });
 
     return stats;
@@ -1551,6 +1567,9 @@ function buildCoachStats(members, coachId) {
 const getCoachTeam = async (req, res) => {
     try {
         const Member = require("../models/Member");
+        const now = new Date();
+        const currentMonth = monthKey(now);
+        const { start: monthStart } = cairoDayBounds(`${currentMonth}-01`, `${currentMonth}-01`);
 
         const [team, members] = await Promise.all([
             User.find({ role: { $in: ["Coach", "Head Coach"] } })
@@ -1558,16 +1577,19 @@ const getCoachTeam = async (req, res) => {
                 .sort({ name: 1 })
                 .lean(),
             Member.find({
-                current_couch: { $ne: null },
+                $or: [
+                    { current_couch: { $ne: null } },
+                    { userlog: { $elemMatch: { type: "pt-session", createdAt: { $gte: monthStart } } } },
+                ],
                 ...(req.locationFilter || {}),
             })
-                .select("current_couch couch_subscription_status PT_sessions used_PT_sessions")
+                .select("current_couch couch_subscription_status PT_sessions used_PT_sessions userlog.type userlog.createdAt userlog.coachId userlog.sessionCount")
                 .lean(),
         ]);
 
         const teamWithStats = team
             .map((user) => {
-                const stats = buildCoachStats(members, user._id);
+                const stats = buildCoachStats(members, user._id, now);
                 return {
                     user,
                     row: {
@@ -1602,17 +1624,73 @@ const getCoachProfile = async (req, res) => {
             return res.status(400).json({ message: "Profile is only available for coach team members" });
         }
 
-        const members = await Member.find({
-            current_couch: user._id,
-            ...(req.locationFilter || {}),
-        })
-            .select("name systemId memberId phones couch_subscription_status PT_sessions used_PT_sessions current_couch");
+        const now = new Date();
+        const currentMonth = monthKey(now);
+        const { start: monthStart } = cairoDayBounds(`${currentMonth}-01`, `${currentMonth}-01`);
+
+        const [assignedMembers, ptLogMembers] = await Promise.all([
+            Member.find({
+                current_couch: user._id,
+                ...(req.locationFilter || {}),
+            })
+                .select("name systemId memberId phones couch_subscription_status PT_sessions used_PT_sessions current_couch userlog.type userlog.createdAt userlog.coachId userlog.sessionCount")
+                .lean(),
+            Member.find({
+                current_couch: { $ne: user._id },
+                userlog: {
+                    $elemMatch: {
+                        type: "pt-session",
+                        coachId: user._id,
+                        createdAt: { $gte: monthStart },
+                    },
+                },
+                ...(req.locationFilter || {}),
+            })
+                .select("current_couch userlog.type userlog.createdAt userlog.coachId userlog.sessionCount")
+                .lean(),
+        ]);
+
+        const stats = buildCoachStats([...assignedMembers, ...ptLogMembers], user._id, now);
+        const members = assignedMembers.map(({ userlog: _log, ...rest }) => rest);
 
         res.json({
-            user:    formatUserResponse(user),
-            stats:   buildCoachStats(members, user._id),
-            members: members.map((m) => m.toObject()),
+            user: formatUserResponse(user),
+            stats,
+            members,
         });
+    } catch (error) {
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
+// GET /api/users/my-coach-stats  —  Coach / Head Coach
+const getMyCoachStats = async (req, res) => {
+    try {
+        const Member = require("../models/Member");
+        const now = new Date();
+        const currentMonth = monthKey(now);
+        const { start: monthStart } = cairoDayBounds(`${currentMonth}-01`, `${currentMonth}-01`);
+
+        const members = await Member.find({
+            $or: [
+                { current_couch: req.user.id },
+                {
+                    userlog: {
+                        $elemMatch: {
+                            type: "pt-session",
+                            coachId: req.user.id,
+                            createdAt: { $gte: monthStart },
+                        },
+                    },
+                },
+            ],
+            ...(req.locationFilter || {}),
+        })
+            .select("current_couch couch_subscription_status PT_sessions used_PT_sessions userlog.type userlog.createdAt userlog.coachId userlog.sessionCount")
+            .lean();
+
+        const stats = buildCoachStats(members, req.user.id, now);
+        res.json({ stats, month: currentMonth });
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
     }
@@ -2265,6 +2343,8 @@ module.exports = {
     updateCoachRepAbilities,
     getCoachTeam,
     getCoachProfile,
+    getMyCoachStats,
+    buildCoachStats,
     getTeamsPage,
     checkUsernameAvailability,
     updateMyProfile,

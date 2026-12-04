@@ -30,6 +30,7 @@ export default function CoachTargets() {
 
   const totalMembers = team.reduce((s, c) => s + (c.stats?.total ?? 0), 0);
   const totalActive = team.reduce((s, c) => s + (c.stats?.active ?? 0), 0);
+  const totalMonthlyPT = team.reduce((s, c) => s + (c.stats?.monthlyPTSessions ?? 0), 0);
   const _totalPT = team.reduce((s, c) => s + (c.stats?.totalPTSessions ?? 0), 0);
   const _totalUsedPT = team.reduce((s, c) => s + (c.stats?.usedPTSessions ?? 0), 0);
 
@@ -50,6 +51,7 @@ export default function CoachTargets() {
             { label: tr('Total Coaches'), value: team.length, color: 'var(--navy)', accent: 'var(--navy)' },
             { label: tr('Total Members'), value: totalMembers, color: 'var(--blue)', accent: 'var(--blue)' },
             { label: tr('Active Members'), value: totalActive, color: 'var(--green)', accent: 'var(--green)' },
+            { label: tr('Sessions This Month'), value: totalMonthlyPT, color: 'var(--amber)', accent: 'var(--amber)' },
           ].map(s => (
             <div key={s.label} style={{ background: 'var(--card)', border: '1px solid var(--border)', borderInlineStart: `3px solid ${s.accent}`, borderRadius: 8, padding: '14px 16px' }}>
               <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--t4)', marginBottom: 6 }}>{t(s.label)}</div>
@@ -83,6 +85,7 @@ function CoachCard({ coach, onClick }) {
   const transferred = stats?.transferred ?? 0;
   const ptTotal = stats?.totalPTSessions ?? 0;
   const ptUsed = stats?.usedPTSessions ?? 0;
+  const monthlyPT = stats?.monthlyPTSessions ?? 0;
   const ptRemaining = ptTotal - ptUsed;
   const ptPct = ptTotal > 0 ? Math.min(100, Math.round((ptUsed / ptTotal) * 100)) : 0;
 
@@ -105,12 +108,13 @@ function CoachCard({ coach, onClick }) {
       </div>
 
       {/* Stats grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 1, background: 'var(--border)', borderRadius: 6, overflow: 'hidden', marginBottom: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 1, background: 'var(--border)', borderRadius: 6, overflow: 'hidden', marginBottom: 14 }}>
         {[
           { l: tr('Members'), v: total, c: 'var(--navy)' },
           { l: tr('Active'), v: active, c: 'var(--green)' },
           { l: tr('Transferred'), v: transferred, c: 'var(--sky)' },
           { l: tr('PT Left'), v: ptRemaining, c: ptRemaining > 0 ? 'var(--green)' : 'var(--red)' },
+          { l: tr('This Month'), v: monthlyPT, c: 'var(--amber)' },
         ].map(s => (
           <div key={s.l} style={{ background: 'var(--card)', padding: '8px 0', textAlign: 'center' }}>
             <div style={{ fontSize: 15, fontWeight: 800, color: s.c }}>{s.v}</div>

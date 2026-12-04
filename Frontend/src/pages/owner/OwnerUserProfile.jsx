@@ -311,13 +311,14 @@ export default function OwnerUserProfile() {
               )}
 
               {stats && isCoach && (
-                <div className="grid-stats-5" style={{ background: 'var(--border)', borderRadius: 6, overflow: 'hidden' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 100px), 1fr))', gap: 1, background: 'var(--border)', borderRadius: 6, overflow: 'hidden' }}>
                   {[
-                    { l: tr('Total'),       v: stats.total,            c: 'var(--navy)' },
-                    { l: tr('Active'),      v: stats.active,           c: 'var(--green)' },
-                    { l: tr('Transferred'), v: stats.transferred,      c: 'var(--sky)' },
-                    { l: tr('PT Total'),    v: stats.totalPTSessions,  c: 'var(--blue)' },
-                    { l: tr('PT Used'),     v: stats.usedPTSessions,   c: 'var(--amber)' },
+                    { l: tr('Total'),       v: stats.total,             c: 'var(--navy)' },
+                    { l: tr('Active'),      v: stats.active,            c: 'var(--green)' },
+                    { l: tr('Transferred'), v: stats.transferred,       c: 'var(--sky)' },
+                    { l: tr('PT Total'),    v: stats.totalPTSessions,   c: 'var(--blue)' },
+                    { l: tr('PT Used'),     v: stats.usedPTSessions,    c: 'var(--amber)' },
+                    { l: tr('This Month'),  v: stats.monthlyPTSessions, c: 'var(--navy)' },
                   ].map(s => (
                     <div key={s.l} style={{ background: 'var(--card)', padding: '10px 0', textAlign: 'center' }}>
                       <div style={{ fontSize: 20, fontWeight: 800, color: s.c }}>{s.v ?? 0}</div>

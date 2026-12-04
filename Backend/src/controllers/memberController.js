@@ -1235,10 +1235,19 @@ async function recordFrontDeskPtSession(req, res, { query, deskLoc, now }) {
             ],
         },
         { $inc: { used_PT_sessions: 1 }, $push: { userlog: entry } },
-        { new: true, projection: { name: 1, systemId: 1, status: 1, PT_sessions: 1, used_PT_sessions: 1 } },
+        { new: true, projection: { name: 1, systemId: 1, status: 1, PT_sessions: 1, used_PT_sessions: 1, current_couch: 1 } },
     ).lean();
 
     if (updated) {
+        if (updated.current_couch) {
+            entry.coachId = updated.current_couch;
+            if (mongoose.connection?.readyState === 1 || typeof Member.updateOne?.mock === "object") {
+                await Member.updateOne(
+                    { _id: updated._id, "userlog._id": entry._id },
+                    { $set: { "userlog.$.coachId": updated.current_couch } },
+                );
+            }
+        }
         publishLive(req.user.tenantId, {
             type: "check-in",
             message: `${updated.name} checked in · PT session`,
@@ -3984,6 +3993,8 @@ const sessionCheckIn_for_couch = async (req, res) => {
                     type: "pt-session",
                     text: "Private session check-in (1 session)",
                     createdBy: req.user.id,
+                    coachId: member.current_couch || null,
+                    sessionCount: 1,
                 });
                 await member.save();
                 return res.status(200).json({ message: "Session checked in" });
@@ -4006,6 +4017,8 @@ const sessionCheckIn_for_couch = async (req, res) => {
                     type: "pt-session",
                     text: `Private session check-in (${numberOfSessions} session${numberOfSessions > 1 ? 's' : ''})`,
                     createdBy: req.user.id,
+                    coachId: member.current_couch || null,
+                    sessionCount: numberOfSessions,
                 });
                 await member.save();
                 return res.status(200).json({ message: "Session checked in" });

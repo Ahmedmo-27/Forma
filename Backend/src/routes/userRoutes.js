@@ -23,6 +23,7 @@ const {
     change_Role,
     getCoachTeam,
     getCoachProfile,
+    getMyCoachStats,
     updatePhonePrivacy,
     updateStaffMobile,
     getReceptionistTeam,
@@ -93,6 +94,7 @@ router.get("/sales", allowRoles("sales_team", "Sales Manager", "Owner", "Account
 router.get("/receptionists", cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getReceptionists);
 router.get("/team", allowRoles("sales_team", "Sales Manager", "Owner", "Accountant"), requireFeature("sales_crm"), cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getSalesTeam);
 router.get("/team/:id", allowRoles("sales_team", "Sales Manager", "Owner", "Accountant"), requireFeature("sales_crm"), cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getSalesProfile);
+router.get("/my-coach-stats", allowRoles("coach_dashboard", "Coach", "Head Coach"), requireFeature("coaching"), cacheResponse({ ttlSeconds: 60, scope: "user", tags: ["users", "members"] }), getMyCoachStats);
 router.get("/coach-team", allowRoles("coach_team", "Head Coach", "Owner", "Sales Manager", "Receptionist", "Sales", "Accountant", "General Manager"), requireFeature("coaching"), cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getCoachTeam);
 router.get("/coach-team/:id", allowRoles("coach_team", "Head Coach", "Owner"), requireFeature("coaching"), cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getCoachProfile);
 router.post("/staff", allowRoles("staff", "Sales Manager", "Owner", "General Manager", "Head Coach"), requireFeature("staff_management"), enforceStaffLimit, validate(createStaffSchema), autoInvalidate(["users"]), createStaffUser);

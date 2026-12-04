@@ -8,7 +8,7 @@ import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, StatCard, Avatar, Badge, EmptyState, DashboardSkeleton } from '../../components/ui';
-import { getAllMembers } from '../../api/endpoints';
+import { getAllMembers, getMyCoachStats } from '../../api/endpoints';
 import { Check, Dumbbell, Users } from 'lucide-react';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
@@ -24,13 +24,18 @@ export default function CoachDashboard() {
   const isManager = user?.role === 'Head Coach';
 
   const [members, setMembers] = useState([]);
+  const [monthlyPTSessions, setMonthlyPTSessions] = useState(0);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async (attempt = 0) => {
     setLoading(true);
     try {
-      const res = await getAllMembers();
+      const [res, statsRes] = await Promise.all([
+        getAllMembers(),
+        getMyCoachStats().catch(() => null),
+      ]);
       setMembers(res.data.members ?? []);
+      setMonthlyPTSessions(statsRes?.data?.stats?.monthlyPTSessions ?? 0);
     } catch (_err) {
       // Retry once on transient Atlas connection failures
       if (attempt === 0) {
@@ -79,6 +84,7 @@ export default function CoachDashboard() {
               <StatCard label={t('Total Sessions')} value={totalSessions} color="blue" />
               <StatCard label={t('Used Sessions')} value={usedSessions} color="info" />
               <StatCard label={t('Remaining')} value={totalSessions - usedSessions} color="danger" />
+              <StatCard label={t('Sessions This Month')} value={monthlyPTSessions} color="brand" />
             </div>
 
             {/* Recent members */}
