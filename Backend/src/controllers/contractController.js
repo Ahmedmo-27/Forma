@@ -132,7 +132,7 @@ const getContracts = async (req, res) => {
         // Auth is enforced by allowRoles("contracts", ...) on the route.
         const timeZone = req.tenant?.settings?.locale?.timezone || CAIRO_ZONE;
         const { page, limit, skip } = parsePagination(req.query);
-        const { dateFrom, dateTo } = req.query;
+        const { dateFrom, dateTo, reviewStatus: reviewStatusFilter } = req.query;
         const salesScoped = req.user?.role === "Sales";
         const salesUserId = salesScoped
             ? (req.user.id?.toString() || req.user._id?.toString() || null)
@@ -159,6 +159,7 @@ const getContracts = async (req, res) => {
         const financeUserIds = new Set(financeUsers.map((u) => u._id.toString()));
 
         const contracts = [];
+        let pendingReviewCount = 0;
         members.forEach((member) => {
             member.subscriptions.forEach((sub) => {
                 const meta = resolveContractMeta(sub, member._id, acceptedRequests, financeUserIds, timeZone);
@@ -170,6 +171,20 @@ const getContracts = async (req, res) => {
 
                 const purchasedPkg = resolveSubscriptionPackage(sub);
                 const refundAmount = Number(sub.refundAmount) || 0;
+                const refunded = Boolean(sub.refunded) || refundAmount > 0;
+                const cancelled = isForfeitedCancellation(sub);
+                const reviewStatus = getReviewStatus(sub);
+                const isPendingReview = reviewStatus === "under_review" && !refunded && !cancelled;
+                if (isPendingReview) pendingReviewCount += 1;
+
+                if (reviewStatusFilter) {
+                    if (reviewStatusFilter === "under_review") {
+                        if (!isPendingReview) return;
+                    } else if (reviewStatus !== reviewStatusFilter) {
+                        return;
+                    }
+                }
+
                 const paymentPlan = serializeContractPaymentPlan(sub.paymentPlan);
                 const sharedGroupId = sub.sharedGroupId || null;
                 const sharedMemberCount = Number(
@@ -192,10 +207,10 @@ const getContracts = async (req, res) => {
                     endDate: sub.endDate,
                     pricePaid: sub.pricePaid,
                     refundAmount,
-                    refunded: Boolean(sub.refunded) || refundAmount > 0,
-                    cancelled: isForfeitedCancellation(sub),
+                    refunded,
+                    cancelled,
                     cancelReason: sub.cancelReason || null,
-                    reviewStatus: getReviewStatus(sub),
+                    reviewStatus,
                     reviewedBy: sub.reviewedBy || null,
                     reviewedAt: sub.reviewedAt || null,
                     reviewReason: sub.reviewReason || null,
@@ -369,6 +384,7 @@ const getContracts = async (req, res) => {
         res.json({
             contracts: pageItems,
             count: total,
+            pendingReviewCount,
             totalRevenue,
             currency,
             pagination: buildPagination(page, limit, total),
