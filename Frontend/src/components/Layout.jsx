@@ -849,7 +849,7 @@ export default function Layout({ children }) {
         position: 'fixed', bottom: 0, insetInlineStart: 0, insetInlineEnd: 0,
         height: 'calc(60px + env(safe-area-inset-bottom, 0px))',
         paddingBottom: 'env(safe-area-inset-bottom, 0px)',
-        background: 'color-mix(in srgb, var(--nav-bg) 96%, transparent)',
+        background: 'color-mix(in srgb, var(--nav-bg, var(--navy)) 96%, transparent)',
         backdropFilter: 'blur(12px)',
         WebkitBackdropFilter: 'blur(12px)',
         borderTop: '1px solid rgba(255,255,255,0.10)',
@@ -861,6 +861,7 @@ export default function Layout({ children }) {
       }}>
         {bottomNavItems.map(item => {
           const isActive = isNavItemActive(item, location.pathname, bottomNavItems);
+          const activeColor = 'color-mix(in srgb, var(--accent, var(--navy-2)) 40%, #ffffff)';
           return (
             <NavLink
               key={item.to}
@@ -872,7 +873,7 @@ export default function Layout({ children }) {
                 style={{
                 display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
                 height: 56, gap: 3,
-                color: isActive ? '#a78bfa' : 'rgba(255,255,255,0.60)',
+                color: isActive ? activeColor : 'rgba(255,255,255,0.60)',
                 transition: 'color 0.12s, transform 0.12s',
                 position: 'relative',
               }}>
@@ -883,8 +884,8 @@ export default function Layout({ children }) {
                 {isActive && (
                   <span style={{
                     position: 'absolute', bottom: 2, width: 14, height: 2.5,
-                    borderRadius: 2, background: '#a78bfa',
-                    boxShadow: '0 0 8px rgba(167,139,250,0.8)',
+                    borderRadius: 2, background: activeColor,
+                    boxShadow: '0 0 8px color-mix(in srgb, var(--accent, var(--navy-2)) 55%, transparent)',
                   }} />
                 )}
               </div>
