@@ -107,6 +107,15 @@ function buildLoginResponse(req, res, user, tenant) {
     const crossSite = isCrossSiteAuthRequest(req);
     setTenantAuthCookie(res, token, { crossSite });
 
+    // Drop any poisoned in-memory auth entries (e.g. a failed mid-request
+    // tokenVersion bump that never reached Mongo) so the fresh JWT is accepted.
+    try {
+        const { invalidateAuthContext } = require("../middleware/authContextCache");
+        invalidateAuthContext({ userId: user._id });
+    } catch {
+        // Cache clear must never block login.
+    }
+
     const formattedUser = formatUserResponse(contextual, {
         includeAccess: true,
         accessContext: accessContextFor(tenant),

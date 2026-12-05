@@ -185,6 +185,20 @@ function ensureHomeMembership(user) {
     return user;
 }
 
+/** Normalize a membership entry to a plain schema-safe object (no Mongoose subdoc junk). */
+function plainMembership(m) {
+    if (!m) return null;
+    const raw = typeof m.toObject === "function" ? m.toObject() : m;
+    return membershipShape({
+        tenantId: raw.tenantId,
+        role: raw.role,
+        allowedLocationIds: raw.allowedLocationIds,
+        canAccessAllLocations: raw.canAccessAllLocations,
+        status: raw.status,
+        createdAt: raw.createdAt || new Date(),
+    });
+}
+
 /**
  * Add or reactivate a membership. Mutates the document (does not save).
  * Syncs top-level role/locations when the membership is for the home tenantId.
@@ -193,14 +207,16 @@ function upsertMembership(user, fields) {
     ensureHomeMembership(user);
     const entry = membershipShape(fields);
     const tid = String(entry.tenantId);
-    const memberships = listMemberships(user);
+    // Always rebuild as plain objects — spreading Mongoose subdocs into
+    // memberships[] can leave internal keys that fail validation on save.
+    const memberships = listMemberships(user).map((m) => plainMembership(m)).filter(Boolean);
     const idx = memberships.findIndex((m) => String(m.tenantId) === tid);
     if (idx >= 0) {
-        memberships[idx] = {
+        memberships[idx] = membershipShape({
             ...memberships[idx],
             ...entry,
             createdAt: memberships[idx].createdAt || entry.createdAt,
-        };
+        });
     } else {
         memberships.push(entry);
     }
@@ -273,12 +289,13 @@ function repairSingleTenantRoleDrift(user) {
     if (String(memberships[0].tenantId) !== homeId) return false;
     if (memberships[0].status === "disabled") return false;
     if (memberships[0].role === user.role) return false;
+    if (!STAFF_ROLES.includes(user.role)) return false;
 
-    memberships[0] = {
-        ...memberships[0],
-        role: STAFF_ROLES.includes(user.role) ? user.role : memberships[0].role,
-    };
-    user.memberships = memberships;
+    const repaired = plainMembership({
+        ...plainMembership(memberships[0]),
+        role: user.role,
+    });
+    user.memberships = [repaired];
     if (typeof user.markModified === "function") user.markModified("memberships");
     return true;
 }

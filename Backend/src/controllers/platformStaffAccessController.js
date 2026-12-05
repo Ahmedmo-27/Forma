@@ -11,7 +11,7 @@ const identityUniqueness = require("../utils/identityUniqueness");
 const { invalidateAuthContext } = require("../middleware/authContextCache");
 const passwordSetup = require("../services/passwordSetupService");
 const { issueAndSendInvite } = require("../services/staffInviteService");
-const { runWithTenant } = require("../context/tenantContext");
+const { runWithTenant, runAsPlatform } = require("../context/tenantContext");
 const { resolveUsername } = require("../utils/username");
 const {
     applyLocationAccessToUser,
@@ -590,7 +590,23 @@ const updateTenantStaff = async (req, res) => {
             });
         }
 
-        await user.save();
+        // Explicit platform context: protectPlatform ALS can be lost across
+        // awaits in Express 4, and User/AuditLog require tenant or platform ALS.
+        await runAsPlatform(async () => {
+            await user.save();
+            await AuditLog.create({
+                tenantId: tenant._id,
+                action: "platform_staff_updated",
+                actor: req.platformUser.id,
+                actorRole: "PlatformUser",
+                targetType: "user",
+                targetId: String(user._id),
+                meta: {
+                    changes,
+                    actorEmail: req.platformUser.email,
+                },
+            });
+        }, { reason: "platform update tenant staff" });
 
         if (passwordChanged) {
             invalidateAuthContext({ userId: user._id, tenantId: tenant._id });
@@ -598,19 +614,6 @@ const updateTenantStaff = async (req, res) => {
         } else if (changes.locationAccess || changes.role || changes.membershipRoleRepaired) {
             invalidateAuthContext({ userId: user._id, tenantId: tenant._id });
         }
-
-        await AuditLog.create({
-            tenantId: tenant._id,
-            action: "platform_staff_updated",
-            actor: req.platformUser.id,
-            actorRole: "PlatformUser",
-            targetType: "user",
-            targetId: String(user._id),
-            meta: {
-                changes,
-                actorEmail: req.platformUser.email,
-            },
-        });
 
         res.json({
             message: "Staff updated",
@@ -707,22 +710,26 @@ const updateTenantStaffAccess = async (req, res) => {
         user.featureAccess = { grants: diff.grants, revokes: diff.revokes };
         if (typeof user.markModified === "function") user.markModified("featureAccess");
         syncLegacyFields(user);
-        await user.save();
 
-        await AuditLog.create({
-            tenantId: tenant._id,
-            action: "platform_staff_access_updated",
-            actor: req.platformUser.id,
-            actorRole: "PlatformUser",
-            targetType: "user",
-            targetId: String(user._id),
-            meta: {
-                grants: diff.grants,
-                revokes: diff.revokes,
-                role: user.role,
-                actorEmail: req.platformUser.email,
-            },
-        });
+        const { resolveMembership } = require("../utils/staffMembership");
+        const membershipRole = resolveMembership(user, tenant._id)?.role || user.role;
+        await runAsPlatform(async () => {
+            await user.save();
+            await AuditLog.create({
+                tenantId: tenant._id,
+                action: "platform_staff_access_updated",
+                actor: req.platformUser.id,
+                actorRole: "PlatformUser",
+                targetType: "user",
+                targetId: String(user._id),
+                meta: {
+                    grants: diff.grants,
+                    revokes: diff.revokes,
+                    role: membershipRole,
+                    actorEmail: req.platformUser.email,
+                },
+            });
+        }, { reason: "platform update tenant staff access" });
 
         res.json({
             message: "Access updated",
@@ -840,7 +847,10 @@ const updateTenantRoleAccess = async (req, res) => {
 };
 
 async function persistPlatformStaffRestriction(target, tenantId) {
-    await target.save();
+    await runAsPlatform(
+        () => target.save(),
+        { reason: "platform persist staff restriction" }
+    );
     invalidateAuthContext({ userId: target._id, tenantId: tenantId || target.tenantId });
 }
 

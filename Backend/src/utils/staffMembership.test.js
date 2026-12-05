@@ -111,6 +111,47 @@ describe("staffMembership", () => {
         expect(String(resolveMembership(user, tenantA).allowedLocationIds[0])).toBe(String(tenantB));
     });
 
+    it("upsertMembership writes schema-safe plain objects even from mongoose-like subdocs", () => {
+        const dirty = membershipShape({
+            tenantId: tenantA,
+            role: "Coach",
+            allowedLocationIds: [tenantB],
+        });
+        dirty.$__ = { activePaths: { paths: {} } };
+        dirty.parent = () => null;
+        dirty.toObject = function toObject() {
+            return {
+                tenantId: this.tenantId,
+                role: this.role,
+                allowedLocationIds: this.allowedLocationIds,
+                canAccessAllLocations: this.canAccessAllLocations,
+                status: this.status,
+                createdAt: this.createdAt,
+            };
+        };
+        const user = {
+            tenantId: tenantA,
+            role: "Coach",
+            canAccessAllLocations: false,
+            allowedLocationIds: [tenantB],
+            memberships: [dirty],
+            markModified() {},
+        };
+        upsertMembership(user, { tenantId: tenantA, role: "Sales", allowedLocationIds: [tenantB] });
+        expect(user.memberships).toHaveLength(1);
+        expect(user.memberships[0].role).toBe("Sales");
+        expect(user.memberships[0].$__).toBeUndefined();
+        expect(typeof user.memberships[0].parent).toBe("undefined");
+        expect(Object.keys(user.memberships[0]).sort()).toEqual([
+            "allowedLocationIds",
+            "canAccessAllLocations",
+            "createdAt",
+            "role",
+            "status",
+            "tenantId",
+        ].sort());
+    });
+
     it("setStaffRoleInTenant updates only the target gym membership for dual staff", () => {
         const user = {
             tenantId: tenantA,

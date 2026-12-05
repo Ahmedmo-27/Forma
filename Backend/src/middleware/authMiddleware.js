@@ -188,9 +188,7 @@ const protect = async (req, res, next) => {
         const {
             hasActiveMembership,
             withMembershipContext,
-            repairSingleTenantRoleDrift,
         } = require("../utils/staffMembership");
-        const { bumpTokenVersion } = require("../utils/passwordUtils");
 
         if (tenantId && !hasActiveMembership(user, tenantId)) {
             logger.auth("warn", "Auth middleware: no membership for JWT tenant", {
@@ -201,23 +199,11 @@ const protect = async (req, res, next) => {
             return res.status(401).json({ message: "Not authorized for this gym" });
         }
 
-        // Self-heal single-gym User.role vs memberships[].role drift from older
-        // role-change writes so permissions match the last saved top-level role.
-        // Bump tokenVersion so the client cannot keep a stale JWT/UI role for the
-        // rest of the 8h session TTL — next request forces re-login.
-        if (repairSingleTenantRoleDrift(user)) {
-            try {
-                bumpTokenVersion(user);
-                await user.save();
-                const { invalidateAuthContext } = require("./authContextCache");
-                invalidateAuthContext({ userId: user._id, tenantId });
-            } catch (err) {
-                logger.auth("warn", "Auth middleware: failed to persist membership role repair", {
-                    userId: decoded.id,
-                    error: err.message,
-                });
-            }
-        }
+        // Do NOT repair membership drift or bump tokenVersion here.
+        // A prior attempt did both outside tenant context: save failed
+        // (TenantContextMissingError) while the in-memory bumped version was
+        // cached → every later request looked revoked → endless re-login.
+        // Drift repair belongs on explicit role-change writes only.
 
         const contextualUser = tenantId
             ? (withMembershipContext(user, tenantId) || user)
