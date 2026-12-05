@@ -493,7 +493,7 @@ export default function CheckIn() {
   };
 
   const noteScanKey = (e) => {
-    if (e.key.length !== 1) return;
+    if (!e.key || e.key.length !== 1) return;
     const now = performance.now();
     const burst = burstRef.current;
     if (!burst.start || now - burst.last > 45) {

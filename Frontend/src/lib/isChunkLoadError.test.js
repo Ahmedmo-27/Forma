@@ -26,6 +26,15 @@ describe("isChunkLoadError", () => {
     expect(isChunkLoadError(error)).toBe(true);
   });
 
+  it("detects FORMA-WEB-E Safari React.lazy _result.default failure", () => {
+    expect(
+      isChunkLoadError(new TypeError("undefined is not an object (evaluating 'e._result.default')"))
+    ).toBe(true);
+    expect(
+      isChunkLoadError(new TypeError("Cannot read properties of undefined (reading 'default')"))
+    ).toBe(true);
+  });
+
   it("ignores unrelated TypeErrors", () => {
     expect(isChunkLoadError(new TypeError("o is not a function"))).toBe(false);
     expect(isChunkLoadError(null)).toBe(false);
