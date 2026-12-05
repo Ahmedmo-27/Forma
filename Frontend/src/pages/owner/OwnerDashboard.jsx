@@ -108,6 +108,8 @@ export default function OwnerDashboard() {
     }
   }, []);
 
+  const canApproveRequests = hasAccess(user, 'approve_requests');
+
   const load = useCallback(async (attempt = 0) => {
     const date = selectedDateRef.current;
     const coachingEnabled = hasFeature('coaching');
@@ -118,7 +120,9 @@ export default function OwnerDashboard() {
         getSalesTeam(),
         coachingEnabled ? getCoachTeam() : Promise.resolve({ data: { team: [] } }),
         getReceptionistTeam(),
-        getRequests(),
+        canApproveRequests
+          ? getRequests(undefined, { skipGlobalError: true })
+          : Promise.resolve(null),
         getTodayCheckIns({ from: date, to: date }),
         getSalesManagerRevenue({ date }),
         getPackageExceptions({ status: 'pending', page: 1, limit: 1 }),
@@ -126,7 +130,8 @@ export default function OwnerDashboard() {
       ]);
 
       // If everything failed on first attempt, wait and retry once (Atlas cold-start)
-      if (attempt === 0 && results.every(r => r.status === 'rejected')) {
+      const attempted = results.filter((_, i) => !(i === 4 && !canApproveRequests));
+      if (attempt === 0 && attempted.length && attempted.every(r => r.status === 'rejected')) {
         await new Promise(res => setTimeout(res, 3000));
         return load(1);
       }
@@ -137,7 +142,11 @@ export default function OwnerDashboard() {
       if (stRes.status === 'fulfilled')  setSalesTeam(stRes.value.data.team ?? []);
       if (ctRes.status === 'fulfilled')  setCoachTeam((ctRes.value.data.team ?? []).filter(u => u.role === 'Coach'));
       if (rRes.status === 'fulfilled')   setReceptionists(rRes.value.data.team ?? []);
-      if (reqRes.status === 'fulfilled') setRequests(reqRes.value.data.requests ?? []);
+      if (canApproveRequests && reqRes.status === 'fulfilled') {
+        setRequests(reqRes.value.data.requests ?? []);
+      } else {
+        setRequests([]);
+      }
       if (ciRes.status === 'fulfilled')  setCheckIns(ciRes.value.data.checkIns ?? []);
       if (revRes.status === 'fulfilled') setRevenue(revRes.value.data);
       if (pkgRes.status === 'fulfilled') setPendingCount(pkgRes.value.data.pagination?.total ?? 0);
@@ -150,7 +159,7 @@ export default function OwnerDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [t, hasFeature]);
+  }, [t, hasFeature, canApproveRequests]);
 
   useLocationEffect(() => { load(); }, [load]);
 

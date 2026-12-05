@@ -112,6 +112,7 @@ export default function SalesDashboard() {
   const { hasFeature } = useTenant();
   const navigate = useNavigate();
   const isManager = ['Sales Manager', 'Owner', 'General Manager'].includes(user?.role);
+  const canApproveRequests = hasAccess(user, 'approve_requests');
   const canOpenContracts = canSeeRoute(user, hasFeature, '/accounting/contract-history');
   const canReviewContracts = CONTRACT_REVIEW_ROLES.has(user?.role) && canOpenContracts;
 
@@ -133,7 +134,9 @@ export default function SalesDashboard() {
       const todayKey = toLocalDateString();
       const settled = await Promise.allSettled([
         getAllMembers({ all: 'true' }),
-        getRequests(),
+        canApproveRequests
+          ? getRequests(undefined, { skipGlobalError: true })
+          : Promise.resolve(null),
         getTodayCheckIns(),
         isManager ? getSalesTeam() : Promise.resolve(null),
         isManager ? getSalesManagerRevenue() : getSalesMySubscriptions({ dateFrom: todayKey, dateTo: todayKey }),
@@ -141,11 +144,18 @@ export default function SalesDashboard() {
       ]);
 
       const [mRes, rRes, cRes, tRes, revRes, pendingContractsRes] = settled;
-      const anyFailed = settled.some(r => r.status === 'rejected');
+      const attempted = settled.filter((_, i) => {
+        // Indices that were intentionally skipped should not count as failures.
+        if (i === 1 && !canApproveRequests) return false;
+        if (i === 3 && !isManager) return false;
+        if (i === 5 && !canReviewContracts) return false;
+        return true;
+      });
+      const anyFailed = attempted.some(r => r.status === 'rejected');
 
       // If all failed and we haven't retried yet, wait 3s and try once more
       // (handles Atlas cold-start / transient connection drops)
-      if (anyFailed && settled.every(r => r.status === 'rejected') && attempt === 0) {
+      if (anyFailed && attempted.every(r => r.status === 'rejected') && attempt === 0) {
         await new Promise(res => setTimeout(res, 3000));
         return load(1);
       }
@@ -155,9 +165,14 @@ export default function SalesDashboard() {
       if (mRes.status === 'fulfilled') setMembers(mRes.value.data.members ?? []);
       else { setMembers([]); failed = true; }
 
-      if (rRes.status === 'fulfilled') {
+      if (!canApproveRequests) {
+        setRequests([]);
+      } else if (rRes.status === 'fulfilled') {
         setRequests(rRes.value.data.requests ?? []);
-      } else { setRequests([]); failed = true; }
+      } else {
+        setRequests([]);
+        failed = true;
+      }
 
       if (cRes.status === 'fulfilled') setCheckIns(cRes.value.data.checkIns ?? []);
       else { setCheckIns([]); failed = true; }
@@ -194,7 +209,7 @@ export default function SalesDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [isManager, canReviewContracts, t]);
+  }, [isManager, canApproveRequests, canReviewContracts, t]);
 
   useLocationEffect(() => { load(); }, [load]);
 
@@ -339,7 +354,7 @@ export default function SalesDashboard() {
               <StatCard label={t('Frozen')}          value={frozenCount}   color="info" />
               <StatCard label={t('Expired')}         value={expiredCount}  color="danger" />
               <StatCard label={t('Guests')}          value={guestCount}    color="default" />
-              {isManager && (
+              {isManager && canApproveRequests && (
                 <StatCard label={t('Pending Requests')} value={pendingReqs} color="warning"
                   sub={pendingReqs > 0 ? t('Needs review') : t('All clear')} onClick={() => navigate('/sales/requests')} />
               )}

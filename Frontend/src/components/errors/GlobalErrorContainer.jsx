@@ -59,6 +59,9 @@ export function GlobalErrorContainer() {
         setActiveModal({ type: "import", error, options });
       } else if (code.startsWith("BILLING_PAYMENT_FAILED") || code === "BILLING_SEATS_SOLD_OUT") {
         setActiveModal({ type: "payment", error, options });
+      } else if (code === "AUTH_FORBIDDEN") {
+        // Permission denied — go back / dismiss; do not reload the forbidden page.
+        setActiveModal({ type: "forbidden", error, options });
       } else if (error.status >= 500 || options.modal) {
         // Generic 500 / unexpected operational error
         setActiveModal({ type: "generic", error, options });
@@ -165,6 +168,29 @@ export function GlobalErrorContainer() {
               closeModal();
               window.location.href = "/platform/support";
             },
+          }}
+        />
+      )}
+
+      {activeModal?.type === "forbidden" && (
+        <ErrorModal
+          isOpen={true}
+          onClose={closeModal}
+          error={activeModal.error}
+          severity="warning"
+          title={t("Permission Denied")}
+          message={t("You do not have the required permissions to access this feature.")}
+          primaryAction={{
+            label: t("Go Back"),
+            onClick: () => {
+              closeModal();
+              if (window.history.length > 1) window.history.back();
+              else window.location.assign("/");
+            },
+          }}
+          secondaryAction={{
+            label: t("Dismiss"),
+            onClick: closeModal,
           }}
         />
       )}

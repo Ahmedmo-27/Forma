@@ -331,7 +331,8 @@ export const exportResource = (resource, params = {}) =>
   });
 
 // ── Sales Requests ────────────────────────────────────────────────────────────
-export const getRequests         = (params) => api.get('/requests', { params });
+export const getRequests         = (params, config = {}) =>
+  api.get('/requests', { params, ...config });
 export const createRequest       = (memberId)   =>
   api.post('/requests', { memberId: String(memberId) });
 export const updateRequestStatus = (id, status) =>
