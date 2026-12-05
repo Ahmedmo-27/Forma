@@ -178,9 +178,12 @@ const getTenantStaffAccess = async (req, res) => {
         const user = await findStaff(tenant._id, req.params.userId);
         if (!user) return res.status(404).json({ message: "User not found" });
 
+        const { withMembershipContext } = require("../utils/staffMembership");
+        const contextual = withMembershipContext(user, tenant._id) || user;
+
         res.json({
-            user: serializeStaff(user, tenant.ownerUserId),
-            groups: groupFeaturesFor(platformActor(req), user, accessContextFor(tenant)),
+            user: serializeStaff(user, tenant.ownerUserId, tenant._id),
+            groups: groupFeaturesFor(platformActor(req), contextual, accessContextFor(tenant)),
         });
     } catch (error) {
         logger.error("platform", "getTenantStaffAccess failed", { error: error.message });
@@ -355,7 +358,7 @@ const createTenantStaff = async (req, res) => {
             message: invite
                 ? (mail?.sent ? "Staff created; invite email sent" : "Staff created; invite issued")
                 : "Staff created",
-            user: serializeStaff(user, tenant.ownerUserId),
+            user: serializeStaff(user, tenant.ownerUserId, tenant._id),
             invite,
             mail,
             overStaffQuota: quota.overStaffQuota,
@@ -417,7 +420,7 @@ const resendTenantStaffInvite = async (req, res) => {
                     : "Invite reissued; email failed to send",
             invite,
             mail,
-            user: serializeStaff(user, tenant.ownerUserId),
+            user: serializeStaff(user, tenant.ownerUserId, tenant._id),
         });
     } catch (error) {
         logger.error("platform", "resendTenantStaffInvite failed", { error: error.message });
@@ -495,6 +498,21 @@ const updateTenantStaff = async (req, res) => {
             }
         }
 
+        const {
+            setStaffRoleInTenant,
+            repairSingleTenantRoleDrift,
+            syncMembershipLocationsFromUser,
+            resolveMembership,
+        } = require("../utils/staffMembership");
+
+        // Heal single-gym drift from older platform role writes before comparing.
+        if (repairSingleTenantRoleDrift(user)) {
+            changes.membershipRoleRepaired = true;
+            passwordUtils.bumpTokenVersion(user);
+        }
+        const currentMembershipRole =
+            resolveMembership(user, tenant._id)?.role || user.role;
+
         if (role !== undefined) {
             if (!GYM_ROLES.includes(role)) {
                 return res.status(400).json({ message: "Invalid role" });
@@ -504,9 +522,9 @@ const updateTenantStaff = async (req, res) => {
                     message: "Cannot change the primary owner's role. Transfer ownership first.",
                 });
             }
-            if (role !== user.role) {
-                changes.role = { from: user.role, to: role };
-                user.role = role;
+            if (role !== currentMembershipRole || role !== user.role) {
+                changes.role = { from: currentMembershipRole, to: role };
+                setStaffRoleInTenant(user, tenant._id, role);
                 user.featureAccess = { grants: [], revokes: [] };
                 user.accessOverrides = { add: [], remove: [] };
                 if (typeof user.markModified === "function") {
@@ -514,6 +532,7 @@ const updateTenantStaff = async (req, res) => {
                     user.markModified("accessOverrides");
                 }
                 syncLegacyFields(user);
+                passwordUtils.bumpTokenVersion(user);
             }
         }
 
@@ -529,10 +548,14 @@ const updateTenantStaff = async (req, res) => {
             changes.password = true;
         }
 
+        const effectiveRole =
+            resolveMembership(user, tenant._id)?.role || user.role;
+
         if (canAccessAllLocations !== undefined || allowedLocationIds !== undefined) {
-            if (isPrimaryOwner || user.role === "Owner") {
+            if (isPrimaryOwner || effectiveRole === "Owner") {
                 user.canAccessAllLocations = true;
                 user.allowedLocationIds = [];
+                syncMembershipLocationsFromUser(user, tenant._id);
                 changes.locationAccess = { canAccessAllLocations: true, allowedLocationIds: [] };
             } else {
                 const grant = await runWithTenant(
@@ -551,6 +574,7 @@ const updateTenantStaff = async (req, res) => {
                     return res.status(grant.status || 400).json({ message: grant.error });
                 }
                 if (grant) {
+                    syncMembershipLocationsFromUser(user, tenant._id);
                     changes.locationAccess = {
                         canAccessAllLocations: grant.canAccessAllLocations,
                         allowedLocationIds: grant.allowedLocationIds,
@@ -562,7 +586,7 @@ const updateTenantStaff = async (req, res) => {
         if (Object.keys(changes).length === 0) {
             return res.json({
                 message: "No changes",
-                user: serializeStaff(user, tenant.ownerUserId),
+                user: serializeStaff(user, tenant.ownerUserId, tenant._id),
             });
         }
 
@@ -571,7 +595,7 @@ const updateTenantStaff = async (req, res) => {
         if (passwordChanged) {
             invalidateAuthContext({ userId: user._id, tenantId: tenant._id });
             await passwordSetup.revokeUnusedTokens(user._id);
-        } else if (changes.locationAccess || changes.role) {
+        } else if (changes.locationAccess || changes.role || changes.membershipRoleRepaired) {
             invalidateAuthContext({ userId: user._id, tenantId: tenant._id });
         }
 
@@ -590,7 +614,7 @@ const updateTenantStaff = async (req, res) => {
 
         res.json({
             message: "Staff updated",
-            user: serializeStaff(user, tenant.ownerUserId),
+            user: serializeStaff(user, tenant.ownerUserId, tenant._id),
         });
     } catch (error) {
         if (identityUniqueness.replyIfConflict(res, error)) return;
@@ -702,7 +726,7 @@ const updateTenantStaffAccess = async (req, res) => {
 
         res.json({
             message: "Access updated",
-            user: serializeStaff(user, tenant.ownerUserId),
+            user: serializeStaff(user, tenant.ownerUserId, tenant._id),
             groups: groupFeaturesFor(actor, user, context),
         });
     } catch (error) {
@@ -868,7 +892,7 @@ const lockTenantStaff = async (req, res) => {
 
         res.json({
             message: "Staff account locked",
-            user: serializeStaff(user, tenant.ownerUserId),
+            user: serializeStaff(user, tenant.ownerUserId, tenant._id),
         });
     } catch (error) {
         logger.error("platform", "lockTenantStaff failed", { error: error.message });
@@ -931,7 +955,7 @@ const suspendTenantStaff = async (req, res) => {
 
         res.json({
             message: "Staff account suspended",
-            user: serializeStaff(user, tenant.ownerUserId),
+            user: serializeStaff(user, tenant.ownerUserId, tenant._id),
         });
     } catch (error) {
         logger.error("platform", "suspendTenantStaff failed", { error: error.message });
@@ -977,7 +1001,7 @@ const unlockTenantStaff = async (req, res) => {
 
         res.json({
             message: wasSuspend ? "Staff account unsuspended" : "Staff account unlocked",
-            user: serializeStaff(user, tenant.ownerUserId),
+            user: serializeStaff(user, tenant.ownerUserId, tenant._id),
         });
     } catch (error) {
         logger.error("platform", "unlockTenantStaff failed", { error: error.message });

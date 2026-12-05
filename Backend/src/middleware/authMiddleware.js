@@ -120,7 +120,10 @@ const protect = async (req, res, next) => {
                 });
             if (cached && !cacheExpiredSuspend) {
                 if (sessionIsStale(decoded, cached.user?.tokenVersion)) {
-                    return res.status(401).json({ message: "Session revoked. Please sign in again." });
+                    return res.status(401).json({
+                        code: "AUTH_SESSION_REVOKED",
+                        message: "Session revoked. Please sign in again.",
+                    });
                 }
                 if (rejectIfStaffRestricted(res, cached.user)) return;
                 const cachedStatus = cached.tenant?.status;
@@ -176,13 +179,18 @@ const protect = async (req, res, next) => {
         }
 
         if (sessionIsStale(decoded, user.tokenVersion)) {
-            return res.status(401).json({ message: "Session revoked. Please sign in again." });
+            return res.status(401).json({
+                code: "AUTH_SESSION_REVOKED",
+                message: "Session revoked. Please sign in again.",
+            });
         }
 
         const {
             hasActiveMembership,
             withMembershipContext,
+            repairSingleTenantRoleDrift,
         } = require("../utils/staffMembership");
+        const { bumpTokenVersion } = require("../utils/passwordUtils");
 
         if (tenantId && !hasActiveMembership(user, tenantId)) {
             logger.auth("warn", "Auth middleware: no membership for JWT tenant", {
@@ -191,6 +199,24 @@ const protect = async (req, res, next) => {
                 tenantId,
             });
             return res.status(401).json({ message: "Not authorized for this gym" });
+        }
+
+        // Self-heal single-gym User.role vs memberships[].role drift from older
+        // role-change writes so permissions match the last saved top-level role.
+        // Bump tokenVersion so the client cannot keep a stale JWT/UI role for the
+        // rest of the 8h session TTL — next request forces re-login.
+        if (repairSingleTenantRoleDrift(user)) {
+            try {
+                bumpTokenVersion(user);
+                await user.save();
+                const { invalidateAuthContext } = require("./authContextCache");
+                invalidateAuthContext({ userId: user._id, tenantId });
+            } catch (err) {
+                logger.auth("warn", "Auth middleware: failed to persist membership role repair", {
+                    userId: decoded.id,
+                    error: err.message,
+                });
+            }
         }
 
         const contextualUser = tenantId

@@ -7,6 +7,8 @@ const {
     hasActiveMembership,
     withMembershipContext,
     upsertMembership,
+    setStaffRoleInTenant,
+    repairSingleTenantRoleDrift,
     transferHomeTenant,
     staffScopeFilter,
 } = require("./staffMembership");
@@ -86,5 +88,72 @@ describe("staffMembership", () => {
         const filter = staffScopeFilter(tenantB, { role: "Sales" });
         expect(filter.$and).toHaveLength(2);
         expect(filter.$and[1].$or).toHaveLength(2);
+    });
+
+    it("setStaffRoleInTenant updates membership and home top-level role", () => {
+        const user = {
+            tenantId: tenantA,
+            role: "Coach",
+            canAccessAllLocations: false,
+            allowedLocationIds: [tenantB],
+            memberships: [
+                membershipShape({
+                    tenantId: tenantA,
+                    role: "Coach",
+                    allowedLocationIds: [tenantB],
+                }),
+            ],
+            markModified() {},
+        };
+        setStaffRoleInTenant(user, tenantA, "Sales");
+        expect(user.role).toBe("Sales");
+        expect(resolveMembership(user, tenantA).role).toBe("Sales");
+        expect(String(resolveMembership(user, tenantA).allowedLocationIds[0])).toBe(String(tenantB));
+    });
+
+    it("setStaffRoleInTenant updates only the target gym membership for dual staff", () => {
+        const user = {
+            tenantId: tenantA,
+            role: "Coach",
+            canAccessAllLocations: false,
+            allowedLocationIds: [],
+            memberships: [
+                membershipShape({ tenantId: tenantA, role: "Coach" }),
+                membershipShape({ tenantId: tenantB, role: "Sales" }),
+            ],
+            markModified() {},
+        };
+        setStaffRoleInTenant(user, tenantB, "Receptionist");
+        expect(user.role).toBe("Coach");
+        expect(resolveMembership(user, tenantA).role).toBe("Coach");
+        expect(resolveMembership(user, tenantB).role).toBe("Receptionist");
+    });
+
+    it("repairSingleTenantRoleDrift syncs home membership to top-level role", () => {
+        const user = {
+            tenantId: tenantA,
+            role: "Sales",
+            memberships: [
+                membershipShape({ tenantId: tenantA, role: "Coach" }),
+            ],
+            markModified() {},
+        };
+        expect(repairSingleTenantRoleDrift(user)).toBe(true);
+        expect(resolveMembership(user, tenantA).role).toBe("Sales");
+        expect(repairSingleTenantRoleDrift(user)).toBe(false);
+    });
+
+    it("repairSingleTenantRoleDrift skips multi-membership users", () => {
+        const user = {
+            tenantId: tenantA,
+            role: "Sales",
+            memberships: [
+                membershipShape({ tenantId: tenantA, role: "Coach" }),
+                membershipShape({ tenantId: tenantB, role: "Sales" }),
+            ],
+            markModified() {},
+        };
+        expect(repairSingleTenantRoleDrift(user)).toBe(false);
+        expect(user.memberships[0].role).toBe("Coach");
     });
 });

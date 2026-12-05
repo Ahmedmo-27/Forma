@@ -207,12 +207,111 @@ function upsertMembership(user, fields) {
     user.memberships = memberships;
     if (typeof user.markModified === "function") user.markModified("memberships");
 
-    if (String(user.tenantId) === tid) {
+    if (!user.tenantId || String(user.tenantId) === tid) {
         user.role = entry.role;
         user.canAccessAllLocations = entry.canAccessAllLocations;
         user.allowedLocationIds = entry.allowedLocationIds;
     }
     return user;
+}
+
+/**
+ * Change a staff member's role for one gym without wiping location grants.
+ * Keeps User.role in sync for home/legacy users. Mutates; does not save.
+ */
+function setStaffRoleInTenant(user, tenantId, newRole) {
+    if (!user || tenantId == null) {
+        throw new Error("setStaffRoleInTenant requires user and tenantId");
+    }
+    const current = resolveMembership(user, tenantId);
+    const allowedLocationIds = current
+        ? (current.allowedLocationIds || [])
+        : (user.allowedLocationIds || []);
+    const canAccessAllLocations = current
+        ? current.canAccessAllLocations === true
+        : user.canAccessAllLocations === true;
+
+    return upsertMembership(user, {
+        tenantId,
+        role: newRole,
+        allowedLocationIds,
+        canAccessAllLocations,
+        status: current?.status || "active",
+    });
+}
+
+/**
+ * Sync membership location grants for a tenant from the user document's
+ * current top-level location fields (after applyLocationAccessToUser).
+ * Preserves the membership role. Mutates; does not save.
+ */
+function syncMembershipLocationsFromUser(user, tenantId) {
+    if (!user || tenantId == null) return user;
+    const current = resolveMembership(user, tenantId);
+    const role = current?.role || user.role;
+    if (!role) return user;
+    return upsertMembership(user, {
+        tenantId,
+        role,
+        allowedLocationIds: user.allowedLocationIds || [],
+        canAccessAllLocations: user.canAccessAllLocations === true,
+        status: current?.status || "active",
+    });
+}
+
+/**
+ * Repair single-gym drift where User.role was updated but memberships[home].role
+ * was left stale (the historical role-change bug). Safe only when the user has
+ * exactly one membership and it is the home gym. Mutates; does not save.
+ * @returns {boolean} true when a repair was applied
+ */
+function repairSingleTenantRoleDrift(user) {
+    if (!user?.tenantId || !user.role) return false;
+    const memberships = listMemberships(user);
+    if (memberships.length !== 1) return false;
+    const homeId = String(user.tenantId);
+    if (String(memberships[0].tenantId) !== homeId) return false;
+    if (memberships[0].status === "disabled") return false;
+    if (memberships[0].role === user.role) return false;
+
+    memberships[0] = {
+        ...memberships[0],
+        role: STAFF_ROLES.includes(user.role) ? user.role : memberships[0].role,
+    };
+    user.memberships = memberships;
+    if (typeof user.markModified === "function") user.markModified("memberships");
+    return true;
+}
+
+/**
+ * Mongo filter: staff whose effective role in this tenant is one of `roles`.
+ * Prefers active memberships; falls back to legacy top-level role when
+ * memberships is empty.
+ */
+function staffRoleInTenantFilter(tenantId, roles) {
+    const tid = toObjectId(tenantId);
+    const roleList = (Array.isArray(roles) ? roles : [roles]).filter(Boolean);
+    return {
+        $or: [
+            {
+                memberships: {
+                    $elemMatch: {
+                        tenantId: tid,
+                        status: "active",
+                        role: { $in: roleList },
+                    },
+                },
+            },
+            {
+                tenantId: tid,
+                role: { $in: roleList },
+                $or: [
+                    { memberships: { $exists: false } },
+                    { memberships: { $size: 0 } },
+                ],
+            },
+        ],
+    };
 }
 
 /**
@@ -239,9 +338,13 @@ module.exports = {
     hasActiveMembership,
     withMembershipContext,
     staffScopeFilter,
+    staffRoleInTenantFilter,
     findStaffInTenant,
     countStaffInTenant,
     ensureHomeMembership,
     upsertMembership,
+    setStaffRoleInTenant,
+    syncMembershipLocationsFromUser,
+    repairSingleTenantRoleDrift,
     transferHomeTenant,
 };

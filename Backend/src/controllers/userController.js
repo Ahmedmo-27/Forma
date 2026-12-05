@@ -480,7 +480,10 @@ const selectTenant = async (req, res) => {
             return res.status(401).json({ message: "Not authorized, user not found" });
         }
         if ((Number(user.tokenVersion) || 0) !== (Number(decoded.version) || 0)) {
-            return res.status(401).json({ message: "Session revoked. Please sign in again." });
+            return res.status(401).json({
+                code: "AUTH_SESSION_REVOKED",
+                message: "Session revoked. Please sign in again.",
+            });
         }
 
         await maybeClearExpiredSuspension(user);
@@ -543,10 +546,19 @@ const selectTenant = async (req, res) => {
 
 const getSalesUsers = async (req, res) => {
     try {
-        const salesUsers = await User.find(
-            { role: { $in: ["Sales", "Sales Manager"] } },
-            "name role _id createdAt allowedLocationIds canAccessAllLocations"
-        ).sort({ name: 1 }).lean();
+        const {
+            findStaffInTenant,
+            withMembershipContext,
+        } = require("../utils/staffMembership");
+        const SALES_ROLES = ["Sales", "Sales Manager"];
+        const usersRaw = await findStaffInTenant(req.user.tenantId, {}, {
+            select: "name role _id createdAt allowedLocationIds canAccessAllLocations tenantId memberships",
+            sort: { name: 1 },
+            lean: true,
+        });
+        const salesUsers = usersRaw
+            .map((u) => withMembershipContext(u, req.user.tenantId))
+            .filter((u) => u && SALES_ROLES.includes(u.role));
 
         res.status(200).json({
             salesUsers: filterUsersByLocationScope(salesUsers, req.tenant, req.locationScope)
@@ -561,28 +573,22 @@ const getReceptionists = async (req, res) => {
     try {
         // Staff directory for Contacts — scoped by navbar branch (access grants).
         // Owner / GM included so managers appear under All and on branches they can access.
-        const staff = await User.find(
-            {
-                role: {
-                    $in: [
-                        "Receptionist",
-                        "Sales",
-                        "Sales Manager",
-                        "Coach",
-                        "Head Coach",
-                        "Accountant",
-                        "Retail",
-                        "General Manager",
-                        "Owner",
-                    ],
-                },
-            },
-            "name mobile_number role _id email createdAt allowedLocationIds canAccessAllLocations"
-        ).sort({ role: 1, name: 1 }).lean();
+        const {
+            findStaffInTenant,
+            withMembershipContext,
+        } = require("../utils/staffMembership");
+        const usersRaw = await findStaffInTenant(req.user.tenantId, {}, {
+            select: "name mobile_number role _id email createdAt allowedLocationIds canAccessAllLocations tenantId memberships",
+            sort: { role: 1, name: 1 },
+            lean: true,
+        });
+        const staff = usersRaw
+            .map((u) => withMembershipContext(u, req.user.tenantId))
+            .filter(Boolean);
 
         res.json({
             receptionists: filterUsersByLocationScope(staff, req.tenant, req.locationScope)
-                .map(({ allowedLocationIds, canAccessAllLocations, ...rest }) => rest),
+                .map(({ allowedLocationIds, canAccessAllLocations, memberships, tenantId, ...rest }) => rest),
         });
     } catch (error) {
         res.status(500).json({ message: error.message });
@@ -759,7 +765,17 @@ const getSalesReps = async (req, res) => {
             return res.status(403).json({ message: "Not authorized" });
         }
 
-        const reps = await User.find({ role: "Sales" }).select("name email _id abilities monthlyTarget createdAt");
+        const {
+            findStaffInTenant,
+            withMembershipContext,
+        } = require("../utils/staffMembership");
+        const usersRaw = await findStaffInTenant(req.user.tenantId, {}, {
+            select: "name email role _id abilities monthlyTarget createdAt tenantId memberships allowedLocationIds canAccessAllLocations",
+            lean: true,
+        });
+        const reps = usersRaw
+            .map((u) => withMembershipContext(u, req.user.tenantId))
+            .filter((u) => u && u.role === "Sales");
         res.json(reps.map(formatUserResponse));
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
@@ -814,8 +830,12 @@ const getMyProfile = async (req, res) => {
 
 const getUserById = async (req, res) => {
     try {
-        const user = await User.findById(req.params.id);
-        if (!user) {
+        const { hasActiveMembership, withMembershipContext } = require("../utils/staffMembership");
+        const user = await runAsPlatform(
+            () => User.findById(req.params.id),
+            { reason: "getUserById dual-aware lookup" }
+        );
+        if (!user || (req.user.tenantId && !hasActiveMembership(user, req.user.tenantId))) {
             return res.status(404).json({ message: "User not found" });
         }
 
@@ -828,7 +848,11 @@ const getUserById = async (req, res) => {
             return res.status(403).json({ message: "Not authorized" });
         }
 
-        res.json(formatUserResponse(user));
+        const contextual = req.user.tenantId
+            ? (withMembershipContext(user, req.user.tenantId) || user)
+            : user;
+
+        res.json(formatUserResponse(contextual));
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
     }
@@ -1567,15 +1591,21 @@ function buildCoachStats(members, coachId, now = new Date()) {
 const getCoachTeam = async (req, res) => {
     try {
         const Member = require("../models/Member");
+        const {
+            findStaffInTenant,
+            withMembershipContext,
+        } = require("../utils/staffMembership");
         const now = new Date();
         const currentMonth = monthKey(now);
         const { start: monthStart } = cairoDayBounds(`${currentMonth}-01`, `${currentMonth}-01`);
+        const COACH_ROLES = ["Coach", "Head Coach"];
 
-        const [team, members] = await Promise.all([
-            User.find({ role: { $in: ["Coach", "Head Coach"] } })
-                .select("name email role abilities createdAt allowedLocationIds canAccessAllLocations")
-                .sort({ name: 1 })
-                .lean(),
+        const [teamRaw, members] = await Promise.all([
+            findStaffInTenant(req.user.tenantId, {}, {
+                select: "name email role abilities createdAt allowedLocationIds canAccessAllLocations tenantId memberships",
+                sort: { name: 1 },
+                lean: true,
+            }),
             Member.find({
                 $or: [
                     { current_couch: { $ne: null } },
@@ -1586,6 +1616,10 @@ const getCoachTeam = async (req, res) => {
                 .select("current_couch couch_subscription_status PT_sessions used_PT_sessions userlog.type userlog.createdAt userlog.coachId userlog.sessionCount")
                 .lean(),
         ]);
+
+        const team = teamRaw
+            .map((u) => withMembershipContext(u, req.user.tenantId))
+            .filter((u) => u && COACH_ROLES.includes(u.role));
 
         const teamWithStats = team
             .map((user) => {
@@ -1699,30 +1733,90 @@ const getMyCoachStats = async (req, res) => {
 const change_Role = async (req, res) => {
     try {
         const { id, new_role } = req.params;
-        const user = await User.findById(id);
-        if (!user) {
+        const tenantId = req.user.tenantId;
+        const {
+            hasActiveMembership,
+            withMembershipContext,
+            setStaffRoleInTenant,
+            repairSingleTenantRoleDrift,
+        } = require("../utils/staffMembership");
+
+        // Dual-aware lookup so secondary-gym staff can have their role changed.
+        const user = await runAsPlatform(
+            () => User.findById(id),
+            { reason: "change_Role dual-aware lookup" }
+        );
+        if (!user || (tenantId && !hasActiveMembership(user, tenantId))) {
             return res.status(404).json({ message: "User not found" });
         }
 
-        const decision = canAssignRole(req.user, user, new_role);
+        // Capture membership role before heal so we can audit the real previous role.
+        const roleBeforeRepair = tenantId
+            ? (withMembershipContext(user, tenantId)?.role || user.role)
+            : user.role;
+        const repairedDrift = repairSingleTenantRoleDrift(user);
+
+        const contextual = tenantId
+            ? (withMembershipContext(user, tenantId) || user)
+            : user;
+
+        const decision = canAssignRole(req.user, contextual, new_role);
         if (!decision.ok) {
             return res.status(decision.status).json({ message: decision.message });
         }
 
-        if (user.role === new_role) {
-            return res.json({ message: "Role unchanged", user: formatUserResponse(user) });
+        const alreadyEffective = contextual.role === new_role && user.role === new_role;
+        if (alreadyEffective) {
+            if (repairedDrift) {
+                bumpTokenVersion(user);
+                await user.save();
+                invalidateAuthContext({ userId: user._id, tenantId });
+                await writeAudit({
+                    action: "role_changed",
+                    actor: req.user.id,
+                    actorRole: req.user.role,
+                    targetType: "user",
+                    targetId: user._id,
+                    meta: {
+                        previousRole: roleBeforeRepair,
+                        newRole: new_role,
+                        repairedMembershipDrift: true,
+                    },
+                    req,
+                });
+                return res.json({
+                    message: "Role updated",
+                    user: formatUserResponse(contextual),
+                });
+            }
+            return res.json({
+                message: "Role unchanged",
+                user: formatUserResponse(contextual),
+            });
         }
 
         if (respondIfRoleNotInPlan(req, res, new_role)) return;
 
-        const previousRole = user.role;
-        user.role = new_role;
+        const previousRole = roleBeforeRepair;
+        if (tenantId) {
+            setStaffRoleInTenant(user, tenantId, new_role);
+        } else {
+            user.role = new_role;
+        }
         user.featureAccess = { grants: [], revokes: [] };
         user.accessOverrides = { add: [], remove: [] };
         user.markModified("featureAccess");
         user.markModified("accessOverrides");
         syncLegacyFields(user);
+        // Force the target session to re-auth so JWT/frontend pick up the new role.
+        bumpTokenVersion(user);
         await user.save();
+
+        invalidateAuthContext({ userId: user._id, tenantId });
+
+        const updated = tenantId
+            ? (withMembershipContext(user, tenantId) || user)
+            : user;
 
         await writeAudit({
             action: "role_changed",
@@ -1730,11 +1824,15 @@ const change_Role = async (req, res) => {
             actorRole: req.user.role,
             targetType: "user",
             targetId: user._id,
-            meta: { previousRole, newRole: new_role },
+            meta: {
+                previousRole,
+                newRole: new_role,
+                repairedMembershipDrift: repairedDrift || undefined,
+            },
             req,
         });
 
-        res.json({ message: "Role updated", user: formatUserResponse(user) });
+        res.json({ message: "Role updated", user: formatUserResponse(updated) });
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
     }
