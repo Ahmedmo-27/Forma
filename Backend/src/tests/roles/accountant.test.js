@@ -19,6 +19,7 @@ describe("Accountant", () => {
             "sales_team",
             "targets",
             "whatsapp_templates",
+            "reports",
             "accounting_dashboard",
             "contracts",
             "package_approvals",
@@ -28,7 +29,7 @@ describe("Accountant", () => {
             "packages_create",
             "import_members",
         ]);
-        expectAreas("Accountant", ["members", "sales", "whatsapp", "packages", "excel_import", "accounting", "exception_approvals", "retail"]);
+        expectAreas("Accountant", ["members", "sales", "whatsapp", "packages", "excel_import", "accounting", "exception_approvals", "reports", "retail"]);
         expectList("Accountant", "all");
     });
 
@@ -40,6 +41,7 @@ describe("Accountant", () => {
         expectAllowed("accounting_dashboard", ["Accountant", "Owner"], user);
         expectAllowed("targets", ["Sales Manager", "Owner", "Accountant"], user);
         expectAllowed("sales_team", ["Sales Manager", "Owner", "Accountant"], user);
+        expectAllowed("reports", ["Owner", "Sales Manager", "Sales", "Head Coach", "Accountant"], user);
     });
 
     it("can create packages but cannot change roles, update/delete the catalog, or open gym settings", () => {

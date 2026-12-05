@@ -1,4 +1,5 @@
 import { hasAccess } from '../lib/access';
+import { MANAGEMENT_PLAN_FEATURES } from '../lib/managementAccess';
 import { REPORT_FEATURES } from '../lib/tenantGuards';
 import { buildFindSteps } from './tutorial-find';
 
@@ -1501,7 +1502,7 @@ export const tutorialSections = [
         badge: 'Admin',
         roles: MANAGEMENT_ROLES,
         access: 'management',
-        feature: ['staff_management', 'access_control', 'tasks'],
+        feature: MANAGEMENT_PLAN_FEATURES,
         keywords: ['management', 'shortcuts', 'staff', 'settings'],
         steps: [
           step(

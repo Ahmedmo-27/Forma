@@ -77,7 +77,12 @@ describe("canSeeRoute", () => {
 
     it("lets a hub open while any one of its modules is on", () => {
         expect(canSeeRoute(owner, (key) => key === "tasks", "/management")).toBe(true);
+        expect(canSeeRoute(owner, (key) => key === "packages", "/management")).toBe(true);
         expect(canSeeRoute(owner, () => false, "/management")).toBe(false);
+        const sales = { role: "Sales", access: EXPECTED_KEYS.Sales };
+        expect(canSeeRoute(sales, () => true, "/management")).toBe(true);
+        const retail = { role: "Retail", access: EXPECTED_KEYS.Retail };
+        expect(canSeeRoute(retail, () => true, "/management")).toBe(false);
     });
 });
 

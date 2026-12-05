@@ -436,8 +436,11 @@ function DrawerItem({ item, active, onNavigate }) {
             data-walkthrough={navWalkthroughId(item.label)}
             style={{
             padding: '11px 14px', borderRadius: 8, margin: '3px 0',
-            background: isActive ? 'rgba(91,56,186,0.5)' : 'transparent',
-            border: `1px solid ${isActive ? 'rgba(255,255,255,0.15)' : 'transparent'}`,
+            background: isActive
+              ? 'linear-gradient(135deg, var(--navy-2), var(--navy-3, var(--navy-2)))'
+              : 'transparent',
+            border: `1px solid ${isActive ? 'rgba(255,255,255,0.22)' : 'transparent'}`,
+            boxShadow: isActive ? '0 2px 10px rgba(0,0,0,0.30), inset 0 1px 0 rgba(255,255,255,0.12)' : 'none',
             color: isActive ? '#fff' : locked ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.65)',
             fontSize: 14, fontWeight: isActive ? 600 : 400,
             display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,

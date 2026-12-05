@@ -1,16 +1,18 @@
 import { hasAccess } from './access.js';
 import { canSeeRoute, routeFeatureAllowed } from './canSeeRoute.js';
 import { canShowLockedNavTarget } from './featureTrials.js';
+import { hasManagementAccess, MANAGEMENT_ACCESS_KEYS } from './managementAccess.js';
+import { hasReportsAccess } from './reportsAccess.js';
 
 export const NAV = {
   Receptionist:  [{ to: '/checkin', label: 'Check In', access: 'check_in' }, { to: '/members', label: 'Members', access: 'members' }, { to: '/maintenance', label: 'Maintenance', access: 'maintenance_checklist' }, { to: '/retail/pos', label: 'Bar & Shop', access: 'retail_pos' }, { to: '/contacts', label: 'Contacts' }],
   Sales:         [{ to: '/sales/dashboard', label: 'Dashboard', access: 'sales_dashboard' }, { to: '/sales/members', label: 'Members', access: 'sales_members' }, { to: '/tasks', label: 'Tasks', access: 'sales_members' }, { to: '/checkin', label: 'Check In', access: 'check_in' }, { to: '/inbox', label: 'Inbox', access: 'inbox_view' }, { to: '/reports', label: 'Reports', access: 'reports' }, { to: '/accounting/contract-history', label: 'Contracts', access: 'contracts' }, { to: '/sales/my-callcenter', label: 'Call Center', access: 'my_call_center' }, { to: '/contacts', label: 'Contacts' }],
-  'Sales Manager': [{ to: '/sales/dashboard', label: 'Dashboard', access: 'sales_dashboard' }, { to: '/members', label: 'Members', access: 'members' }, { to: '/tasks', label: 'Tasks', access: 'members' }, { to: '/checkin', label: 'Check In', access: 'check_in' }, { to: '/inbox', label: 'Inbox', access: 'inbox_view' }, { to: '/reports', label: 'Reports', access: 'reports' }, { to: '/management', label: 'Management', access: 'management' }, { to: '/sales/callcenter', label: 'Call Center', access: 'manager_call_center' }, { to: '/contacts', label: 'Contacts' }],
-  Owner:         [{ to: '/owner/dashboard', label: 'Dashboard', access: 'owner_dashboard' }, { to: '/members', label: 'Members', access: 'members' }, { to: '/tasks', label: 'Tasks', access: 'members' }, { to: '/checkin', label: 'Check In', access: 'check_in' }, { to: '/inbox', label: 'Inbox', access: 'inbox_view' }, { to: '/maintenance', label: 'Maintenance', access: 'maintenance_checklist' }, { to: '/retail/pos', label: 'Bar & Shop', access: 'retail_pos' }, { to: '/reports', label: 'Reports', access: 'reports' }, { to: '/sales/import', label: 'Import', access: 'import_members' }, { to: '/management', label: 'Management', access: 'management' }, { to: '/sales/callcenter', label: 'Call Center', access: 'manager_call_center' }, { to: '/owner/access', label: 'Access', access: 'access_control' }, { to: '/contacts', label: 'Contacts' }, { to: '/owner/settings', label: 'Settings', access: 'settings' }],
-  'General Manager': [{ to: '/owner/dashboard', label: 'Dashboard', access: 'owner_dashboard' }, { to: '/members', label: 'Members', access: 'members' }, { to: '/tasks', label: 'Tasks', access: 'members' }, { to: '/checkin', label: 'Check In', access: 'check_in' }, { to: '/inbox', label: 'Inbox', access: 'inbox_view' }, { to: '/maintenance', label: 'Maintenance', access: 'maintenance_checklist' }, { to: '/retail/pos', label: 'Bar & Shop', access: 'retail_pos' }, { to: '/reports', label: 'Reports', access: 'reports' }, { to: '/sales/import', label: 'Import', access: 'import_members' }, { to: '/management', label: 'Management', access: 'management' }, { to: '/sales/callcenter', label: 'Call Center', access: 'manager_call_center' }, { to: '/owner/access', label: 'Access', access: 'access_control' }, { to: '/contacts', label: 'Contacts' }],
+  'Sales Manager': [{ to: '/sales/dashboard', label: 'Dashboard', access: 'sales_dashboard' }, { to: '/members', label: 'Members', access: 'members' }, { to: '/tasks', label: 'Tasks', access: 'members' }, { to: '/checkin', label: 'Check In', access: 'check_in' }, { to: '/inbox', label: 'Inbox', access: 'inbox_view' }, { to: '/reports', label: 'Reports', access: 'reports' }, { to: '/management', label: 'Management', access: MANAGEMENT_ACCESS_KEYS }, { to: '/sales/callcenter', label: 'Call Center', access: 'manager_call_center' }, { to: '/contacts', label: 'Contacts' }],
+  Owner:         [{ to: '/owner/dashboard', label: 'Dashboard', access: 'owner_dashboard' }, { to: '/members', label: 'Members', access: 'members' }, { to: '/tasks', label: 'Tasks', access: 'members' }, { to: '/checkin', label: 'Check In', access: 'check_in' }, { to: '/inbox', label: 'Inbox', access: 'inbox_view' }, { to: '/maintenance', label: 'Maintenance', access: 'maintenance_checklist' }, { to: '/retail/pos', label: 'Bar & Shop', access: 'retail_pos' }, { to: '/reports', label: 'Reports', access: 'reports' }, { to: '/sales/import', label: 'Import', access: 'import_members' }, { to: '/management', label: 'Management', access: MANAGEMENT_ACCESS_KEYS }, { to: '/sales/callcenter', label: 'Call Center', access: 'manager_call_center' }, { to: '/owner/access', label: 'Access', access: 'access_control' }, { to: '/contacts', label: 'Contacts' }, { to: '/owner/settings', label: 'Settings', access: 'settings' }],
+  'General Manager': [{ to: '/owner/dashboard', label: 'Dashboard', access: 'owner_dashboard' }, { to: '/members', label: 'Members', access: 'members' }, { to: '/tasks', label: 'Tasks', access: 'members' }, { to: '/checkin', label: 'Check In', access: 'check_in' }, { to: '/inbox', label: 'Inbox', access: 'inbox_view' }, { to: '/maintenance', label: 'Maintenance', access: 'maintenance_checklist' }, { to: '/retail/pos', label: 'Bar & Shop', access: 'retail_pos' }, { to: '/reports', label: 'Reports', access: 'reports' }, { to: '/sales/import', label: 'Import', access: 'import_members' }, { to: '/management', label: 'Management', access: MANAGEMENT_ACCESS_KEYS }, { to: '/sales/callcenter', label: 'Call Center', access: 'manager_call_center' }, { to: '/owner/access', label: 'Access', access: 'access_control' }, { to: '/contacts', label: 'Contacts' }],
   Accountant:    [{ to: '/accounting/dashboard', label: 'Dashboard', access: 'accounting_dashboard' }, { to: '/members', label: 'Members', access: 'members' }, { to: '/tasks', label: 'Tasks', access: 'members' }, { to: '/checkin', label: 'Check In', access: 'check_in' }, { to: '/sales/import', label: 'Import', access: 'import_members' }, { to: '/accounting/contract-history', label: 'Contracts', access: 'contracts' }, { to: '/sales/targets', label: 'Targets', access: 'targets' }, { to: '/accounting/package-requests', label: 'Requests', access: 'package_approvals' }, { to: '/retail/reports', label: 'Bar & Shop', access: 'retail_reports' }, { to: '/contacts', label: 'Contacts' }],
   Coach:           [{ to: '/coach/dashboard', label: 'Dashboard', access: 'coach_dashboard' }, { to: '/coach/members', label: 'Members', access: 'coach_members' }, { to: '/tasks', label: 'Tasks', access: 'coach_members' }, { to: '/coach/checkin', label: 'Check In', access: 'coach_checkin' }, { to: '/coach/my-transfers', label: 'Transfers', access: 'my_transfers' }, { to: '/contacts', label: 'Contacts' }],
-  'Head Coach': [{ to: '/coach/dashboard', label: 'Dashboard', access: 'coach_dashboard' }, { to: '/coach/members', label: 'Members', access: 'coach_members' }, { to: '/tasks', label: 'Tasks', access: 'coach_transfer' }, { to: '/coach/checkin', label: 'Check In', access: 'coach_checkin' }, { to: '/coach/attendance', label: 'Attendance', access: 'coach_attendance' }, { to: '/reports', label: 'Reports', access: 'reports' }, { to: '/management', label: 'Management', access: 'management' }, { to: '/contacts', label: 'Contacts' }],
+  'Head Coach': [{ to: '/coach/dashboard', label: 'Dashboard', access: 'coach_dashboard' }, { to: '/coach/members', label: 'Members', access: 'coach_members' }, { to: '/tasks', label: 'Tasks', access: 'coach_transfer' }, { to: '/coach/checkin', label: 'Check In', access: 'coach_checkin' }, { to: '/coach/attendance', label: 'Attendance', access: 'coach_attendance' }, { to: '/reports', label: 'Reports', access: 'reports' }, { to: '/management', label: 'Management', access: MANAGEMENT_ACCESS_KEYS }, { to: '/contacts', label: 'Contacts' }],
   Retail:        [{ to: '/retail/pos', label: 'Bar & Shop', access: 'retail_pos' }, { to: '/contacts', label: 'Contacts' }],
 };
 
@@ -93,12 +95,40 @@ export function bottomNavFor(role, user, hasFeature, showOutOfPlanKeys = []) {
   return allowed.slice(0, 4);
 }
 
+function navAccessAllowed(keys, access) {
+  if (!keys || !access) return true;
+  const needed = Array.isArray(access) ? access : [access];
+  return needed.some((key) => keys.includes(key));
+}
+
+function insertBeforeContacts(visible, item) {
+  const contactsAt = visible.findIndex((entry) => entry.to === '/contacts');
+  if (contactsAt >= 0) visible.splice(contactsAt, 0, item);
+  else visible.push(item);
+}
+
+/**
+ * Contacts stays last for every role, except Owner where Settings remains last
+ * and Contacts sits immediately before it.
+ */
+function ensureContactsLast(visible) {
+  const contactsAt = visible.findIndex((entry) => entry.to === '/contacts');
+  if (contactsAt < 0) return;
+  const [contacts] = visible.splice(contactsAt, 1);
+  const settingsAt = visible.findIndex((entry) => entry.to === '/owner/settings');
+  if (settingsAt >= 0) {
+    visible.splice(settingsAt, 0, contacts);
+    return;
+  }
+  visible.push(contacts);
+}
+
 /** Same visibility rules the sidebar used inline. */
 export function visibleNavItems(user, hasFeature = () => true, showOutOfPlanKeys = []) {
   const rawItems = NAV[user?.role] ?? NAV.Receptionist;
   const keys = Array.isArray(user?.access) ? user.access : null;
   const visible = rawItems.filter((item) => {
-    if (keys && item.access && !keys.includes(item.access)) return false;
+    if (!navAccessAllowed(keys, item.access)) return false;
     // Plan gating: hide missing modules unless platform allow-listed for preview.
     if (!routeFeatureAllowed(hasFeature, item.to)) {
       return canShowLockedNavTarget(user, item.to, showOutOfPlanKeys);
@@ -117,15 +147,26 @@ export function visibleNavItems(user, hasFeature = () => true, showOutOfPlanKeys
   if (canSeeAnalytics && analyticsVisible && !seenPaths.has('/analytics')) {
     const analytics = withLockedFlag({ to: '/analytics', label: 'Analytics' }, hasFeature);
     markSeen(analytics);
-    const contactsAt = visible.findIndex((item) => item.to === '/contacts');
-    if (contactsAt >= 0) visible.splice(contactsAt, 0, analytics);
-    else visible.push(analytics);
+    insertBeforeContacts(visible, analytics);
   }
-  const advancedAnalytics = hasFeature('exec_analytics') || hasFeature('funnels') || hasFeature('business_intelligence');
-  if (user?.role === 'Accountant' && advancedAnalytics && !seenPaths.has('/reports')) {
-    const reports = { to: '/reports', label: 'Reports', access: 'reports' };
+  // Reports hub: any role that can open /reports (reports or accounting_dashboard).
+  const reportsUnlocked = routeFeatureAllowed(hasFeature, '/reports');
+  const reportsVisible = reportsUnlocked || canShowLockedNavTarget(user, '/reports', showOutOfPlanKeys);
+  if (hasReportsAccess(user, () => true) && reportsVisible && !seenPaths.has('/reports')) {
+    const reports = withLockedFlag({ to: '/reports', label: 'Reports', access: ['reports', 'accounting_dashboard'] }, hasFeature);
     markSeen(reports);
-    visible.push(reports);
+    insertBeforeContacts(visible, reports);
+  }
+  // Management hub: any role with a hub-card feature (packages, schedule, staff, …).
+  const managementUnlocked = routeFeatureAllowed(hasFeature, '/management');
+  const managementVisible = managementUnlocked || canShowLockedNavTarget(user, '/management', showOutOfPlanKeys);
+  if (hasManagementAccess(user) && managementVisible && !seenPaths.has('/management')) {
+    const management = withLockedFlag(
+      { to: '/management', label: 'Management', access: MANAGEMENT_ACCESS_KEYS },
+      hasFeature,
+    );
+    markSeen(management);
+    insertBeforeContacts(visible, management);
   }
   const accessUnlocked = routeFeatureAllowed(hasFeature, '/owner/access');
   const accessVisible = accessUnlocked || canShowLockedNavTarget(user, '/owner/access', showOutOfPlanKeys);
@@ -139,9 +180,7 @@ export function visibleNavItems(user, hasFeature = () => true, showOutOfPlanKeys
     const accessNav = withLockedFlag({ to: '/owner/access', label: 'Access', access: 'access_control' }, hasFeature);
     markSeen(accessNav);
     seenPaths.add('/management/access');
-    const contactsAt = visible.findIndex((item) => item.to === '/contacts');
-    if (contactsAt >= 0) visible.splice(contactsAt, 0, accessNav);
-    else visible.push(accessNav);
+    insertBeforeContacts(visible, accessNav);
   }
   const extras = Array.isArray(user?.navExtras) ? user.navExtras : [];
   for (const extra of extras) {
@@ -158,8 +197,9 @@ export function visibleNavItems(user, hasFeature = () => true, showOutOfPlanKeys
       seenPaths.add('/owner/access');
       seenPaths.add('/management/access');
     }
-    visible.push(item);
+    insertBeforeContacts(visible, item);
   }
+  ensureContactsLast(visible);
   return visible;
 }
 

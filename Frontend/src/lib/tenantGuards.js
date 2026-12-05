@@ -1,4 +1,5 @@
 import { ANALYTICS_ROLES } from './routeAccess.js';
+import { MANAGEMENT_ACCESS_KEYS, MANAGEMENT_PLAN_FEATURES } from './managementAccess.js';
 
 /**
  * Tenant routes that PrivateRoute guards. App.jsx renders this list.
@@ -19,6 +20,7 @@ export const TENANT_GUARDS = [
   { path: '/tasks/assign', roles: ['Owner', 'General Manager', 'Sales Manager', 'Head Coach'], feature: 'tasks', access: ['transfer', 'coach_transfer', 'members'], page: 'AssigningTasksPage' },
   { path: '/tasks/filter', roles: ['Owner', 'General Manager', 'Sales Manager', 'Head Coach'], feature: 'tasks', access: ['transfer', 'coach_transfer', 'members'], page: 'TaskFilterPage' },
   { path: '/tasks/filter/results', roles: ['Owner', 'General Manager', 'Sales Manager', 'Head Coach', 'Sales', 'Coach'], feature: 'tasks', access: ['transfer', 'coach_transfer', 'members'], page: 'TaskFilterResultsPage' },
+  { path: '/tasks/requests', roles: ['Owner', 'General Manager'], feature: 'tasks', page: 'TaskAssignmentRequestsPage' },
   { path: '/tasks/assigned', roles: ['Sales', 'Coach', 'Head Coach'], feature: 'tasks', access: ['sales_members', 'coach_members', 'my_transfers', 'members'], page: 'AssignedTasksPage' },
   { path: '/members/:id', roles: ['Receptionist', 'Owner', 'Sales', 'Sales Manager', 'Coach', 'Head Coach', 'Accountant', 'General Manager'], feature: 'members', access: 'member_profile', page: 'MemberProfile' },
   { path: '/checkin', roles: ['Receptionist', 'Owner', 'General Manager', 'Sales Manager', 'Sales'], feature: 'checkin', access: 'check_in', page: 'CheckIn' },
@@ -67,7 +69,7 @@ export const TENANT_GUARDS = [
   { path: '/owner/teams/:id', roles: ['Owner', 'General Manager'], feature: 'staff_management', access: 'teams_overview', page: 'OwnerUserProfile' },
   { path: '/owner/settings', roles: ['Owner'], access: 'settings', page: 'TenantSettings' },
   { path: '/owner/access', roles: ['Owner', 'General Manager', 'Sales Manager'], feature: 'access_control', access: 'access_control', page: 'RoleAccess' },
-  { path: '/management', roles: ['Owner', 'General Manager', 'Sales Manager', 'Head Coach'], feature: ['staff_management', 'access_control', 'tasks'], access: 'management', page: 'Management' },
+  { path: '/management', feature: MANAGEMENT_PLAN_FEATURES, access: MANAGEMENT_ACCESS_KEYS, page: 'Management' },
   { path: '/management/access', roles: ['Owner', 'General Manager', 'Sales Manager', 'Head Coach'], feature: 'access_control', access: 'access_control', page: 'AccessControl' },
   { path: '/management/quick-transfer', feature: 'tasks', access: ['transfer', 'coach_transfer'], page: 'QuickTransfer' },
   { path: '/analytics', roles: ANALYTICS_ROLES, feature: 'members', page: 'AnalyticsHome' },
@@ -78,7 +80,9 @@ export const TENANT_GUARDS = [
   { path: '/reports/cohorts', roles: ANALYTICS_ROLES, feature: 'exec_analytics', page: 'CohortReport' },
   { path: '/reports/attendance', roles: ANALYTICS_ROLES, feature: 'exec_analytics', page: 'AttendanceReport' },
   { path: '/reports/funnel', roles: ANALYTICS_ROLES, feature: 'funnels', page: 'FunnelReport' },
-  { path: '/reports/guests', roles: ['Owner', 'Sales Manager', 'Sales', 'Head Coach'], feature: 'reports_basic', access: 'reports', page: 'GuestMembers' },
-  { path: '/reports/expired', roles: ['Owner', 'Sales Manager', 'Sales', 'Head Coach'], feature: 'reports_basic', access: 'reports', page: 'ExpiredMembers' },
-  { path: '/reports/imported', roles: ['Owner', 'Sales Manager'], feature: 'reports_basic', access: 'reports', page: 'ImportedMembers' },
+  // Role lists only for member-status reports — Accountants get advanced analytics via `reports`
+  // without inheriting guest/expired/imported lists.
+  { path: '/reports/guests', roles: ['Owner', 'General Manager', 'Sales Manager', 'Sales', 'Head Coach'], feature: 'reports_basic', page: 'GuestMembers' },
+  { path: '/reports/expired', roles: ['Owner', 'General Manager', 'Sales Manager', 'Sales', 'Head Coach'], feature: 'reports_basic', page: 'ExpiredMembers' },
+  { path: '/reports/imported', roles: ['Owner', 'General Manager', 'Sales Manager'], feature: 'reports_basic', page: 'ImportedMembers' },
 ];

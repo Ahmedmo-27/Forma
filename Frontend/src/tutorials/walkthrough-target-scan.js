@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', '.git']);
-const ID_RE = /(?:data-walkthrough|walkthrough)=["']([^"']+)["']/g;
+const ID_RE = /(?:data-walkthrough|walkthrough)\s*[:=]\s*["']([^"']+)["']/g;
 
 /** Collect walkthrough ids declared in JSX/JS under a directory tree. */
 export function scanWalkthroughIds(rootDir) {

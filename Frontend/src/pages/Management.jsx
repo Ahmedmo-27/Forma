@@ -1,8 +1,10 @@
 import { useNavigate } from 'react-router-dom';
 import {
+  BarChart3,
   CalendarDays,
   ClipboardList,
   Dumbbell,
+  LayoutDashboard,
   Mail,
   MessageCircle,
   Package,
@@ -10,6 +12,7 @@ import {
   ScrollText,
   Shield,
   Tags,
+  Target,
   Ticket,
   UserRound,
   Users,
@@ -93,12 +96,16 @@ export default function Management() {
     contracts: allow('contracts', '/accounting/contract-history'),
     coachTeam: allow('coach_team', '/coach/team'),
     coachStaff: allow('coach_staff', '/coach/staff'),
-    coachTransfers: user?.role === 'Head Coach' && allow('my_transfers', '/coach/my-transfers'),
+    coachTransfers: allow('my_transfers', '/coach/my-transfers'),
     coachAttendance: allow('coach_attendance', '/coach/attendance'),
     assignCoaches: allow('coach_transfer', '/tasks'),
+    taskRequests: ['Owner', 'General Manager'].includes(user?.role) && routeFeatureAllowed(hasFeature, '/tasks/requests'),
     teams: allow('teams_overview', '/owner/teams'),
     accessControl: allow('access_control', '/management/access'),
     packageRequests: allow('package_approvals', '/accounting/package-requests'),
+    targets: allow('targets', '/sales/targets'),
+    accountingDashboard: allow('accounting_dashboard', '/accounting/dashboard'),
+    retailReports: allow('retail_reports', '/retail/reports'),
     quickTransfer: (hasAccess(user, 'transfer') || hasAccess(user, 'coach_transfer')) && routeFeatureAllowed(hasFeature, '/management/quick-transfer'),
     maintenance: allow(['maintenance_checklist', 'manage_maintenance'], '/maintenance'),
   };
@@ -108,10 +115,13 @@ export default function Management() {
       <div className="page-wrap" data-walkthrough="management-board" style={{ paddingTop: 24, paddingBottom: 40 }}>
 
         {/* ── Operations ──────────────────────────────────────── */}
-        {(show.requests || show.packages || show.classes || show.classCategories || show.schedule || show.dropInPricing || show.dropIns || show.whatsapp || show.coachAttendance || show.assignCoaches || show.maintenance) && (
+        {(show.requests || show.taskRequests || show.packages || show.classes || show.classCategories || show.schedule || show.dropInPricing || show.dropIns || show.whatsapp || show.coachAttendance || show.assignCoaches || show.maintenance) && (
           <Section title={t('Operations')} sub={t('Requests, packages, attendance and assignments')}>
             {show.requests && (
               <MgmtCard walkthrough="mgmt-requests" icon={ClipboardList} title={t('Requests')}    sub={t('Package assignment requests')}      to="/sales/requests"           iconBg="#F0F9FF" />
+            )}
+            {show.taskRequests && (
+              <MgmtCard walkthrough="mgmt-task-requests" icon={ClipboardList} title={t('Task Requests')} sub={t('Approve task assignments from staff')} to="/tasks/requests" iconBg="#FFFBEB" />
             )}
             {show.packages && (
               <MgmtCard walkthrough="mgmt-packages" icon={Package} title={t('Packages')}    sub={t('Manage membership packages')}       to="/sales/packages"           iconBg="#F0F9FF" />
@@ -187,9 +197,20 @@ export default function Management() {
           </Section>
         )}
 
-        {show.packageRequests && (
+        {(show.packageRequests || show.targets || show.accountingDashboard || show.retailReports) && (
           <Section title={t('Accounting')} sub={t('Financial management tools')}>
-            <MgmtCard walkthrough="mgmt-package-requests" icon={Mail} title={t('Package Requests')} sub={t('Pending package approvals')}    to="/accounting/package-requests" iconBg="#F0FDF4" />
+            {show.accountingDashboard && (
+              <MgmtCard walkthrough="mgmt-accounting-dashboard" icon={LayoutDashboard} title={t('Accounting')} sub={t('Accounting dashboard')} to="/accounting/dashboard" iconBg="#F0FDF4" />
+            )}
+            {show.targets && (
+              <MgmtCard walkthrough="mgmt-targets" icon={Target} title={t('Targets')} sub={t('Sales and revenue targets')} to="/sales/targets" iconBg="#F0FDF4" />
+            )}
+            {show.packageRequests && (
+              <MgmtCard walkthrough="mgmt-package-requests" icon={Mail} title={t('Package Requests')} sub={t('Pending package approvals')} to="/accounting/package-requests" iconBg="#F0FDF4" />
+            )}
+            {show.retailReports && (
+              <MgmtCard walkthrough="mgmt-retail-reports" icon={BarChart3} title={t('Retail Revenue')} sub={t('Bar and shop revenue reports')} to="/retail/reports" iconBg="#F0FDF4" />
+            )}
           </Section>
         )}
 

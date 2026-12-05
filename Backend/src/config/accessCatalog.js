@@ -199,7 +199,7 @@ const ACCESS_CATALOG = [
     {
         key: "management",
         label: "Management",
-        description: "Open the management hub",
+        description: "Open the management hub. Also appears automatically when any hub feature is granted (packages, schedule, staff, and related tools).",
         icon: "FolderOpen",
         group: "Sales Manager",
         domain: "owner",
@@ -367,11 +367,11 @@ const ACCESS_CATALOG = [
     {
         key: "reports",
         label: "Reports",
-        description: "Guest, expired, and performance reports",
+        description: "Reports hub, performance reports, and advanced analytics (executive, churn, forecast, cohorts, attendance, funnel)",
         icon: "TrendingUp",
         group: "Sales Manager",
         domain: "owner",
-        defaultRoles: ["Owner", "Sales Manager", "Sales", "Head Coach"],
+        defaultRoles: ["Owner", "Sales Manager", "Sales", "Head Coach", "Accountant"],
         path: "/reports",
         nav: { to: "/reports", label: "Reports" },
     },

@@ -264,6 +264,7 @@ export const EXPECTED_KEYS = {
         "sales_team",
         "targets",
         "whatsapp_templates",
+        "reports",
         "accounting_dashboard",
         "contracts",
         "package_approvals",

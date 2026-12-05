@@ -9,11 +9,11 @@ const NAV_PATHS = {
     Owner: ["/owner/dashboard", "/members", "/tasks", "/checkin", "/inbox", "/maintenance", "/retail/pos", "/reports", "/sales/import", "/management", "/sales/callcenter", "/owner/access", "/analytics", "/contacts", "/owner/settings"],
     "General Manager": ["/owner/dashboard", "/members", "/tasks", "/checkin", "/inbox", "/maintenance", "/retail/pos", "/reports", "/sales/import", "/management", "/sales/callcenter", "/owner/access", "/analytics", "/contacts"],
     "Sales Manager": ["/sales/dashboard", "/members", "/tasks", "/checkin", "/inbox", "/reports", "/management", "/sales/callcenter", "/analytics", "/owner/access", "/contacts"],
-    Sales: ["/sales/dashboard", "/sales/members", "/tasks", "/checkin", "/inbox", "/reports", "/accounting/contract-history", "/sales/my-callcenter", "/contacts"],
+    Sales: ["/sales/dashboard", "/sales/members", "/tasks", "/checkin", "/inbox", "/reports", "/accounting/contract-history", "/sales/my-callcenter", "/management", "/contacts"],
     "Head Coach": ["/coach/dashboard", "/coach/members", "/tasks", "/coach/checkin", "/coach/attendance", "/reports", "/management", "/contacts"],
-    Coach: ["/coach/dashboard", "/coach/members", "/tasks", "/coach/checkin", "/coach/my-transfers", "/contacts"],
-    Receptionist: ["/checkin", "/members", "/maintenance", "/retail/pos", "/contacts"],
-    Accountant: ["/accounting/dashboard", "/members", "/tasks", "/sales/import", "/accounting/contract-history", "/sales/targets", "/accounting/package-requests", "/retail/reports", "/analytics", "/contacts", "/reports"],
+    Coach: ["/coach/dashboard", "/coach/members", "/tasks", "/coach/checkin", "/coach/my-transfers", "/management", "/contacts"],
+    Receptionist: ["/checkin", "/members", "/maintenance", "/retail/pos", "/management", "/contacts"],
+    Accountant: ["/accounting/dashboard", "/members", "/tasks", "/sales/import", "/accounting/contract-history", "/sales/targets", "/accounting/package-requests", "/retail/reports", "/analytics", "/reports", "/management", "/contacts"],
     Retail: ["/retail/pos", "/contacts"],
 };
 
@@ -38,6 +38,14 @@ describe("Tenant navigation", () => {
         for (const role of GYM_ROLES) {
             const paths = visibleNavItems(user(role), on).map((item) => item.to);
             expect(paths, role).toEqual(NAV_PATHS[role]);
+            if (paths.includes("/contacts")) {
+                if (role === "Owner") {
+                    expect(paths.at(-1), "Owner settings last").toBe("/owner/settings");
+                    expect(paths.at(-2), "Owner contacts before settings").toBe("/contacts");
+                } else {
+                    expect(paths.at(-1), `${role} contacts last`).toBe("/contacts");
+                }
+            }
             expect(bottomNavFor(role).map((item) => item.to), role).toEqual(BOTTOM[role]);
             expect(bottomNavFor(role).length).toBeLessThanOrEqual(4);
         }
@@ -143,11 +151,28 @@ describe("Tenant navigation", () => {
         }), (feature) => feature !== "retail").map((item) => item.to);
         expect(paths).not.toContain("/retail/sales");
     });
-    it("appends nav extras that are not already shown", () => {
+    it("inserts nav extras before Contacts so Contacts stays last", () => {
         const paths = visibleNavItems(user("Receptionist", {
             navExtras: [{ to: "/custom", label: "Custom", key: "members" }],
         }), on).map((item) => item.to);
         expect(paths).toContain("/custom");
+        expect(paths.at(-1)).toBe("/contacts");
+        expect(paths.indexOf("/custom")).toBeLessThan(paths.indexOf("/contacts"));
+    });
+
+    it("shows Management for any role with a hub feature, but not Retail", () => {
+        expect(visibleNavItems(user("Sales"), on).map((item) => item.to)).toContain("/management");
+        expect(visibleNavItems(user("Receptionist"), on).map((item) => item.to)).toContain("/management");
+        expect(visibleNavItems(user("Coach"), on).map((item) => item.to)).toContain("/management");
+        expect(visibleNavItems(user("Accountant"), on).map((item) => item.to)).toContain("/management");
+        expect(visibleNavItems(user("Retail"), on).map((item) => item.to)).not.toContain("/management");
+
+        // Still visible when the dedicated management key is revoked but packages remain.
+        const withoutHubKey = {
+            ...user("Sales Manager"),
+            access: EXPECTED_KEYS["Sales Manager"].filter((key) => key !== "management"),
+        };
+        expect(visibleNavItems(withoutHubKey, on).map((item) => item.to)).toContain("/management");
     });
 
     it("does not duplicate tabs when non-default extras reuse existing labels or access paths", () => {

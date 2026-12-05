@@ -38,6 +38,7 @@
     "migrate:activity-categories": "node src/scripts/migrateActivityTypesToCategories.js",
     "migrate:activity-categories:prod": "node src/scripts/migrateActivityTypesToCategories.js --prod",
     "test:isolation": "vitest --run src/plugins/tenantPlugin.test.js src/tests/isolationProperty.test.js src/tests/multitenancy.test.js src/tests/locationScope.test.js src/tests/locationScopeWiring.test.js src/tests/userLocationAccess.test.js src/tests/inbox src/services/maintenanceReminders.test.js src/tests/retail.test.js",
+    "test:access": "vitest --run ../Frontend/src/lib/roleFrontendAccess.audit.test.js ../Frontend/src/lib/tenantNav.test.js ../Frontend/src/lib/routeAccess.test.js ../Frontend/src/lib/canSeeRoute.test.js src/tests/roles",
     "clean:photos": "node src/scripts/cleanMissingPhotos.js",
     "restore:tenant": "node src/scripts/restoreTenantFromBackup.js"
   },

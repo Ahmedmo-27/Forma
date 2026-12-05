@@ -32,6 +32,8 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: Tenant + branch isolation suite
         run: npm run test:isolation
+      - name: Role frontend access audit
+        run: npm run test:access
       - name: Full backend unit suite
         run: npm test
 

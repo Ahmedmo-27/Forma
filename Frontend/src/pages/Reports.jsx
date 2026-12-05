@@ -15,12 +15,9 @@ import Layout from '../components/Layout';
 import { PageHeader } from '../components/ui';
 import usePageTitle from '../hooks/usePageTitle';
 import { useAuth } from '../context/AuthContext';
-import { hasAccess } from '../lib/access';
 import { useTenant } from '../context/TenantContext';
-import { routeFeatureAllowed } from '../lib/canSeeRoute';
+import { reportCardsFor } from '../lib/reportsAccess';
 import { useI18n } from '../i18n/useI18n';
-
-const ANALYTICS_ROLES = ['Owner', 'General Manager', 'Sales Manager', 'Accountant'];
 
 // ── Card ──────────────────────────────────────────────────────────────────────
 function ReportCard({ icon: Icon, title, sub, to, iconBg = '#FEF2F2', walkthrough }) {
@@ -40,7 +37,7 @@ function ReportCard({ icon: Icon, title, sub, to, iconBg = '#FEF2F2', walkthroug
       onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--navy)'; e.currentTarget.style.boxShadow = '0 4px 16px color-mix(in srgb, var(--navy) 12%, transparent)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
       onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.boxShadow = '0 1px 3px rgba(0,0,0,0.05)'; e.currentTarget.style.transform = 'none'; }}
     >
-      <div style={{ width: 44, height: 44, borderRadius: 10, flexShrink: 0, background: iconBg, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--icon, var(--navy))' }}>
+      <div style={{ width: 44, height: 44, flexShrink: 0, borderRadius: 10, background: iconBg, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--icon, var(--navy))' }}>
         {Icon ? <Icon size={22} strokeWidth={1.75} aria-hidden="true" /> : null}
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -69,71 +66,77 @@ function ReportSection({ title, sub, children }) {
   );
 }
 
+const CARD_META = {
+  '/reports/executive': { walkthrough: 'report-executive', icon: TrendingUp, titleKey: 'Executive Summary', subKey: 'Active members, churn, forecast, and conversion', iconBg: 'color-mix(in srgb, var(--navy) 8%, transparent)' },
+  '/reports/churn': { walkthrough: 'report-churn', icon: TrendingDown, titleKey: 'Churn', subKey: 'Lapses, reactivations, and expiring coverage', iconBg: '#FEF2F2' },
+  '/reports/forecast': { walkthrough: 'report-forecast', icon: Wallet, titleKey: 'Revenue Forecast', subKey: 'Collected revenue and a three-month average', iconBg: '#F0FFF4' },
+  '/reports/cohorts': { walkthrough: 'report-cohorts', icon: Calendar, titleKey: 'Retention Cohorts', subKey: 'Share of each joining month still covered', iconBg: '#F0FFF4' },
+  '/reports/attendance': { walkthrough: 'report-attendance', icon: Flame, titleKey: 'Attendance', subKey: 'Check-ins by weekday and hour', iconBg: '#FEF2F2' },
+  '/reports/funnel': { walkthrough: 'report-funnel', icon: Magnet, titleKey: 'Conversion Funnel', subKey: 'Lead to member, drop-off, and revenue by source', iconBg: 'color-mix(in srgb, var(--navy) 8%, transparent)' },
+  '/reports/guests': { walkthrough: 'report-guests', icon: Users, titleKey: 'Guest Members', subKey: 'Guest member list', iconBg: '#FEF2F2' },
+  '/reports/expired': { walkthrough: 'report-members', icon: Calendar, titleKey: 'Members', subKey: 'Member records', iconBg: '#FEF2F2' },
+  '/sales/targets': { walkthrough: 'report-targets', icon: Target, titleKey: 'Targets', subKey: 'Revenue targets & performance', iconBg: '#F0FFF4' },
+  '/sales/import': { walkthrough: 'report-import-members', icon: Download, titleKey: 'Import Members', subKey: 'Upload CSV of names & numbers', iconBg: 'color-mix(in srgb, var(--navy) 8%, transparent)' },
+  '/reports/imported': { walkthrough: 'report-imported', icon: ClipboardList, titleKey: 'Imported Members', subKey: 'View all members added via CSV import', iconBg: 'color-mix(in srgb, var(--navy) 8%, transparent)' },
+};
+
+const SECTIONS = [
+  {
+    titleKey: 'Advanced analytics',
+    subKey: 'Whole-gym figures from members, subscriptions, and check-ins',
+    paths: ['/reports/executive', '/reports/churn', '/reports/forecast', '/reports/cohorts', '/reports/attendance', '/reports/funnel'],
+  },
+  {
+    titleKey: 'Members',
+    subKey: 'Member status and activity',
+    paths: ['/reports/guests', '/reports/expired'],
+  },
+  {
+    titleKey: 'Revenue & Performance',
+    subKey: 'Targets and financial reports',
+    paths: ['/sales/targets'],
+  },
+  {
+    titleKey: 'Data',
+    subKey: 'Import and manage bulk data',
+    paths: ['/sales/import', '/reports/imported'],
+  },
+];
+
 // ── Reports page ──────────────────────────────────────────────────────────────
 export default function Reports() {
   const { t } = useI18n();
   usePageTitle(t('Reports'));
   const { user } = useAuth();
   const { hasFeature } = useTenant();
-  const isDataManager = ['Sales Manager', 'Owner'].includes(user?.role);
-  const canSeeAnalytics = ANALYTICS_ROLES.includes(user?.role);
-  const can = (to) => routeFeatureAllowed(hasFeature, to);
-  const showMembers = hasAccess(user, 'reports') && (can('/reports/guests') || can('/reports/expired'));
-  const showData = isDataManager && hasAccess(user, 'import_members') && (can('/sales/import') || can('/reports/imported'));
+  const cards = new Set(reportCardsFor(user, hasFeature));
 
   return (
     <Layout>
       <PageHeader walkthrough="reports-header" title={t('Reports')} />
       <div className="page-wrap" data-walkthrough="reports-board" style={{ paddingTop: 24, paddingBottom: 40 }}>
-
-        {canSeeAnalytics && (hasFeature('business_intelligence') || hasFeature('exec_analytics') || hasFeature('funnels')) && (
-          <ReportSection title={t('Advanced analytics')} sub={t('Whole-gym figures from members, subscriptions, and check-ins')}>
-            {hasFeature('business_intelligence') && (
-              <ReportCard walkthrough="report-executive" icon={TrendingUp} title={t('Executive Summary')} sub={t('Active members, churn, forecast, and conversion')} to="/reports/executive" iconBg="color-mix(in srgb, var(--navy) 8%, transparent)" />
-            )}
-            {hasFeature('exec_analytics') && (
-              <>
-                <ReportCard walkthrough="report-churn" icon={TrendingDown} title={t('Churn')} sub={t('Lapses, reactivations, and expiring coverage')} to="/reports/churn" iconBg="#FEF2F2" />
-                <ReportCard walkthrough="report-forecast" icon={Wallet} title={t('Revenue Forecast')} sub={t('Collected revenue and a three-month average')} to="/reports/forecast" iconBg="#F0FFF4" />
-                <ReportCard walkthrough="report-cohorts" icon={Calendar} title={t('Retention Cohorts')} sub={t('Share of each joining month still covered')} to="/reports/cohorts" iconBg="#F0FFF4" />
-                <ReportCard walkthrough="report-attendance" icon={Flame} title={t('Attendance')} sub={t('Check-ins by weekday and hour')} to="/reports/attendance" iconBg="#FEF2F2" />
-              </>
-            )}
-            {hasFeature('funnels') && (
-              <ReportCard walkthrough="report-funnel" icon={Magnet} title={t('Conversion Funnel')} sub={t('Lead to member, drop-off, and revenue by source')} to="/reports/funnel" iconBg="color-mix(in srgb, var(--navy) 8%, transparent)" />
-            )}
-          </ReportSection>
-        )}
-        {showMembers && (
-          <ReportSection title={t('Members')} sub={t('Member status and activity')}>
-            {can('/reports/guests') && (
-              <ReportCard walkthrough="report-guests" icon={Users} title={t('Guest Members')} sub={t('Guest member list')} to="/reports/guests" iconBg="#FEF2F2" />
-            )}
-            {can('/reports/expired') && (
-              <ReportCard walkthrough="report-members" icon={Calendar} title={t('Members')} sub={t('Member records')} to="/reports/expired" iconBg="#FEF2F2" />
-            )}
-          </ReportSection>
-        )}
-
-        {/* ── Revenue & Performance ───────────────────────────── */}
-        {hasAccess(user, 'targets') && can('/sales/targets') && (
-          <ReportSection title={t('Revenue & Performance')} sub={t('Targets and financial reports')}>
-            <ReportCard walkthrough="report-targets" icon={Target} title={t('Targets')}       sub={t('Revenue targets & performance')} to="/sales/targets"   iconBg="#F0FFF4" />
-          </ReportSection>
-        )}
-
-        {/* ── Data — Sales Manager & Owner only ───────────────── */}
-        {showData && (
-          <ReportSection title={t('Data')} sub={t('Import and manage bulk data')}>
-            {can('/sales/import') && (
-              <ReportCard walkthrough="report-import-members" icon={Download} title={t('Import Members')}   sub={t('Upload CSV of names & numbers')}  to="/sales/import"     iconBg="color-mix(in srgb, var(--navy) 8%, transparent)" />
-            )}
-            {can('/reports/imported') && (
-              <ReportCard walkthrough="report-imported" icon={ClipboardList} title={t('Imported Members')} sub={t('View all members added via CSV import')} to="/reports/imported" iconBg="color-mix(in srgb, var(--navy) 8%, transparent)" />
-            )}
-          </ReportSection>
-        )}
-
+        {SECTIONS.map((section) => {
+          const visible = section.paths.filter((path) => cards.has(path));
+          if (!visible.length) return null;
+          return (
+            <ReportSection key={section.titleKey} title={t(section.titleKey)} sub={t(section.subKey)}>
+              {visible.map((path) => {
+                const meta = CARD_META[path];
+                return (
+                  <ReportCard
+                    key={path}
+                    walkthrough={meta.walkthrough}
+                    icon={meta.icon}
+                    title={t(meta.titleKey)}
+                    sub={t(meta.subKey)}
+                    to={path}
+                    iconBg={meta.iconBg}
+                  />
+                );
+              })}
+            </ReportSection>
+          );
+        })}
       </div>
     </Layout>
   );
