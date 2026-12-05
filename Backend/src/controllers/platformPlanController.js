@@ -94,10 +94,10 @@ const SYSTEM_ROLES = [
 // 1. Feature Catalog & Roles Management
 // ==========================================
 
-/** Keeps the catalog in step with config/featureRegistry. Non-blocking on failure. */
+/** Keeps the catalog in step with config/featureRegistry. Once per process. */
 async function ensureDefaultFeatures() {
     try {
-        await featureSync.syncFeatureCatalog();
+        await featureSync.ensureSynced();
     } catch (_) {
         // Non-blocking in case of race condition
     }

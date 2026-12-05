@@ -44,9 +44,32 @@ function writeToFile(filePath, line) {
     }
 }
 
-function emitToSentry(level, category, message, meta = {}) {
+/** Expected client/ops outcomes — keep in app logs, skip Sentry Logs firehose. */
+const SENTRY_LOG_SKIP_CODES = new Set([
+    "WHATSAPP_NOT_CONNECTED",
+    "INBOX_CHANNEL_NOT_CONNECTED",
+]);
+
+function shouldSkipSentryLog(meta = {}, options = {}) {
+    if (options.sentry === false) return true;
+    const code = meta.code || meta.errorCode;
+    if (code && SENTRY_LOG_SKIP_CODES.has(code)) return true;
+    // Busy desk scanners: expected 404 "Member not found" on check-in.
+    const path = typeof meta.path === "string" ? meta.path : "";
+    if (
+        meta.status === 404
+        && path.includes("/check-in")
+        && (meta.reason === "Member not found" || meta.message === "Member not found")
+    ) {
+        return true;
+    }
+    return false;
+}
+
+function emitToSentry(level, category, message, meta = {}, options = {}) {
     // warn/error only — keep Sentry Logs high-signal, not a console mirror.
     if (level !== "warn" && level !== "error") return;
+    if (shouldSkipSentryLog(meta, options)) return;
     try {
         // Lazy require avoids a circular dependency with monitoring.js.
         const monitoring = require("../services/monitoring");
@@ -82,7 +105,7 @@ function log(level, category, message, meta = {}, options = {}) {
         writeToFile(ERRORS_LOG_FILE, line);
     }
 
-    emitToSentry(level, category, message, meta);
+    emitToSentry(level, category, message, meta, options);
 }
 
 const logger = {

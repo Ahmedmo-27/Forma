@@ -111,6 +111,24 @@ describe("staffMembership", () => {
         expect(String(resolveMembership(user, tenantA).allowedLocationIds[0])).toBe(String(tenantB));
     });
 
+    it("upsertMembership drops memberships missing tenantId instead of throwing", () => {
+        const user = {
+            tenantId: tenantA,
+            role: "Coach",
+            canAccessAllLocations: false,
+            allowedLocationIds: [],
+            memberships: [
+                { role: "Coach", status: "active" },
+                membershipShape({ tenantId: tenantA, role: "Coach" }),
+            ],
+            markModified() {},
+        };
+        upsertMembership(user, { tenantId: tenantA, role: "Sales" });
+        expect(user.memberships).toHaveLength(1);
+        expect(user.memberships[0].role).toBe("Sales");
+        expect(String(user.memberships[0].tenantId)).toBe(String(tenantA));
+    });
+
     it("upsertMembership writes schema-safe plain objects even from mongoose-like subdocs", () => {
         const dirty = membershipShape({
             tenantId: tenantA,

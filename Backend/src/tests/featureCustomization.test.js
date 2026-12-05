@@ -292,14 +292,27 @@ describe("feature catalog sync", () => {
 
     function wireStore() {
         store.clear();
-        vi.spyOn(Feature, "findOneAndUpdate").mockImplementation((filter, update) => {
-            const before = store.get(filter.key) || null;
-            if (!before) store.set(filter.key, { ...update.$setOnInsert });
-            return { select: () => ({ lean: async () => (before ? { ...before } : null) }) };
+        vi.spyOn(Feature, "find").mockImplementation((filter = {}) => {
+            const inKeys = filter?.key?.$in;
+            const rows = Array.from(store.values()).filter((doc) => !inKeys || inKeys.includes(doc.key));
+            return { select: () => ({ lean: async () => rows.map((d) => ({ ...d })) }) };
         });
-        vi.spyOn(Feature, "updateOne").mockImplementation(async (filter, update) => {
-            const row = store.get(filter.key);
-            if (row && row.plansBackfilledAt == null) row.plansBackfilledAt = update.$set.plansBackfilledAt;
+        vi.spyOn(Feature, "bulkWrite").mockImplementation(async (ops = []) => {
+            for (const op of ops) {
+                const u = op.updateOne;
+                if (u && !store.has(u.filter.key)) {
+                    store.set(u.filter.key, { ...u.update.$setOnInsert });
+                }
+            }
+            return {};
+        });
+        vi.spyOn(Feature, "updateMany").mockImplementation(async (filter = {}, update = {}) => {
+            const inKeys = filter?.key?.$in;
+            for (const [k, row] of store.entries()) {
+                if ((!inKeys || inKeys.includes(k)) && row.plansBackfilledAt == null) {
+                    row.plansBackfilledAt = update.$set.plansBackfilledAt;
+                }
+            }
             return {};
         });
         vi.spyOn(Feature, "deleteMany").mockResolvedValue({});

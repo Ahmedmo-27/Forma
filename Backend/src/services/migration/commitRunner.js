@@ -1244,41 +1244,45 @@ function startMigrationJob(jobId, draftId, tenantId, opts = {}) {
  * On boot: resume jobs with stale heartbeat, fail only those with no draft.
  */
 async function resumeStaleMigrationJobs() {
+    // Async ALS callbacks: sync () => Model.find() returns a thenable and
+    // exits tenantStorage.run before Mongoose executes the query.
     const cutoff = new Date(Date.now() - HEARTBEAT_STALE_MS);
-    const stale = await runAsPlatform(() => MigrationJob.find({
-        status: "processing",
-        $or: [
-            { heartbeatAt: { $lte: cutoff } },
-            { heartbeatAt: null },
-        ],
-    }).select("_id draftId tenantId sectionIndex rowIndex").lean());
+    const stale = await runAsPlatform(async () =>
+        MigrationJob.find({
+            status: "processing",
+            $or: [
+                { heartbeatAt: { $lte: cutoff } },
+                { heartbeatAt: null },
+            ],
+        }).select("_id draftId tenantId sectionIndex rowIndex").lean()
+    );
 
     for (const job of stale) {
         if (!job.draftId) {
-            await runWithTenant({ tenantId: String(job.tenantId) }, () =>
-                MigrationJob.updateOne({ _id: job._id }, {
+            await runWithTenant({ tenantId: String(job.tenantId) }, async () => {
+                await MigrationJob.updateOne({ _id: job._id }, {
                     $set: {
                         status: "failed",
                         stage: "Interrupted",
                         errorMessage: "Server restarted while this import was running. Please confirm the draft again.",
                     },
-                })
-            );
+                });
+            });
             continue;
         }
-        const draft = await runWithTenant({ tenantId: String(job.tenantId) }, () =>
+        const draft = await runWithTenant({ tenantId: String(job.tenantId) }, async () =>
             MigrationDraft.findById(job.draftId).select("_id status").lean()
         );
         if (!draft) {
-            await runWithTenant({ tenantId: String(job.tenantId) }, () =>
-                MigrationJob.updateOne({ _id: job._id }, {
+            await runWithTenant({ tenantId: String(job.tenantId) }, async () => {
+                await MigrationJob.updateOne({ _id: job._id }, {
                     $set: {
                         status: "failed",
                         stage: "Interrupted",
                         errorMessage: "Draft missing after restart.",
                     },
-                })
-            );
+                });
+            });
             continue;
         }
         logger.info("migration", "Resuming stale migration job", { jobId: String(job._id) });

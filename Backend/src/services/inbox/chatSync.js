@@ -60,6 +60,8 @@ async function upsertChatsFromWhatsApp({ channel, chats, contacts }) {
         if (phone) set.contactPhone = String(phone).slice(0, 32);
         if (contactName) set.contactName = contactName;
 
+        // $max and $setOnInsert cannot both touch lastMessageAt (Mongo path conflict).
+        // Prefer $max when we have a timestamp; it also applies on upsert insert.
         const update = {
             $set: set,
             $setOnInsert: {
@@ -70,11 +72,12 @@ async function upsertChatsFromWhatsApp({ channel, chats, contacts }) {
                 unreadCount: 0,
                 lastMessageText: "",
                 lastMessageDirection: null,
-                lastMessageAt: lastMessageAt ? new Date(lastMessageAt) : new Date(),
             },
         };
         if (lastMessageAt) {
             update.$max = { lastMessageAt: new Date(lastMessageAt) };
+        } else {
+            update.$setOnInsert.lastMessageAt = new Date();
         }
 
         try {

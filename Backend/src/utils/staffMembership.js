@@ -189,6 +189,7 @@ function ensureHomeMembership(user) {
 function plainMembership(m) {
     if (!m) return null;
     const raw = typeof m.toObject === "function" ? m.toObject() : m;
+    if (!toObjectId(raw.tenantId)) return null;
     return membershipShape({
         tenantId: raw.tenantId,
         role: raw.role,

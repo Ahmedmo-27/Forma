@@ -65,8 +65,19 @@ function requestLogger(req, res, next) {
       return;
     }
 
+    const isExpectedOpsNoise =
+      ["WHATSAPP_NOT_CONNECTED", "INBOX_CHANNEL_NOT_CONNECTED"].includes(errorCode)
+      || (
+        res.statusCode === 404
+        && pathOnly.includes("/check-in")
+        && (responseBody?.message === "Member not found" || meta.reason === "Member not found")
+      );
+
     if (res.statusCode >= 500) {
       logger.error("http", "Request failed", meta);
+    } else if (isExpectedOpsNoise) {
+      // Desk/WhatsApp expected rejects stay in app logs only (not Sentry Logs).
+      logger.info("http", "Request rejected", meta, { sentry: false });
     } else if (res.statusCode >= 400) {
       logger.warn("http", "Request rejected", meta);
     } else {

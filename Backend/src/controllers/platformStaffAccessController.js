@@ -106,13 +106,11 @@ function accessContextFor(tenant) {
 async function findStaff(tenantId, userId) {
     if (!isObjectId(userId)) return null;
     const { staffScopeFilter } = require("../utils/staffMembership");
-    const { runAsPlatform } = require("../context/tenantContext");
-        return runAsPlatform(
-        () => User.findOne(staffScopeFilter(tenantId, { _id: userId })).select(
+    return runAsPlatform(async () =>
+        User.findOne(staffScopeFilter(tenantId, { _id: userId })).select(
             "name email username mobile_number role abilities canViewPhones featureAccess accessOverrides password tokenVersion allowedLocationIds canAccessAllLocations phoneKey tenantId memberships isBlocked restrictionType suspendedUntil blockedReason blockedAt blockedBy"
-        ),
-        { reason: "platform find dual-aware staff" }
-    );
+        )
+    , { reason: "platform find dual-aware staff" });
 }
 
 function staffQuotaSnapshot(tenant, staffCount) {
@@ -336,23 +334,25 @@ const createTenantStaff = async (req, res) => {
         const staffCount = await User.collection.countDocuments({ tenantId: tenant._id });
         const quota = staffQuotaSnapshot(tenant, staffCount);
 
-        await AuditLog.create({
-            tenantId: tenant._id,
-            action: "platform_staff_created",
-            actor: req.platformUser.id,
-            actorRole: "PlatformUser",
-            targetType: "user",
-            targetId: String(user._id),
-            meta: {
-                role: user.role,
-                invite: Boolean(invite),
-                mailSent: Boolean(mail?.sent),
-                mailSkipped: Boolean(mail?.skipped),
-                mailReason: mail?.reason || null,
-                overStaffQuota: quota.overStaffQuota,
-                actorEmail: req.platformUser.email,
-            },
-        });
+        await runAsPlatform(async () => {
+            await AuditLog.create({
+                tenantId: tenant._id,
+                action: "platform_staff_created",
+                actor: req.platformUser.id,
+                actorRole: "PlatformUser",
+                targetType: "user",
+                targetId: String(user._id),
+                meta: {
+                    role: user.role,
+                    invite: Boolean(invite),
+                    mailSent: Boolean(mail?.sent),
+                    mailSkipped: Boolean(mail?.skipped),
+                    mailReason: mail?.reason || null,
+                    overStaffQuota: quota.overStaffQuota,
+                    actorEmail: req.platformUser.email,
+                },
+            });
+        }, { reason: "platform create tenant staff" });
 
         res.status(201).json({
             message: invite
@@ -397,20 +397,22 @@ const resendTenantStaffInvite = async (req, res) => {
             kind: "staff",
         });
 
-        await AuditLog.create({
-            tenantId: tenant._id,
-            action: "platform_staff_invite_resent",
-            actor: req.platformUser.id,
-            actorRole: "PlatformUser",
-            targetType: "user",
-            targetId: String(user._id),
-            meta: {
-                mailSent: Boolean(mail?.sent),
-                mailSkipped: Boolean(mail?.skipped),
-                mailReason: mail?.reason || null,
-                actorEmail: req.platformUser.email,
-            },
-        });
+        await runAsPlatform(async () => {
+            await AuditLog.create({
+                tenantId: tenant._id,
+                action: "platform_staff_invite_resent",
+                actor: req.platformUser.id,
+                actorRole: "PlatformUser",
+                targetType: "user",
+                targetId: String(user._id),
+                meta: {
+                    mailSent: Boolean(mail?.sent),
+                    mailSkipped: Boolean(mail?.skipped),
+                    mailReason: mail?.reason || null,
+                    actorEmail: req.platformUser.email,
+                },
+            });
+        }, { reason: "platform resend staff invite" });
 
         res.json({
             message: mail?.sent
@@ -651,24 +653,25 @@ const deleteTenantStaff = async (req, res) => {
             role: user.role,
         };
 
-        await User.deleteOne({ _id: user._id, tenantId: tenant._id });
+        await runAsPlatform(async () => {
+            await User.deleteOne({ _id: user._id, tenantId: tenant._id });
+            await AuditLog.create({
+                tenantId: tenant._id,
+                action: "platform_staff_deleted",
+                actor: req.platformUser.id,
+                actorRole: "PlatformUser",
+                targetType: "user",
+                targetId: String(snapshot._id),
+                meta: {
+                    name: snapshot.name,
+                    email: snapshot.email,
+                    role: snapshot.role,
+                    actorEmail: req.platformUser.email,
+                },
+            });
+        }, { reason: "platform delete tenant staff" });
         invalidateAuthContext({ userId: user._id, tenantId: tenant._id });
         await passwordSetup.revokeUnusedTokens(user._id);
-
-        await AuditLog.create({
-            tenantId: tenant._id,
-            action: "platform_staff_deleted",
-            actor: req.platformUser.id,
-            actorRole: "PlatformUser",
-            targetType: "user",
-            targetId: String(snapshot._id),
-            meta: {
-                name: snapshot.name,
-                email: snapshot.email,
-                role: snapshot.role,
-                actorEmail: req.platformUser.email,
-            },
-        });
 
         const staffCount = await User.collection.countDocuments({ tenantId: tenant._id });
         const quota = staffQuotaSnapshot(tenant, staffCount);
@@ -812,25 +815,23 @@ const updateTenantRoleAccess = async (req, res) => {
             tenant.markModified("roleLocationAccess");
         }
 
-        const { runAsPlatform } = require("../context/tenantContext");
         await runAsPlatform(async () => {
             await tenant.save();
+            await AuditLog.create({
+                tenantId: tenant._id,
+                action: "platform_role_access_updated",
+                actor: req.platformUser.id,
+                actorRole: "PlatformUser",
+                targetType: "tenant",
+                targetId: String(tenant._id),
+                meta: {
+                    role,
+                    areas,
+                    locationIds: nextRoleLocations[role],
+                    actorEmail: req.platformUser.email,
+                },
+            });
         }, { reason: "platform update role access" });
-
-        await AuditLog.create({
-            tenantId: tenant._id,
-            action: "platform_role_access_updated",
-            actor: req.platformUser.id,
-            actorRole: "PlatformUser",
-            targetType: "tenant",
-            targetId: String(tenant._id),
-            meta: {
-                role,
-                areas,
-                locationIds: nextRoleLocations[role],
-                actorEmail: req.platformUser.email,
-            },
-        });
 
         res.json({
             message: "Role access updated",
@@ -848,7 +849,7 @@ const updateTenantRoleAccess = async (req, res) => {
 
 async function persistPlatformStaffRestriction(target, tenantId) {
     await runAsPlatform(
-        () => target.save(),
+        async () => { await target.save(); },
         { reason: "platform persist staff restriction" }
     );
     invalidateAuthContext({ userId: target._id, tenantId: tenantId || target.tenantId });
@@ -886,19 +887,21 @@ const lockTenantStaff = async (req, res) => {
         passwordUtils.bumpTokenVersion(user);
         await persistPlatformStaffRestriction(user, tenant._id);
 
-        await AuditLog.create({
-            tenantId: tenant._id,
-            action: "platform_staff_locked",
-            actor: req.platformUser.id,
-            actorRole: "PlatformUser",
-            targetType: "user",
-            targetId: String(user._id),
-            meta: {
-                reason: reason || null,
-                role: user.role,
-                actorEmail: req.platformUser.email,
-            },
-        });
+        await runAsPlatform(async () => {
+            await AuditLog.create({
+                tenantId: tenant._id,
+                action: "platform_staff_locked",
+                actor: req.platformUser.id,
+                actorRole: "PlatformUser",
+                targetType: "user",
+                targetId: String(user._id),
+                meta: {
+                    reason: reason || null,
+                    role: user.role,
+                    actorEmail: req.platformUser.email,
+                },
+            });
+        }, { reason: "platform lock tenant staff" });
 
         res.json({
             message: "Staff account locked",
@@ -948,20 +951,22 @@ const suspendTenantStaff = async (req, res) => {
         passwordUtils.bumpTokenVersion(user);
         await persistPlatformStaffRestriction(user, tenant._id);
 
-        await AuditLog.create({
-            tenantId: tenant._id,
-            action: "platform_staff_suspended",
-            actor: req.platformUser.id,
-            actorRole: "PlatformUser",
-            targetType: "user",
-            targetId: String(user._id),
-            meta: {
-                suspendedUntil: until.toISOString(),
-                reason: typeof reason === "string" ? reason.trim() || null : null,
-                role: user.role,
-                actorEmail: req.platformUser.email,
-            },
-        });
+        await runAsPlatform(async () => {
+            await AuditLog.create({
+                tenantId: tenant._id,
+                action: "platform_staff_suspended",
+                actor: req.platformUser.id,
+                actorRole: "PlatformUser",
+                targetType: "user",
+                targetId: String(user._id),
+                meta: {
+                    suspendedUntil: until.toISOString(),
+                    reason: typeof reason === "string" ? reason.trim() || null : null,
+                    role: user.role,
+                    actorEmail: req.platformUser.email,
+                },
+            });
+        }, { reason: "platform suspend tenant staff" });
 
         res.json({
             message: "Staff account suspended",
@@ -996,18 +1001,20 @@ const unlockTenantStaff = async (req, res) => {
         passwordUtils.bumpTokenVersion(user);
         await persistPlatformStaffRestriction(user, tenant._id);
 
-        await AuditLog.create({
-            tenantId: tenant._id,
-            action: wasSuspend ? "platform_staff_unsuspended" : "platform_staff_unlocked",
-            actor: req.platformUser.id,
-            actorRole: "PlatformUser",
-            targetType: "user",
-            targetId: String(user._id),
-            meta: {
-                role: user.role,
-                actorEmail: req.platformUser.email,
-            },
-        });
+        await runAsPlatform(async () => {
+            await AuditLog.create({
+                tenantId: tenant._id,
+                action: wasSuspend ? "platform_staff_unsuspended" : "platform_staff_unlocked",
+                actor: req.platformUser.id,
+                actorRole: "PlatformUser",
+                targetType: "user",
+                targetId: String(user._id),
+                meta: {
+                    role: user.role,
+                    actorEmail: req.platformUser.email,
+                },
+            });
+        }, { reason: "platform unlock tenant staff" });
 
         res.json({
             message: wasSuspend ? "Staff account unsuspended" : "Staff account unlocked",

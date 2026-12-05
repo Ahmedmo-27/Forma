@@ -40,7 +40,9 @@ function assertTemplateSendAllowed(user) {
 function forward(error, next) {
     if (error instanceof WhatsAppSessionError || error?.code === "WHATSAPP_NOT_CONNECTED" || error?.code === "WHATSAPP_NOT_ON_WHATSAPP" || error?.code === "WHATSAPP_TIMEOUT" || error?.code === "VALIDATION_FAILED") {
         if (error instanceof AppError) return next(error);
-        const status = error.code === "WHATSAPP_TIMEOUT" ? 504 : 400;
+        const status = error.code === "WHATSAPP_TIMEOUT"
+            ? 504
+            : (typeof error.status === "number" ? error.status : 400);
         return next(new AppError(error.code, error.message, status));
     }
     return next(error);

@@ -54,22 +54,42 @@ async function syncFeatureCatalog() {
     const summary = { created: [], backfilled: [], retired: [] };
 
     await runAsPlatform(async () => {
-        for (const feature of FEATURES) {
-            const before = await Feature.findOneAndUpdate(
-                { key: feature.key },
-                { $setOnInsert: { ...catalogEntry(feature), plansBackfilledAt: null } },
-                { upsert: true, new: false }
-            ).select("plansBackfilledAt").lean();
+        const keys = FEATURES.map((feature) => feature.key);
+        const existing = await Feature.find({ key: { $in: keys } })
+            .select("key plansBackfilledAt")
+            .lean();
+        const byKey = new Map(existing.map((doc) => [doc.key, doc]));
 
-            if (!before) summary.created.push(feature.key);
-            if (before?.plansBackfilledAt) continue;
+        const missing = FEATURES.filter((feature) => !byKey.has(feature.key));
+        if (missing.length) {
+            await Feature.bulkWrite(
+                missing.map((feature) => ({
+                    updateOne: {
+                        filter: { key: feature.key },
+                        update: { $setOnInsert: { ...catalogEntry(feature), plansBackfilledAt: null } },
+                        upsert: true,
+                    },
+                })),
+                { ordered: false }
+            );
+            for (const feature of missing) summary.created.push(feature.key);
+        }
 
+        const needBackfill = FEATURES.filter((feature) => {
+            const before = byKey.get(feature.key);
+            return !before?.plansBackfilledAt;
+        });
+
+        for (const feature of needBackfill) {
             if (feature.backfill === "all") {
                 await addKeyToAllPlans(feature.key);
                 summary.backfilled.push(feature.key);
             }
-            await Feature.updateOne(
-                { key: feature.key, plansBackfilledAt: null },
+        }
+
+        if (needBackfill.length) {
+            await Feature.updateMany(
+                { key: { $in: needBackfill.map((f) => f.key) }, plansBackfilledAt: null },
                 { $set: { plansBackfilledAt: new Date() } }
             );
         }

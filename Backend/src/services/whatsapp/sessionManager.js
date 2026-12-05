@@ -20,6 +20,8 @@ const {
     clearStoredAuth,
 } = require("./authState");
 
+const { ERROR_CODES } = require("../../utils/errorCodes");
+
 const NOT_CONNECTED = "WHATSAPP_NOT_CONNECTED";
 const NOT_ON_WHATSAPP = "WHATSAPP_NOT_ON_WHATSAPP";
 const SEND_FAILED = "WHATSAPP_SEND_FAILED";
@@ -44,6 +46,8 @@ class WhatsAppSessionError extends Error {
         super(message);
         this.name = "WhatsAppSessionError";
         this.code = code;
+        this.isOperational = true;
+        this.status = ERROR_CODES[code]?.status || 409;
     }
 }
 
