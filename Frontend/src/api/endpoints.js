@@ -408,6 +408,14 @@ export const getAssignedTaskHistory   = (params) => api.get('/tasks/assigned/his
 export const completeMemberTask       = (taskId, memberId, data) =>
   api.patch(`/tasks/assigned/${taskId}/members/${memberId}/complete`, data);
 
+// Grant-based assigners → Owner/GM approval queue
+export const getTaskAssignmentRequests = (params) =>
+  api.get('/tasks/assignment-requests', { params });
+export const acceptTaskAssignmentRequest = (id) =>
+  api.post(`/tasks/assignment-requests/${id}/accept`);
+export const rejectTaskAssignmentRequest = (id, data = {}) =>
+  api.post(`/tasks/assignment-requests/${id}/reject`, data);
+
 // -- Retail, inventory and bar POS ---------------------------------------------
 export const getRetailCatalog = (params = {}) => api.get('/retail/catalog', { params });
 export const getRetailVendors = (params = {}) => api.get('/retail/vendors', { params });

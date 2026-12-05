@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import {
   filterMembersAdvanced, packageName, columnValue, coachName, salesmanName, primaryByRole,
-  taskPermissions, toggleId, toggleIds,
+  taskPermissions, toggleId, toggleIds, requiresTaskApproval,
 } from './taskMembers';
 import { formatSystemId } from '../../lib/systemId';
 import { useI18n } from '../../i18n/useI18n.js';
@@ -323,6 +323,8 @@ function TaskFilterResults({ filters }) {
     setTransferOpen(true);
   };
 
+  const needsApproval = requiresTaskApproval(user);
+
   const executeBulkTransfer = async () => {
     if (!destId) {
       toast.error(destKind === 'sales' ? t('Choose a sales rep') : t('Choose a coach'));
@@ -332,12 +334,17 @@ function TaskFilterResults({ filters }) {
     if (!ids.length) return;
     setBusy(true);
     try {
+      let res;
       if (destKind === 'sales') {
-        await bulkTransferSalesReps({ memberIds: ids, toSalesRepId: destId, source: 'filter' });
+        res = await bulkTransferSalesReps({ memberIds: ids, toSalesRepId: destId, source: 'filter' });
       } else {
-        await bulkTransferCoach({ memberIds: ids, coachId: destId, source: 'filter' });
+        res = await bulkTransferCoach({ memberIds: ids, coachId: destId, source: 'filter' });
       }
-      toast.success(t('Successfully assigned {count} members!', { count: ids.length }));
+      if (res?.data?.pendingApproval || needsApproval) {
+        toast.success(t('Task assignment submitted for manager approval'));
+      } else {
+        toast.success(t('Successfully assigned {count} members!', { count: ids.length }));
+      }
       setSelected(new Set());
       setTransferOpen(false);
       fetchMembers();

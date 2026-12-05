@@ -157,6 +157,71 @@ async function notifyPackageExceptionResolved({ recipientId, member, actorId, st
     });
 }
 
+async function notifyTaskAssignmentPending({
+    recipientId,
+    actorId,
+    requestId,
+    requesterName,
+    memberCount = 0,
+    kind = "sales",
+    member = null,
+}) {
+    if (!recipientId) return null;
+
+    const who = requesterName || "A staff member";
+    const count = Number(memberCount) || 0;
+    const typeLabel = kind === "coach" ? "coach" : "sales";
+    const message = count === 1 && member?.name
+        ? `${who} requested a ${typeLabel} task assignment for ${member.name}`
+        : `${who} requested a ${typeLabel} task assignment for ${count} members`;
+
+    return Notification.create({
+        recipient: recipientId,
+        type: "task_assignment_pending",
+        title: "Task assignment pending approval",
+        message,
+        member: member?._id || null,
+        createdBy: actorId || null,
+        metadata: {
+            requestId: requestId?.toString() || null,
+            memberCount: count,
+            kind,
+        },
+    });
+}
+
+async function notifyTaskAssignmentResolved({
+    recipientId,
+    actorId,
+    requestId,
+    status,
+    memberCount = 0,
+    kind = "sales",
+}) {
+    if (!recipientId || !status) return null;
+
+    const label = status === "accepted" ? "approved" : "rejected";
+    const count = Number(memberCount) || 0;
+    const typeLabel = kind === "coach" ? "coach" : "sales";
+    const message = count === 1
+        ? `Your ${typeLabel} task assignment request was ${label}`
+        : `Your ${typeLabel} task assignment request for ${count} members was ${label}`;
+
+    return Notification.create({
+        recipient: recipientId,
+        type: "task_assignment_resolved",
+        title: `Task assignment ${label}`,
+        message,
+        createdBy: actorId || null,
+        metadata: {
+            requestId: requestId?.toString() || null,
+            status,
+            memberCount: count,
+            kind,
+        },
+    });
+}
+
 /**
  * Notify the gym staff who asked Forma to resolve a cross-tenant staff conflict.
  * Must run under the requesting tenant context (or pass tenantId for runWithTenant).
@@ -228,6 +293,8 @@ module.exports = {
     notifyPackageExceptionResolved,
     notifySalesRepRequestPending,
     notifyCoachRepRequestPending,
+    notifyTaskAssignmentPending,
+    notifyTaskAssignmentResolved,
     notifyStaffIdentityResolved,
     revokeStaleMemberAssignedNotifications,
 };

@@ -16,6 +16,8 @@ const notificationSchema = new mongoose.Schema({
             "package_exception_resolved",
             "sales_rep_request_pending",
             "coach_rep_request_pending",
+            "task_assignment_pending",
+            "task_assignment_resolved",
             "maintenance_due",
             "staff_identity_resolved",
             // Platform / member payment-plan reminders (Phase 1+)

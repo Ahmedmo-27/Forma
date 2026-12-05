@@ -253,6 +253,14 @@ const AR = {
   'Transferred Before': 'نُقلوا سابقًا',
   'All filtered members': 'كل الأعضاء المفلترين',
   'General': 'عام',
+
+  // ── Task assignment approval ──
+  'Task Requests': 'طلبات المهام',
+  'Approve task assignments from staff': 'الموافقة على إسنادات المهام من الموظفين',
+  'Task assignment submitted for manager approval': 'تم إرسال إسناد المهمة لموافقة المدير',
+  'Task assignments you create need Owner or General Manager approval before members are transferred.': 'إسنادات المهام التي تنشئها تحتاج موافقة المالك أو المدير العام قبل نقل الأعضاء.',
+  'Accepting will transfer the members and create the task.': 'القبول سينقل الأعضاء وينشئ المهمة.',
+  'Rejecting will discard this task assignment request.': 'الرفض سيلغي طلب إسناد المهمة هذا.',
 };
 
 export default AR;

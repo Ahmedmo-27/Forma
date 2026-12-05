@@ -497,6 +497,25 @@ function diffConfirmedFeatures(actor, target, requestedKeys, context) {
     return { grants: nextGrants, revokes: nextRevokes };
 }
 
+/** Roles that publish tasks immediately without Owner/GM approval. */
+const DEFAULT_TASK_ASSIGN_ROLES = ["Owner", "General Manager", "Sales Manager", "Head Coach"];
+
+function isDefaultTaskAssigner(user) {
+    return DEFAULT_TASK_ASSIGN_ROLES.includes(user?.role);
+}
+
+/**
+ * Grant-only assigners (Access Control transfer / coach_transfer) can propose
+ * tasks, but Owner/GM must accept before members move or a Task is created.
+ */
+function requiresTaskApproval(user) {
+    return Boolean(user) && !isDefaultTaskAssigner(user);
+}
+
+function isTaskAssignmentSource(body = {}) {
+    return Boolean(body.isTask || body.source === "tasks" || body.source === "filter");
+}
+
 function memberListDecision(user, context) {
     const role = user?.role;
     if (context) {
@@ -553,4 +572,8 @@ module.exports = {
     canAssignRole,
     diffConfirmedFeatures,
     memberListDecision,
+    DEFAULT_TASK_ASSIGN_ROLES,
+    isDefaultTaskAssigner,
+    requiresTaskApproval,
+    isTaskAssignmentSource,
 };

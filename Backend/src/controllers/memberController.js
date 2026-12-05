@@ -5,7 +5,8 @@ const Member = require("../models/Member");
 const Package = require("../models/Package");
 const User = require("../models/User");
 const ProfileView = require("../models/ProfileView");
-const { hasAccess, hasExplicitGrant } = require("../utils/accessControl");
+const { hasAccess, hasExplicitGrant, requiresTaskApproval, isTaskAssignmentSource } = require("../utils/accessControl");
+const { createTaskAssignmentRequest } = require("../services/taskAssignmentService");
 const { attachCurrentPackage, cairoDayBounds, dayKey, addLocalDays, CAIRO_ZONE } = require("../utils/revenueUtils");
 const {
     attachPackageCheckInToSession,
@@ -2066,6 +2067,26 @@ const switchSalesRep = async (req, res) => {
         if (scoped.error) return sendMemberScopeError(res, scoped.error);
         const member = scoped.member;
 
+        const isTask = isTaskAssignmentSource(req.body);
+        if (isTask && requiresTaskApproval(req.user)) {
+            const request = await createTaskAssignmentRequest({
+                actor: req.user,
+                assignedTo: newSalesRepId,
+                targetRole: salesUser.role,
+                kind: "sales",
+                transferType: "quick",
+                members: [member],
+                title: "Quick Transfer (1 member)",
+                reason: req.body.reason || null,
+            });
+            return res.status(201).json({
+                message: "Task assignment submitted for manager approval",
+                pendingApproval: true,
+                requestId: request._id,
+                request,
+            });
+        }
+
         member.assignedSales = newSalesRepId;
         member.userlog.push({
             type: "assign",
@@ -2074,7 +2095,6 @@ const switchSalesRep = async (req, res) => {
         });
         await member.save();
 
-        const isTask = Boolean(req.body.isTask || req.body.source === "tasks");
         let taskId = null;
         if (isTask) {
             const task = await Task.create({
@@ -2110,7 +2130,7 @@ const switchSalesRep = async (req, res) => {
             });
         }
 
-        res.json({ message: "Sales representative updated successfully", member });
+        res.json({ message: "Sales representative updated successfully", member, taskId });
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
     }
@@ -2178,6 +2198,28 @@ const bulkTransferSalesReps = async (req, res) => {
 
         if (!members.length) {
             return res.status(400).json({ message: "No members to transfer" });
+        }
+
+        if (isTaskAssignmentSource(req.body) && requiresTaskApproval(req.user)) {
+            const request = await createTaskAssignmentRequest({
+                actor: req.user,
+                assignedTo: toSalesRepId,
+                targetRole: toUser.role,
+                kind: "sales",
+                transferType: "bulk",
+                members,
+                title: `Bulk Transfer (${members.length} members)`,
+                reason: req.body.reason || null,
+                fromSalesRepId: fromSalesRepId || null,
+            });
+            return res.status(201).json({
+                message: "Task assignment submitted for manager approval",
+                pendingApproval: true,
+                requestId: request._id,
+                request,
+                transferredCount: 0,
+                memberIds: members.map((m) => m._id),
+            });
         }
 
         await Member.populate(members, { path: "assignedSales", select: "name" });
@@ -4117,6 +4159,26 @@ const switchCoach = async (req, res) => {
         if (scoped.error) return sendMemberScopeError(res, scoped.error);
         const member = scoped.member;
 
+        const isTask = isTaskAssignmentSource(req.body);
+        if (isTask && requiresTaskApproval(req.user)) {
+            const request = await createTaskAssignmentRequest({
+                actor: req.user,
+                assignedTo: newCoachId,
+                targetRole: coachUser.role,
+                kind: "coach",
+                transferType: "quick",
+                members: [member],
+                title: "Quick Transfer (1 member)",
+                reason: req.body.reason || null,
+            });
+            return res.status(201).json({
+                message: "Task assignment submitted for manager approval",
+                pendingApproval: true,
+                requestId: request._id,
+                request,
+            });
+        }
+
         member.current_couch = newCoachId;
         member.userlog.push({
             type: "assign",
@@ -4125,7 +4187,6 @@ const switchCoach = async (req, res) => {
         });
         await member.save();
 
-        const isTask = Boolean(req.body.isTask || req.body.source === "tasks");
         let taskId = null;
         if (isTask) {
             const task = await Task.create({
@@ -4161,7 +4222,7 @@ const switchCoach = async (req, res) => {
             });
         }
 
-        res.json({ message: "Coach updated successfully", member });
+        res.json({ message: "Coach updated successfully", member, taskId });
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
     }
@@ -4247,6 +4308,31 @@ const bulkTransferCoach = async (req, res) => {
         const coachUser = await User.findById(coachId);
         if (!coachUser || !["Coach", "Head Coach"].includes(coachUser.role)) {
             return res.status(400).json({ message: "Invalid coach — user not found or not a Coach role" });
+        }
+
+        if (isTaskAssignmentSource(req.body) && requiresTaskApproval(req.user)) {
+            const members = await Member.find({ _id: { $in: memberIds } })
+                .select("name systemId memberId phones");
+            if (!members.length) {
+                return res.status(400).json({ message: "No members to transfer" });
+            }
+            const request = await createTaskAssignmentRequest({
+                actor: req.user,
+                assignedTo: coachId,
+                targetRole: coachUser.role,
+                kind: "coach",
+                transferType: "bulk",
+                members,
+                title: `Bulk Transfer (${members.length} members)`,
+                reason: req.body.reason || null,
+            });
+            return res.status(201).json({
+                message: "Task assignment submitted for manager approval",
+                pendingApproval: true,
+                requestId: request._id,
+                request,
+                transferredCount: 0,
+            });
         }
 
         // Use bulkWrite for speed instead of saving one by one — explicitly scope each op to tenant

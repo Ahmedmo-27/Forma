@@ -322,6 +322,7 @@ export const TASK_PLAYER_TYPES = {
 };
 
 export const NON_RECEIVING_TASK_ROLES = ['Owner', 'General Manager', 'Sales Manager', 'Head Coach'];
+export const DEFAULT_TASK_ASSIGN_ROLES = ['Owner', 'General Manager', 'Sales Manager', 'Head Coach'];
 
 export function canUserReceiveTasks(user) {
   if (!user || !user.role) return false;
@@ -329,10 +330,20 @@ export function canUserReceiveTasks(user) {
   return ['Sales', 'Coach'].includes(user.role);
 }
 
+export function isDefaultTaskAssigner(user) {
+  if (!user?.role) return false;
+  return DEFAULT_TASK_ASSIGN_ROLES.includes(user.role);
+}
+
 export function canUserAssignTasks(user) {
   if (!user) return false;
-  if (['Owner', 'General Manager', 'Sales Manager', 'Head Coach'].includes(user.role)) return true;
+  if (isDefaultTaskAssigner(user)) return true;
   return hasAccessKey(user, 'transfer') || hasAccessKey(user, 'coach_transfer');
+}
+
+/** Grant-only assigners can propose tasks; Owner/GM must approve before publish. */
+export function requiresTaskApproval(user) {
+  return canUserAssignTasks(user) && !isDefaultTaskAssigner(user);
 }
 
 export function getTaskPlayerType(user) {

@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   getNotifications,
@@ -20,6 +21,50 @@ function timeAgo(date, t) {
   return t('{count}d ago', { count: days });
 }
 
+/** Keep the panel inside the viewport on every screen size. */
+function computeNotifPanelRect(anchorEl, {
+  preferredWidth = 320,
+  preferredMaxHeight = 400,
+  gap = 8,
+  margin = 12,
+} = {}) {
+  if (!anchorEl || typeof window === 'undefined') return null;
+
+  const rect = anchorEl.getBoundingClientRect();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const width = Math.min(preferredWidth, Math.max(0, vw - margin * 2));
+  const isRtl = document.documentElement.getAttribute('dir') === 'rtl';
+
+  // Prefer aligning the panel's inline-end with the trigger's inline-end.
+  let left = isRtl ? rect.left : rect.right - width;
+  if (left < margin) left = margin;
+  if (left + width > vw - margin) left = Math.max(margin, vw - margin - width);
+
+  const spaceBelow = Math.max(0, vh - rect.bottom - gap);
+  const spaceAbove = Math.max(0, rect.top - gap);
+  const openUp = spaceBelow < 200 && spaceAbove > spaceBelow;
+
+  if (openUp) {
+    return {
+      top: undefined,
+      bottom: Math.max(margin, vh - rect.top + 4),
+      left,
+      width,
+      maxHeight: Math.min(preferredMaxHeight, Math.max(140, spaceAbove - 4)),
+    };
+  }
+
+  const top = Math.min(rect.bottom + gap, Math.max(margin, vh - margin - 140));
+  return {
+    top,
+    bottom: undefined,
+    left,
+    width,
+    maxHeight: Math.min(preferredMaxHeight, Math.max(140, spaceBelow - 4)),
+  };
+}
+
 export default function NotificationBell({ variant = 'bar' }) {
   const navigate = useNavigate();
   const { t } = useI18n();
@@ -27,7 +72,10 @@ export default function NotificationBell({ variant = 'bar' }) {
   const [count, setCount] = useState(0);
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
-  const ref = useRef(null);
+  const [panelRect, setPanelRect] = useState(null);
+  const rootRef = useRef(null);
+  const triggerRef = useRef(null);
+  const panelRef = useRef(null);
 
   const fetchCount = useCallback(async () => {
     try {
@@ -60,11 +108,41 @@ export default function NotificationBell({ variant = 'bar' }) {
     };
   }, [fetchCount]);
 
-  useEffect(() => {
-    const h = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    document.addEventListener('mousedown', h);
-    return () => document.removeEventListener('mousedown', h);
+  const updatePanelRect = useCallback(() => {
+    setPanelRect(computeNotifPanelRect(triggerRef.current));
   }, []);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPanelRect(null);
+      return undefined;
+    }
+    updatePanelRect();
+    window.addEventListener('resize', updatePanelRect);
+    window.addEventListener('scroll', updatePanelRect, true);
+    return () => {
+      window.removeEventListener('resize', updatePanelRect);
+      window.removeEventListener('scroll', updatePanelRect, true);
+    };
+  }, [open, updatePanelRect]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (e) => {
+      const inRoot = rootRef.current?.contains(e.target);
+      const inPanel = panelRef.current?.contains(e.target);
+      if (!inRoot && !inPanel) setOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
 
   const handleOpen = () => {
     const next = !open;
@@ -131,16 +209,104 @@ export default function NotificationBell({ variant = 'bar' }) {
 
   const isDrawer = variant === 'drawer';
 
+  const panel = open && panelRect ? (
+    <div
+      ref={panelRef}
+      className="overlay-in notif-panel"
+      role="dialog"
+      aria-label={t('Notifications')}
+      style={{
+        position: 'fixed',
+        top: panelRect.top,
+        bottom: panelRect.bottom,
+        left: panelRect.left,
+        width: panelRect.width,
+        maxWidth: `calc(100vw - 24px)`,
+        maxHeight: panelRect.maxHeight,
+        background: 'var(--card)',
+        border: '1px solid var(--border)',
+        borderRadius: 8,
+        boxShadow: '0 4px 20px rgba(0,0,0,0.12)',
+        zIndex: 1200,
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+        boxSizing: 'border-box',
+        insetInlineEnd: 'auto',
+      }}
+    >
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        gap: 8, padding: '10px 14px', borderBottom: '1px solid var(--border)',
+        flexShrink: 0,
+      }}>
+        <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--t1)' }}>{t('Notifications')}</span>
+        {count > 0 && (
+          <button
+            type="button"
+            className="notif-mark-all"
+            onClick={handleMarkAll}
+            style={{
+              background: 'none', border: 'none', cursor: 'pointer',
+              fontSize: 11, fontWeight: 600, color: 'var(--blue)', fontFamily: 'inherit',
+              flexShrink: 0, padding: 0, height: 'auto', width: 'auto',
+            }}
+          >
+            {t('Mark all read')}
+          </button>
+        )}
+      </div>
+
+      <div className="notif-list" style={{ overflowY: 'auto', flex: 1, minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        {loading ? (
+          <div style={{ padding: 24, textAlign: 'center', fontSize: 12, color: 'var(--t4)' }}>{t('Loading…')}</div>
+        ) : !notifications.length ? (
+          <div style={{ padding: 24, textAlign: 'center', fontSize: 12, color: 'var(--t4)' }}>{t('No notifications')}</div>
+        ) : (
+          notifications.map((n) => {
+            const copy = localizeNotification(n, t);
+            return (
+              <button
+                type="button"
+                key={n._id}
+                className="notif-item"
+                onClick={() => handleClick(n)}
+                style={{
+                  display: 'block', width: '100%', maxWidth: '100%', boxSizing: 'border-box',
+                  textAlign: 'start', padding: '10px 14px',
+                  border: 'none', borderBottom: '1px solid var(--border)',
+                  background: n.read ? 'var(--card)' : 'color-mix(in srgb, var(--navy) 6%, transparent)',
+                  cursor: 'pointer', fontFamily: 'inherit',
+                  transition: 'background 0.1s',
+                  height: 'auto', minHeight: 0, flexShrink: 0,
+                }}
+                onMouseEnter={e => e.currentTarget.style.background = 'color-mix(in srgb, var(--navy) 25%, transparent)'}
+                onMouseLeave={e => e.currentTarget.style.background = n.read ? 'var(--card)' : 'color-mix(in srgb, var(--navy) 6%, transparent)'}
+              >
+                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t1)', marginBottom: 2, wordBreak: 'break-word' }}>{copy.title}</div>
+                <div style={{ fontSize: 12, color: 'var(--t3)', marginBottom: 4, wordBreak: 'break-word', whiteSpace: 'normal' }}>{copy.message}</div>
+                <div style={{ fontSize: 10, color: 'var(--t4)' }}>{timeAgo(n.createdAt, t)}</div>
+              </button>
+            );
+          })
+        )}
+      </div>
+    </div>
+  ) : null;
+
   return (
-    <div ref={ref} style={{ position: 'relative', width: isDrawer ? '100%' : 'auto' }}>
+    <div ref={rootRef} style={{ position: 'relative', width: isDrawer ? '100%' : 'auto' }}>
       <button
+        ref={triggerRef}
         type="button"
         className="notif-bell-trigger"
         onClick={handleOpen}
         aria-label={t('Notifications')}
+        aria-haspopup="dialog"
+        aria-expanded={open}
         style={{
           position: 'relative',
-          background: isDrawer ? 'color-mix(in srgb, var(--navy) 7%, transparent)' : 'color-mix(in srgb, var(--navy) 7%, transparent)',
+          background: 'color-mix(in srgb, var(--navy) 7%, transparent)',
           border: '1px solid rgba(255,255,255,0.12)',
           borderRadius: 8,
           width: isDrawer ? '100%' : 42,
@@ -177,74 +343,7 @@ export default function NotificationBell({ variant = 'bar' }) {
         )}
       </button>
 
-      {open && (
-        <div className="overlay-in notif-panel dropdown-panel" style={{
-          position: 'absolute', top: 'calc(100% + 8px)', insetInlineEnd: isDrawer ? 'auto' : 0, insetInlineStart: isDrawer ? 0 : 'auto',
-          background: 'var(--card)', border: '1px solid var(--border)',
-          borderRadius: 8, width: 320, maxWidth: 'calc(100vw - 24px)', maxHeight: 400,
-          boxShadow: '0 4px 20px rgba(0,0,0,0.12)',
-          zIndex: 100, overflow: 'hidden',
-          display: 'flex', flexDirection: 'column',
-          boxSizing: 'border-box',
-        }}>
-          <div style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            gap: 8, padding: '10px 14px', borderBottom: '1px solid var(--border)',
-            flexShrink: 0,
-          }}>
-            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--t1)' }}>{t('Notifications')}</span>
-            {count > 0 && (
-              <button
-                type="button"
-                className="notif-mark-all"
-                onClick={handleMarkAll}
-                style={{
-                  background: 'none', border: 'none', cursor: 'pointer',
-                  fontSize: 11, fontWeight: 600, color: 'var(--blue)', fontFamily: 'inherit',
-                  flexShrink: 0, padding: 0, height: 'auto', width: 'auto',
-                }}
-              >
-                {t('Mark all read')}
-              </button>
-            )}
-          </div>
-
-          <div className="notif-list" style={{ overflowY: 'auto', flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-            {loading ? (
-              <div style={{ padding: 24, textAlign: 'center', fontSize: 12, color: 'var(--t4)' }}>{t('Loading…')}</div>
-            ) : !notifications.length ? (
-              <div style={{ padding: 24, textAlign: 'center', fontSize: 12, color: 'var(--t4)' }}>{t('No notifications')}</div>
-            ) : (
-              notifications.map((n) => {
-                const copy = localizeNotification(n, t);
-                return (
-                <button
-                  type="button"
-                  key={n._id}
-                  className="notif-item"
-                  onClick={() => handleClick(n)}
-                  style={{
-                    display: 'block', width: '100%', maxWidth: '100%', boxSizing: 'border-box',
-                    textAlign: 'start', padding: '10px 14px',
-                    border: 'none', borderBottom: '1px solid var(--border)',
-                    background: n.read ? 'var(--card)' : 'color-mix(in srgb, var(--navy) 6%, transparent)',
-                    cursor: 'pointer', fontFamily: 'inherit',
-                    transition: 'background 0.1s',
-                    height: 'auto', minHeight: 0, flexShrink: 0,
-                  }}
-                  onMouseEnter={e => e.currentTarget.style.background = 'color-mix(in srgb, var(--navy) 25%, transparent)'}
-                  onMouseLeave={e => e.currentTarget.style.background = n.read ? 'var(--card)' : 'color-mix(in srgb, var(--navy) 6%, transparent)'}
-                >
-                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t1)', marginBottom: 2, wordBreak: 'break-word' }}>{copy.title}</div>
-                  <div style={{ fontSize: 12, color: 'var(--t3)', marginBottom: 4, wordBreak: 'break-word', whiteSpace: 'normal' }}>{copy.message}</div>
-                  <div style={{ fontSize: 10, color: 'var(--t4)' }}>{timeAgo(n.createdAt, t)}</div>
-                </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
+      {panel && createPortal(panel, document.body)}
     </div>
   );
 }

@@ -21,7 +21,7 @@ import { useFormat } from '../../i18n/useFormat.js';
 import { tr } from '../../i18n/translate.js';
 import {
   EXPORT_COLUMNS, buildExcel, columnsForExport,
-  columnValue, coachName, salesmanName, primaryByRole, withDefaultCoach, withDefaultSales, taskPermissions, toggleId, toggleIds, canUserReceiveTasks, formatTaskDateTime,
+  columnValue, coachName, salesmanName, primaryByRole, withDefaultCoach, withDefaultSales, taskPermissions, toggleId, toggleIds, canUserReceiveTasks, requiresTaskApproval, formatTaskDateTime,
   filterMembersAdvanced, packageName, toLocalDateString,
   SELECTION_TEMPLATES, applySelectionTemplate, invertSelection,
 } from './taskMembers';
@@ -522,6 +522,8 @@ export default function AssigningTasksPage() {
     return () => clearInterval(timer);
   }, [cooldownRemaining]);
 
+  const needsApproval = requiresTaskApproval(user);
+
   const executeBulkTransfer = async () => {
     if (!destId) {
       toast.error(destKind === 'sales' ? t('Choose a sales rep') : t('Choose a coach'));
@@ -535,14 +537,15 @@ export default function AssigningTasksPage() {
     setTransferProgress({ current: 0, total: ids.length });
 
     try {
+      let res;
       if (destKind === 'sales') {
-        await bulkTransferSalesReps({
+        res = await bulkTransferSalesReps({
           memberIds: ids,
           toSalesRepId: destId,
           source: 'tasks',
         });
       } else {
-        await bulkTransferCoach({
+        res = await bulkTransferCoach({
           memberIds: ids,
           coachId: destId,
           source: 'tasks',
@@ -552,7 +555,11 @@ export default function AssigningTasksPage() {
       setTransferProgress({ current: ids.length, total: ids.length });
       setTransferStatus('cooling_down');
       setCooldownRemaining(BULK_COOLDOWN_SECONDS);
-      toast.success(t('Successfully assigned {count} members as tasks!', { count: ids.length }));
+      if (res?.data?.pendingApproval) {
+        toast.success(t('Task assignment submitted for manager approval'));
+      } else {
+        toast.success(t('Successfully assigned {count} members as tasks!', { count: ids.length }));
+      }
 
       showMembers(kind, personId);
       setSelected(new Set());
@@ -578,12 +585,17 @@ export default function AssigningTasksPage() {
     setBusy(true);
     try {
       const isSales = salesUsers.some((u) => u._id === destId);
+      let res;
       if (isSales) {
-        await switchSalesRep(id, destId, { reason: 'Quick task assign' });
+        res = await switchSalesRep(id, destId, { reason: 'Quick task assign', source: 'tasks', isTask: true });
       } else {
-        await switchCoach(id, destId, { reason: 'Quick task assign' });
+        res = await switchCoach(id, destId, { reason: 'Quick task assign', source: 'tasks', isTask: true });
       }
-      toast.success(t('Member #{id} assigned successfully!', { id }));
+      if (res?.data?.pendingApproval) {
+        toast.success(t('Task assignment submitted for manager approval'));
+      } else {
+        toast.success(t('Member #{id} assigned successfully!', { id }));
+      }
       setQuickId('');
       setDestId('');
       showMembers(kind, personId);
@@ -611,11 +623,17 @@ export default function AssigningTasksPage() {
   };
 
   const canReceiveTasks = canUserReceiveTasks(user);
+  const canReviewTaskRequests = ['Owner', 'General Manager'].includes(user?.role);
 
   return (
     <Layout>
       <PageHeader walkthrough="assign-tasks-header" title={t('Tasks Management')}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {canReviewTaskRequests && (
+            <Btn size="sm" variant="secondary" onClick={() => navigate('/tasks/requests')}>
+              {t('Task Requests')}
+            </Btn>
+          )}
           <span data-walkthrough="assign-filter-link">
             <Btn variant="outline" size="sm" onClick={() => navigate('/tasks/filter')}>
               <Search size={14} aria-hidden /> {t('Filter & Bulk Actions')}
@@ -637,6 +655,19 @@ export default function AssigningTasksPage() {
       </PageHeader>
 
       <div className="page-wrap" data-walkthrough="assign-tasks-board" style={{ paddingTop: 20, paddingBottom: 40, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {needsApproval && (
+          <div style={{
+            padding: '12px 16px',
+            borderRadius: 10,
+            border: '1px solid var(--amber-bd)',
+            background: 'var(--amber-bg)',
+            color: 'var(--amber)',
+            fontSize: 13,
+            fontWeight: 600,
+          }}>
+            {t('Task assignments you create need Owner or General Manager approval before members are transferred.')}
+          </div>
+        )}
         {/* KPI Overview Bar */}
         {overviewStats && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>

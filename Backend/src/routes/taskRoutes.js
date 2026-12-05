@@ -7,10 +7,15 @@ const {
     getAssignedHistory,
     completeMemberTask,
 } = require("../controllers/taskController");
-const { protect } = require("../middleware/authMiddleware");
+const {
+    getTaskAssignmentRequests,
+    acceptRequest,
+    rejectRequest,
+} = require("../controllers/taskAssignmentRequestController");
+const { protect, authorizeRoles } = require("../middleware/authMiddleware");
 const { enforceSubscriptionStatus } = require("../middleware/tenantStatus");
 const { requireFeature } = require("../middleware/featureGating");
-const { allowRoles, allowAnyFeature } = require("../middleware/accessMiddleware");
+const { allowAnyFeature } = require("../middleware/accessMiddleware");
 const { autoInvalidate } = require("../utils/cacheInvalidator");
 const { locationScopeOptional } = require("../middleware/locationScope");
 
@@ -26,6 +31,8 @@ router.use(locationScopeOptional);
 // Regular Sales and Coaches are NOT authorized on these endpoints.
 // ============================================================================
 const assigningGuard = allowAnyFeature(["transfer", "coach_transfer"], "Sales Manager", "Head Coach", "Owner", "General Manager");
+const taskRequestGuard = allowAnyFeature(["transfer", "coach_transfer"], "Sales Manager", "Head Coach", "Owner", "General Manager");
+const taskReviewGuard = authorizeRoles("Owner", "General Manager");
 
 // History & list of tasks created by the manager
 router.get("/assigning/created", assigningGuard, getCreatedTasks);
@@ -33,6 +40,11 @@ router.get("/assigning/history", assigningGuard, getCreatedTasks);
 
 // Overview metrics of created assignments (progress, counts, completion rate)
 router.get("/assigning/overview", assigningGuard, getAssigningOverview);
+
+// Grant-based assigners propose tasks; Owner/GM accept or reject.
+router.get("/assignment-requests", taskRequestGuard, getTaskAssignmentRequests);
+router.post("/assignment-requests/:id/accept", taskReviewGuard, autoInvalidate(["members", "tasks"]), acceptRequest);
+router.post("/assignment-requests/:id/reject", taskReviewGuard, rejectRequest);
 
 // ============================================================================
 // 2. ASSIGNED PLAYER ROUTES (Player Type: Assigned)

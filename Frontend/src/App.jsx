@@ -35,6 +35,7 @@ import ForgotPassword from './pages/ForgotPassword';
 import Members        from './pages/Members';
 import Tasks          from './pages/Tasks';
 import AssigningTasksPage from './pages/tasks/AssigningTasksPage';
+import TaskAssignmentRequestsPage from './pages/tasks/TaskAssignmentRequestsPage';
 import AssignedTasksPage  from './pages/tasks/AssignedTasksPage';
 import TaskFilterPage     from './pages/tasks/TaskFilterPage';
 import TaskFilterResultsPage from './pages/tasks/TaskFilterResultsPage';
@@ -111,6 +112,7 @@ const PAGES = {
   Members,
   Tasks,
   AssigningTasksPage,
+  TaskAssignmentRequestsPage,
   TaskFilterPage,
   TaskFilterResultsPage,
   AssignedTasksPage,
