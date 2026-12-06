@@ -115,9 +115,9 @@ export const dismissAllAnnouncements = () =>
 // ── Members ───────────────────────────────────────────────────────────────────
 export const getAllMembers     = (params) => api.get('/members', { params });
 /** Debounced typeahead for GlobalSearch — never prefetch the full member book. */
-export const searchMembersQuick = (search, { signal } = {}) =>
+export const searchMembersQuick = (search, { signal, status } = {}) =>
   api.get('/members/all', {
-    params: { search, limit: 8, sortBy: 'createdAt', sortDir: -1 },
+    params: { search, limit: 8, sortBy: 'createdAt', sortDir: -1, ...(status ? { status } : {}) },
     signal,
     skipGlobalError: true,
   });

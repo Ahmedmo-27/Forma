@@ -89,11 +89,13 @@ export default function DropIns() {
       return undefined;
     }
     const controller = new AbortController();
-    searchMembersQuick(q, { signal: controller.signal })
+    // Guest mode looks up existing guest records so the drop-in is credited
+    // to that guest's assigned sales rep; member mode searches everyone.
+    searchMembersQuick(q, { signal: controller.signal, status: mode === 'guest' ? 'guest' : undefined })
       .then((res) => setMemberResults((res.data?.members ?? []).slice(0, 8)))
       .catch(() => {});
     return () => controller.abort();
-  }, [debouncedMember]);
+  }, [debouncedMember, mode]);
 
   const openGymResolved = useMemo(() => {
     if (!pricing || !branchId) return null;
@@ -136,7 +138,7 @@ export default function DropIns() {
       toast.error(t('Select a branch'));
       return;
     }
-    if (mode === 'guest' && !guestForm.guestName.trim()) {
+    if (mode === 'guest' && !member && !guestForm.guestName.trim()) {
       toast.error(t('Guest name is required'));
       return;
     }
@@ -152,7 +154,7 @@ export default function DropIns() {
         note: guestForm.note,
       };
       if (guestForm.amount !== '') payload.amount = Number(guestForm.amount);
-      if (mode === 'member') payload.memberId = member._id;
+      if (member) payload.memberId = member._id;
       else payload.guestName = guestForm.guestName.trim();
 
       await recordOpenGymDropIn(payload);
@@ -175,7 +177,7 @@ export default function DropIns() {
       toast.error(t('Drop-in is disabled for this class'));
       return;
     }
-    if (mode === 'guest' && !guestForm.guestName.trim()) {
+    if (mode === 'guest' && !member && !guestForm.guestName.trim()) {
       toast.error(t('Guest name is required'));
       return;
     }
@@ -191,7 +193,7 @@ export default function DropIns() {
         note: guestForm.note,
       };
       if (guestForm.amount !== '') payload.amount = Number(guestForm.amount);
-      if (mode === 'member') payload.memberId = member._id;
+      if (member) payload.memberId = member._id;
       else payload.guestName = guestForm.guestName.trim();
 
       await recordClassDropIn(payload);
@@ -264,21 +266,61 @@ export default function DropIns() {
               </div>
 
               <div style={{ display: 'flex', gap: 8 }}>
-                <Btn variant={mode === 'guest' ? 'blue' : 'outline'} size="xs" onClick={() => { setMode('guest'); setMember(null); }}>
+                <Btn variant={mode === 'guest' ? 'blue' : 'outline'} size="xs" onClick={() => { setMode('guest'); resetPerson(); }}>
                   {t('Guest')}
                 </Btn>
-                <Btn variant={mode === 'member' ? 'blue' : 'outline'} size="xs" onClick={() => setMode('member')}>
+                <Btn variant={mode === 'member' ? 'blue' : 'outline'} size="xs" onClick={() => { setMode('member'); resetPerson(); }}>
                   {t('Member')}
                 </Btn>
               </div>
 
               {mode === 'guest' ? (
-                <Input
-                  label={t('Guest name *')}
-                  value={guestForm.guestName}
-                  onChange={(e) => setGuestForm({ ...guestForm, guestName: e.target.value })}
-                  placeholder={t('Walk-in guest name')}
-                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <Input
+                    label={t('Guest name *')}
+                    value={guestForm.guestName}
+                    onChange={(e) => {
+                      setGuestForm({ ...guestForm, guestName: e.target.value });
+                      setMemberQuery(e.target.value);
+                      setMember(null);
+                    }}
+                    placeholder={t('Walk-in guest name')}
+                  />
+                  {member ? (
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>
+                      {t('Linked guest')}: {member.name}
+                      {member.assignedSales?.name && (
+                        <span style={{ color: 'var(--t3)', fontWeight: 500, marginInlineStart: 8 }}>
+                          {t('Credited to {name}', { name: member.assignedSales.name })}
+                        </span>
+                      )}
+                      <Btn variant="ghost" size="xs" style={{ marginInlineStart: 8 }} onClick={() => setMember(null)}>{t('Clear')}</Btn>
+                    </div>
+                  ) : (
+                    <>
+                      {memberResults.length > 0 && (
+                        <div style={{ fontSize: 12, color: 'var(--t3)' }}>
+                          {t('Existing guest? Pick them so the drop-in counts toward the target of their sales rep.')}
+                        </div>
+                      )}
+                      {memberResults.map((m) => (
+                        <button
+                          key={m._id}
+                          type="button"
+                          onClick={() => { setMember(m); setGuestForm({ ...guestForm, guestName: m.name || '' }); setMemberResults([]); }}
+                          style={{
+                            textAlign: 'start', padding: '8px 10px', borderRadius: 8,
+                            border: '1px solid var(--border)', background: 'var(--card)', cursor: 'pointer',
+                            fontSize: 13,
+                          }}
+                        >
+                          <strong>{m.name}</strong>
+                          <span style={{ color: 'var(--t3)', marginInlineStart: 8 }}>{m.systemId || m.phones || ''}</span>
+                        </button>
+                      ))}
+                    </>
+                  )}
+                </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <Input

@@ -213,6 +213,9 @@ const AR = {
   'Wednesday': 'الأربعاء',
   'Weekly rules that auto-fill the timetable': 'قواعد أسبوعية تملأ الجدول تلقائياً',
   'What this package includes': 'ما تشمله هذه الباقة',
+  'Linked guest': 'ضيف مرتبط',
+  'Credited to {name}': 'يُحتسب لـ {name}',
+  'Existing guest? Pick them so the drop-in counts toward the target of their sales rep.': 'ضيف مسجل؟ اختره ليُحتسب الدخول اليومي ضمن هدف مندوب المبيعات الخاص به.',
   'When': 'متى',
   'Which class is this member attending?': 'أي حصة يحضرها هذا العضو؟',
 };

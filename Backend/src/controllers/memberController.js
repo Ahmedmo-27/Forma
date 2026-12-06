@@ -591,9 +591,10 @@ const createMember = async (req, res) => {
         const phoneKey = conflict.phoneKey;
 
         const systemId = await generateSystemId();
-        // Sales creating a guest keeps the book on themselves; others fall back to the pool manager.
+        // Sales / Sales Manager creating a guest keeps the book (and target credit)
+        // on themselves; others fall back to the primary sales manager.
         const salesAssignee = await resolveSalesAssignee(
-            assignedSales || (req.user.role === "Sales" ? req.user.id : null)
+            assignedSales || (["Sales", "Sales Manager"].includes(req.user.role) ? req.user.id : null)
         );
         let coachAssigneeId = null;
         if (coachId) {

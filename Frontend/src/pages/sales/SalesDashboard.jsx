@@ -30,46 +30,22 @@ function getAssignedRepId(member) {
   return String(rep._id ?? rep.id ?? rep);
 }
 
-function refId(value) {
-  if (value == null) return null;
-  if (typeof value === 'object') return String(value._id ?? value.id ?? value);
-  return String(value);
-}
-
-/** Who sold the contract: salesManager, else book owner, else createdBy. */
-function subscriptionSellerId(sub, member) {
-  return refId(sub?.salesManager) || getAssignedRepId(member) || refId(sub?.createdBy);
-}
-
-function isCurrentMonth(date) {
-  if (!date) return false;
-  const dStr = toLocalDateString(date);
-  if (!dStr) return false;
-  return dStr.slice(0, 7) === toLocalDateString().slice(0, 7);
-}
-
-/** Derive per-rep counts/revenue from the members list (authoritative for the dashboard). */
-function buildRepStatsFromMembers(members, repId) {
-  const stats = { total: 0, active: 0, frozen: 0, expired: 0, guests: 0, monthlyRevenue: 0 };
+/**
+ * Per-rep book counts from the members list. Target revenue comes from the API
+ * (contracts + drop-ins, attributed server-side), never from this list.
+ */
+function buildRepBookFromMembers(members, repId) {
+  const stats = { total: 0, active: 0, frozen: 0, expired: 0, guests: 0 };
   const key = String(repId ?? '');
   if (!key) return stats;
 
   for (const member of members) {
-    if (getAssignedRepId(member) === key) {
-      stats.total += 1;
-      if (member.status === 'active') stats.active += 1;
-      else if (member.status === 'frozen') stats.frozen += 1;
-      else if (member.status === 'expired') stats.expired += 1;
-      else if (member.status === 'guest') stats.guests += 1;
-    }
-
-    for (const sub of member.subscriptions || []) {
-      if (subscriptionSellerId(sub, member) !== key) continue;
-      const saleDate = sub.startDate || sub.createdAt;
-      if (!isCurrentMonth(saleDate)) continue;
-      const price = contractNetRevenue(sub);
-      if (price > 0) stats.monthlyRevenue += price;
-    }
+    if (getAssignedRepId(member) !== key) continue;
+    stats.total += 1;
+    if (member.status === 'active') stats.active += 1;
+    else if (member.status === 'frozen') stats.frozen += 1;
+    else if (member.status === 'expired') stats.expired += 1;
+    else if (member.status === 'guest') stats.guests += 1;
   }
 
   return stats;
@@ -93,6 +69,8 @@ function normalizeRepStats(apiStats = {}) {
     expired: Number(apiStats.expired ?? 0) || 0,
     guests: Number(apiStats.guests ?? apiStats.guest ?? 0) || 0,
     monthlyRevenue: Number(apiStats.monthlyRevenue ?? 0) || 0,
+    contractRevenue: Number(apiStats.contractRevenue ?? 0) || 0,
+    dropInRevenue: Number(apiStats.dropInRevenue ?? 0) || 0,
   };
 }
 
@@ -294,9 +272,11 @@ export default function SalesDashboard() {
   const salesReps = team
     .filter((u) => u.role === 'Sales')
     .map((rep) => {
-      const fromMembers = buildRepStatsFromMembers(members, rep._id);
-      // Prefer member-derived stats when the members list loaded; otherwise API stats.
-      const stats = members.length > 0 ? fromMembers : normalizeRepStats(rep.stats);
+      const apiStats = normalizeRepStats(rep.stats);
+      // Book counts from the loaded members list; revenue (contracts + drop-ins) from the API.
+      const stats = members.length > 0
+        ? { ...apiStats, ...buildRepBookFromMembers(members, rep._id) }
+        : apiStats;
       const target = Number(rep.monthlyTarget ?? 0) || 0;
       const pct = target > 0
         ? Math.min(100, Math.round((stats.monthlyRevenue / target) * 100))

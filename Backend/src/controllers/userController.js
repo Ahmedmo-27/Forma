@@ -35,6 +35,15 @@ const {
 } = require("../utils/identityUniqueness");
 const { runWithTenant, runAsPlatform } = require("../context/tenantContext");
 const {
+    SELLER_ROLES,
+    subscriptionSellerId,
+    dropInSellerId,
+    dropInAmount,
+    loadAttributableDropIns,
+    buildRepStats,
+    buildTeamRevenue,
+} = require("../utils/salesCredit");
+const {
     getLockState,
     recordLoginFailure,
     clearLoginFailures,
@@ -606,19 +615,22 @@ const getSalesRevenue = async (req, res) => {
 
         const salesUserId = String(req.user.id);
         // Credit contracts this rep sold (salesManager/createdBy), including on others' books.
-        const members = await Member.find({
-            $or: [
-                { assignedSales: req.user.id },
-                { "subscriptions.salesManager": req.user.id },
-                { "subscriptions.createdBy": req.user.id },
-            ],
-            ...(req.locationFilter || {}),
-        })
-            .select("subscriptions status createdAt")
-            .populate("subscriptions.package", "name price duration")
-            .lean();
-
         const now = new Date();
+        const [members, dropIns] = await Promise.all([
+            Member.find({
+                $or: [
+                    { assignedSales: req.user.id },
+                    { "subscriptions.salesManager": req.user.id },
+                    { "subscriptions.createdBy": req.user.id },
+                ],
+                ...(req.locationFilter || {}),
+            })
+                // assignedSales is needed to attribute desk-assigned contracts.
+                .select("subscriptions status createdAt assignedSales")
+                .populate("subscriptions.package", "name price duration")
+                .lean(),
+            loadAttributableDropIns({ locationFilter: req.locationFilter || {}, sellerId: req.user.id }),
+        ]);
         const currentYear = now.getFullYear();
         const currentMonth = now.getMonth();
         const lastMonthDate = new Date(currentYear, currentMonth - 1, 1);
@@ -662,6 +674,27 @@ const getSalesRevenue = async (req, res) => {
             }
         });
 
+        // Drop-ins credited to this rep count toward the same target.
+        let currentMonthDropInRevenue = 0;
+        for (const dropIn of dropIns) {
+            if (dropInSellerId(dropIn) !== salesUserId) continue;
+            const amount = dropInAmount(dropIn);
+            if (!amount) continue;
+            totalRevenue += amount;
+            const key = monthKey(dropIn.createdAt);
+            if (monthlyMap[key]) {
+                monthlyMap[key].revenue += amount;
+                monthlyMap[key].salesCount += 1;
+            }
+            if (isInMonth(dropIn.createdAt, currentYear, currentMonth)) {
+                currentMonthRevenue += amount;
+                currentMonthDropInRevenue += amount;
+            }
+            if (isInMonth(dropIn.createdAt, lastMonthYear, lastMonth)) {
+                lastMonthRevenue += amount;
+            }
+        }
+
         const currency = req.tenant?.settings?.locale?.currency || "EGP";
         const timeZone = req.tenant?.settings?.locale?.timezone || "Africa/Cairo";
 
@@ -669,6 +702,7 @@ const getSalesRevenue = async (req, res) => {
             currency,
             currentMonth: monthKey(now, timeZone),
             currentMonthRevenue,
+            currentMonthDropInRevenue,
             lastMonthRevenue,
             totalRevenue,
             monthlyBreakdown: Object.values(monthlyMap),
@@ -858,74 +892,10 @@ const getUserById = async (req, res) => {
     }
 };
 
-const STATUS_STAT_KEYS = { active: "active", frozen: "frozen", expired: "expired", guest: "guests" };
-
-function refId(value) {
-    if (value == null) return null;
-    if (typeof value === "object") return String(value._id || value.id || value);
-    return String(value);
-}
-
-/**
- * Who sold the contract:
- * 1) explicit salesManager (package request / edited credit)
- * 2) current book owner (desk assigns often leave salesManager null)
- * 3) createdBy as last resort
- */
-function subscriptionSellerId(sub, member) {
-    return refId(sub?.salesManager) || refId(member?.assignedSales) || refId(sub?.createdBy) || null;
-}
-
-function buildRepStats(members, repId, now = new Date()) {
-    const stats = { total: 0, active: 0, frozen: 0, expired: 0, guests: 0, monthlyRevenue: 0 };
-    const repKey = String(repId);
-    const currentMonthKey = monthKey(now);
-
-    members.forEach((member) => {
-        const assignedId = refId(member.assignedSales);
-        if (assignedId === repKey) {
-            stats.total += 1;
-            const statKey = STATUS_STAT_KEYS[member.status];
-            if (statKey) stats[statKey] += 1;
-        }
-
-        // Revenue follows who sold the contract, not only who currently owns the book.
-        for (const sub of member.subscriptions || []) {
-            if (subscriptionSellerId(sub, member) !== repKey) continue;
-            const price = subscriptionSalePrice(sub);
-            if (!price) continue;
-            const saleDate = sub.startDate || sub.createdAt;
-            if (monthKey(saleDate) === currentMonthKey) {
-                stats.monthlyRevenue += price;
-            }
-        }
-    });
-
-    return stats;
-}
-
-/** Monthly revenue attributed to any of the given seller ids (Sales team + manager). */
-function buildTeamMonthlyRevenue(members, sellerIds, now = new Date()) {
-    const idSet = new Set((sellerIds || []).map((id) => String(id)));
-    if (!idSet.size) return 0;
-
-    let monthlyRevenue = 0;
-    const currentMonthKey = monthKey(now);
-
-    members.forEach((member) => {
-        for (const sub of member.subscriptions || []) {
-            const seller = subscriptionSellerId(sub, member);
-            if (!seller || !idSet.has(seller)) continue;
-            const price = subscriptionSalePrice(sub);
-            if (!price) continue;
-            const saleDate = sub.startDate || sub.createdAt;
-            if (monthKey(saleDate) === currentMonthKey) {
-                monthlyRevenue += price;
-            }
-        }
-    });
-
-    return monthlyRevenue;
+/** Drop-ins only need loading back to the start of the current month. */
+function dropInWindowStart(now = new Date()) {
+    // One extra day of slack covers the tenant-timezone month boundary.
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - 24 * 60 * 60 * 1000);
 }
 
 const getSalesTeam = async (req, res) => {
@@ -933,8 +903,9 @@ const getSalesTeam = async (req, res) => {
         const Member = require("../models/Member");
         require("../models/Package");
 
-        const [team, members] = await Promise.all([
-            User.find({ role: { $in: ["Sales", "Sales Manager"] } })
+        const now = new Date();
+        const [team, members, dropIns] = await Promise.all([
+            User.find({ role: { $in: SELLER_ROLES } })
                 .select("name email role monthlyTarget abilities createdAt allowedLocationIds canAccessAllLocations")
                 .sort({ name: 1 })
                 .lean(),
@@ -942,17 +913,17 @@ const getSalesTeam = async (req, res) => {
                 .select("assignedSales status subscriptions createdAt")
                 .populate("subscriptions.package", "name price duration")
                 .lean(),
+            loadAttributableDropIns({ from: dropInWindowStart(now), locationFilter: req.locationFilter || {} }),
         ]);
 
-        const now = new Date();
         const salesRepIds = team.filter((u) => u.role === "Sales").map((u) => u._id);
         const teamWithStats = team
             .map((user) => {
-                const stats = buildRepStats(members, user._id, now);
+                const stats = buildRepStats(members, user._id, now, dropIns);
                 // Sales Manager team target progress = whole team revenue (all Sales + this manager).
                 if (user.role === "Sales Manager") {
                     const sellerIds = salesRepIds.concat(user._id);
-                    stats.monthlyRevenue = buildTeamMonthlyRevenue(members, sellerIds, now);
+                    Object.assign(stats, buildTeamRevenue(members, sellerIds, now, dropIns));
                 }
                 return {
                     user,
@@ -984,31 +955,44 @@ const getSalesProfile = async (req, res) => {
             return res.status(404).json({ message: "User not found" });
         }
 
-        if (!["Sales", "Sales Manager"].includes(user.role)) {
+        if (!SELLER_ROLES.includes(user.role)) {
             return res.status(400).json({ message: "Profile is only available for sales team members" });
         }
 
-        const members = await Member.find({
-            assignedSales: user._id,
-            ...(req.locationFilter || {}),
-        })
-            .select("systemId memberId name phones photo status isMember subscriptions assignedSales source createdAt")
-            .populate("subscriptions.package", "name price duration activityType");
+        const now = new Date();
+        const locationFilter = req.locationFilter || {};
+        const isManager = user.role === "Sales Manager";
+        const salesRepsPromise = isManager
+            ? User.find({ role: "Sales" }).select("_id").lean()
+            : Promise.resolve([]);
 
-        const stats = buildRepStats(members, user._id);
+        // Book = members assigned to this person. Revenue also needs contracts this
+        // person sold on other reps' books (and, for a manager, the whole team's sales).
+        const [members, revenueMembers, dropIns, salesReps] = await Promise.all([
+            Member.find({ assignedSales: user._id, ...locationFilter })
+                .select("systemId memberId name phones photo status isMember subscriptions assignedSales source createdAt")
+                .populate("subscriptions.package", "name price duration activityType"),
+            Member.find(isManager ? { ...locationFilter } : {
+                $or: [
+                    { assignedSales: user._id },
+                    { "subscriptions.salesManager": user._id },
+                    { "subscriptions.createdBy": user._id },
+                ],
+                ...locationFilter,
+            })
+                .select("assignedSales status subscriptions")
+                .populate("subscriptions.package", "name price duration")
+                .lean(),
+            loadAttributableDropIns({ from: dropInWindowStart(now), locationFilter }),
+            salesRepsPromise,
+        ]);
 
-        // Sales Manager target progress = whole team revenue (all Sales + this manager).
-        if (user.role === "Sales Manager") {
-            const [salesReps, allMembers] = await Promise.all([
-                User.find({ role: "Sales" }).select("_id").lean(),
-                Member.find({ ...(req.locationFilter || {}) })
-                    .select("assignedSales subscriptions")
-                    .populate("subscriptions.package", "name price duration")
-                    .lean(),
-            ]);
-            const sellerIds = salesReps.map((rep) => rep._id).concat(user._id);
-            stats.monthlyRevenue = buildTeamMonthlyRevenue(allMembers, sellerIds);
-        }
+        // Book counts come from this person's own book; revenue from everything they sold.
+        const stats = buildRepStats(members.map((m) => m.toObject()), user._id, now, []);
+        const sold = isManager
+            ? buildTeamRevenue(revenueMembers, salesReps.map((rep) => rep._id).concat(user._id), now, dropIns)
+            : buildTeamRevenue(revenueMembers, [user._id], now, dropIns);
+        Object.assign(stats, sold);
 
         res.json({
             user: formatUserResponse(user),

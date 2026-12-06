@@ -71,6 +71,13 @@ const dropInSchema = new mongoose.Schema(
             ref: "User",
             required: true,
         },
+        // Sales / Sales Manager credited toward their monthly target.
+        // The seller who recorded it, else the member's / guest's assigned rep.
+        soldBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null,
+        },
     },
     { timestamps: true }
 );
@@ -79,6 +86,7 @@ dropInSchema.plugin(tenantPlugin);
 dropInSchema.index({ tenantId: 1, createdAt: -1 });
 dropInSchema.index({ tenantId: 1, kind: 1, locationId: 1, createdAt: -1 });
 dropInSchema.index({ tenantId: 1, memberId: 1, createdAt: -1 });
+dropInSchema.index({ tenantId: 1, soldBy: 1, createdAt: -1 });
 
 module.exports = mongoose.models.DropIn || mongoose.model("DropIn", dropInSchema);
 module.exports.PAYMENT_METHODS = PAYMENT_METHODS;

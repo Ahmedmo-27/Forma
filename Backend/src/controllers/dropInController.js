@@ -17,6 +17,7 @@ const {
 const { publishLive } = require("../utils/liveEvents");
 const { findMemberByIdentifier } = require("../utils/memberLookup");
 const { cairoDayBounds } = require("../utils/revenueUtils");
+const { resolveDropInSoldBy } = require("../utils/salesCredit");
 
 async function loadTenantForDropIns(tenantId) {
     return Tenant.findById(tenantId)
@@ -232,6 +233,7 @@ const recordOpenGymDropIn = async (req, res) => {
             paymentMethod: paymentMethodOrDefault(req.body.paymentMethod),
             note: String(req.body.note || "").trim().slice(0, 300),
             createdBy: req.user.id,
+            soldBy: resolveDropInSoldBy(req.user, member),
         });
 
         if (member) {
@@ -320,6 +322,7 @@ const recordClassDropIn = async (req, res) => {
             paymentMethod: paymentMethodOrDefault(req.body.paymentMethod),
             note: String(req.body.note || "").trim().slice(0, 300),
             createdBy: req.user.id,
+            soldBy: resolveDropInSoldBy(req.user, member),
         });
 
         session.attendees.push({
@@ -375,6 +378,7 @@ const listDropIns = async (req, res) => {
             .populate("locationId", "name locationId")
             .populate("classId", "name")
             .populate("createdBy", "name")
+            .populate("soldBy", "name role")
             .sort({ createdAt: -1 })
             .limit(Math.min(200, Number(req.query.limit) || 50));
 
