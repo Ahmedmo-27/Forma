@@ -13,6 +13,7 @@ import MemberRestrictionControls, { canManageMemberRestrictions } from '../../co
 import { memberStatusBadge, isMemberSuspended, checkInRestrictionMessage } from '../../lib/memberRestriction';
 import ProfilePhotoUpload from '../../components/ProfilePhotoUpload';
 import MemberQrButton from '../../components/MemberQrButton';
+import MemberPortalAccessButton from '../../components/MemberPortalAccessButton';
 import CheckInTypeModal from '../../components/CheckInTypeModal';
 import { isCheckInTypeRequired } from '../../lib/checkInType';
 import { formatSystemId } from '../../lib/systemId';
@@ -206,6 +207,9 @@ export default function MemberProfile() {
       >
         <div className="member-profile-actions" data-walkthrough="member-actions" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           {canSendQr && <MemberQrButton member={member} onSent={fetchProfile} />}
+          {canSendQr && ['Receptionist', 'Owner', 'General Manager', 'Sales', 'Sales Manager'].includes(user?.role) && (
+            <MemberPortalAccessButton member={member} />
+          )}
           {member && canUseCheckIn && ['Receptionist', 'Owner', 'Sales Manager'].includes(user?.role) && (
             <Btn variant={canCheckIn ? 'success' : 'outline'} size="sm"
               onClick={() => handleCheckIn()} disabled={checkingIn || !canCheckIn}

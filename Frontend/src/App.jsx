@@ -32,6 +32,8 @@ const RedirectToApp = lazy(() => import('./marketing/RedirectToApp'));
 import Login          from './pages/Login';
 import SetupPassword  from './pages/SetupPassword';
 import ForgotPassword from './pages/ForgotPassword';
+import MemberLogin    from './pages/memberPortal/MemberLogin';
+import MemberPortal   from './pages/memberPortal/MemberPortal';
 import Members        from './pages/Members';
 import Tasks          from './pages/Tasks';
 import AssigningTasksPage from './pages/tasks/AssigningTasksPage';
@@ -323,6 +325,10 @@ export default function App() {
           <Route path="/login" element={authElement(<Login />)} />
           <Route path="/auth/setup-password" element={authElement(<SetupPassword />)} />
           <Route path="/auth/forgot-password" element={authElement(<ForgotPassword />)} />
+
+          {/* Member portal — gym members sign in with "<gym>.<memberId>" */}
+          <Route path="/member/login" element={authElement(<MemberLogin />)} />
+          <Route path="/member" element={authElement(<MemberPortal />)} />
 
           {/* Marketing: www only — gated when under development (super admin preview) */}
           {marketing ? (
