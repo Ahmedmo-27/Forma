@@ -462,7 +462,7 @@ function DrawerItem({ item, active, onNavigate }) {
 
 // ── Main layout ───────────────────────────────────────────────────────────────
 export default function Layout({ children }) {
-  const { user, signOut, refreshUser } = useAuth();
+  const { user, signOut, refreshUser, adoptSessionResponse } = useAuth();
   const { tenant, branding, hasFeature, showOutOfPlanFeatures } = useTenant();
   const { version: locationVersion } = useLocationScope();
   const { t, isRtl } = useI18n();
@@ -964,7 +964,9 @@ export default function Layout({ children }) {
                     payload.currentPassword = profileForm.currentPassword;
                     payload.newPassword = profileForm.newPassword;
                   }
-                  await updateMyProfile(payload);
+                  const res = await updateMyProfile(payload);
+                  // A password change returns a fresh session (old one is revoked).
+                  if (payload.newPassword && res?.data?.user?.tenantId) adoptSessionResponse?.(res.data);
                   refreshUser?.();
                   toast.success(t('Profile updated successfully'));
                   setEditProfile(false);

@@ -32,6 +32,7 @@ const RedirectToApp = lazy(() => import('./marketing/RedirectToApp'));
 import Login          from './pages/Login';
 import SetupPassword  from './pages/SetupPassword';
 import ForgotPassword from './pages/ForgotPassword';
+import ChangePasswordRequired from './pages/ChangePasswordRequired';
 import MemberLogin    from './pages/memberPortal/MemberLogin';
 import MemberPortal   from './pages/memberPortal/MemberPortal';
 import Members        from './pages/Members';
@@ -181,6 +182,8 @@ const PAGES = {
 function PrivateRoute({ children, roles, feature, access }) {
   const { user } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
+  // A manager set this password: the person must pick their own before using the app.
+  if (user.mustChangePassword && !user.isImpersonation) return <ChangePasswordRequired />;
   if (!canEnterRoute(user, { roles, access })) return <Navigate to="/" replace />;
   if (feature) {
     return <FeatureGate feature={feature}>{children}</FeatureGate>;

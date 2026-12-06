@@ -188,7 +188,7 @@ const AR = {
   'Password must include at least one special character': 'يجب أن تتضمن كلمة المرور رمزًا خاصًا واحدًا على الأقل',
   'Password must not exceed 200 characters': 'يجب ألا تتجاوز كلمة المرور 200 حرف',
   'Failed to reset password': 'تعذر إعادة تعيين كلمة المرور',
-  'Set a new password for {name}. Current sessions are signed out, and they will need this password to sign in again.': 'عيّن كلمة مرور جديدة لـ {name}. سيتم تسجيل خروجه من الجلسات الحالية وسيحتاج إلى كلمة المرور هذه لتسجيل الدخول مجددًا.',
+  'Set a temporary password for {name}. They are signed out everywhere, and after signing in with it they must choose their own.': 'عيّن كلمة مرور مؤقتة لـ {name}. سيتم تسجيل خروجه من جميع الأجهزة، وبعد تسجيل الدخول بها سيُطلب منه اختيار كلمة مرور خاصة به.',
 
   // Sales requests
   'Failed to load pending requests.': 'تعذر تحميل الطلبات المعلّقة.',

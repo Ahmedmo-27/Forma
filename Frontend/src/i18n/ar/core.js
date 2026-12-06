@@ -7,7 +7,12 @@ const AR = {
 
   // ── Set / reset password ────────────────────────────────────────────────
   'Set password': 'تعيين كلمة المرور',
-  'This setup link is missing a token. Ask your platform operator for a new invite.': 'رابط الإعداد هذا يفتقد إلى الرمز. اطلب دعوة جديدة من مشغّل المنصة.',
+  'This link is missing its code. Ask your manager to resend your invite, or use Forgot password on the sign-in page.': 'هذا الرابط ينقصه الرمز. اطلب من مديرك إعادة إرسال الدعوة، أو استخدم «نسيت كلمة المرور» في صفحة تسجيل الدخول.',
+  'Choose a new password': 'اختر كلمة مرور جديدة',
+  'Enter the password your manager gave you.': 'أدخل كلمة المرور التي أعطاك إياها مديرك.',
+  'Choose a password different from the one your manager gave you.': 'اختر كلمة مرور مختلفة عن التي أعطاك إياها مديرك.',
+  'Your manager set a temporary password for {name}. Choose your own to continue.': 'عيّن مديرك كلمة مرور مؤقتة لـ {name}. اختر كلمة مرور خاصة بك للمتابعة.',
+  'Temporary password': 'كلمة المرور المؤقتة',
   'Password must be at least 8 characters.': 'يجب ألا تقل كلمة المرور عن 8 أحرف.',
   'Password must be at least 8 characters': 'يجب ألا تقل كلمة المرور عن 8 أحرف',
   'At least 8 characters, with uppercase, lowercase, a number, and a special character': '8 أحرف على الأقل، مع حرف كبير وصغير ورقم ورمز خاص',

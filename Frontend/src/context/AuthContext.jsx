@@ -164,6 +164,12 @@ export function AuthProvider({ children }) {
     setLoggingOut(false);
   }, [user?.isImpersonation]);
 
+  // Adopt a fresh session returned by an endpoint (e.g. after changing password).
+  const adoptSessionResponse = useCallback((data) => {
+    if (!data?.user) return null;
+    return adoptSession(data, setUser, setChecked, sessionEpoch);
+  }, []);
+
   const refreshUser = useCallback(() => {
     api.get('/users/me', { skipGlobalError: true })
       .then(res => {
@@ -205,6 +211,7 @@ export function AuthProvider({ children }) {
       signIn,
       signOut,
       refreshUser,
+      adoptSessionResponse,
       loggingOut,
       tenantSelection,
       completeTenantSelection,

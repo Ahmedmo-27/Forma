@@ -28,6 +28,8 @@ export const checkUsernameAvailable = (username) =>
     skipGlobalError: true,
   });
 export const resetUserPassword = (id, newPassword) => api.patch(`/users/${id}/reset-password`, { newPassword });
+export const changeMyPassword = (currentPassword, newPassword) =>
+  api.post('/users/me/password', { currentPassword, newPassword }, { skipGlobalError: true });
 export const resendStaffInvite = (id) => api.post(`/users/${id}/resend-invite`);
 export const lockStaffUser = (id, reason) =>
   api.patch(`/users/${id}/lock`, reason ? { reason } : {});

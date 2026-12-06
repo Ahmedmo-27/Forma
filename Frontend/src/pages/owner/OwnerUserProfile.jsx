@@ -485,7 +485,7 @@ export default function OwnerUserProfile() {
         </>}
       >
         <p style={{ fontSize: 13, color: 'var(--t3)', marginBottom: 16, lineHeight: 1.6 }}>
-          {t('Set a new password for {name}. Current sessions are signed out, and they will need this password to sign in again.', { name: profile?.user?.name ?? '' })}
+          {t('Set a temporary password for {name}. They are signed out everywhere, and after signing in with it they must choose their own.', { name: profile?.user?.name ?? '' })}
         </p>
         <PasswordInput
           label={t('New Password')}

@@ -588,7 +588,7 @@ export default function SalesPersonProfile() {
         </>}
       >
         <p style={{ fontSize: 13, color: 'var(--t3)', marginBottom: 16, lineHeight: 1.6 }}>
-          {nameParts(t('Set a new password for {name}. Current sessions are signed out, and they will need this password to sign in again.', { name: NAME_MARK }), data?.user?.name)}
+          {nameParts(t('Set a temporary password for {name}. They are signed out everywhere, and after signing in with it they must choose their own.', { name: NAME_MARK }), data?.user?.name)}
         </p>
         <PasswordInput
           label={t('New Password')}

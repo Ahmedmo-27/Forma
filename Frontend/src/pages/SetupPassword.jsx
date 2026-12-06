@@ -7,7 +7,7 @@ import { Spinner } from '../components/ui';
 import { useI18n } from '../i18n/useI18n';
 import { getPasswordStrengthError, PASSWORD_REQUIREMENTS_HINT } from '../lib/validation';
 
-function AuthPasswordField({ label, value, onChange, placeholder, autoComplete }) {
+export function AuthPasswordField({ label, value, onChange, placeholder, autoComplete }) {
   const { t } = useI18n();
   const [visible, setVisible] = useState(false);
   return (
@@ -50,7 +50,7 @@ export default function SetupPassword() {
   const handleSubmit = async (ev) => {
     ev.preventDefault();
     if (!token) {
-      setError(t('This setup link is missing a token. Ask your platform operator for a new invite.'));
+      setError(t('This link is missing its code. Ask your manager to resend your invite, or use Forgot password on the sign-in page.'));
       return;
     }
     const passwordError = getPasswordStrengthError(password, t);
@@ -160,7 +160,7 @@ const toggleStyle = {
   justifyContent: 'center',
   padding: 0,
 };
-function buttonStyle(loading) {
+export function buttonStyle(loading) {
   return {
     height: 46,
     border: 'none',
