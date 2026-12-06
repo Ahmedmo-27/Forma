@@ -316,7 +316,7 @@ function TabNavBar({ items, pathname }) {
     const el = scrollRef.current;
     if (!el) return undefined;
     const active = el.querySelector('[data-nav-active="true"]');
-    if (active) {
+    if (active && typeof active.scrollIntoView === 'function') {
       active.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
       const timer = window.setTimeout(updateOverflow, 360);
       return () => window.clearTimeout(timer);

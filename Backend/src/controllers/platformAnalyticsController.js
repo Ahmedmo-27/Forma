@@ -155,35 +155,52 @@ async function getCostInsights(req, res) {
                 .select("name slug billing limitOverrides planId");
 
             const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+            const tenantIds = tenants.map((t) => t._id);
 
-            const consumers = await Promise.all(
-                tenants.map(async (t) => {
-                    const storageBytes = await getTenantStorageBytes(t._id);
-                    const whatsappMonthly = await AuditLog.countDocuments({
-                        tenantId: t._id,
-                        action: { $in: WHATSAPP_AUDIT_ACTIONS },
-                        createdAt: { $gte: monthStart },
-                    });
-
-                    const isLifetime = t.billing?.cycle === "lifetime";
-                    const storageGb = storageBytes / (1024 * 1024 * 1024);
-                    const storageLimitGb = resolveFairUseLimits(t, t.planId).storageGb;
-                    const isStorageOverCap = storageLimitGb ? storageGb > storageLimitGb : false;
-
-                    return {
-                        id: t._id,
-                        name: t.name,
-                        slug: t.slug,
-                        cycle: t.billing?.cycle || "monthly",
-                        storageBytes,
-                        storageMb: Math.round((storageBytes / (1024 * 1024)) * 100) / 100,
-                        storageLimitGb,
-                        whatsappMonthly,
-                        isLifetime,
-                        isStorageOverCap,
-                    };
-                })
+            // One aggregation for WhatsApp usage instead of per-tenant countDocuments (N+1).
+            const whatsappRows = tenantIds.length
+                ? await AuditLog.aggregate([
+                    {
+                        $match: {
+                            tenantId: { $in: tenantIds },
+                            action: { $in: WHATSAPP_AUDIT_ACTIONS },
+                            createdAt: { $gte: monthStart },
+                        },
+                    },
+                    { $group: { _id: "$tenantId", n: { $sum: 1 } } },
+                ])
+                : [];
+            const whatsappByTenant = new Map(
+                whatsappRows.map((row) => [String(row._id), row.n || 0])
             );
+
+            // Storage is prefix-scoped in object storage, so measure tenants in parallel.
+            const storageEntries = await Promise.all(
+                tenants.map(async (t) => [String(t._id), await getTenantStorageBytes(t._id)])
+            );
+            const storageByTenant = new Map(storageEntries);
+
+            const consumers = tenants.map((t) => {
+                const storageBytes = storageByTenant.get(String(t._id)) || 0;
+                const whatsappMonthly = whatsappByTenant.get(String(t._id)) || 0;
+                const isLifetime = t.billing?.cycle === "lifetime";
+                const storageGb = storageBytes / (1024 * 1024 * 1024);
+                const storageLimitGb = resolveFairUseLimits(t, t.planId).storageGb;
+                const isStorageOverCap = storageLimitGb ? storageGb > storageLimitGb : false;
+
+                return {
+                    id: t._id,
+                    name: t.name,
+                    slug: t.slug,
+                    cycle: t.billing?.cycle || "monthly",
+                    storageBytes,
+                    storageMb: Math.round((storageBytes / (1024 * 1024)) * 100) / 100,
+                    storageLimitGb,
+                    whatsappMonthly,
+                    isLifetime,
+                    isStorageOverCap,
+                };
+            });
 
             // Sort top consumers
             const topStorage = [...consumers].sort((a, b) => b.storageBytes - a.storageBytes).slice(0, 10);

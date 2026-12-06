@@ -53,7 +53,8 @@ export default function PaymentPlanSettlementModal({
   const { t } = useI18n();
   const { fmtNumber, fmtDate } = useFormat();
   const { currency = 'EGP' } = useTenant() || {};
-  const money = (n) => `${currency} ${fmtNumber(n)}`;
+  // useFormat never exported `money`; keep a local helper so render never calls undefined.
+  const money = (n) => `${currency} ${typeof fmtNumber === 'function' ? fmtNumber(n) : Number(n || 0)}`;
   const plan = subscription?.paymentPlan;
   const mode = plan?.mode;
   const isInstallments = mode === 'installments';

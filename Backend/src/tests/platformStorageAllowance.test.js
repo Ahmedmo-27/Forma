@@ -72,7 +72,10 @@ describe("Platform Storage Capacity Allowance & Telemetry", () => {
             return 20 * 1024 * 1024 * 1024;
         });
 
-        vi.spyOn(AuditLog, "countDocuments").mockResolvedValue(50);
+        vi.spyOn(AuditLog, "aggregate").mockResolvedValue([
+            { _id: standardTenantId, n: 50 },
+            { _id: lifetimeTenantId, n: 50 },
+        ]);
 
         let responsePayload = null;
         let statusCode = 200;

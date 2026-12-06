@@ -38,7 +38,9 @@ export function focusFirstInvalidField(fieldErrors = {}) {
       document.querySelector(`input[name*="${key}"]`);
     if (el && typeof el.focus === "function") {
       el.focus();
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (typeof el.scrollIntoView === "function") {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
       break;
     }
   }

@@ -188,7 +188,9 @@ export const Select = forwardRef(function Select(
   useEffect(() => {
     if (!isOpen || !listRef.current) return;
     const active = listRef.current.querySelector('[data-highlighted="true"]');
-    active?.scrollIntoView({ block: "nearest" });
+    if (active && typeof active.scrollIntoView === "function") {
+      active.scrollIntoView({ block: "nearest" });
+    }
   }, [isOpen, highlightedIndex, filteredOptions]);
 
   const commit = (nextValue) => {
