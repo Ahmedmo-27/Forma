@@ -84,7 +84,7 @@ router.use(locationScopeOptional);
 
 // ── Routes ────────────────────────────────────────────────────────────────────
 
-router.post("/", allowRoles("members", "Receptionist", "Owner", "General Manager", "Sales Manager", "Sales"), enforceMemberLimit, validate(createMemberSchema), autoInvalidate(["members", "revenue", "contracts"]), createMember);
+router.post("/", allowAnyFeature(["members", "sales_members"], "Receptionist", "Owner", "General Manager", "Sales Manager", "Sales"), enforceMemberLimit, validate(createMemberSchema), autoInvalidate(["members", "revenue", "contracts"]), createMember);
 router.post("/bulk-import", allowRoles("import_members", "Owner", "General Manager", "Accountant"), requireFeature("excel_import"), enforceMemberLimit, uploadSpreadsheet, bulkImportMembers);
 router.get("/bulk-import/:jobId", allowRoles("import_members", "Owner", "General Manager", "Accountant"), requireFeature("excel_import"), getMemberImportJob);
 

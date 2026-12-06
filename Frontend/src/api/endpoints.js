@@ -16,7 +16,7 @@ export const setupPassword = (token, password) =>
 export const forgotPassword = (email) =>
   api.post('/users/forgot-password', { email }, { skipGlobalError: true });
 
-export const getSalesUsers   = () => api.get('/users/sales');
+export const getSalesUsers   = (config = {}) => api.get('/users/sales', config);
 export const getReceptionists = () => api.get('/users/receptionists');
 export const getSalesTeam    = () => api.get('/users/team');
 export const getSalesProfile = (id) => api.get(`/users/team/${id}`);
@@ -60,7 +60,7 @@ export const getSalesMySubscriptions = (params = {}) =>
   api.get('/users/my-subscriptions', { params });
 
 // ── Coach ─────────────────────────────────────────────────────────────────────
-export const getCoachTeam    = () => api.get('/users/coach-team');
+export const getCoachTeam    = (config = {}) => api.get('/users/coach-team', config);
 export const getCoachProfile = (id) => api.get(`/users/coach-team/${id}`);
 export const getMyCoachStats = () => api.get('/users/my-coach-stats');
 export const updateCoachRepAbilities = (id, abilities) =>

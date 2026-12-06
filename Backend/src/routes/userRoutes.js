@@ -43,7 +43,7 @@ const {
     updateUserAreaAccess,
 } = require("../controllers/accessController");
 const { protect, authorizeRoles } = require("../middleware/authMiddleware");
-const { allowRoles } = require("../middleware/accessMiddleware");
+const { allowRoles, allowAnyFeature } = require("../middleware/accessMiddleware");
 const loginLimiter = require("../middleware/loginLimiter");
 const { forgotPasswordLimiter, setupPasswordLimiter } = loginLimiter;
 const validate = require("../middleware/validate");
@@ -90,12 +90,12 @@ router.get("/sales-manager/revenue", allowRoles("reports", "Sales Manager", "Own
 router.get("/sales-manager/subscriptions", allowRoles("reports", "Sales Manager", "Owner", "Accountant"), requireFeature("accounting"), cacheResponse({ ttlSeconds: 120, tags: ["revenue", "contracts"] }), getSubscriptionsByDate);
 router.get("/my-subscriptions", allowRoles("sales_dashboard", "Sales"), requireFeature("sales_crm"), cacheResponse({ ttlSeconds: 60, scope: "user", tags: ["revenue"] }), getSalesMySubscriptions);
 router.get("/sales-reps", allowRoles("sales_team", "Sales Manager", "Owner"), requireFeature("sales_crm"), cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getSalesReps);
-router.get("/sales", allowRoles("sales_team", "Sales Manager", "Owner", "Accountant", "Receptionist", "Sales", "General Manager", "Head Coach"), cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getSalesUsers);
+router.get("/sales", allowAnyFeature(["sales_team", "members", "sales_members", "member_profile", "reports", "contracts"], "Sales Manager", "Owner", "Accountant", "Receptionist", "Sales", "General Manager", "Head Coach"), cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getSalesUsers);
 router.get("/receptionists", cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getReceptionists);
 router.get("/team", allowRoles("sales_team", "Sales Manager", "Owner", "Accountant"), requireFeature("sales_crm"), cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getSalesTeam);
 router.get("/team/:id", allowRoles("sales_team", "Sales Manager", "Owner", "Accountant"), requireFeature("sales_crm"), cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getSalesProfile);
 router.get("/my-coach-stats", allowRoles("coach_dashboard", "Coach", "Head Coach"), requireFeature("coaching"), cacheResponse({ ttlSeconds: 60, scope: "user", tags: ["users", "members"] }), getMyCoachStats);
-router.get("/coach-team", allowRoles("coach_team", "Head Coach", "Owner", "Sales Manager", "Receptionist", "Sales", "Accountant", "General Manager"), requireFeature("coaching"), cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getCoachTeam);
+router.get("/coach-team", allowAnyFeature(["coach_team", "members", "sales_members", "member_profile", "reports", "check_in"], "Head Coach", "Owner", "Sales Manager", "Receptionist", "Sales", "Accountant", "General Manager"), requireFeature("coaching"), cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getCoachTeam);
 router.get("/coach-team/:id", allowRoles("coach_team", "Head Coach", "Owner"), requireFeature("coaching"), cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getCoachProfile);
 router.post("/staff", allowRoles("staff", "Sales Manager", "Owner", "General Manager", "Head Coach"), requireFeature("staff_management"), enforceStaffLimit, validate(createStaffSchema), autoInvalidate(["users"]), createStaffUser);
 router.patch("/:id/target", protect, allowRoles("targets", "Sales Manager", "Owner", "General Manager", "Accountant"), requireFeature("accounting"), autoInvalidate(["users", "revenue"]), updateSalesRepTarget);

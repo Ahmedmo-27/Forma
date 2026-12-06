@@ -117,11 +117,11 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
   // Load sales users and coaches when modal opens
   useEffect(() => {
     if (!open) return;
-    const salesPromise = getSalesUsers().then((sRes) => {
+    const salesPromise = getSalesUsers({ skipGlobalError: true }).then((sRes) => {
       setSales(sRes.data.salesUsers ?? []);
     });
     const coachPromise = coachingEnabled
-      ? getCoachTeam().then((cRes) => {
+      ? getCoachTeam({ skipGlobalError: true }).then((cRes) => {
           setCoaches(cRes.data.coaches ?? cRes.data.team ?? []);
         })
       : Promise.resolve(setCoaches([]));
@@ -206,7 +206,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
       } else if (e.normalized?.code === 'VALIDATION_FAILED' && e.normalized.fieldErrors) {
         setErrors(mapFieldErrors(e.normalized.fieldErrors));
         focusFirstInvalidField(e.normalized.fieldErrors);
-      } else if (e.normalized?.status !== 403 && e.normalized?.status !== 429) {
+      } else if (e.normalized?.status !== 429) {
         toast.error(e.normalized?.message || data.message || t('Failed to add member.'));
       }
     } finally {
