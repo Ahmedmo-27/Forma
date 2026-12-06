@@ -19,8 +19,12 @@ export default function useHardwareScanner({ onScan, enabled = true }) {
     if (!enabled) return;
 
     const handleKeyDown = (e) => {
+      // Some synthetic / IME / autofill keydowns omit `key` (FORMA-WEB-G / FORMA-WEB-F).
+      const key = typeof e.key === 'string' ? e.key : '';
+      if (!key) return;
+
       // Ignore modifier keys
-      if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) {
+      if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(key)) {
         return;
       }
 
@@ -36,7 +40,7 @@ export default function useHardwareScanner({ onScan, enabled = true }) {
       }
 
       // Enter key indicates end of hardware scanner payload
-      if (e.key === 'Enter') {
+      if (key === 'Enter') {
         const chars = state.buffer.join('').trim();
         const count = state.buffer.length;
 
@@ -73,8 +77,8 @@ export default function useHardwareScanner({ onScan, enabled = true }) {
       }
 
       // Collect single printable characters
-      if (e.key.length === 1) {
-        state.buffer.push(e.key);
+      if (key.length === 1) {
+        state.buffer.push(key);
         state.timestamps.push(now);
       }
     };
