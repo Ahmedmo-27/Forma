@@ -74,7 +74,8 @@ export default function SalesPersonProfile() {
   const [searchParams] = useSearchParams();
   const profileTab = searchParams.get('tab');
   const { user: currentUser } = useAuth();
-  const isManager = ['Sales Manager', 'Owner'].includes(currentUser?.role);
+  const isManager = ['Sales Manager', 'Owner', 'General Manager'].includes(currentUser?.role);
+  const canEditTarget = ['Sales Manager', 'Owner', 'General Manager'].includes(currentUser?.role);
 
   const [data,    setData]    = useState(null);
   const [loading, setLoading] = useState(true);
@@ -136,8 +137,11 @@ export default function SalesPersonProfile() {
   const stats      = data?.stats;
   const members    = data?.members ?? [];
   const isSalesRep = user?.role === 'Sales';
+  const isSalesManagerProfile = user?.role === 'Sales Manager';
   const isReceptionist = user?.role === 'Receptionist';
   const showAccessTab = isManager && (isSalesRep || isReceptionist);
+  const showTargetEditor = canEditTarget && (isSalesRep || isSalesManagerProfile);
+  const targetLabel = isSalesManagerProfile ? t('Team Target') : t('Monthly Target');
 
   const filtered = filter === 'all' ? members : members.filter(m => m.status === filter);
 
@@ -305,23 +309,23 @@ export default function SalesPersonProfile() {
                 ))}
               </div>
 
-              {/* Monthly target */}
+              {/* Monthly / team target */}
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--t4)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{t('Monthly Target')}</span>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--t4)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{targetLabel}</span>
                   {pct !== null && (
                     <span dir="ltr" style={{ fontSize: 12, fontWeight: 700, color: pct >= 100 ? 'var(--green)' : 'var(--t2)', unicodeBidi: 'isolate' }}>
                       EGP {fmtNumber(stats?.monthlyRevenue ?? 0)} / {fmtNumber(user.monthlyTarget)} — {pct}%
                     </span>
                   )}
                 </div>
-                {isManager && isSalesRep ? (
+                {showTargetEditor ? (
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: pct !== null ? 10 : 0 }}>
                     <input
                       type="number" min="0" value={targetInput}
                       onChange={e => setTargetInput(e.target.value)}
                       style={{ flex: 1, padding: '6px 10px', fontSize: 13, border: '1px solid var(--border)', borderRadius: 5, fontFamily: 'inherit' }}
-                      placeholder={t('Monthly target (EGP)')}
+                      placeholder={isSalesManagerProfile ? t('Monthly team target (EGP)') : t('Monthly target (EGP)')}
                     />
                     <Btn size="sm" onClick={handleSaveTarget} disabled={savingTarget}>
                       {savingTarget ? <Spinner size="sm" /> : t('Save')}
@@ -339,6 +343,11 @@ export default function SalesPersonProfile() {
                       background: pct >= 100 ? 'var(--green)' : pct >= 60 ? 'var(--blue)' : 'var(--amber)',
                       transition: 'width 0.5s ease',
                     }} />
+                  </div>
+                )}
+                {showTargetEditor && isSalesManagerProfile && (
+                  <div style={{ fontSize: 11, color: 'var(--t4)', marginTop: 8 }}>
+                    {t('Progress includes all sales reps plus this manager’s own sales.')}
                   </div>
                 )}
               </div>

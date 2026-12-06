@@ -39,7 +39,7 @@ describe("Accountant", () => {
         expectAllowed("package_approvals", ["Accountant", "Owner", "General Manager"], user);
         expectAllowed("contracts", ["Accountant", "Owner", "Sales Manager", "Sales"], user);
         expectAllowed("accounting_dashboard", ["Accountant", "Owner"], user);
-        expectAllowed("targets", ["Sales Manager", "Owner", "Accountant"], user);
+        expectAllowed("targets", ["Sales Manager", "Owner", "General Manager", "Accountant"], user);
         expectAllowed("sales_team", ["Sales Manager", "Owner", "Accountant"], user);
         expectAllowed("reports", ["Owner", "Sales Manager", "Sales", "Head Coach", "Accountant"], user);
     });

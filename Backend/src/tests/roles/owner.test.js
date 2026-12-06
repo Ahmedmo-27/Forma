@@ -39,10 +39,10 @@ describe("Owner", () => {
         const users = readSource("routes", "userRoutes.js");
         const members = readSource("routes", "membersRoutes.js");
         const userController = readSource("controllers", "userController.js");
-        expect(users).toContain('allowRoles("targets", "Sales Manager", "Owner", "Accountant")');
+        expect(users).toContain('allowRoles("targets", "Sales Manager", "Owner", "General Manager", "Accountant")');
         expect(userController).toContain('const targetEditors = ["Sales Manager", "Owner", "Accountant", "General Manager"]');
         expect(members).toContain('allowRoles("management", "Owner", "Sales Manager", "Head Coach", "General Manager")');
-        expectAllowed("targets", ["Sales Manager", "Owner", "Accountant"], owner());
+        expectAllowed("targets", ["Sales Manager", "Owner", "General Manager", "Accountant"], owner());
         expectAllowed("management", ["Owner", "Sales Manager", "Head Coach", "General Manager"], owner());
     });
 

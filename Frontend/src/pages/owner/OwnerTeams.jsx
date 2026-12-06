@@ -488,7 +488,7 @@ function UserCard({ member, tab, onClick }) {
                 <circle cx="12" cy="12" r="2" />
               </svg>
               <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--t3)', letterSpacing: '0.5px', textTransform: 'uppercase' }}>
-                {t('Monthly Target')}
+                {member.role === 'Sales Manager' ? t('Team Target') : t('Monthly Target')}
               </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

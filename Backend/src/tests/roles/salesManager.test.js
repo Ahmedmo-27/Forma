@@ -63,7 +63,7 @@ describe("Sales Manager", () => {
         expectAllowed("request_package", ["Sales", "Sales Manager"], user);
         expectAllowed("approve_requests", ["Sales Manager", "Owner"], user);
         expectAllowed("staff", ["Sales Manager", "Owner", "Head Coach"], user);
-        expectAllowed("targets", ["Sales Manager", "Owner", "Accountant"], user);
+        expectAllowed("targets", ["Sales Manager", "Owner", "General Manager", "Accountant"], user);
         expectAllowed("manager_call_center", ["Sales Manager", "Owner"], user);
         expectDenied("import_members", ["Owner", "General Manager", "Accountant"], user);
     });

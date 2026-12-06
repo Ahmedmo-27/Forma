@@ -945,9 +945,15 @@ const getSalesTeam = async (req, res) => {
         ]);
 
         const now = new Date();
+        const salesRepIds = team.filter((u) => u.role === "Sales").map((u) => u._id);
         const teamWithStats = team
             .map((user) => {
                 const stats = buildRepStats(members, user._id, now);
+                // Sales Manager team target progress = whole team revenue (all Sales + this manager).
+                if (user.role === "Sales Manager") {
+                    const sellerIds = salesRepIds.concat(user._id);
+                    stats.monthlyRevenue = buildTeamMonthlyRevenue(members, sellerIds, now);
+                }
                 return {
                     user,
                     row: {
@@ -1017,6 +1023,8 @@ const getSalesProfile = async (req, res) => {
 const updateSalesRepTarget = async (req, res) => {
     try {
         const actorRole = req.user.role;
+        // Sales Manager, Owner, and GM can set both Sales and Sales Manager targets.
+        // Accountant can set Sales rep targets only (legacy accounting workflow).
         const targetEditors = ["Sales Manager", "Owner", "Accountant", "General Manager"];
         if (!targetEditors.includes(actorRole)) {
             return res.status(403).json({ message: "You do not have access to this feature" });
@@ -1028,9 +1036,9 @@ const updateSalesRepTarget = async (req, res) => {
         }
 
         if (user.role === "Sales Manager") {
-            if (!["Owner", "General Manager"].includes(actorRole)) {
+            if (!["Sales Manager", "Owner", "General Manager"].includes(actorRole)) {
                 return res.status(403).json({
-                    message: "Only Owner or General Manager can set sales manager targets",
+                    message: "Only Sales Manager, Owner, or General Manager can set sales manager targets",
                 });
             }
         } else if (user.role !== "Sales") {
