@@ -2065,17 +2065,43 @@ function resetPasswordDenied(actorRole, targetRole) {
     }
     if (actorRole === "Sales Manager") {
         if (!["Sales", "Receptionist"].includes(targetRole)) {
-            return "Sales managers can only reset passwords for their own team";
+            return "Sales managers can only reset passwords for Sales and Receptionist staff";
         }
         return null;
     }
     if (actorRole === "Head Coach") {
         if (targetRole !== "Coach") {
-            return "Head Coaches can only reset passwords for their own team";
+            return "Head Coaches can only reset passwords for Coaches";
         }
         return null;
     }
     return "You cannot reset this password";
+}
+
+/**
+ * Load a staff member for reset-password / resend-invite from the caller's gym.
+ * Staff share one login across gyms, so the lookup is dual-aware and the role
+ * checked is the person's role in THIS gym, not their top-level role.
+ * `otherGymIds` lists every other gym the login belongs to (any status), because
+ * a password set here would also open those gyms.
+ */
+async function loadPasswordTarget(req) {
+    const { resolveMembership, listMemberships } = require("../utils/staffMembership");
+    const tenantId = req.user.tenantId ? String(req.user.tenantId) : null;
+    if (!tenantId) return { status: 404, message: "User not found" };
+
+    const target = await runAsPlatform(
+        () => User.findById(req.params.id),
+        { reason: "password reset dual-aware lookup" }
+    );
+    const membership = target ? resolveMembership(target, tenantId) : null;
+    if (!target || !membership) return { status: 404, message: "User not found" };
+
+    const gymIds = new Set(listMemberships(target).map((m) => String(m.tenantId)));
+    if (target.tenantId) gymIds.add(String(target.tenantId));
+    gymIds.delete(tenantId);
+
+    return { target, role: membership.role, otherGymIds: [...gymIds] };
 }
 
 function applyStaffRestriction(target, { type, until = null, reason = null, actorId }) {
@@ -2195,7 +2221,7 @@ const unlockStaffUser = async (req, res) => {
     }
 };
 
-// ─── Reset another user's password (Sales Manager / Owner only) ──────────────
+// ─── Reset another user's password (Owner / GM / Sales Manager / Head Coach) ─
 const resetUserPassword = async (req, res) => {
     try {
         const { newPassword } = req.body;
@@ -2205,30 +2231,129 @@ const resetUserPassword = async (req, res) => {
             return res.status(400).json({ message: strength.message });
         }
 
-        const target = await User.findById(req.params.id);
-        if (!target) return res.status(404).json({ message: "User not found" });
+        const found = await loadPasswordTarget(req);
+        if (!found.target) return res.status(found.status).json({ message: found.message });
+        const { target, role: targetRole, otherGymIds } = found;
 
-        const denied = resetPasswordDenied(req.user.role, target.role);
+        if (String(target._id) === String(req.user.id)) {
+            return res.status(403).json({ message: "You cannot reset your own password here" });
+        }
+
+        const denied = resetPasswordDenied(req.user.role, targetRole);
         if (denied) {
             return res.status(403).json({ message: denied });
         }
 
+        if (otherGymIds.length) {
+            return res.status(403).json({
+                code: "STAFF_MULTI_GYM",
+                message: "This person also works at another gym, so their password can't be set here. Use Resend invite to email them a link to choose a new password.",
+            });
+        }
+
         target.password = await hashPassword(newPassword);
+        target.mustChangePassword = true;
         bumpTokenVersion(target);
-        await target.save();
+        await runAsPlatform(() => target.save(), { reason: "manager password reset" });
         invalidateAuthContext({ userId: target._id, tenantId: target.tenantId });
         await passwordSetup.revokeUnusedTokens(target._id);
+
+        await writeAudit({
+            action: "staff_password_reset",
+            actor: req.user.id,
+            actorRole: req.user.role,
+            targetType: "user",
+            targetId: target._id,
+            meta: { targetRole },
+            req,
+        });
 
         logger.auth("info", "Password reset by manager", {
             actorId: req.user.id,
             actorRole: req.user.role,
             targetId: target._id.toString(),
-            targetRole: target.role,
+            targetRole,
         });
 
-        res.json({ message: `Password reset successfully for ${target.name}` });
+        res.json({ message: `Password reset successfully for ${target.name}. They will be asked to choose a new password when they sign in.` });
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
+/**
+ * After a password change bumps tokenVersion the caller's own token is stale.
+ * Sign a fresh one (cookie + body) so only OTHER sessions are signed out.
+ * Returns the login-shaped body, or null when the gym can't be loaded.
+ */
+async function reissueSession(req, res, user) {
+    if (!req.user?.tenantId || req.user.isImpersonation) return null;
+    const { buildLoginResponse } = require("../utils/loginSession");
+    const { populateEntitlement } = require("../utils/entitlementLoader");
+    const tenant = await runAsPlatform(async () => populateEntitlement(Tenant.findById(req.user.tenantId)));
+    if (!tenant) return null;
+    return buildLoginResponse(req, res, user, tenant);
+}
+
+/**
+ * POST /api/users/me/password
+ * Staff change their own password (also clears mustChangePassword after a manager reset).
+ * Other sessions are signed out; this one gets a fresh token.
+ */
+const changeMyPassword = async (req, res) => {
+    try {
+        if (req.user.isImpersonation) {
+            return res.status(403).json({ message: "Password can't be changed while viewing as this user" });
+        }
+        const { currentPassword, newPassword } = req.body || {};
+        if (typeof currentPassword !== "string" || !currentPassword) {
+            return res.status(400).json({ message: "Current password is required" });
+        }
+        const strength = validatePasswordStrength(newPassword);
+        if (!strength.valid) {
+            return res.status(400).json({ message: strength.message });
+        }
+        if (newPassword === currentPassword) {
+            return res.status(400).json({ message: "Choose a password different from the current one" });
+        }
+
+        const user = await runAsPlatform(
+            () => User.findById(req.user.id),
+            { reason: "change own password" }
+        );
+        if (!user) return res.status(401).json({ message: "Please sign in again." });
+
+        const { match } = await verifyPassword(currentPassword, user.password, {
+            userId: user._id.toString(),
+            requestId: req.requestId,
+        });
+        if (!match) {
+            return res.status(400).json({ code: "AUTH_INVALID_CREDENTIALS", message: "Current password is wrong" });
+        }
+
+        user.password = await hashPassword(newPassword);
+        user.mustChangePassword = false;
+        bumpTokenVersion(user);
+        await runAsPlatform(() => user.save(), { reason: "change own password" });
+        invalidateAuthContext({ userId: user._id, tenantId: user.tenantId });
+        await passwordSetup.revokeUnusedTokens(user._id);
+
+        await writeAudit({
+            action: "staff_password_changed",
+            actor: req.user.id,
+            actorRole: req.user.role,
+            targetType: "user",
+            targetId: user._id,
+            req,
+        });
+
+        const body = await reissueSession(req, res, user);
+        if (!body) return res.json({ message: "Password changed. Please sign in again." });
+        body.message = "Password changed";
+        res.json(body);
+    } catch (error) {
+        logger.auth("error", "changeMyPassword error", { error: error.message });
+        res.status(500).json({ message: "Server error" });
     }
 };
 
@@ -2238,10 +2363,15 @@ const resetUserPassword = async (req, res) => {
  */
 const resendStaffInvite = async (req, res) => {
     try {
-        const target = await User.findById(req.params.id).select("name email role tenantId");
-        if (!target) return res.status(404).json({ message: "User not found" });
+        const found = await loadPasswordTarget(req);
+        if (!found.target) return res.status(found.status).json({ message: found.message });
+        const { target } = found;
 
-        const denied = resetPasswordDenied(req.user.role, target.role);
+        if (String(target._id) === String(req.user.id)) {
+            return res.status(403).json({ message: "You cannot resend your own invite" });
+        }
+
+        const denied = resetPasswordDenied(req.user.role, found.role);
         if (denied) {
             return res.status(403).json({ message: denied });
         }
@@ -2373,6 +2503,7 @@ const updateMyProfile = async (req, res) => {
                 return res.status(400).json({ message: "Current password is incorrect" });
             }
             user.password = await hashPassword(newPassword);
+            user.mustChangePassword = false;
             bumpTokenVersion(user);
             passwordChanged = true;
         }
@@ -2391,6 +2522,11 @@ const updateMyProfile = async (req, res) => {
             passwordChanged,
         });
 
+        const session = passwordChanged ? await reissueSession(req, res, user) : null;
+        if (session) {
+            session.message = "Profile updated successfully";
+            return res.json(session);
+        }
         res.json({ message: "Profile updated successfully", user: formatUserResponse(user, { includeAccess: true }) });
     } catch (error) {
         if (replyIfConflict(res, error)) return;
@@ -2439,6 +2575,7 @@ module.exports = {
     checkUsernameAvailability,
     updateMyProfile,
     resetUserPassword,
+    changeMyPassword,
     resendStaffInvite,
     lockStaffUser,
     suspendStaffUser,

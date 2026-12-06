@@ -28,6 +28,7 @@ const {
     updateStaffMobile,
     getReceptionistTeam,
     resetUserPassword,
+    changeMyPassword,
     resendStaffInvite,
     lockStaffUser,
     suspendStaffUser,
@@ -83,6 +84,7 @@ router.get("/profile", (req, res) => {
 
 router.get("/me", getMyProfile);
 router.patch("/me", autoInvalidate(["users"]), updateMyProfile);
+router.post("/me/password", loginLimiter, autoInvalidate(["users"]), changeMyPassword);
 router.get("/username-available", checkUsernameAvailability);
 router.get("/access/search", allowRoles("access_control", "Owner", "General Manager", "Sales Manager", "Head Coach"), requireFeature("access_control"), searchUsersForAccess);
 router.get("/sales-revenue", allowRoles("sales_dashboard", "Sales"), requireFeature("sales_crm"), cacheResponse({ ttlSeconds: 60, scope: "user", tags: ["revenue"] }), getSalesRevenue);

@@ -23,6 +23,8 @@ const auditLogSchema = new mongoose.Schema({
             "member_location_linked",
             "staff_created",
             "staff_invite_resent",
+            "staff_password_reset",
+            "staff_password_changed",
             "sales_abilities_updated",
             "upload_accessed",
             "phone_privacy_updated",

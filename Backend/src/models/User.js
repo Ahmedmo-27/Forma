@@ -160,6 +160,13 @@ const userSchema = new mongoose.Schema({
         type: Date,
         default: null,
     },
+
+    // Set when a manager types a new password for this person; cleared once
+    // they choose their own (change-password screen or an emailed link).
+    mustChangePassword: {
+        type: Boolean,
+        default: false,
+    },
 }, { timestamps: true });
 
 userSchema.plugin(tenantPlugin);

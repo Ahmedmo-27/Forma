@@ -22,7 +22,11 @@ async function setupPassword(req, res) {
         const updated = await runAsPlatform(async () => {
             const user = await User.findById(record.userId);
             if (!user) return null;
+            // The link was mailed to record.email; if the account's email has
+            // changed since, the old inbox must not control the account.
+            if (normalizeEmail(user.email) !== normalizeEmail(record.email)) return null;
             user.password = hashed;
+            user.mustChangePassword = false;
             bumpTokenVersion(user);
             await user.save();
             return user;
@@ -53,37 +57,41 @@ async function setupPassword(req, res) {
     }
 }
 
-async function forgotPassword(req, res) {
-    try {
-        const email = normalizeEmail(req.body.email);
-        if (!email) {
-            return res.status(400).json({ message: "Email is required" });
+async function sendResetLinks(email) {
+    const users = await runAsPlatform(async () => User.find({ email }));
+    for (const user of users) {
+        try {
+            const issued = await passwordSetup.issueToken({
+                userId: user._id,
+                tenantId: user.tenantId,
+                email: user.email,
+                purpose: "reset",
+            });
+            await mailer.sendPasswordReset({
+                to: user.email,
+                name: user.name,
+                setupUrl: passwordSetup.absoluteUrl(issued.token),
+            });
+        } catch (err) {
+            logger.warn("mail", "Password reset email failed", { error: err.message });
         }
-
-        const users = await runAsPlatform(async () => User.find({ email }));
-        for (const user of users) {
-            try {
-                const issued = await passwordSetup.issueToken({
-                    userId: user._id,
-                    tenantId: user.tenantId,
-                    email: user.email,
-                    purpose: "reset",
-                });
-                await mailer.sendPasswordReset({
-                    to: user.email,
-                    name: user.name,
-                    setupUrl: passwordSetup.absoluteUrl(issued.token, user.email),
-                });
-            } catch (err) {
-                logger.warn("mail", "Password reset email failed", { error: err.message });
-            }
-        }
-
-        res.json({ message: GENERIC_RESET });
-    } catch (error) {
-        logger.auth("error", "forgotPassword error", { error: error.message });
-        res.json({ message: GENERIC_RESET });
     }
+}
+
+async function forgotPassword(req, res) {
+    const email = normalizeEmail(req.body.email);
+    if (!email) {
+        return res.status(400).json({ message: "Email is required" });
+    }
+
+    // Reply before looking the account up or sending mail, so the response
+    // time does not reveal whether the email has an account.
+    res.json({ message: GENERIC_RESET });
+    setImmediate(() => {
+        sendResetLinks(email).catch((error) => {
+            logger.auth("error", "forgotPassword error", { error: error.message });
+        });
+    });
 }
 
 module.exports = {

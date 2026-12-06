@@ -15,12 +15,15 @@ function frontendOrigin() {
         .replace(/\/+$/, "");
 }
 
-function relativeUrl(token, email) {
-    return `/auth/setup-password?token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`;
+// The email is deliberately not put in the link: URLs end up in browser
+// history and server logs. The second argument is accepted for old callers.
+// eslint-disable-next-line no-unused-vars
+function relativeUrl(token, _email) {
+    return `/auth/setup-password?token=${encodeURIComponent(token)}`;
 }
 
-function absoluteUrl(token, email) {
-    return `${frontendOrigin()}${relativeUrl(token, email)}`;
+function absoluteUrl(token, _email) {
+    return `${frontendOrigin()}${relativeUrl(token)}`;
 }
 
 /**

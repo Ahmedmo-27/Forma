@@ -28,15 +28,13 @@ describe("resendStaffInvite (gym)", () => {
     });
 
     it("resends invite for Owner targeting Sales", async () => {
-        vi.spyOn(User, "findById").mockReturnValue({
-            select: vi.fn().mockResolvedValue({
+        vi.spyOn(User, "findById").mockResolvedValue({
                 _id: targetId,
                 name: "Rep",
                 email: "rep@gym.com",
                 role: "Sales",
                 tenantId,
-            }),
-        });
+            });
 
         const res = mockRes();
         await resendStaffInvite({
@@ -59,15 +57,13 @@ describe("resendStaffInvite (gym)", () => {
     });
 
     it("forbids Sales Manager from inviting a Coach", async () => {
-        vi.spyOn(User, "findById").mockReturnValue({
-            select: vi.fn().mockResolvedValue({
+        vi.spyOn(User, "findById").mockResolvedValue({
                 _id: targetId,
                 name: "Coach",
                 email: "coach@gym.com",
                 role: "Coach",
                 tenantId,
-            }),
-        });
+            });
 
         const res = mockRes();
         await resendStaffInvite({
@@ -81,15 +77,13 @@ describe("resendStaffInvite (gym)", () => {
     });
 
     it("returns 400 when target has no email", async () => {
-        vi.spyOn(User, "findById").mockReturnValue({
-            select: vi.fn().mockResolvedValue({
+        vi.spyOn(User, "findById").mockResolvedValue({
                 _id: targetId,
                 name: "Rep",
                 email: "",
                 role: "Sales",
                 tenantId,
-            }),
-        });
+            });
 
         const res = mockRes();
         await resendStaffInvite({
