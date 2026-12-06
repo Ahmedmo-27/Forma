@@ -13,6 +13,7 @@ const { liveStream } = require("../utils/liveEvents");
 const { autoInvalidate } = require("../utils/cacheInvalidator");
 const { locationScopeOptional } = require("../middleware/locationScope");
 const { getContractSignature, signContract } = require("../controllers/contractSignatureController");
+const { getPortalAccessStatus, issuePortalAccess, revokePortalAccess } = require("../controllers/memberPortalController");
 const {
     createMemberSchema,
     updateMemberSchema,
@@ -151,6 +152,10 @@ router.patch("/:memberId/freeze", allowRoles("members", "Receptionist", "Owner",
 router.patch("/:memberId/block", protect, allowRoles("management", "Owner", "Sales Manager", "Head Coach", "General Manager"), validate(blockMemberSchema), autoInvalidate(["members"]), blockMember);
 router.patch("/:memberId/suspend", protect, allowRoles("management", "Owner", "General Manager", "Sales Manager", "Head Coach"), validate(suspendMemberSchema), autoInvalidate(["members"]), suspendMember);
 router.patch("/:memberId/unblock", protect, allowRoles("management", "Owner", "Sales Manager", "Head Coach", "General Manager"), autoInvalidate(["members"]), unblockMember);
+// Member portal login (username "<gym slug>.<memberId>", password sent on WhatsApp).
+router.get("/:memberId/portal-access", allowRoles("members", "Receptionist", "Owner", "General Manager", "Sales", "Sales Manager"), getPortalAccessStatus);
+router.post("/:memberId/portal-access", allowRoles("members", "Receptionist", "Owner", "General Manager", "Sales", "Sales Manager"), issuePortalAccess);
+router.delete("/:memberId/portal-access", allowRoles("management", "Owner", "General Manager", "Sales Manager"), revokePortalAccess);
 router.post("/:memberId/package", protect, allowAnyFeature(["package_approvals", "bypass_package_approval"], "Accountant", "Owner", "General Manager"), requireFeature("packages"), validate(assignPackageSchema), autoInvalidate(["members", "revenue", "contracts"]), assignPackage);
 router.patch(
     "/:memberId/subscriptions/:subscriptionId",

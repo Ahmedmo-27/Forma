@@ -175,6 +175,7 @@ app.get("/health", getHealth);
 
 app.use("/api/users", userRoutes);
 app.use("/api/members", membersRoutes);
+app.use("/api/member-portal", require("./routes/memberPortalRoutes"));
 app.use("/api/sales-requests", salesRequestRoutes);
 app.use("/api/packages", packageRoutes);
 app.use("/api/classes", classRoutes);

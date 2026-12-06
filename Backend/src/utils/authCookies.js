@@ -10,10 +10,13 @@
 const TENANT_COOKIE = "forma_tenant";
 const PLATFORM_COOKIE = "forma_platform";
 const PLATFORM_REFRESH_COOKIE = "forma_platform_refresh";
+// Member portal session. Separate from staff so both can be signed in on one browser.
+const MEMBER_COOKIE = "forma_member";
 
 const TENANT_MAX_AGE_SEC = 8 * 60 * 60;
 const PLATFORM_MAX_AGE_SEC = 60 * 60;
 const PLATFORM_REFRESH_MAX_AGE_SEC = 7 * 24 * 60 * 60;
+const MEMBER_MAX_AGE_SEC = 30 * 24 * 60 * 60;
 
 function cookieBaseOptions({ crossSite = false } = {}) {
     const isProd = process.env.NODE_ENV === "production";
@@ -63,6 +66,14 @@ function clearTenantAuthCookie(res, options = {}) {
     clearCookie(res, TENANT_COOKIE, options);
 }
 
+function setMemberAuthCookie(res, token, options = {}) {
+    setCookie(res, MEMBER_COOKIE, token, MEMBER_MAX_AGE_SEC, options);
+}
+
+function clearMemberAuthCookie(res, options = {}) {
+    clearCookie(res, MEMBER_COOKIE, options);
+}
+
 function setPlatformAuthCookies(res, { token, refreshToken }, options = {}) {
     if (token) setCookie(res, PLATFORM_COOKIE, token, PLATFORM_MAX_AGE_SEC, options);
     if (refreshToken) {
@@ -85,6 +96,10 @@ function readTenantToken(req) {
     return readBearer(req) || req.cookies?.[TENANT_COOKIE] || null;
 }
 
+function readMemberToken(req) {
+    return readBearer(req) || req.cookies?.[MEMBER_COOKIE] || null;
+}
+
 function readPlatformToken(req) {
     return readBearer(req) || req.cookies?.[PLATFORM_COOKIE] || null;
 }
@@ -99,7 +114,8 @@ function requestUsesCookieAuth(req) {
     const hasCookie =
         Boolean(req.cookies?.[TENANT_COOKIE]) ||
         Boolean(req.cookies?.[PLATFORM_COOKIE]) ||
-        Boolean(req.cookies?.[PLATFORM_REFRESH_COOKIE]);
+        Boolean(req.cookies?.[PLATFORM_REFRESH_COOKIE]) ||
+        Boolean(req.cookies?.[MEMBER_COOKIE]);
     return hasCookie && !readBearer(req);
 }
 
@@ -107,11 +123,16 @@ module.exports = {
     TENANT_COOKIE,
     PLATFORM_COOKIE,
     PLATFORM_REFRESH_COOKIE,
+    MEMBER_COOKIE,
     TENANT_MAX_AGE_SEC,
+    MEMBER_MAX_AGE_SEC,
     PLATFORM_MAX_AGE_SEC,
     PLATFORM_REFRESH_MAX_AGE_SEC,
     setTenantAuthCookie,
     clearTenantAuthCookie,
+    setMemberAuthCookie,
+    clearMemberAuthCookie,
+    readMemberToken,
     setPlatformAuthCookies,
     clearPlatformAuthCookies,
     readTenantToken,

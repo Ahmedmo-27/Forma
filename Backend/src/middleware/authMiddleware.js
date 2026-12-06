@@ -104,6 +104,11 @@ const protect = async (req, res, next) => {
     try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
+        // Member portal tokens share the secret but must never open staff routes.
+        if (decoded?.kind === "member") {
+            return res.status(401).json({ message: "Not authorized, no token" });
+        }
+
         // Plans must carry newly registered module keys before we read this gym's plan.
         await featureSync.ensureSynced();
 

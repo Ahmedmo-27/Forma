@@ -1,0 +1,566 @@
+const mongoose = require("mongoose");
+const Member = require("../models/Member");
+const Tenant = require("../models/Tenant");
+const Location = require("../models/Location");
+const MemberPortalAccount = require("../models/MemberPortalAccount");
+const logger = require("../utils/logger");
+const { runWithTenant, runAsPlatform } = require("../context/tenantContext");
+const { hashPassword, verifyPassword } = require("../utils/passwordUtils");
+const { setMemberAuthCookie, clearMemberAuthCookie } = require("../utils/authCookies");
+const { isCrossSiteAuthRequest } = require("../utils/crossSiteAuth");
+const { tenantLoginDeniedPayload } = require("../utils/tenantLoginGate");
+const { getLockState, recordLoginFailure, clearLoginFailures } = require("../middleware/loginLockout");
+const { findMemberByIdentifier } = require("../utils/memberLookup");
+const { writeAudit } = require("../utils/audit");
+const {
+    isClosedSubscription,
+    isUnderReview,
+    getReviewStatus,
+    isSessionPackage,
+    subscriptionSessionLimit,
+    subscriptionSessionsLeft,
+} = require("../utils/subscriptionUtils");
+const { resolveSubscriptionPackage } = require("../utils/packageSnapshot");
+const {
+    portalUsername,
+    parsePortalUsername,
+    generatePortalPassword,
+    validateMemberPassword,
+    signMemberToken,
+    portalAccessMessage,
+} = require("../utils/memberPortal");
+const {
+    assertMonthlyAllowance,
+    assertDailySessionAllowance,
+    incrementCachedAllowance,
+} = require("../utils/whatsappTracking");
+const { sendText } = require("../services/whatsapp/sessionManager");
+const { invalidateTenantCache } = require("../utils/cacheInvalidator");
+
+const INVALID_LOGIN = {
+    code: "AUTH_INVALID_CREDENTIALS",
+    message: "Wrong username or password",
+};
+
+// Lockout keys are namespaced so a member username can never lock a staff login.
+const lockKey = (username) => `member:${username}`;
+
+function frontendOrigin() {
+    return (process.env.FRONTEND_ORIGIN || "http://localhost:5173")
+        .split(",")[0]
+        .trim()
+        .replace(/\/+$/, "");
+}
+
+function memberLoginUrl(username) {
+    return `${frontendOrigin()}/member/login?u=${encodeURIComponent(username)}`;
+}
+
+function canHavePortal(member) {
+    const isGuest = member?.status === "guest" || member?.isMember === false;
+    const hasMemberId = member?.memberId != null && String(member.memberId).trim() !== "";
+    return !isGuest && hasMemberId;
+}
+
+function gymSummary(tenant) {
+    return {
+        name: tenant?.branding?.displayName || tenant?.name || "",
+        slug: tenant?.slug || "",
+        palette: tenant?.branding?.palette || null,
+        timezone: tenant?.settings?.locale?.timezone || "Africa/Cairo",
+    };
+}
+
+/** Find the gym for a slug, following renamed slugs so old usernames keep working. */
+async function findTenantBySlug(slug) {
+    return runAsPlatform(async () => {
+        const current = await Tenant.findOne({ slug }).select("name slug status billing.deposit branding settings.locale");
+        if (current) return current;
+        return Tenant.findOne({ "slugHistory.slug": slug }).select("name slug status billing.deposit branding settings.locale");
+    }, { reason: "member_portal_login_tenant_lookup" });
+}
+
+function loginFailed(res, username) {
+    const fail = recordLoginFailure(lockKey(username));
+    if (fail.lockedUntil) {
+        const retryAfter = Math.max(1, Math.ceil((fail.lockedUntil - Date.now()) / 1000));
+        return res.status(429).json({
+            code: "AUTH_ACCOUNT_LOCKED",
+            message: "Too many failed attempts. Try again later.",
+            retryAfter,
+        });
+    }
+    return res.status(401).json(INVALID_LOGIN);
+}
+
+// ── Member: auth ──────────────────────────────────────────────────────────────
+
+const login = async (req, res) => {
+    try {
+        if (!process.env.JWT_SECRET) {
+            return res.status(500).json({ message: "Server misconfigured: JWT_SECRET is missing" });
+        }
+
+        const password = req.body?.password;
+        const parsed = parsePortalUsername(req.body?.username);
+        if (!parsed || typeof password !== "string" || !password) {
+            return res.status(400).json({
+                code: "VALIDATION_ERROR",
+                message: "Enter your username (like gym.1024) and password",
+            });
+        }
+
+        const lock = getLockState(lockKey(parsed.username));
+        if (lock.locked) {
+            const retryAfter = Math.max(1, Math.ceil((lock.lockedUntil - Date.now()) / 1000));
+            return res.status(429).json({
+                code: "AUTH_ACCOUNT_LOCKED",
+                message: "Too many failed attempts. Try again later.",
+                retryAfter,
+            });
+        }
+
+        const tenant = await findTenantBySlug(parsed.slug);
+        if (!tenant) return loginFailed(res, parsed.username);
+
+        const tenantId = String(tenant._id);
+        const tenantSlug = tenant.slug || null;
+
+        const found = await runWithTenant({ tenantId, tenantSlug }, async () => {
+            const member = await Member.findOne({ memberId: parsed.memberId })
+                .select("_id name memberId status isMember");
+            if (!member) return null;
+            const account = await MemberPortalAccount.findOne({ member: member._id });
+            return account ? { member, account } : null;
+        });
+
+        if (!found || found.account.disabled) return loginFailed(res, parsed.username);
+
+        const { match } = await verifyPassword(password, found.account.passwordHash, {
+            userId: `member:${found.member._id}`,
+        });
+        if (!match) return loginFailed(res, parsed.username);
+
+        // Only after the password is right, so this does not reveal which gyms exist.
+        const denied = tenantLoginDeniedPayload(tenant);
+        if (denied) {
+            return res.status(denied.status).json({
+                code: denied.code,
+                message: denied.message,
+                details: denied.details,
+            });
+        }
+
+        clearLoginFailures(lockKey(parsed.username));
+
+        // .exec() so the query runs inside the tenant context, not when awaited outside it.
+        await runWithTenant({ tenantId, tenantSlug }, () =>
+            MemberPortalAccount.updateOne(
+                { _id: found.account._id },
+                { $set: { lastLoginAt: new Date() } }
+            ).exec()
+        );
+
+        const token = signMemberToken(found.account, found.member, tenant);
+        const crossSite = isCrossSiteAuthRequest(req);
+        setMemberAuthCookie(res, token, { crossSite });
+
+        const body = {
+            message: "Login successful",
+            member: {
+                id: String(found.member._id),
+                name: found.member.name,
+                memberId: found.member.memberId,
+                username: portalUsername(tenantSlug, found.member.memberId),
+            },
+            gym: gymSummary(tenant),
+            mustChangePassword: Boolean(found.account.mustChangePassword),
+        };
+        if (crossSite) body.token = token;
+        return res.json(body);
+    } catch (error) {
+        logger.auth("error", "Member portal login error", { error: error.message });
+        return res.status(500).json({ message: "Server error" });
+    }
+};
+
+const logout = async (req, res) => {
+    clearMemberAuthCookie(res, { crossSite: isCrossSiteAuthRequest(req) });
+    res.json({ message: "Signed out" });
+};
+
+const changePassword = async (req, res) => {
+    try {
+        const { currentPassword, newPassword } = req.body || {};
+        if (typeof currentPassword !== "string" || !currentPassword) {
+            return res.status(400).json({ code: "VALIDATION_ERROR", message: "Current password is required" });
+        }
+        const strength = validateMemberPassword(newPassword);
+        if (!strength.valid) {
+            return res.status(400).json({ code: "VALIDATION_ERROR", message: strength.message });
+        }
+        if (newPassword === currentPassword) {
+            return res.status(400).json({ code: "VALIDATION_ERROR", message: "Choose a password different from the current one" });
+        }
+
+        const account = await MemberPortalAccount.findById(req.memberAuth.accountId);
+        if (!account) return res.status(401).json({ message: "Please sign in again." });
+
+        const { match } = await verifyPassword(currentPassword, account.passwordHash, {
+            userId: `member:${req.memberAuth.memberId}`,
+        });
+        if (!match) {
+            return res.status(400).json({ code: "AUTH_INVALID_CREDENTIALS", message: "Current password is wrong" });
+        }
+
+        account.passwordHash = await hashPassword(newPassword);
+        account.tokenVersion = (Number(account.tokenVersion) || 0) + 1;
+        account.mustChangePassword = false;
+        account.passwordChangedAt = new Date();
+        await account.save();
+
+        // Old sessions on other devices stop working; keep this one signed in.
+        const token = signMemberToken(account, { _id: req.memberAuth.memberId }, req.tenant);
+        const crossSite = isCrossSiteAuthRequest(req);
+        setMemberAuthCookie(res, token, { crossSite });
+
+        const body = { message: "Password changed" };
+        if (crossSite) body.token = token;
+        return res.json(body);
+    } catch (error) {
+        logger.auth("error", "Member portal password change error", { error: error.message });
+        return res.status(500).json({ message: "Server error" });
+    }
+};
+
+// ── Member: data ──────────────────────────────────────────────────────────────
+
+function subscriptionState(sub, now) {
+    if (sub.transferredTo) return "transferred";
+    if (Number(sub.refundAmount) > 0 || sub.refunded) return "refunded";
+    if (sub.cancelled || sub.subscriptionStatus === "cancelled") return "cancelled";
+    if (getReviewStatus(sub) === "denied") return "denied";
+    if (isUnderReview(sub)) return "pending";
+    if (sub.subscriptionStatus === "completed") return "completed";
+    const start = sub.startDate ? new Date(sub.startDate) : null;
+    const end = sub.endDate ? new Date(sub.endDate) : null;
+    if (end && end <= now) return "expired";
+    if (start && start > now) return "upcoming";
+    if (isSessionPackage(sub) && subscriptionSessionsLeft(sub) <= 0) return "used_up";
+    if (isClosedSubscription(sub)) return "closed";
+    return "active";
+}
+
+function formatSubscription(sub, now) {
+    const pkg = resolveSubscriptionPackage(sub) || {};
+    const sessionBased = isSessionPackage(sub);
+    return {
+        id: String(sub._id),
+        subscriptionId: sub.subscriptionId ?? null,
+        packageName: pkg.name || "Package",
+        accessType: pkg.accessType || null,
+        startDate: sub.startDate || null,
+        endDate: sub.endDate || null,
+        status: subscriptionState(sub, now),
+        sessionLimit: sessionBased ? subscriptionSessionLimit(sub) : null,
+        sessionsUsed: sessionBased ? Number(sub.sessionsUsed) || 0 : null,
+        sessionsLeft: sessionBased ? subscriptionSessionsLeft(sub) : null,
+        classCredits: Number(pkg.classCredits) || 0,
+        classCreditsUsed: Number(sub.classCreditsUsed) || 0,
+        freezeLimitDays: Number(pkg.freezeLimitDays) || 0,
+        invitationLimit: Number(pkg.invitationLimit) || 0,
+    };
+}
+
+function openFreeze(member, now) {
+    const list = Array.isArray(member.freeze) ? member.freeze : [];
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+        const f = list[i];
+        const start = f?.startDate ? new Date(f.startDate) : null;
+        const end = f?.endDate ? new Date(f.endDate) : null;
+        if (start && start <= now && (!end || end > now)) {
+            return { startDate: f.startDate, endDate: f.endDate || null };
+        }
+    }
+    return null;
+}
+
+const getMe = async (req, res) => {
+    try {
+        const member = await Member.findById(req.memberAuth.memberId)
+            .select("name memberId systemId barcode phones gender birthdate status isMember subscriptions freeze freezeDaysUsed invitationsUsed isBlocked restrictionType suspendedUntil PT_sessions used_PT_sessions PT_sessions_expDate current_couch locationId")
+            .populate("subscriptions.package", "name accessType sessionLimit classCredits freezeLimitDays invitationLimit")
+            .populate("current_couch", "name")
+            .populate("locationId", "name");
+        if (!member) return res.status(404).json({ message: "Member not found" });
+
+        const now = new Date();
+        const subscriptions = (member.subscriptions || [])
+            .map((sub) => formatSubscription(sub, now))
+            .reverse();
+        const current = subscriptions.find((s) => s.status === "active")
+            || subscriptions.find((s) => s.status === "upcoming")
+            || null;
+
+        const ptTotal = Number(member.PT_sessions) || 0;
+        const ptUsed = Number(member.used_PT_sessions) || 0;
+
+        return res.json({
+            member: {
+                id: String(member._id),
+                name: member.name,
+                memberId: member.memberId ?? null,
+                username: portalUsername(req.memberAuth.tenantSlug, member.memberId),
+                // Same value reception scans for check-in.
+                checkInCode: member.memberId != null ? String(member.memberId) : null,
+                barcode: member.barcode || null,
+                phone: member.phones || null,
+                gender: member.gender || null,
+                birthdate: member.birthdate || null,
+                status: member.status,
+                branch: member.locationId?.name || null,
+                coach: member.current_couch?.name || null,
+                blocked: Boolean(member.isBlocked),
+                suspendedUntil: member.restrictionType === "suspend" ? member.suspendedUntil || null : null,
+                freeze: openFreeze(member, now),
+                freezeDaysUsed: Number(member.freezeDaysUsed) || 0,
+                invitationsUsed: Number(member.invitationsUsed) || 0,
+                pt: ptTotal > 0
+                    ? {
+                        total: ptTotal,
+                        used: ptUsed,
+                        left: Math.max(0, ptTotal - ptUsed),
+                        expiresAt: member.PT_sessions_expDate || null,
+                    }
+                    : null,
+            },
+            currentSubscription: current,
+            subscriptions,
+            gym: gymSummary(req.tenant),
+            mustChangePassword: req.memberAuth.mustChangePassword,
+        });
+    } catch (error) {
+        logger.error("member_portal", "getMe failed", { error: error.message });
+        return res.status(500).json({ message: "Server error" });
+    }
+};
+
+function checkInKind(entry) {
+    if (entry.classId) return "class";
+    if (/\bPT\b/.test(String(entry.text || ""))) return "pt";
+    return "gym";
+}
+
+const getAttendance = async (req, res) => {
+    try {
+        const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        const skip = (page - 1) * limit;
+
+        const [row] = await Member.aggregate([
+            { $match: { _id: new mongoose.Types.ObjectId(req.memberAuth.memberId) } },
+            {
+                $project: {
+                    checkins: {
+                        $filter: {
+                            input: { $ifNull: ["$userlog", []] },
+                            as: "l",
+                            cond: { $eq: ["$$l.type", "check-in"] },
+                        },
+                    },
+                },
+            },
+            {
+                $project: {
+                    total: { $size: "$checkins" },
+                    items: { $slice: [{ $reverseArray: "$checkins" }, skip, limit] },
+                },
+            },
+        ]);
+
+        const items = row?.items || [];
+        const locationIds = [...new Set(items.map((i) => i.locationId).filter(Boolean).map(String))];
+        const locations = locationIds.length
+            ? await Location.find({ _id: { $in: locationIds } }).select("name").lean()
+            : [];
+        const locationName = new Map(locations.map((l) => [String(l._id), l.name]));
+
+        return res.json({
+            items: items.map((entry) => ({
+                id: String(entry._id),
+                at: entry.createdAt || null,
+                kind: checkInKind(entry),
+                className: entry.className || null,
+                packageName: entry.packageName || null,
+                branch: entry.locationId ? locationName.get(String(entry.locationId)) || null : null,
+            })),
+            page,
+            limit,
+            total: row?.total || 0,
+        });
+    } catch (error) {
+        logger.error("member_portal", "getAttendance failed", { error: error.message });
+        return res.status(500).json({ message: "Server error" });
+    }
+};
+
+// ── Staff: give a member portal access ───────────────────────────────────────
+
+const getPortalAccessStatus = async (req, res, next) => {
+    try {
+        const member = await findMemberByIdentifier(req.params.memberId);
+        if (!member) return res.status(404).json({ message: "Member not found" });
+
+        const account = await MemberPortalAccount.findOne({ member: member._id })
+            .select("issuedAt lastSentAt lastLoginAt passwordChangedAt mustChangePassword disabled")
+            .lean();
+        return res.json({
+            eligible: canHavePortal(member),
+            username: portalUsername(req.user?.tenantSlug || req.tenant?.slug, member.memberId),
+            hasAccess: Boolean(account && !account.disabled),
+            issuedAt: account?.issuedAt || null,
+            lastSentAt: account?.lastSentAt || null,
+            lastLoginAt: account?.lastLoginAt || null,
+            passwordChangedAt: account?.passwordChangedAt || null,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * Generate a new portal password for the member and send it on WhatsApp from
+ * the staff member's own session. Any older password and portal sessions stop
+ * working. When WhatsApp cannot send, the message is returned so staff can send
+ * it by hand; the password is never stored in readable form.
+ */
+const issuePortalAccess = async (req, res, next) => {
+    try {
+        const member = await findMemberByIdentifier(req.params.memberId);
+        if (!member) return res.status(404).json({ message: "Member not found" });
+        if (!canHavePortal(member)) {
+            return res.status(400).json({
+                code: "MEMBER_PORTAL_NOT_ELIGIBLE",
+                message: "Only members with a member ID can get a member account.",
+            });
+        }
+
+        const tenantSlug = req.user?.tenantSlug || req.tenant?.slug;
+        const username = portalUsername(tenantSlug, member.memberId);
+        if (!username) {
+            return res.status(400).json({ message: "This gym has no username prefix yet." });
+        }
+
+        const password = generatePortalPassword();
+        const now = new Date();
+        const passwordHash = await hashPassword(password);
+
+        const existing = await MemberPortalAccount.findOne({ member: member._id });
+        const account = existing || new MemberPortalAccount({ member: member._id });
+        account.passwordHash = passwordHash;
+        account.tokenVersion = existing ? (Number(existing.tokenVersion) || 0) + 1 : 0;
+        account.mustChangePassword = true;
+        account.disabled = false;
+        account.issuedAt = now;
+        account.issuedBy = req.user.id;
+        await account.save();
+
+        const gymName = req.tenant?.branding?.displayName || req.tenant?.name || "";
+        const text = portalAccessMessage({
+            memberName: member.name,
+            gymName,
+            username,
+            password,
+            loginUrl: memberLoginUrl(username),
+        });
+
+        const wantSend = req.body?.send !== false;
+        let sent = false;
+        let sendError = null;
+        if (wantSend && member.phones) {
+            try {
+                await assertMonthlyAllowance(req);
+                await assertDailySessionAllowance(req);
+                await sendText({ tenantId: req.user.tenantId, userId: req.user.id, phone: member.phones, text });
+                incrementCachedAllowance(req.user.tenantId, req.user.id);
+                invalidateTenantCache(req.user.tenantId, "tenant");
+                sent = true;
+                account.lastSentAt = new Date();
+                await account.save();
+            } catch (error) {
+                sendError = error?.message || "Could not send on WhatsApp";
+            }
+        }
+
+        if (!Array.isArray(member.userlog)) member.userlog = [];
+        member.userlog.push({
+            type: "other",
+            text: sent
+                ? `Member account login sent via WhatsApp to ${member.phones}`
+                : "Member account password generated",
+            createdBy: req.user.id,
+        });
+        await member.save();
+
+        await writeAudit({
+            action: existing ? "member_portal_password_reset" : "member_portal_access_created",
+            actor: req.user.id,
+            actorRole: req.user.role,
+            targetType: "member",
+            targetId: String(member._id),
+            meta: { memberName: member.name, username, sentOnWhatsApp: sent },
+            req,
+        });
+
+        return res.status(existing ? 200 : 201).json({
+            username,
+            sent,
+            sendError,
+            issuedAt: now,
+            lastSentAt: sent ? account.lastSentAt : existing?.lastSentAt || null,
+            // Only when WhatsApp did not send, so staff can pass it on by hand.
+            message: sent ? null : text,
+            phone: sent ? null : member.phones || null,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const revokePortalAccess = async (req, res, next) => {
+    try {
+        const member = await findMemberByIdentifier(req.params.memberId);
+        if (!member) return res.status(404).json({ message: "Member not found" });
+        const account = await MemberPortalAccount.findOne({ member: member._id });
+        if (!account) return res.json({ message: "No member account" });
+        account.disabled = true;
+        account.tokenVersion = (Number(account.tokenVersion) || 0) + 1;
+        await account.save();
+        await writeAudit({
+            action: "member_portal_access_revoked",
+            actor: req.user.id,
+            actorRole: req.user.role,
+            targetType: "member",
+            targetId: String(member._id),
+            meta: { memberName: member.name },
+            req,
+        });
+        return res.json({ message: "Member account turned off" });
+    } catch (error) {
+        next(error);
+    }
+};
+
+module.exports = {
+    login,
+    logout,
+    changePassword,
+    getMe,
+    getAttendance,
+    getPortalAccessStatus,
+    issuePortalAccess,
+    revokePortalAccess,
+    // Exported for unit tests
+    subscriptionState,
+    canHavePortal,
+};
