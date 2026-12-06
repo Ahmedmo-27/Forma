@@ -10,7 +10,7 @@ import {
   assignPackage,
   createPackageException,
 } from '../api/endpoints';
-import { mapFieldErrors, focusFirstInvalidField } from '../lib/formErrors';
+import { mapFieldErrors, focusFirstInvalidField, getFirstFieldErrorMessage } from '../lib/formErrors';
 import { isValidPhone, isDateInFuture } from '../lib/validation';
 import { useLocationScope, ALL_LOCATIONS } from '../context/LocationContext';
 import { useAuth } from '../context/AuthContext';
@@ -30,6 +30,9 @@ const EMPTY_PKG = {
   packageId: '',
   name: '',
   activityType: 'gym',
+  categoryId: '',
+  accessType: 'unlimited',
+  sessionLimit: '',
   duration: '',
   price: '',
   pricePaid: '',
@@ -235,10 +238,18 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
       return;
     }
     const discount = Math.min(100, Math.max(0, Number(pkgForm.discountPercent) || 0));
+    const activityType = pkg.activityType === 'classes' ? 'classes' : 'gym';
+    const categoryId = activityType === 'classes'
+      ? String(pkg.categoryId?._id || pkg.categoryId || '')
+      : '';
+    const accessType = pkg.accessType === 'sessions' ? 'sessions' : 'unlimited';
     setPkgForm({
       packageId: id,
       name: pkg.name,
-      activityType: pkg.activityType || 'gym',
+      activityType,
+      categoryId,
+      accessType,
+      sessionLimit: accessType === 'sessions' ? String(pkg.sessionLimit ?? '') : '',
       duration: pkg.duration,
       price: String(pkg.price),
       pricePaid: String(Math.round(pkg.price * (1 - discount / 100))),
@@ -269,6 +280,21 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
       return;
     }
 
+    const activityType = pkgForm.activityType === 'classes' ? 'classes' : 'gym';
+    const categoryId = activityType === 'classes' ? (pkgForm.categoryId || null) : null;
+    if (activityType === 'classes' && !categoryId) {
+      toast.error(t('Category is required when activity type is classes'));
+      return;
+    }
+    const accessType = pkgForm.accessType === 'sessions' ? 'sessions' : 'unlimited';
+    if (accessType === 'sessions') {
+      const limit = Number(pkgForm.sessionLimit);
+      if (!Number.isInteger(limit) || limit < 1) {
+        toast.error(t('Session limit must be at least 1'));
+        return;
+      }
+    }
+
     setLoading(true);
     try {
       const paymentPlan = {
@@ -279,7 +305,10 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
       const payload = {
         packageId: pkgForm.packageId,
         name: pkgForm.name.trim(),
-        activityType: pkgForm.activityType,
+        activityType,
+        categoryId,
+        accessType,
+        sessionLimit: accessType === 'sessions' ? Number(pkgForm.sessionLimit) : 0,
         duration: pkgForm.duration,
         price: Number(pkgForm.price) || 0,
         freezeLimitDays: Number(pkgForm.freezeLimitDays) || 0,
@@ -301,6 +330,9 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
           hasException: false,
           name: payload.name,
           activityType: payload.activityType,
+          categoryId: payload.categoryId,
+          accessType: payload.accessType,
+          sessionLimit: payload.sessionLimit,
           duration: payload.duration,
           price: payload.price,
           freezeLimitDays: payload.freezeLimitDays,
@@ -316,7 +348,8 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
       finishSuccess(memberRef.systemId);
       onClose?.();
     } catch (e) {
-      toast.error(e.normalized?.message || e.response?.data?.message || t('Failed.'));
+      const fieldMsg = getFirstFieldErrorMessage(e.normalized?.fieldErrors);
+      toast.error(fieldMsg || e.normalized?.message || e.response?.data?.message || t('Failed.'));
     } finally {
       setLoading(false);
     }
