@@ -34,7 +34,7 @@ async function protectMember(req, res, next) {
 
     try {
         const tenant = await runAsPlatform(
-            () => Tenant.findById(decoded.tenantId).select("name slug status billing.deposit branding settings.locale").exec(),
+            () => Tenant.findById(decoded.tenantId).select("name slug status billing.deposit settings.branding settings.locale").exec(),
             { reason: "member_portal_tenant_lookup" }
         );
         if (!tenant) return unauthorized(res);

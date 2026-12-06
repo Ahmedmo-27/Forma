@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
+import { useContext, useState, useCallback, useEffect, useRef } from 'react';
 import { login as loginApi, selectTenant as selectTenantApi } from '../api/endpoints';
 import api from '../api/axios';
 import WorkspaceBoot from '../components/WorkspaceBoot';
@@ -12,7 +12,7 @@ import {
 import { suppressAuthErrorModals } from '../lib/authErrorGate';
 import { subscribeSessionResume } from '../lib/sessionResume';
 
-const AuthContext = createContext(null);
+import { AuthContext } from './contextObjects';
 
 function _parseUser() {
   try {

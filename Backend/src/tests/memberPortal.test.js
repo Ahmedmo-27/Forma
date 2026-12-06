@@ -279,7 +279,9 @@ describe("member subscription states", () => {
         expect(subscriptionState({ ...base, endDate: new Date("2026-06-10") }, now)).toBe("expired");
         expect(subscriptionState({ ...base, refunded: true }, now)).toBe("refunded");
         expect(subscriptionState({ ...base, cancelled: true }, now)).toBe("cancelled");
-        expect(subscriptionState({ ...base, reviewStatus: "under_review" }, now)).toBe("pending");
+        // Accounting review is internal: the package is usable while under review.
+        expect(subscriptionState({ ...base, reviewStatus: "under_review" }, now)).toBe("active");
+        expect(subscriptionState({ ...base, reviewStatus: "accepted" }, now)).toBe("active");
         expect(subscriptionState({
             ...base,
             packageSnapshot: { accessType: "sessions", sessionLimit: 8 },

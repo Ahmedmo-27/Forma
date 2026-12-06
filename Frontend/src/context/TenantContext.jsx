@@ -1,44 +1,13 @@
-import { createContext, useContext, useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
+import { useContext, useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { getTenantMe } from '../api/endpoints';
 import { useAuth } from './AuthContext';
-import {  normalizeHexColor } from '../lib/validation';
+import { brandingCssVars, workspacePalette } from '../lib/brandingTheme';
 import WorkspaceBoot from '../components/WorkspaceBoot';
 import { subscribeSessionResume } from '../lib/sessionResume';
 
-const TenantContext = createContext(null);
+import { TenantContext } from './contextObjects';
 
 const DEFAULT_ACTIVITIES = ['gym', 'classes'];
-const FORMA_PALETTE = {
-  navbar: '#142843',
-  primary: '#142843',
-  secondary: '#1E3A5F',
-  accent: '#1E3A5F',
-  background: '#FCF3E2',
-  text: '#142843',
-  icon: '#142843',
-};
-const LEAP_STARTER = new Set(['#44298c', '#1e1535', '#5b38ba', '#6d47cc', '#160f2a', '#f4f5f7']);
-
-function workspacePalette(palette) {
-  const saved = {};
-  if (palette && typeof palette === 'object') {
-    for (const key of Object.keys(FORMA_PALETTE)) {
-      const norm = normalizeHexColor(palette[key]);
-      if (norm) saved[key] = norm;
-    }
-  }
-  const colors = Object.values(saved).map((color) => color.toLowerCase());
-  // Nothing saved, or the old Leap starter, keeps the CSS theme.
-  if (!colors.length || colors.every((color) => LEAP_STARTER.has(color))) {
-    return null;
-  }
-  const resolved = { ...FORMA_PALETTE, ...saved };
-  const matchesTheme = Object.keys(FORMA_PALETTE).every(
-    (key) => resolved[key].toLowerCase() === FORMA_PALETTE[key].toLowerCase()
-  );
-  if (matchesTheme) return null;
-  return resolved;
-}
 const EMPTY_OBJECT = {};
 const EMPTY_LIST = [];
 
@@ -71,51 +40,16 @@ export function TenantProvider({ children }) {
   const [resumeEpoch, setResumeEpoch] = useState(0);
 
   const applyBranding = useCallback((branding) => {
-    const palette = workspacePalette(branding?.palette);
-    if (!palette) {
+    const vars = brandingCssVars(branding?.palette);
+    if (!vars) {
       clearBrandingOverrides();
       return;
     }
-    const { navbar, primary, secondary, accent, background, text, icon } = palette;
     const root = document.documentElement;
-
-    const normNav = normalizeHexColor(navbar);
-    if (normNav) {
-      root.style.setProperty('--nav-bg', normNav);
-      root.style.setProperty('--nav-tab-bg', `color-mix(in srgb, ${normNav} 82%, #000000)`);
-    }
-    const normPrimary = normalizeHexColor(primary);
-    if (normPrimary) {
-      root.style.setProperty('--navy', normPrimary);
-      root.style.setProperty('--blue', normPrimary);
-    }
-    const normSecondary = normalizeHexColor(secondary);
-    if (normSecondary) {
-      root.style.setProperty('--navy-2', normSecondary);
-      root.style.setProperty('--navy-3', normSecondary);
-      root.style.setProperty('--blue-dark', normSecondary);
-    }
-    const normAccent = normalizeHexColor(accent);
-    if (normAccent) {
-      root.style.setProperty('--accent', normAccent);
-    }
-    const normBg = normalizeHexColor(background);
-    if (normBg) {
-      root.style.setProperty('--bg', normBg);
-      if (document.body) {
-        document.body.style.backgroundColor = normBg;
-      }
-    }
-    const normText = normalizeHexColor(text);
-    if (normText) {
-      root.style.setProperty('--t1', normText);
-      if (document.body) {
-        document.body.style.color = normText;
-      }
-    }
-    const normIcon = normalizeHexColor(icon) || normPrimary || normText;
-    if (normIcon) {
-      root.style.setProperty('--icon', normIcon);
+    Object.entries(vars).forEach(([name, value]) => root.style.setProperty(name, value));
+    if (document.body) {
+      if (vars['--bg']) document.body.style.backgroundColor = vars['--bg'];
+      if (vars['--t1']) document.body.style.color = vars['--t1'];
     }
   }, []);
 

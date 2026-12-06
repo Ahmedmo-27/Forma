@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import toast from 'react-hot-toast';
@@ -7,6 +7,8 @@ import { Alert, Btn, Card, CardHeader, PasswordInput, Spinner, Tabs } from '../.
 import LanguageSwitch from '../../components/LanguageSwitch';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
+import { apiOrigin } from '../../api/axios';
+import { brandingCssVars } from '../../lib/brandingTheme';
 import {
   changeMemberPassword,
   getMemberAttendance,
@@ -25,8 +27,6 @@ function useStatusLabels() {
     upcoming: t('Starts soon'),
     expired: t('Expired'),
     used_up: t('All sessions used'),
-    pending: t('Waiting for approval'),
-    denied: t('Not approved'),
     refunded: t('Refunded'),
     cancelled: t('Cancelled'),
     completed: t('Completed'),
@@ -40,7 +40,6 @@ function useStatusLabels() {
 const STATUS_COLORS = {
   active: { bg: '#ECFDF5', color: '#047857', border: '#A7F3D0' },
   upcoming: { bg: '#EFF6FF', color: '#1D4ED8', border: '#BFDBFE' },
-  pending: { bg: '#FFFBEB', color: '#B45309', border: '#FDE68A' },
   frozen: { bg: '#EFF6FF', color: '#1D4ED8', border: '#BFDBFE' },
 };
 const MUTED = { bg: '#F3F4F6', color: '#4B5563', border: '#E5E7EB' };
@@ -62,7 +61,7 @@ function Stat({ label, value }) {
   return (
     <div style={{ minWidth: 110 }}>
       <div style={{ fontSize: 12, color: 'var(--t4)' }}>{label}</div>
-      <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--t1)', marginTop: 2 }}>{value}</div>
+      <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--navy)', marginTop: 2 }}>{value}</div>
     </div>
   );
 }
@@ -84,11 +83,12 @@ function CheckInCard({ member }) {
   if (!code) return null;
   return (
     <Card style={{ textAlign: 'center' }}>
-      <CardHeader title={t('Check-in code')} sub={t('Show this at reception to check in.')} />
+      <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--t1)', margin: 0 }}>{t('Check-in code')}</h3>
+      <p style={{ fontSize: 12, color: 'var(--t4)', margin: '4px 0 14px' }}>{t('Show this at reception to check in.')}</p>
       {qr
         ? <img src={qr} alt={t('Check-in QR code')} style={{ width: 220, height: 220, maxWidth: '100%', display: 'block', margin: '0 auto' }} />
         : <div style={{ height: 220, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Spinner /></div>}
-      <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: 2, color: 'var(--t1)', marginTop: 8 }}>{code}</div>
+      <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: 2, color: 'var(--navy)', marginTop: 8 }}>{code}</div>
       <div style={{ fontSize: 12, color: 'var(--t4)' }}>{t('Member ID')}</div>
     </Card>
   );
@@ -100,9 +100,9 @@ function SubscriptionCard({ sub }) {
   if (!sub) {
     return (
       <Card>
-        <CardHeader title={t('Membership')} />
+        <CardHeader title={t('Gym membership')} />
         <p style={{ fontSize: 14, color: 'var(--t3)', margin: 0 }}>
-          {t('You have no active package right now. Visit reception to renew.')}
+          {t('No active gym membership right now. Visit reception to renew.')}
         </p>
       </Card>
     );
@@ -112,7 +112,7 @@ function SubscriptionCard({ sub }) {
     : null;
   return (
     <Card>
-      <CardHeader title={sub.packageName} sub={t('Current package')}>
+      <CardHeader title={sub.packageName} sub={t('Gym membership')}>
         <StatusPill status={sub.status} />
       </CardHeader>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20 }}>
@@ -165,7 +165,10 @@ function OverviewTab({ data }) {
           <SubscriptionCard sub={currentSubscription} />
           {member.pt && (
             <Card>
-              <CardHeader title={t('Personal training')} sub={member.coach ? t('Coach: {name}', { name: member.coach }) : undefined} />
+              <CardHeader
+                title={t('Personal training')}
+                sub={member.coach ? t('Separate PT package · Coach: {name}', { name: member.coach }) : t('Separate PT package')}
+              />
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20 }}>
                 <Stat label={t('Sessions left')} value={t('{left} of {total}', { left: fmtNumber(member.pt.left), total: fmtNumber(member.pt.total) })} />
                 {member.pt.expiresAt && <Stat label={t('Ends')} value={fmtDate(member.pt.expiresAt)} />}
@@ -271,6 +274,20 @@ function AttendanceTab({ onAuthError }) {
   );
 }
 
+function AccountRow({ label, value, ltr = false }) {
+  return (
+    <div>
+      <div style={{ fontSize: 12, color: 'var(--t4)' }}>{label}</div>
+      <div style={{
+        fontSize: 16, fontWeight: 700, color: 'var(--t1)', marginTop: 2,
+        ...(ltr ? { direction: 'ltr', textAlign: 'start', unicodeBidi: 'plaintext' } : {}),
+      }}>
+        {value}
+      </div>
+    </div>
+  );
+}
+
 function AccountTab({ data, onAuthError, onPasswordChanged }) {
   const { t } = useI18n();
   const [current, setCurrent] = useState('');
@@ -304,12 +321,24 @@ function AccountTab({ data, onAuthError, onPasswordChanged }) {
   };
 
   return (
-    <div style={{ display: 'grid', gap: 16, maxWidth: 480 }}>
-      <Card>
+    <div style={{
+      display: 'grid', gap: 16, alignItems: 'stretch',
+      gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+    }}>
+      <Card style={{ display: 'flex', flexDirection: 'column' }}>
         <CardHeader title={t('Your login')} />
-        <div style={{ fontSize: 13, color: 'var(--t4)' }}>{t('Username')}</div>
-        <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--t1)', direction: 'ltr', textAlign: 'start' }}>
-          {data.member.username}
+        <div style={{ display: 'grid', gap: 14 }}>
+          <AccountRow label={t('Name')} value={data.member.name} />
+          {data.member.memberId != null && <AccountRow label={t('Member ID')} value={data.member.memberId} ltr />}
+          <AccountRow label={t('Username')} value={data.member.username} ltr />
+        </div>
+        <div style={{
+          marginTop: 'auto', paddingTop: 20,
+          fontSize: 12, color: 'var(--t4)', lineHeight: 1.5,
+        }}>
+          <div style={{ borderTop: '1px solid var(--border)', paddingTop: 14 }}>
+            {t('Forgot your password? Ask the gym reception to send a new one.')}
+          </div>
         </div>
       </Card>
       <Card>
@@ -325,6 +354,37 @@ function AccountTab({ data, onAuthError, onPasswordChanged }) {
           <Btn type="submit" disabled={saving}>{saving ? t('Saving…') : t('Change password')}</Btn>
         </form>
       </Card>
+    </div>
+  );
+}
+
+function gymInitials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  return (parts.slice(0, 2).map((p) => p[0]).join('') || 'G').toUpperCase();
+}
+
+/** The gym's own logo on a white tile; initials when it has none or it fails to load. */
+function GymLogo({ gym, size = 48 }) {
+  const [failed, setFailed] = useState(false);
+  const src = gym?.logoUrl && !failed ? `${apiOrigin}${gym.logoUrl}` : null;
+  return (
+    <div style={{
+      width: size, height: size, flexShrink: 0, borderRadius: 12,
+      background: '#FFFFFF', boxShadow: '0 2px 10px rgba(0,0,0,0.18)',
+      display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
+    }}>
+      {src ? (
+        <img
+          src={src}
+          alt={gym?.name || ''}
+          onError={() => setFailed(true)}
+          style={{ width: '100%', height: '100%', objectFit: 'contain', padding: 4, boxSizing: 'border-box' }}
+        />
+      ) : (
+        <span style={{ fontWeight: 800, fontSize: size * 0.36, color: 'var(--navy)' }}>
+          {gymInitials(gym?.name)}
+        </span>
+      )}
     </div>
   );
 }
@@ -359,6 +419,9 @@ export default function MemberPortal() {
 
   const setTab = (next) => setParams(next === 'overview' ? {} : { tab: next }, { replace: true });
 
+  // The gym's palette, scoped to this page so the staff theme provider cannot reset it.
+  const themeVars = useMemo(() => brandingCssVars(data?.gym?.palette) || {}, [data?.gym?.palette]);
+
   if (!data) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
@@ -369,6 +432,8 @@ export default function MemberPortal() {
     );
   }
 
+  const firstName = String(data.member.name || '').trim().split(' ')[0] || data.member.name;
+
   const tabs = [
     { id: 'overview', label: t('Overview') },
     { id: 'visits', label: t('Visits') },
@@ -376,16 +441,26 @@ export default function MemberPortal() {
   ];
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--bg)', color: 'var(--t1)', ...themeVars }}>
       <header style={{
-        background: 'var(--nav-bg, #142843)', color: '#FFFFFF',
-        padding: '14px clamp(16px, 4vw, 32px)',
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+        background: 'linear-gradient(135deg, var(--nav-bg, #142843), color-mix(in srgb, var(--nav-bg, #142843) 70%, var(--navy-2, #1E3A5F)))',
+        color: '#FFFFFF',
+        padding: '18px clamp(16px, 4vw, 32px)',
+        boxShadow: '0 2px 12px rgba(0,0,0,0.12)',
       }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 12, opacity: 0.75 }}>{data.gym.name}</div>
-          <div style={{ fontSize: 18, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {data.member.name}
+        <div style={{
+          maxWidth: 960, margin: '0 auto',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap',
+        }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+          <GymLogo gym={data.gym} size={52} />
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: '-0.2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {data.gym.name}
+            </div>
+            <div style={{ fontSize: 13, opacity: 0.8, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {t('Welcome back, {name}!', { name: firstName })}
+            </div>
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -401,6 +476,7 @@ export default function MemberPortal() {
           >
             {t('Sign out')}
           </button>
+        </div>
         </div>
       </header>
 

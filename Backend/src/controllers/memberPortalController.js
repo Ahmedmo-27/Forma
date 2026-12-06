@@ -1,3 +1,4 @@
+const path = require("path");
 const mongoose = require("mongoose");
 const Member = require("../models/Member");
 const Tenant = require("../models/Tenant");
@@ -14,8 +15,6 @@ const { findMemberByIdentifier } = require("../utils/memberLookup");
 const { writeAudit } = require("../utils/audit");
 const {
     isClosedSubscription,
-    isUnderReview,
-    getReviewStatus,
     isSessionPackage,
     subscriptionSessionLimit,
     subscriptionSessionsLeft,
@@ -63,10 +62,14 @@ function canHavePortal(member) {
 }
 
 function gymSummary(tenant) {
+    const branding = tenant?.settings?.branding || {};
+    const logoFile = branding.logoKey ? path.basename(String(branding.logoKey).split("\\").join("/")) : null;
     return {
-        name: tenant?.branding?.displayName || tenant?.name || "",
+        name: branding.displayName || tenant?.name || "",
         slug: tenant?.slug || "",
-        palette: tenant?.branding?.palette || null,
+        // Gym logos are served publicly from /uploads/logo-* (same as the staff sidebar).
+        logoUrl: logoFile ? `/uploads/${encodeURIComponent(logoFile)}` : null,
+        palette: branding.palette || null,
         timezone: tenant?.settings?.locale?.timezone || "Africa/Cairo",
     };
 }
@@ -74,9 +77,9 @@ function gymSummary(tenant) {
 /** Find the gym for a slug, following renamed slugs so old usernames keep working. */
 async function findTenantBySlug(slug) {
     return runAsPlatform(async () => {
-        const current = await Tenant.findOne({ slug }).select("name slug status billing.deposit branding settings.locale");
+        const current = await Tenant.findOne({ slug }).select("name slug status billing.deposit settings.branding settings.locale");
         if (current) return current;
-        return Tenant.findOne({ "slugHistory.slug": slug }).select("name slug status billing.deposit branding settings.locale");
+        return Tenant.findOne({ "slugHistory.slug": slug }).select("name slug status billing.deposit settings.branding settings.locale");
     }, { reason: "member_portal_login_tenant_lookup" });
 }
 
@@ -239,8 +242,9 @@ function subscriptionState(sub, now) {
     if (sub.transferredTo) return "transferred";
     if (Number(sub.refundAmount) > 0 || sub.refunded) return "refunded";
     if (sub.cancelled || sub.subscriptionStatus === "cancelled") return "cancelled";
-    if (getReviewStatus(sub) === "denied") return "denied";
-    if (isUnderReview(sub)) return "pending";
+    // reviewStatus is the accountant's internal contract check. The package works
+    // while under review (check-in ignores it) and a denial refunds it, so members
+    // never see it.
     if (sub.subscriptionStatus === "completed") return "completed";
     const start = sub.startDate ? new Date(sub.startDate) : null;
     const end = sub.endDate ? new Date(sub.endDate) : null;
@@ -325,7 +329,7 @@ const getMe = async (req, res) => {
                 freeze: openFreeze(member, now),
                 freezeDaysUsed: Number(member.freezeDaysUsed) || 0,
                 invitationsUsed: Number(member.invitationsUsed) || 0,
-                pt: ptTotal > 0
+                pt: ptTotal > ptUsed && !(member.PT_sessions_expDate && new Date(member.PT_sessions_expDate) < now)
                     ? {
                         total: ptTotal,
                         used: ptUsed,
@@ -465,7 +469,7 @@ const issuePortalAccess = async (req, res, next) => {
         account.issuedBy = req.user.id;
         await account.save();
 
-        const gymName = req.tenant?.branding?.displayName || req.tenant?.name || "";
+        const gymName = req.tenant?.settings?.branding?.displayName || req.tenant?.name || "";
         const text = portalAccessMessage({
             memberName: member.name,
             gymName,
