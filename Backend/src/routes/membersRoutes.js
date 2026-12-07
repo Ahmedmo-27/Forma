@@ -253,7 +253,7 @@ router.post(
 router.patch("/:memberId/national-id", protect, allowRoles("accounting_dashboard", "Accountant", "Owner"), uploadLimiter, uploadSingle("nationalIdFile"), autoInvalidate(["members"]), uploadNationalId);
 router.patch("/:memberId/photo", protect, allowRoles("members", "Accountant", "Owner", "Receptionist"), uploadLimiter, uploadSinglePhoto("photoFile"), autoInvalidate(["members"]), uploadProfilePhoto);
 router.post("/:memberId/locations", allowRoles("members", "Receptionist", "Owner", "Sales Manager", "Sales", "Accountant", "General Manager"), validate(assignMemberLocationSchema), autoInvalidate(["members"]), assignMemberLocation);
-router.patch("/:memberId", allowRoles("members", "Receptionist", "Owner", "Sales Manager", "Sales", "Accountant", "General Manager"), validate(updateMemberSchema), autoInvalidate(["members"]), updateMember);
+router.patch("/:memberId", allowAnyFeature(["members", "edit_member_name_gender"], "Receptionist", "Owner", "Sales Manager", "Sales", "Accountant", "General Manager"), validate(updateMemberSchema), autoInvalidate(["members"]), updateMember);
 router.delete("/:memberId/photo", protect, allowRoles("members", "Accountant", "Owner", "Receptionist"), uploadLimiter, autoInvalidate(["members"]), deleteProfilePhoto);
 
 router.post("/PTcheckin", protect, allowRoles("coach_checkin", "Coach", "Head Coach"), requireFeature("pt_tracking"), autoInvalidate(["members", "coach-transfers", "users"]), sessionCheckIn_for_couch);

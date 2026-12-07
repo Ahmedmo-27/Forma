@@ -13,7 +13,7 @@ const desk = () => staff("Receptionist");
 
 describe("Receptionist", () => {
     it("defaults to check-in, the member directory, profiles, and phone numbers", () => {
-        expectKeys("Receptionist", ["check_in", "members", "member_profile", "maintenance_checklist", "retail_pos", "view_phones", "packages_create"]);
+        expectKeys("Receptionist", ["check_in", "members", "member_profile", "maintenance_checklist", "retail_pos", "view_phones", "packages_create", "edit_member_name_gender"]);
         expectDenied(
             "edit_member_profile",
             ["Sales Manager", "Owner", "General Manager"],

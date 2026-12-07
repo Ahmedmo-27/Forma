@@ -25,6 +25,7 @@ describe("Sales Manager", () => {
             "transfer",
             "packages",
             "packages_create",
+            "edit_member_name_gender",
             "packages_update",
             "packages_delete",
             "request_package",

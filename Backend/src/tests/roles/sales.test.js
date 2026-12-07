@@ -30,6 +30,7 @@ describe("Sales", () => {
             "reports",
             "contracts",
             "packages_create",
+            "edit_member_name_gender",
         ]);
         expectAreas("Sales", ["checkin", "members", "sales", "whatsapp", "packages", "accounting", "reports"]);
         expectList("Sales", "scoped");

@@ -34,6 +34,7 @@ describe("Head Coach", () => {
             "coach_attendance",
             "access_control",
             "packages_create",
+            "edit_member_name_gender",
         ]);
         expectAreas("Head Coach", ["members", "whatsapp", "packages", "reports", "coaching", "staff"]);
         expectList("Head Coach", "scoped");

@@ -77,9 +77,44 @@ describe("updateMember edit_member_profile access", () => {
         expect(member.name).toBe("Nour Mahmoud");
     });
 
-    it("blocks Sales from changing personal fields without the ability", async () => {
+    it("lets every role edit name and gender by default (edit_member_name_gender)", async () => {
+        for (const role of ["Sales", "Receptionist", "Accountant"]) {
+            const member = makeMember();
+            Member.findOne.mockReturnValue({
+                populate: vi.fn().mockResolvedValue(member),
+            });
+            const { req, res } = makeReqRes({
+                role,
+                body: { name: "New Name", gender: "male" },
+            });
+
+            await updateMember(req, res);
+
+            expect(res.status).not.toHaveBeenCalled();
+            expect(res.json).toHaveBeenCalledWith({ message: "Member updated" });
+            expect(member.name).toBe("New Name");
+            expect(member.gender).toBe("male");
+            expect(member.source).toBe("Walk in");
+            expect(member.save).toHaveBeenCalled();
+        }
+    });
+
+    it("blocks Sales from changing other personal fields without edit_member_profile", async () => {
         const { req, res } = makeReqRes({
             role: "Sales",
+            body: { name: "New Name", gender: "male", source: "referral" },
+        });
+
+        await updateMember(req, res);
+
+        expect(res.status).toHaveBeenCalledWith(403);
+        expect(res.json).toHaveBeenCalledWith({ message: "Not allowed to edit member profile" });
+    });
+
+    it("blocks name/gender edit when edit_member_name_gender is revoked", async () => {
+        const { req, res } = makeReqRes({
+            role: "Sales",
+            revokes: ["edit_member_name_gender"],
             body: { name: "New Name", gender: "male" },
         });
 

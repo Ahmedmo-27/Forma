@@ -307,6 +307,16 @@ const ACCESS_CATALOG = [
         // Ability-only — unlocks full personal edit on the member profile (no separate page).
     },
     {
+        key: "edit_member_name_gender",
+        label: "Edit member name & gender",
+        description: "Edit a member’s name and gender from their profile. On for every staff role by default; revoke on the access page if needed.",
+        icon: "UserPen",
+        group: "Receptionist",
+        domain: "owner",
+        defaultRoles: [...ALL_STAFF],
+        // Ability-only — unlocks the name/gender edit on the member profile (no separate page).
+    },
+    {
         key: "manager_call_center",
         label: "Call Center",
         description: "Manager call center across the sales team",

@@ -24,6 +24,7 @@ describe("Coach", () => {
             "my_transfers",
             "coach_notes",
             "packages_create",
+            "edit_member_name_gender",
         ]);
         expectAreas("Coach", ["members", "sales", "packages", "coaching"]);
         expectList("Coach", "scoped");

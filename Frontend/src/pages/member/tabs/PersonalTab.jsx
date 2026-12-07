@@ -18,6 +18,7 @@ const SOURCES = [tr('Social media'), tr('Walk in'), tr('Word of mouth'), tr('ref
 const GENDER_LABEL = { male: tr('Male'), female: tr('Female') };
 const ASSIGN_COACH_ROLES = ['Owner', 'Head Coach', 'Sales Manager', 'General Manager'];
 export const EDIT_MEMBER_PROFILE_ACCESS = 'edit_member_profile';
+export const EDIT_MEMBER_NAME_GENDER_ACCESS = 'edit_member_name_gender';
 
 function toDateInput(value) {
   if (!value) return '';
@@ -59,8 +60,11 @@ export default function PersonalTab({ member, user, onRefresh }) {
     (user?.role === 'Receptionist' && !member.assignedSales);
   const canAssignCoach = coachingEnabled && ASSIGN_COACH_ROLES.includes(user?.role);
   const canFullEdit = hasAccess(user, EDIT_MEMBER_PROFILE_ACCESS);
-  const canEditLocationOnly = user?.role === 'Sales' && !canFullEdit && multiEnabled;
-  const canEdit = canFullEdit || canEditLocationOnly;
+  // Name & gender only (no phone, birthdate, source)
+  const canEditNameGender = !canFullEdit && hasAccess(user, EDIT_MEMBER_NAME_GENDER_ACCESS);
+  const canEditLocation = user?.role === 'Sales' && !canFullEdit && multiEnabled;
+  const canEditLocationOnly = canEditLocation && !canEditNameGender;
+  const canEdit = canFullEdit || canEditNameGender || canEditLocationOnly;
   const canEditPhone = Boolean(member.phones && member.phones !== 'hidden');
 
   // Phone visibility
@@ -125,6 +129,12 @@ export default function PersonalTab({ member, user, onRefresh }) {
     const locId = member.locationId?._id || member.locationId || '';
     if (canEditLocationOnly) {
       setEditForm({ locationId: locId ? String(locId) : '' });
+    } else if (canEditNameGender) {
+      setEditForm({
+        name: member.name || '',
+        gender: member.gender || '',
+        locationId: locId ? String(locId) : '',
+      });
     } else {
       setEditForm({
         name: member.name || '',
@@ -151,6 +161,14 @@ export default function PersonalTab({ member, user, onRefresh }) {
       setEditErrors(errors);
       if (Object.keys(errors).length) return;
       payload = { locationId: editForm.locationId };
+    } else if (canEditNameGender) {
+      const name = editForm.name.trim();
+      if (!name) errors.name = t('Name is required');
+      else if (name.length > 120) errors.name = t('Name must not exceed 120 characters');
+      setEditErrors(errors);
+      if (Object.keys(errors).length) return;
+      payload = { name, gender: editForm.gender || null };
+      if (canEditLocation && editForm.locationId) payload.locationId = editForm.locationId;
     } else {
       const name = editForm.name.trim();
       if (!name) errors.name = t('Name is required');
@@ -295,6 +313,22 @@ export default function PersonalTab({ member, user, onRefresh }) {
                 <option key={loc._id} value={loc._id}>{loc.name}</option>
               ))}
             </Select>
+          ) : canEditNameGender ? (
+            <div className="grid-2-form">
+              <Input label={t('Full Name *')} value={editForm.name} onChange={(e) => setEdit('name', e.target.value)} error={editErrors.name} />
+              <Select label={t('Gender')} value={editForm.gender} onChange={(e) => setEdit('gender', e.target.value)}>
+                <option value="">{t('— Select —')}</option>
+                <option value="male">{t('Male')}</option>
+                <option value="female">{t('Female')}</option>
+              </Select>
+              {canEditLocation && locations.length > 0 && (
+                <Select label={t('Location')} value={editForm.locationId || ''} onChange={(e) => setEdit('locationId', e.target.value)}>
+                  {locations.map((loc) => (
+                    <option key={loc._id} value={loc._id}>{loc.name}</option>
+                  ))}
+                </Select>
+              )}
+            </div>
           ) : (
             <div className="grid-2-form">
               <Input label={t('Full Name *')} value={editForm.name} onChange={(e) => setEdit('name', e.target.value)} error={editErrors.name} />

@@ -5175,6 +5175,44 @@ const updateMember = async (req, res) => {
             || birthdate !== undefined
             || source !== undefined;
 
+        const canEditNameGender = hasAccess(req.user, "edit_member_name_gender");
+        const hasOtherPersonalUpdate =
+            phones !== undefined
+            || birthdate !== undefined
+            || source !== undefined;
+
+        // Name & gender only (no phone/birthdate/source). Sales may also move home branch.
+        const salesLocationOk = !hasLocationUpdate || req.user.role === "Sales";
+        if (!canFullEdit && canEditNameGender && !hasOtherPersonalUpdate && salesLocationOk
+            && (name !== undefined || gender !== undefined)) {
+            if (hasLocationUpdate) {
+                const loc = await resolveMemberLocationId(req, locationId);
+                if (loc.error) {
+                    return res.status(loc.status || 400).json({ message: loc.error });
+                }
+                applyMemberLocations(member, { primaryLocationId: loc.locationId });
+            }
+            if (name !== undefined) {
+                if (!String(name).trim()) {
+                    return res.status(400).json({ message: "Name is required" });
+                }
+                member.name = String(name).trim();
+            }
+            if (gender !== undefined) {
+                if (gender && !["male", "female"].includes(gender)) {
+                    return res.status(400).json({ message: "Invalid gender" });
+                }
+                member.gender = gender || null;
+            }
+            member.userlog.push({
+                type: "other",
+                text: "Name / gender updated",
+                createdBy: req.user.id,
+            });
+            await member.save();
+            return res.json({ message: "Member updated" });
+        }
+
         if (!canFullEdit) {
             if (req.user.role !== "Sales" || hasPersonalUpdate || !hasLocationUpdate) {
                 return res.status(403).json({ message: "Not allowed to edit member profile" });

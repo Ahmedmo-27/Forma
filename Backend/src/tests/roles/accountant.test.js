@@ -27,6 +27,7 @@ describe("Accountant", () => {
             "package_transfers",
             "retail_reports",
             "packages_create",
+            "edit_member_name_gender",
             "import_members",
         ]);
         expectAreas("Accountant", ["members", "sales", "whatsapp", "packages", "excel_import", "accounting", "exception_approvals", "reports", "retail"]);

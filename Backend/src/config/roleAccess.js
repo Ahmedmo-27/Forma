@@ -31,6 +31,7 @@ const FEATURE_AREA = {
     members: "members",
     member_profile: "members",
     edit_member_profile: "members",
+    edit_member_name_gender: "members",
     sales_dashboard: "sales",
     sales_members: "sales",
     my_call_center: "sales",
