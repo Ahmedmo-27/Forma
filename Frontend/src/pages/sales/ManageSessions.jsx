@@ -27,6 +27,7 @@ const EMPTY_FORM = {
   defaultCapacity: '20',
   allowDropIn: true,
   dropInPrice: '',
+  visibleInApp: true,
 };
 
 function validateSessionForm(form, t) {
@@ -53,6 +54,7 @@ function sessionToForm(cls) {
     defaultCapacity: String(cls.defaultCapacity ?? 20),
     allowDropIn: cls.allowDropIn !== false,
     dropInPrice: cls.dropInPrice == null ? '' : String(cls.dropInPrice),
+    visibleInApp: cls.visibleInApp !== false,
   };
 }
 
@@ -68,6 +70,7 @@ function sessionFormToPayload(form) {
     defaultCapacity: Number(form.defaultCapacity) || 20,
     allowDropIn: form.allowDropIn !== false,
     dropInPrice: form.dropInPrice === '' || form.dropInPrice == null ? null : Number(form.dropInPrice),
+    visibleInApp: form.visibleInApp !== false,
   };
 }
 
@@ -138,6 +141,14 @@ function SessionForm({ form, onChange, errors, locations, categories, currency }
           onChange={(e) => set('allowDropIn', e.target.checked)}
         />
         {t('Allow drop-in for this session')}
+      </label>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, fontWeight: 600 }}>
+        <input
+          type="checkbox"
+          checked={form.visibleInApp !== false}
+          onChange={(e) => set('visibleInApp', e.target.checked)}
+        />
+        {t('Show in member app schedule')}
       </label>
       <Input
         label={t('Drop-in price override ({currency})', { currency })}

@@ -56,6 +56,7 @@ const createSession = async (req, res) => {
             allowDropIn,
             dropInPrice,
             categoryId,
+            visibleInApp,
         } = req.body;
         if (!name?.trim()) {
             return res.status(400).json({ message: "Name is required" });
@@ -78,6 +79,7 @@ const createSession = async (req, res) => {
             defaultDurationMinutes: Math.max(15, Number(defaultDurationMinutes) || 60),
             defaultCapacity: Math.max(1, Number(defaultCapacity) || 20),
             allowDropIn: allowDropIn !== false && allowDropIn !== "false",
+            visibleInApp: visibleInApp !== false,
             dropInPrice: dropInPrice === null || dropInPrice === "" || dropInPrice === undefined
                 ? null
                 : Math.max(0, Number(dropInPrice) || 0),
@@ -132,6 +134,7 @@ const SESSION_UPDATE_FIELDS = [
     "defaultDurationMinutes",
     "defaultCapacity",
     "allowDropIn",
+    "visibleInApp",
 ];
 
 const updateSession = async (req, res) => {
@@ -160,6 +163,9 @@ const updateSession = async (req, res) => {
         }
         if (update.allowDropIn !== undefined) {
             update.allowDropIn = update.allowDropIn !== false && update.allowDropIn !== "false";
+        }
+        if (update.visibleInApp !== undefined) {
+            update.visibleInApp = update.visibleInApp !== false;
         }
         if (req.body.dropInPrice !== undefined) {
             update.dropInPrice = req.body.dropInPrice === null || req.body.dropInPrice === ""

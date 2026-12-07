@@ -8,7 +8,7 @@ import { Badge, Avatar, Spinner, Pagination, CardListSkeleton, MenuSelect, Btn }
 import DateRangePicker from '../components/DateRangePicker';
 import { formatSystemId } from '../lib/systemId';
 import { packageDurationLabel } from '../lib/packageDuration';
-import { checkInByBarcode, checkInMember, getMemberProfile, getTodayCheckIns, searchMembersQuick } from '../api/endpoints';
+import { checkInByBarcode, checkInMember, getMemberProfile, getTodayCheckIns, searchMembersQuick, getAppInboxSummary } from '../api/endpoints';
 import { subscribeLiveEvents } from '../api/live';
 import QrCheckInCamera from '../components/QrCheckInCamera';
 import CheckInTypeModal from '../components/CheckInTypeModal';
@@ -57,6 +57,7 @@ import {
   RefreshCw,
   Search,
   Snowflake,
+  Smartphone,
   Ticket,
   User,
   XCircle,
@@ -102,7 +103,9 @@ const PAGE_SIZE_OPTIONS = [10, 20, 50];
 export default function CheckIn() {
   const { t } = useI18n();
   const { user } = useAuth();
-  const { isGymSessionsMode } = useTenant();
+  const { isGymSessionsMode, hasFeature } = useTenant();
+  const showAppInbox = Boolean(hasFeature?.('mobile_app'));
+  const [appInboxCount, setAppInboxCount] = useState(0);
   const { fmtDate: formatDateIn, fmtTime: formatTimeIn } = useFormat();
   const fmtDate = (d) => (d ? formatDateIn(d, { timeZone: 'Africa/Cairo', day: '2-digit', month: 'short', year: 'numeric' }) : '—');
   const fmtTime = (d) => (d ? formatTimeIn(d, { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit', hour12: true }, 'en-US') : '—');
@@ -358,9 +361,27 @@ export default function CheckIn() {
   useLocationEffect(() => { loadHistory(); }, [loadHistory]);
   useEffect(() => { memberRef.current = member; }, [member]);
 
+  const refreshAppInbox = useCallback(() => {
+    if (!showAppInbox) return;
+    getAppInboxSummary({ skipGlobalError: true })
+      .then((res) => {
+        const d = res.data || {};
+        setAppInboxCount((d.packageOrders || 0) + (d.dropInOrders || 0) + (d.requests || 0));
+      })
+      .catch(() => {});
+  }, [showAppInbox]);
+
+  useEffect(() => { refreshAppInbox(); }, [refreshAppInbox]);
+
   useEffect(() => {
     const stop = subscribeLiveEvents((event) => {
       if (!event || event.type === 'ready') return;
+      if (typeof event.type === 'string' && event.type.startsWith('app-')) {
+        // Something new from the member app: refresh the inbox badge only.
+        refreshAppInbox();
+        announce(`app:${event.id}`, event.message, <Smartphone size={16} />);
+        return;
+      }
       if (event.type === 'check-in' && event.checkInId) {
         announce(`in:${event.checkInId}`, event.message, <CheckCircle2 size={16} />);
       } else if (event.type === 'member') {
@@ -696,7 +717,7 @@ export default function CheckIn() {
                     </div>
                   </div>
 
-                  {(isGymSessionsMode || needsDeskPicker) && (
+                  {(isGymSessionsMode || needsDeskPicker || showAppInbox) && (
                     <div
                       data-walkthrough="checkin-session-options"
                       style={{
@@ -751,6 +772,23 @@ export default function CheckIn() {
                           onClick={() => navigate('/sales/drop-ins')}
                         >
                           <Ticket size={14} aria-hidden /> {t('Drop-ins')}
+                        </Btn>
+                      )}
+
+                      {showAppInbox && (
+                        <Btn
+                          variant="outline"
+                          size="sm"
+                          fullWidth
+                          onClick={() => navigate('/app-inbox')}
+                        >
+                          <Smartphone size={14} aria-hidden /> {t('App inbox')}
+                          {appInboxCount > 0 && (
+                            <span style={{
+                              marginInlineStart: 6, minWidth: 18, padding: '0 6px', borderRadius: 999,
+                              background: 'var(--navy)', color: '#fff', fontSize: 11, fontWeight: 700, lineHeight: '18px',
+                            }}>{appInboxCount}</span>
+                          )}
                         </Btn>
                       )}
                     </div>

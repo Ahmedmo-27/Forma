@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const SessionSlot = require("../models/SessionSlot");
 const Member = require("../models/Member");
 const { cairoDayBounds, dayKey, CAIRO_ZONE } = require("./revenueUtils");
+const { findBookingForCheckIn, markBookingAttended } = require("../services/memberApp/booking");
 
 const OVERLAP_BEFORE_MS = 2 * 60 * 60 * 1000;
 const OVERLAP_AFTER_MS = 3 * 60 * 60 * 1000;
@@ -114,14 +115,22 @@ async function attachPackageCheckInToSlot({
     now,
     timeZone = CAIRO_ZONE,
 }) {
+    // A member who booked in the app goes to the class they booked, not just
+    // the nearest one of that session.
+    let targetSlotId = slotId;
+    if (!targetSlotId && member?._id) {
+        const booking = await findBookingForCheckIn({ memberId: member._id, sessionId, now: now || new Date() });
+        if (booking) targetSlotId = booking.slotId;
+    }
     const slot = await findSlotForPackageCheckIn({
         sessionId,
         locationId,
-        slotId,
+        slotId: targetSlotId,
         now,
         timeZone,
     });
     if (!slot) return null;
+    const settleBooking = () => markBookingAttended({ slotId: slot._id, memberId: member._id, now: now || new Date() });
 
     const already = (slot.attendees || []).some(
         (a) => a.memberId && String(a.memberId) === String(member._id)
@@ -141,6 +150,7 @@ async function attachPackageCheckInToSlot({
             dirty = true;
         }
         if (dirty) await slot.save();
+        await settleBooking();
         return slot;
     }
 
@@ -154,6 +164,7 @@ async function attachPackageCheckInToSlot({
         checkedInAt: now,
     });
     await slot.save();
+    await settleBooking();
     return slot;
 }
 

@@ -18,6 +18,12 @@ const packageExceptionRequestSchema = new mongoose.Schema({
         ref: "User",
         required: true
     },
+    // Member app order this request sells (closed when the request is approved).
+    appOrderId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "MemberOrder",
+        default: null
+    },
     status: {
         type: String,
         enum: ["pending", "accepted", "rejected"],

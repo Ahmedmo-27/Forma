@@ -54,6 +54,7 @@ export const EMPTY_PACKAGE_FORM = {
   locationScope: 'all',
   eligibleLocationIds: [],
   promotions: [],
+  visibleInApp: true,
 };
 
 /** True when the package opens a limited session/category pool (not all-access). */
@@ -92,6 +93,7 @@ export function packageToForm(pkg) {
     renewalDiscountPercent: String(pkg.renewalDiscountPercent ?? 0),
     description: pkg.description ?? '',
     isShared: Boolean(pkg.isShared),
+    visibleInApp: pkg.visibleInApp !== false,
     sharedMemberCount: String(Math.min(10, Math.max(2, Number(pkg.sharedMemberCount) || 2))),
     includesOpenGym,
     opensAllSessions,
@@ -242,6 +244,7 @@ export function packageFormToPayload(form) {
     locationScope,
     eligibleLocationIds: locationScope === 'branches' ? (form.eligibleLocationIds || []) : [],
     promotions: promotionsFormToPayload(form.promotions),
+    visibleInApp: form.visibleInApp !== false,
   };
 }
 
@@ -506,6 +509,15 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
       {err('promotions') && (
         <p style={{ fontSize: 12, color: 'var(--red)', margin: '4px 0 0' }}>{err('promotions')}</p>
       )}
+
+      <div style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+        <Switch
+          label={t('Show in member app')}
+          checked={form.visibleInApp !== false}
+          onChange={(checked) => onChange({ ...form, visibleInApp: Boolean(checked) })}
+          hint={t('Members and guests see this package in the Shop of the member app.')}
+        />
+      </div>
 
       <div style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
         <Switch

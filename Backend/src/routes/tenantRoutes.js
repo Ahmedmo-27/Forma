@@ -5,7 +5,7 @@ const { allowRoles } = require("../middleware/accessMiddleware");
 const { requireFeature } = require("../middleware/featureGating");
 const { enforceSubscriptionStatus } = require("../middleware/tenantStatus");
 const validate = require("../middleware/validate");
-const { tenantSettingsSchema, packageTransferFeeSchema } = require("../validation/schemas");
+const { tenantSettingsSchema, packageTransferFeeSchema, memberAppSettingsSchema } = require("../validation/schemas");
 const { uploadSinglePhoto } = require("../config/multer");
 const { cacheResponse } = require("../middleware/apiCache");
 const { autoInvalidate } = require("../utils/cacheInvalidator");
@@ -17,6 +17,7 @@ const {
     uploadTenantLogo,
     updateRoleAccess,
 } = require("../controllers/tenantController");
+const { getMemberAppSettings, updateMemberAppSettings, testOnlineConnection } = require("../controllers/memberAppSettingsController");
 const tenantBillingRoutes = require("./tenantBillingRoutes");
 
 router.use("/billing", tenantBillingRoutes);
@@ -36,6 +37,9 @@ router.get(
     getOnboarding
 );
 
+// GET /api/tenant/me/member-app — owner's member app switches plus what Forma granted
+router.get("/me/member-app", allowRoles("settings", "Owner"), getMemberAppSettings);
+
 // Everything below changes gym data, so lifecycle limits (past due, expired trial) apply.
 router.use(enforceSubscriptionStatus);
 
@@ -45,6 +49,11 @@ router.put("/access/:role", allowRoles("access_control", "Owner", "General Manag
 
 // PATCH /api/tenant/me — Owner only
 router.patch("/me", allowRoles("settings", "Owner"), validate(tenantSettingsSchema), autoInvalidate(["tenant"]), updateMyTenantSettings);
+
+// PATCH /api/tenant/me/member-app — Owner only; can switch on only what Forma granted
+router.patch("/me/member-app", allowRoles("settings", "Owner"), validate(memberAppSettingsSchema), autoInvalidate(["tenant"]), updateMemberAppSettings);
+// POST /api/tenant/me/member-app/online/test — check the gym's Paymob keys
+router.post("/me/member-app/online/test", allowRoles("settings", "Owner"), autoInvalidate(["tenant"]), testOnlineConnection);
 
 // PATCH /api/tenant/package-transfer-fee — Owner, Accountant, General Manager
 router.patch(

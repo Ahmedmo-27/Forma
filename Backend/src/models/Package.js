@@ -91,6 +91,12 @@ const packageSchema = new mongoose.Schema({
     },
 
     // Member-specific package created when a sales manager proposes custom terms
+    // Shown in the member app / web portal catalog (Shop). Staff-only when false.
+    visibleInApp: {
+        type: Boolean,
+        default: true,
+    },
+
     hasException: {
         type: Boolean,
         default: false

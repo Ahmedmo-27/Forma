@@ -11,8 +11,10 @@ import { useFormat } from '../i18n/useFormat';
 
 /**
  * Staff button on the member profile: generates a member account password and
- * sends "username = <gym>.<memberId>" plus the password on WhatsApp. Sending
- * again makes a new password and signs the member out everywhere else.
+ * sends the username plus the password on WhatsApp. Members sign in as
+ * "<gym>.<memberId>"; guests (when the gym allows guests in Settings → Member
+ * App) as "<gym>.g<systemId>". Sending again makes a new password and signs
+ * the person out everywhere else. The server decides who is eligible.
  */
 export default function MemberPortalAccessButton({ member }) {
   const { t } = useI18n();
@@ -23,20 +25,20 @@ export default function MemberPortalAccessButton({ member }) {
   const [manual, setManual] = useState(null);
 
   const memberKey = member?._id;
-  const isGuest = member?.status === 'guest' || member?.isMember === false;
-  const hasMemberId = member?.memberId != null && String(member.memberId).trim() !== '';
-  const eligible = Boolean(member && !isGuest && hasMemberId);
+  const hasNumber = (v) => v != null && String(v).trim() !== '';
+  const mayAsk = Boolean(member && (hasNumber(member.memberId) || hasNumber(member.systemId)));
 
   useEffect(() => {
-    if (!memberKey || !eligible) return undefined;
+    if (!memberKey || !mayAsk) return undefined;
     let alive = true;
     getMemberPortalAccess(memberKey)
       .then((res) => { if (alive) setStatus(res.data); })
       .catch(() => { if (alive) setStatus(null); });
     return () => { alive = false; };
-  }, [memberKey, eligible]);
+  }, [memberKey, mayAsk]);
 
-  if (!eligible) return null;
+  if (!mayAsk || !status?.eligible) return null;
+  const guest = Boolean(status.guest);
 
   const send = async () => {
     setConfirmOpen(false);
@@ -52,7 +54,7 @@ export default function MemberPortalAccessButton({ member }) {
         lastSentAt: data.lastSentAt,
       }));
       if (data.sent) {
-        toast.success(t('Member login sent on WhatsApp'));
+        toast.success(guest ? t('Guest login sent on WhatsApp') : t('Member login sent on WhatsApp'));
       } else {
         setManual({ message: data.message, phone: data.phone, reason: data.sendError });
       }
@@ -91,7 +93,9 @@ export default function MemberPortalAccessButton({ member }) {
       >
         {busy
           ? t('Sending…')
-          : status?.hasAccess ? t('Resend member login') : t('Send member login')}
+          : guest
+            ? (status?.hasAccess ? t('Resend guest login') : t('Send guest login'))
+            : (status?.hasAccess ? t('Resend member login') : t('Send member login'))}
       </Btn>
 
       <ConfirmDialog

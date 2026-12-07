@@ -43,6 +43,7 @@ export const TENANT_GUARDS = [
   { path: '/sales/session-categories', roles: ['Sales Manager', 'Owner', 'General Manager'], feature: 'packages', access: 'packages', page: 'ManageSessionCategories' },
   { path: '/sales/schedule', roles: ['Sales Manager', 'Owner', 'General Manager'], feature: 'packages', access: 'packages', page: 'SessionSchedule' },
   { path: '/sales/drop-in-pricing', roles: ['Sales Manager', 'Owner', 'General Manager'], feature: 'packages', access: 'packages', page: 'DropInPricing' },
+  { path: '/app-inbox', roles: ['Receptionist', 'Owner', 'General Manager', 'Sales Manager', 'Sales'], feature: 'mobile_app', access: ['check_in', 'members'], page: 'AppInbox' },
   { path: '/sales/drop-ins', roles: ['Receptionist', 'Owner', 'General Manager', 'Sales Manager', 'Sales'], feature: ['checkin', 'packages'], access: ['check_in', 'packages'], page: 'DropIns' },
   { path: '/sales/whatsapp-templates', roles: ['Sales Manager', 'Owner', 'General Manager', 'Accountant', 'Head Coach'], feature: 'whatsapp', access: 'whatsapp_templates', page: 'ManageWhatsAppTemplates' },
   { path: '/coach/whatsapp-templates', roles: ['Head Coach', 'General Manager'], feature: 'whatsapp', access: 'whatsapp_templates', page: 'ManageWhatsAppTemplates' },

@@ -21,7 +21,8 @@ const {
 } = require("../utils/subscriptionUtils");
 const { resolveSubscriptionPackage } = require("../utils/packageSnapshot");
 const {
-    portalUsername,
+    portalUsernameFor,
+    isFullMember,
     parsePortalUsername,
     generatePortalPassword,
     validateMemberPassword,
@@ -35,6 +36,14 @@ const {
 } = require("../utils/whatsappTracking");
 const { sendText } = require("../services/whatsapp/sessionManager");
 const { invalidateTenantCache } = require("../utils/cacheInvalidator");
+const { populateEntitlement } = require("../utils/entitlementLoader");
+const {
+    PORTAL_TENANT_FIELDS,
+    MOBILE_APP_DENIED,
+    isMobileClient,
+    tenantAllowsMobileApp,
+} = require("../utils/mobileAccess");
+const { resolveMemberAppConfig, guestsAllowed } = require("../services/memberApp/config");
 
 const INVALID_LOGIN = {
     code: "AUTH_INVALID_CREDENTIALS",
@@ -55,10 +64,11 @@ function memberLoginUrl(username) {
     return `${frontendOrigin()}/member/login?u=${encodeURIComponent(username)}`;
 }
 
-function canHavePortal(member) {
-    const isGuest = member?.status === "guest" || member?.isMember === false;
-    const hasMemberId = member?.memberId != null && String(member.memberId).trim() !== "";
-    return !isGuest && hasMemberId;
+/** Members always; guests (systemId, no member ID yet) only while the gym allows guests. */
+function canHavePortal(member, tenant) {
+    if (isFullMember(member)) return true;
+    const hasSystemId = member?.systemId != null && String(member.systemId).trim() !== "";
+    return hasSystemId && guestsAllowed(tenant);
 }
 
 function gymSummary(tenant) {
@@ -75,11 +85,15 @@ function gymSummary(tenant) {
 }
 
 /** Find the gym for a slug, following renamed slugs so old usernames keep working. */
-async function findTenantBySlug(slug) {
+async function findTenantBySlug(slug, { withEntitlement = false } = {}) {
+    const lookup = (filter) => {
+        const query = Tenant.findOne(filter).select(PORTAL_TENANT_FIELDS);
+        return withEntitlement ? populateEntitlement(query) : query;
+    };
     return runAsPlatform(async () => {
-        const current = await Tenant.findOne({ slug }).select("name slug status billing.deposit settings.branding settings.locale");
+        const current = await lookup({ slug });
         if (current) return current;
-        return Tenant.findOne({ "slugHistory.slug": slug }).select("name slug status billing.deposit settings.branding settings.locale");
+        return lookup({ "slugHistory.slug": slug });
     }, { reason: "member_portal_login_tenant_lookup" });
 }
 
@@ -109,7 +123,7 @@ const login = async (req, res) => {
         if (!parsed || typeof password !== "string" || !password) {
             return res.status(400).json({
                 code: "VALIDATION_ERROR",
-                message: "Enter your username (like gym.1024) and password",
+                message: "Enter your username (like gym.1024 or gym.g512) and password",
             });
         }
 
@@ -123,15 +137,21 @@ const login = async (req, res) => {
             });
         }
 
-        const tenant = await findTenantBySlug(parsed.slug);
+        const mobile = isMobileClient(req);
+        const tenant = await findTenantBySlug(parsed.slug, { withEntitlement: true });
         if (!tenant) return loginFailed(res, parsed.username);
 
         const tenantId = String(tenant._id);
         const tenantSlug = tenant.slug || null;
 
         const found = await runWithTenant({ tenantId, tenantSlug }, async () => {
-            const member = await Member.findOne({ memberId: parsed.memberId })
-                .select("_id name memberId status isMember");
+            // Guest usernames ("slug.g512") look up by systemId and keep working
+            // after the guest subscribes; member usernames look up by memberId.
+            const filter = parsed.kind === "guest"
+                ? { systemId: parsed.systemId }
+                : { memberId: parsed.memberId };
+            const member = await Member.findOne(filter)
+                .select("_id name memberId systemId status isMember");
             if (!member) return null;
             const account = await MemberPortalAccount.findOne({ member: member._id });
             return account ? { member, account } : null;
@@ -154,6 +174,20 @@ const login = async (req, res) => {
             });
         }
 
+        // A guest who is still a guest needs the gym to allow guest sign-in.
+        const viewer = isFullMember(found.member) ? "member" : "guest";
+        if (viewer === "guest" && !guestsAllowed(tenant)) {
+            return loginFailed(res, parsed.username);
+        }
+
+        // The mobile app is a per-gym entitlement; the web portal stays open either way.
+        if (mobile && !tenantAllowsMobileApp(tenant)) {
+            return res.status(MOBILE_APP_DENIED.status).json({
+                code: MOBILE_APP_DENIED.code,
+                message: MOBILE_APP_DENIED.message,
+            });
+        }
+
         clearLoginFailures(lockKey(parsed.username));
 
         // .exec() so the query runs inside the tenant context, not when awaited outside it.
@@ -166,20 +200,24 @@ const login = async (req, res) => {
 
         const token = signMemberToken(found.account, found.member, tenant);
         const crossSite = isCrossSiteAuthRequest(req);
-        setMemberAuthCookie(res, token, { crossSite });
+        // Native apps keep the bearer token themselves; cookies are for browsers.
+        if (!mobile) setMemberAuthCookie(res, token, { crossSite });
 
         const body = {
             message: "Login successful",
             member: {
                 id: String(found.member._id),
                 name: found.member.name,
-                memberId: found.member.memberId,
-                username: portalUsername(tenantSlug, found.member.memberId),
+                memberId: found.member.memberId ?? null,
+                systemId: found.member.systemId ?? null,
+                username: portalUsernameFor(tenantSlug, found.member),
+                viewer,
             },
             gym: gymSummary(tenant),
+            appConfig: resolveMemberAppConfig(tenant, { viewer }),
             mustChangePassword: Boolean(found.account.mustChangePassword),
         };
-        if (crossSite) body.token = token;
+        if (crossSite || mobile) body.token = token;
         return res.json(body);
     } catch (error) {
         logger.auth("error", "Member portal login error", { error: error.message });
@@ -225,10 +263,11 @@ const changePassword = async (req, res) => {
         // Old sessions on other devices stop working; keep this one signed in.
         const token = signMemberToken(account, { _id: req.memberAuth.memberId }, req.tenant);
         const crossSite = isCrossSiteAuthRequest(req);
-        setMemberAuthCookie(res, token, { crossSite });
+        const mobile = isMobileClient(req);
+        if (!mobile) setMemberAuthCookie(res, token, { crossSite });
 
         const body = { message: "Password changed" };
-        if (crossSite) body.token = token;
+        if (crossSite || mobile) body.token = token;
         return res.json(body);
     } catch (error) {
         logger.auth("error", "Member portal password change error", { error: error.message });
@@ -314,9 +353,13 @@ const getMe = async (req, res) => {
                 id: String(member._id),
                 name: member.name,
                 memberId: member.memberId ?? null,
-                username: portalUsername(req.memberAuth.tenantSlug, member.memberId),
-                // Same value reception scans for check-in.
-                checkInCode: member.memberId != null ? String(member.memberId) : null,
+                systemId: member.systemId ?? null,
+                username: portalUsernameFor(req.memberAuth.tenantSlug, member),
+                viewer: req.memberAuth.viewer,
+                // Same value reception scans for check-in. Guests have none yet.
+                checkInCode: req.memberAuth.viewer === "member" && member.memberId != null
+                    ? String(member.memberId)
+                    : null,
                 barcode: member.barcode || null,
                 phone: member.phones || null,
                 gender: member.gender || null,
@@ -341,12 +384,18 @@ const getMe = async (req, res) => {
             currentSubscription: current,
             subscriptions,
             gym: gymSummary(req.tenant),
+            appConfig: req.memberAppConfig,
             mustChangePassword: req.memberAuth.mustChangePassword,
         });
     } catch (error) {
         logger.error("member_portal", "getMe failed", { error: error.message });
         return res.status(500).json({ message: "Server error" });
     }
+};
+
+/** GET /member-portal/config: what this gym's app shows this viewer (modules, payment modes). */
+const getConfig = async (req, res) => {
+    return res.json({ appConfig: req.memberAppConfig, gym: gymSummary(req.tenant) });
 };
 
 function checkInKind(entry) {
@@ -418,9 +467,12 @@ const getPortalAccessStatus = async (req, res, next) => {
         const account = await MemberPortalAccount.findOne({ member: member._id })
             .select("issuedAt lastSentAt lastLoginAt passwordChangedAt mustChangePassword disabled")
             .lean();
+        const guest = !isFullMember(member);
         return res.json({
-            eligible: canHavePortal(member),
-            username: portalUsername(req.user?.tenantSlug || req.tenant?.slug, member.memberId),
+            eligible: canHavePortal(member, req.tenant),
+            guest,
+            guestsAllowed: guestsAllowed(req.tenant),
+            username: portalUsernameFor(req.user?.tenantSlug || req.tenant?.slug, member),
             hasAccess: Boolean(account && !account.disabled),
             issuedAt: account?.issuedAt || null,
             lastSentAt: account?.lastSentAt || null,
@@ -442,15 +494,17 @@ const issuePortalAccess = async (req, res, next) => {
     try {
         const member = await findMemberByIdentifier(req.params.memberId);
         if (!member) return res.status(404).json({ message: "Member not found" });
-        if (!canHavePortal(member)) {
+        if (!canHavePortal(member, req.tenant)) {
             return res.status(400).json({
                 code: "MEMBER_PORTAL_NOT_ELIGIBLE",
-                message: "Only members with a member ID can get a member account.",
+                message: isFullMember(member)
+                    ? "This member cannot get an account."
+                    : "Guest accounts are off. Turn them on in Settings → Member App, or subscribe the guest first.",
             });
         }
 
         const tenantSlug = req.user?.tenantSlug || req.tenant?.slug;
-        const username = portalUsername(tenantSlug, member.memberId);
+        const username = portalUsernameFor(tenantSlug, member);
         if (!username) {
             return res.status(400).json({ message: "This gym has no username prefix yet." });
         }
@@ -476,6 +530,7 @@ const issuePortalAccess = async (req, res, next) => {
             username,
             password,
             loginUrl: memberLoginUrl(username),
+            guest: !isFullMember(member),
         });
 
         const wantSend = req.body?.send !== false;
@@ -561,6 +616,7 @@ module.exports = {
     changePassword,
     getMe,
     getAttendance,
+    getConfig,
     getPortalAccessStatus,
     issuePortalAccess,
     revokePortalAccess,

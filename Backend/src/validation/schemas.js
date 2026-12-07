@@ -385,6 +385,7 @@ const assignPackageSchema = z.object({
     promotions: packagePromotionsSchema,
     // Hand-entered Member ID for a first subscription. Blank = automatic (500+).
     manualMemberId: optionalManualId("Member ID"),
+    appOrderId: objectId.optional(),
 }).superRefine((data, ctx) => {
     refinePackageAccessType(data, ctx);
     if (data.activityType != null) {
@@ -488,6 +489,8 @@ const updateSubscriptionSchema = z.object({
 
 const createExceptionSchema = z.object({
     memberId: memberIdInput,
+    // Set when the request sells a package a member asked for in the app.
+    appOrderId: objectId.optional(),
     // Hand-entered Member ID applied on approval. Blank = automatic (500+).
     manualMemberId: optionalManualId("Member ID"),
     basePackageId: objectId,
@@ -645,6 +648,7 @@ const packageFieldsSchema = z.object({
     ).optional(),
     sharedMemberCount: z.coerce.number().int().min(2).max(10).optional(),
     includesOpenGym: z.boolean().optional(),
+    visibleInApp: z.boolean().optional(),
     opensAllSessions: z.boolean().optional(),
     opensSessionIds: z.array(z.string().trim().min(1)).optional(),
     opensCategoryIds: z.array(z.string().trim().min(1)).optional(),
@@ -719,6 +723,7 @@ const sessionFieldsSchema = z.object({
     defaultDurationMinutes: z.coerce.number().int().min(15).max(24 * 60).optional(),
     defaultCapacity: z.coerce.number().int().min(1).max(500).optional(),
     allowDropIn: z.boolean().optional(),
+    visibleInApp: z.boolean().optional(),
     dropInPrice: z.preprocess(
         (v) => (v === "" || v === undefined ? undefined : v === null ? null : v),
         z.union([z.coerce.number().min(0), z.null()]).optional()
@@ -1041,6 +1046,68 @@ const tenantSettingsSchema = z.object({
         packageTransferFee: z.coerce.number().min(0).optional(),
     }).optional(),
 });
+
+const trimmedText = (max) => z.preprocess((v) => (v == null ? "" : String(v).trim()), z.string().max(max));
+
+/** PATCH /api/tenant/me/member-app: the owner's member app switches. */
+const memberAppSettingsSchema = z.object({
+    modules: z.object({
+        catalog: z.boolean().optional(),
+        booking: z.boolean().optional(),
+        purchases: z.boolean().optional(),
+        requests: z.boolean().optional(),
+    }).strict().optional(),
+    guests: z.object({
+        enabled: z.boolean().optional(),
+    }).strict().optional(),
+    catalog: z.object({
+        showPrices: z.boolean().optional(),
+        contactWhatsapp: z.preprocess(
+            (v) => (v == null ? "" : String(v).trim()),
+            z.string().max(30).regex(/^[+\d\s-]*$/, "Enter a phone number")
+        ).optional(),
+    }).strict().optional(),
+    booking: z.object({
+        windowDays: z.coerce.number().int().min(1).max(60).optional(),
+        cancelCutoffHours: z.coerce.number().int().min(0).max(72).optional(),
+        maxActiveBookings: z.coerce.number().int().min(1).max(50).optional(),
+    }).strict().optional(),
+    payments: z.object({
+        atGym: z.object({
+            enabled: z.boolean().optional(),
+            holdHours: z.coerce.number().int().min(1).max(336).optional(),
+        }).strict().optional(),
+        instapay: z.object({
+            enabled: z.boolean().optional(),
+            ipa: trimmedText(80).optional(),
+            mobile: z.preprocess(
+                (v) => (v == null ? "" : String(v).trim()),
+                z.string().max(20).regex(/^[+\d\s-]*$/, "Enter a phone number")
+            ).optional(),
+            accountName: trimmedText(80).optional(),
+            paymentLink: z.preprocess(
+                (v) => (v == null ? "" : String(v).trim()),
+                z.string().max(300).refine((v) => v === "" || /^https:\/\/\S+$/i.test(v), "Enter an https:// link")
+            ).optional(),
+            instructions: trimmedText(500).optional(),
+            proofWithinHours: z.coerce.number().int().min(1).max(168).optional(),
+        }).strict().optional(),
+        online: z.object({
+            enabled: z.boolean().optional(),
+            provider: z.enum(["paymob"]).optional(),
+            // Secrets are write-only: send a value to replace, leave out to keep.
+            paymob: z.object({
+                secretKey: z.string().trim().max(400).regex(/^\S*$/, "No spaces").optional(),
+                publicKey: z.string().trim().max(200).regex(/^\S*$/, "No spaces").optional(),
+                hmacSecret: z.string().trim().max(200).regex(/^\S*$/, "No spaces").optional(),
+                integrationIds: z.preprocess(
+                    (v) => (typeof v === "string" ? v.split(/[\s,]+/).filter(Boolean) : v),
+                    z.array(z.coerce.number().int().positive()).max(10)
+                ).optional(),
+            }).strict().optional(),
+        }).strict().optional(),
+    }).strict().optional(),
+}).strict();
 
 const packageTransferFeeSchema = z.object({
     packageTransferFee: z.coerce.number().min(0),
@@ -1371,6 +1438,7 @@ module.exports = {
     updateTenantSchema,
     updateTenantNameSchema,
     tenantSettingsSchema,
+    memberAppSettingsSchema,
     packageTransferFeeSchema,
     updateEntitlementPolicySchema,
     planPriceSchema,

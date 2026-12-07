@@ -102,6 +102,7 @@ const createPackage = async (req, res) => {
             isShared,
             sharedMemberCount,
             promotions: rawPromotions,
+            visibleInApp,
         } = req.body;
 
         if (!name?.trim() || price == null) {
@@ -166,6 +167,7 @@ const createPackage = async (req, res) => {
             isShared: wantsShared,
             sharedMemberCount: resolvedSharedCount,
             promotions,
+            visibleInApp: visibleInApp !== false,
             isActive: true,
             hasException: false,
             createdBy: req.user.id,
@@ -223,6 +225,7 @@ const PACKAGE_UPDATE_FIELDS = [
     "isActive",
     "isShared",
     "sharedMemberCount",
+    "visibleInApp",
 ];
 
 // Update package

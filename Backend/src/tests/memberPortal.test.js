@@ -50,8 +50,8 @@ beforeAll(() => {
 describe("member portal usernames and passwords", () => {
     it("builds and parses slug.memberId usernames", () => {
         expect(portalUsername("Leap", 1024)).toBe("leap.1024");
-        expect(parsePortalUsername(" LEAP.1024 ")).toEqual({ slug: "leap", memberId: 1024, username: "leap.1024" });
-        expect(parsePortalUsername("my-gym.7")).toEqual({ slug: "my-gym", memberId: 7, username: "my-gym.7" });
+        expect(parsePortalUsername(" LEAP.1024 ")).toEqual({ slug: "leap", kind: "member", memberId: 1024, username: "leap.1024" });
+        expect(parsePortalUsername("my-gym.7")).toEqual({ slug: "my-gym", kind: "member", memberId: 7, username: "my-gym.7" });
         // Splits on the last period
         expect(parsePortalUsername("a.b.15")?.slug).toBe("a.b");
     });
@@ -126,6 +126,7 @@ describe("member and staff sessions stay apart", () => {
         const token = signMemberToken({ tokenVersion: 0 }, member, tenant);
         vi.spyOn(Tenant, "findById").mockReturnValue(chain({ ...tenant, status: "active" }));
         vi.spyOn(MemberPortalAccount, "findOne").mockReturnValue(chain({ _id: "a1", tokenVersion: 1 }));
+        vi.spyOn(Member, "findById").mockReturnValue(chain({ _id: member._id, memberId: 1, status: "active", isMember: true }));
         const req = { headers: { authorization: `Bearer ${token}` }, cookies: {} };
         const res = mockRes();
         const next = vi.fn();
@@ -287,5 +288,107 @@ describe("member subscription states", () => {
             packageSnapshot: { accessType: "sessions", sessionLimit: 8 },
             sessionsUsed: 8,
         }, now)).toBe("used_up");
+    });
+});
+
+describe("member mobile app entitlement", () => {
+    const tenantId = new mongoose.Types.ObjectId();
+    const baseTenant = { _id: tenantId, slug: "leap", name: "Leap", status: "active", featureOverrides: { add: [], remove: [] } };
+    const withMobile = { ...baseTenant, featureOverrides: { add: ["mobile_app"], remove: [] } };
+    const member = { _id: new mongoose.Types.ObjectId(), name: "Sara", memberId: 1024, status: "active", isMember: true };
+    let passwordHash;
+
+    beforeAll(async () => {
+        passwordHash = await bcrypt.hash("abcd234xyz", 4);
+    });
+
+    // Own username: the lockout test above leaves leap.1024 locked (the controller's
+    // CJS copy of loginLockout is not the one this ESM test file resets).
+    function stubLogin(tenant) {
+        vi.restoreAllMocks();
+        resetLoginLockoutState();
+        vi.spyOn(Tenant, "findOne").mockImplementation((q) => chain(q.slug === "leap" ? tenant : null));
+        vi.spyOn(Member, "findOne").mockImplementation(() => chain(member));
+        vi.spyOn(MemberPortalAccount, "findOne").mockImplementation(() =>
+            chain({ _id: "acc1", member: member._id, passwordHash, tokenVersion: 0, mustChangePassword: false })
+        );
+        vi.spyOn(MemberPortalAccount, "updateOne").mockImplementation(() => chain({}));
+    }
+
+    const mobileReq = (body) => ({
+        body,
+        headers: { "x-forma-client": "mobile" },
+        get: (name) => (String(name).toLowerCase() === "x-forma-client" ? "mobile" : undefined),
+    });
+
+    it("refuses the app when the gym does not have mobile_app, after checking the password", async () => {
+        stubLogin(baseTenant);
+        const res = mockRes();
+        await login(mobileReq({ username: "leap.2048", password: "abcd234xyz" }), res);
+        expect(res.status).toHaveBeenCalledWith(403);
+        expect(res.json.mock.calls[0][0].code).toBe("MOBILE_APP_NOT_ENABLED");
+        expect(res.cookie).not.toHaveBeenCalled();
+
+        // A wrong password still gets the generic answer, so the gate reveals nothing.
+        const res2 = mockRes();
+        await login(mobileReq({ username: "leap.2048", password: "wrong" }), res2);
+        expect(res2.status).toHaveBeenCalledWith(401);
+    });
+
+    it("signs the app in with a bearer token and the gym palette when mobile_app is on", async () => {
+        stubLogin({ ...withMobile, settings: { branding: { displayName: "Leap Gym", palette: { primary: "#AA0000" } } } });
+        const res = mockRes();
+        await login(mobileReq({ username: "leap.2048", password: "abcd234xyz" }), res);
+        expect(res.status).not.toHaveBeenCalled();
+        const body = res.json.mock.calls[0][0];
+        expect(typeof body.token).toBe("string");
+        expect(body.gym).toMatchObject({ name: "Leap Gym", slug: "leap", palette: { primary: "#AA0000" } });
+        expect(res.cookie).not.toHaveBeenCalled();
+    });
+
+    it("keeps the web portal open for gyms without the app", async () => {
+        stubLogin(baseTenant);
+        const res = mockRes();
+        await login({ body: { username: "leap.2048", password: "abcd234xyz" }, headers: {}, get: () => undefined }, res);
+        expect(res.status).not.toHaveBeenCalled();
+        expect(res.cookie).toHaveBeenCalled();
+    });
+
+    it("ends open app sessions once the gym loses mobile_app", async () => {
+        const token = signMemberToken({ tokenVersion: 0 }, member, baseTenant);
+        vi.restoreAllMocks();
+        vi.spyOn(Tenant, "findById").mockReturnValue(chain(baseTenant));
+        vi.spyOn(MemberPortalAccount, "findOne").mockReturnValue(chain({ _id: "a1", tokenVersion: 0 }));
+        vi.spyOn(Member, "findById").mockReturnValue(chain(member));
+        const req = {
+            headers: { authorization: `Bearer ${token}`, "x-forma-client": "mobile" },
+            cookies: {},
+        };
+        const res = mockRes();
+        const next = vi.fn();
+        await protectMember(req, res, next);
+        expect(next).not.toHaveBeenCalled();
+        expect(res.status).toHaveBeenCalledWith(403);
+        expect(res.json.mock.calls[0][0].code).toBe("MOBILE_APP_NOT_ENABLED");
+    });
+
+    it("lets app requests through when the gym has mobile_app", async () => {
+        const token = signMemberToken({ tokenVersion: 0 }, member, withMobile);
+        vi.restoreAllMocks();
+        vi.spyOn(Tenant, "findById").mockReturnValue(chain(withMobile));
+        vi.spyOn(MemberPortalAccount, "findOne").mockReturnValue(chain({ _id: "a1", tokenVersion: 0 }));
+        vi.spyOn(Member, "findById").mockReturnValue(chain(member));
+        const req = {
+            headers: { authorization: `Bearer ${token}`, "x-forma-client": "mobile" },
+            cookies: {},
+        };
+        const res = mockRes();
+        const next = vi.fn();
+        await protectMember(req, res, next);
+        expect(next).toHaveBeenCalled();
+        expect(req.memberAuth.mobile).toBe(true);
+        expect(req.memberAuth.viewer).toBe("member");
+        expect(req.memberAppConfig.modules).toEqual({ catalog: false, booking: false, purchases: false, requests: false });
+        vi.restoreAllMocks();
     });
 });

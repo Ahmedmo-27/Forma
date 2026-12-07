@@ -299,6 +299,11 @@ function runMemberDepositOverdueJob() {
     return runMemberDepositOverdue();
 }
 
+function runMemberAppExpiryJob() {
+    const { runMemberAppExpiry } = require("../services/memberApp/expiryJob");
+    return runMemberAppExpiry();
+}
+
 /** Job name, interval, and runner for every scheduled task. */
 const JOBS = [
     { name: "freeze_cycles", intervalMs: HALF_HOUR_MS, run: processFreezeCycles, startDelayMs: 0 },
@@ -311,6 +316,8 @@ const JOBS = [
     { name: "dunning", intervalMs: HOUR_MS, run: runDunningJob, startDelayMs: 2 * 60 * 1000 },
     // Member deposit hard-stop on settleBy (no member grace).
     { name: "member_deposit_overdue", intervalMs: HOUR_MS, run: runMemberDepositOverdueJob, startDelayMs: 2.5 * 60 * 1000 },
+    // Unpaid app orders and bookings for ended classes give their seats back.
+    { name: "member_app_expiry", intervalMs: 15 * 60 * 1000, run: runMemberAppExpiryJob, startDelayMs: 75 * 1000 },
     // Each branch is reminded at most once per MAINTENANCE_REMINDER_REPEAT_HOURS window.
     { name: "maintenance_reminders", intervalMs: HOUR_MS, run: runMaintenanceRemindersJob, startDelayMs: 2 * 60 * 1000 },
     { name: "owner_weekly_digest", intervalMs: HOUR_MS, run: runOwnerDigestJob, startDelayMs: 3 * 60 * 1000 },

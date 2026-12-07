@@ -211,8 +211,27 @@ async function expandSessionPackageOptions(sessionPackages, SessionModel) {
     });
 }
 
+/**
+ * The class-access terms of a catalog package, to copy onto a one-off package
+ * made from it (changed price, freeze days, ...). Without them the copy, and the
+ * subscription built from it, would open no classes.
+ */
+function classAccessTerms(basePkg) {
+    if (!basePkg) return {};
+    const ids = (list) => (Array.isArray(list) ? list.map((id) => id?._id || id).filter(Boolean) : []);
+    const out = {
+        opensAllSessions: Boolean(basePkg.opensAllSessions),
+        opensSessionIds: ids(basePkg.opensSessionIds),
+        opensCategoryIds: ids(basePkg.opensCategoryIds),
+    };
+    if (basePkg.includesOpenGym != null) out.includesOpenGym = basePkg.includesOpenGym;
+    if (basePkg.sessionCredits != null) out.sessionCredits = basePkg.sessionCredits;
+    return out;
+}
+
 module.exports = {
     UNLIMITED_SESSION_CREDITS,
+    classAccessTerms,
     opensAllSessions,
     includesOpenGym,
     opensSessionIds,

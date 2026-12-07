@@ -9,6 +9,8 @@ import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { apiOrigin } from '../../api/axios';
 import { brandingCssVars } from '../../lib/brandingTheme';
+import { memberPortalTabIds, viewerOf } from '../../lib/memberPortalTabs';
+import { ScheduleTab, ShopTab } from './CatalogTabs';
 import {
   changeMemberPassword,
   getMemberAttendance,
@@ -133,6 +135,30 @@ function SubscriptionCard({ sub }) {
         )}
       </div>
     </Card>
+  );
+}
+
+/** What a guest sees first: they are in the gym's system but not subscribed yet. */
+function GuestWelcome({ data }) {
+  const { t } = useI18n();
+  const phone = data?.appConfig?.catalog?.contactWhatsapp;
+  const waUrl = phone ? `https://wa.me/${String(phone).replace(/[^\d]/g, '')}` : null;
+  return (
+    <div style={{ display: 'grid', gap: 16 }}>
+      <Card>
+        <CardHeader title={t('Welcome to {gym}', { gym: data.gym.name })} sub={t('Guest account')} />
+        <p style={{ fontSize: 14, color: 'var(--t3)', margin: 0, lineHeight: 1.6 }}>
+          {t('You are registered with the gym as a guest. Visit reception to choose a package and become a member.')}
+        </p>
+        {waUrl && (
+          <div style={{ marginTop: 14 }}>
+            <Btn variant="success" onClick={() => window.open(waUrl, '_blank', 'noopener')}>
+              {t('Message the gym on WhatsApp')}
+            </Btn>
+          </div>
+        )}
+      </Card>
+    </div>
   );
 }
 
@@ -394,8 +420,10 @@ export default function MemberPortal() {
   usePageTitle(t('My membership'));
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const tab = ['overview', 'visits', 'account'].includes(params.get('tab')) ? params.get('tab') : 'overview';
   const [data, setData] = useState(null);
+  const tabIds = useMemo(() => memberPortalTabIds(data), [data]);
+  const tab = tabIds.includes(params.get('tab')) ? params.get('tab') : 'overview';
+  const guest = viewerOf(data) === 'guest';
   const [error, setError] = useState('');
 
   const toLogin = useCallback(() => navigate('/member/login', { replace: true }), [navigate]);
@@ -434,11 +462,14 @@ export default function MemberPortal() {
 
   const firstName = String(data.member.name || '').trim().split(' ')[0] || data.member.name;
 
-  const tabs = [
-    { id: 'overview', label: t('Overview') },
-    { id: 'visits', label: t('Visits') },
-    { id: 'account', label: t('Account') },
-  ];
+  const tabLabels = {
+    overview: guest ? t('Welcome') : t('Overview'),
+    shop: t('Shop'),
+    schedule: t('Schedule'),
+    visits: t('Visits'),
+    account: t('Account'),
+  };
+  const tabs = tabIds.map((id) => ({ id, label: tabLabels[id] || id }));
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)', color: 'var(--t1)', ...themeVars }}>
@@ -488,7 +519,9 @@ export default function MemberPortal() {
           </Alert>
         )}
         <Tabs tabs={tabs} active={tab} onChange={setTab} />
-        {tab === 'overview' && <OverviewTab data={data} />}
+        {tab === 'overview' && (guest ? <GuestWelcome data={data} /> : <OverviewTab data={data} />)}
+        {tab === 'shop' && <ShopTab appConfig={data.appConfig} onAuthError={toLogin} />}
+        {tab === 'schedule' && <ScheduleTab appConfig={data.appConfig} onAuthError={toLogin} />}
         {tab === 'visits' && <AttendanceTab onAuthError={toLogin} />}
         {tab === 'account' && <AccountTab data={data} onAuthError={toLogin} onPasswordChanged={load} />}
       </main>

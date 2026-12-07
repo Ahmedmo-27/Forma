@@ -169,8 +169,79 @@ const billingProfileSchema = new mongoose.Schema(
     { _id: false }
 );
 
+/**
+ * What the gym owner switched on for the member app and web portal.
+ * A switch only takes effect when super admin also granted the matching
+ * feature key (see services/memberApp/config.js), so these are wishes,
+ * not entitlements. Payment modes are added with the phases that use them.
+ */
+const memberAppSettingsSchema = new mongoose.Schema(
+    {
+        modules: {
+            catalog: { type: Boolean, default: false },
+            booking: { type: Boolean, default: false },
+            purchases: { type: Boolean, default: false },
+            requests: { type: Boolean, default: false },
+        },
+        // Guests (people in the system without a member ID) may sign in with "<slug>.g<systemId>".
+        guests: {
+            enabled: { type: Boolean, default: false },
+        },
+        catalog: {
+            showPrices: { type: Boolean, default: true },
+            contactWhatsapp: { type: String, trim: true, maxlength: 30, default: "" },
+        },
+        booking: {
+            windowDays: { type: Number, default: 7, min: 1, max: 60 },
+            cancelCutoffHours: { type: Number, default: 2, min: 0, max: 72 },
+            maxActiveBookings: { type: Number, default: 3, min: 1, max: 50 },
+        },
+        // Payment modes the owner switched on (each also needs its app_pay_* key).
+        payments: {
+            atGym: {
+                enabled: { type: Boolean, default: false },
+                // How long an unpaid package order waits for reception.
+                holdHours: { type: Number, default: 48, min: 1, max: 336 },
+            },
+            // Members transfer by InstaPay (or to a wallet number), upload a
+            // screenshot, and staff verify it. There is no merchant API.
+            instapay: {
+                enabled: { type: Boolean, default: false },
+                // InstaPay payment address, e.g. "mygym@instapay".
+                ipa: { type: String, trim: true, maxlength: 80, default: "" },
+                // Mobile number / wallet that receives transfers.
+                mobile: { type: String, trim: true, maxlength: 20, default: "" },
+                accountName: { type: String, trim: true, maxlength: 80, default: "" },
+                // InstaPay "payment link" (https://ipn.eg/S/...), opens the InstaPay app.
+                paymentLink: { type: String, trim: true, maxlength: 300, default: "" },
+                instructions: { type: String, trim: true, maxlength: 500, default: "" },
+                // How long a member has to upload the transfer screenshot.
+                proofWithinHours: { type: Number, default: 24, min: 1, max: 168 },
+            },
+            // Card payments on the gym's own merchant account (Phase 5: Paymob).
+            // Secrets are stored encrypted (utils/tenantCrypto) and never sent
+            // back to the dashboard.
+            online: {
+                enabled: { type: Boolean, default: false },
+                provider: { type: String, enum: ["paymob"], default: "paymob" },
+                paymob: {
+                    secretKey: { type: String, default: "" },
+                    publicKey: { type: String, trim: true, maxlength: 200, default: "" },
+                    hmacSecret: { type: String, default: "" },
+                    integrationIds: { type: [Number], default: [] },
+                },
+                // Last successful "Test connection".
+                verifiedAt: { type: Date, default: null },
+                verifiedMode: { type: String, enum: ["test", "live", null], default: null },
+            },
+        },
+    },
+    { _id: false }
+);
+
 const tenantSettingsSchema = new mongoose.Schema(
     {
+        memberApp: { type: memberAppSettingsSchema, default: () => ({}) },
         branding: { type: brandingSchema, default: () => ({}) },
         locale: { type: localeSchema, default: () => ({}) },
         enabledActivities: {

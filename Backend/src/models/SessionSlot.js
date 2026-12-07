@@ -73,6 +73,13 @@ const sessionSlotSchema = new mongoose.Schema(
             checkedInAt: { type: Date, default: null },
             createdAt: { type: Date, default: Date.now },
         }],
+        // Seats held by member app bookings (SlotBooking) that have not checked in
+        // yet. Seats taken = attendees + bookedCount; moved atomically with $inc.
+        bookedCount: {
+            type: Number,
+            default: 0,
+            min: 0,
+        },
         createdBy: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",

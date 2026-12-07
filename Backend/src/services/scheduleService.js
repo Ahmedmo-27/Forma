@@ -110,6 +110,8 @@ async function rematerializeSeriesFuture(series, timeZone, createdBy = null) {
         status: "scheduled",
         startAt: { $gte: zonedLocalDateTimeUtc(today, "00:00", timeZone) },
         "attendees.0": { $exists: false },
+        // Keep classes people booked in the member app (they show up later).
+        bookedCount: { $not: { $gt: 0 } },
     });
 
     return materializeSeries(series, { fromKey: today, toKey, timeZone, createdBy });
@@ -127,6 +129,7 @@ async function deactivateSeries(series, timeZone) {
             status: "scheduled",
             startAt: { $gte: start },
             "attendees.0": { $exists: false },
+            bookedCount: { $not: { $gt: 0 } },
         },
         { $set: { status: "cancelled" } }
     );

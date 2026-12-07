@@ -150,8 +150,12 @@ const {
     sessionCreditsLeft,
     sessionCreditLimit,
     UNLIMITED_SESSION_CREDITS,
+    classAccessTerms,
 } = require("../utils/sessionPackageUtils");
 const { isGymSessionsMode } = require("../utils/gymMode");
+const { applyMemberFreeze, FreezeError } = require("../utils/memberFreeze");
+const { fulfilPackageOrder } = require("../services/memberApp/orders");
+const { addSubscriptionToMember } = require("../services/memberApp/enrolPackage");
 const Tenant = require("../models/Tenant");
 const Session = require("../models/Session");
 const SessionSlot = require("../models/SessionSlot");
@@ -1789,11 +1793,7 @@ const freezeMember = async (req, res) => {
         if (!startDate || !endDate) {
             return res.status(400).json({ message: "startDate and endDate are required" });
         }
-
-        const start = new Date(startDate);
-        const end   = new Date(endDate);
-
-        if (end <= start) {
+        if (new Date(endDate) <= new Date(startDate)) {
             return res.status(400).json({ message: "endDate must be after startDate" });
         }
 
@@ -1805,47 +1805,14 @@ const freezeMember = async (req, res) => {
         if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
         const member = memberDoc;
 
-        if (member.status !== "active") {
-            return res.status(400).json({
-                message: `Cannot freeze — member status is "${member.status}"`
-            });
-        }
-
-        if (member.isBlocked) {
-            return res.status(403).json({ message: "Cannot freeze — member is blocked" });
-        }
-
-        const currentPkg    = getCurrentPackage(member);
-        const allowedDays   = currentPkg?.freezeLimitDays || 0;
-        const requestedDays = Math.ceil((end - start) / 86400000);
-        const currentSub = currentPackageSubscription(member.subscriptions);
-
-        member.freeze.push({ startDate: start, endDate: end, createdBy: req.user.id });
-
-        // Only set status to frozen if the freeze starts today or in the past
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const startDay = new Date(start);
-        startDay.setHours(0, 0, 0, 0);
-        if (startDay <= today) {
-            member.status = "frozen";
-        }
-        // If startDate is in the future, status stays "active" until the freeze begins
-
+        let freezeResult;
         try {
-            const sharedFreeze = await debitSharedFreezeDays(member, currentSub, requestedDays);
-            if (!sharedFreeze.handled) {
-                const remainingDays = allowedDays - member.freezeDaysUsed;
-                if (requestedDays > remainingDays) {
-                    return res.status(400).json({
-                        message: `Freeze limit exceeded. Remaining freeze days: ${remainingDays}`
-                    });
-                }
-                member.freezeDaysUsed += requestedDays;
-            }
+            freezeResult = await applyMemberFreeze(member, { startDate, endDate, createdBy: req.user.id });
         } catch (freezeErr) {
-            return res.status(freezeErr.statusCode || 400).json({ message: freezeErr.message });
+            if (!(freezeErr instanceof FreezeError)) throw freezeErr;
+            return res.status(freezeErr.statusCode).json({ message: freezeErr.message });
         }
+        const { start, end, requestedDays, allowedDays } = freezeResult;
 
         await member.save();
 
@@ -2766,6 +2733,8 @@ const assignPackage = async (req, res) => {
             sharePartners,
             promotions: rawPromotions,
             manualMemberId,
+            // Set when reception sells a package a member asked for in the app.
+            appOrderId,
         } = req.body;
 
         if (!packageId) {
@@ -2995,6 +2964,9 @@ const assignPackage = async (req, res) => {
                 isShared: wantsShared,
                 sharedMemberCount: wantsShared ? sharedMemberCount : 2,
                 promotions: resolvedPromotions,
+                ...classAccessTerms(basePkg),
+                free_pt_sessions: basePkg.free_pt_sessions || 0,
+                description: basePkg.description ?? null,
                 isActive: true,
                 hasException: true,
                 basedOn: basePkg._id,
@@ -3200,43 +3172,6 @@ const assignPackage = async (req, res) => {
             }
             member.PT_sessions = (member.PT_sessions || 0) + (basePkg.free_pt_sessions || 0);
         } else {
-            const subscriptionId = await generateSubscriptionId();
-
-            if (!member.memberId) {
-                member.memberId = await generateMemberId();
-                member.barcode = generateBarcode(member.memberId);
-            }
-            if (!member.barcode && member.memberId) {
-                member.barcode = generateBarcode(member.memberId);
-            }
-
-            member.isMember = true;
-            if (startsNowOrPast) {
-                member.status = "active";
-            }
-
-            member.subscriptions.push({
-                subscriptionId,
-                package: packageToAssign,
-                packageSnapshot: snapshot,
-                startDate: start,
-                endDate,
-                pricePaid: cashPaid,
-                discountPercent: Number(discountPercent) || 0,
-                sessionsUsed: 0,
-                subscriptionStatus: "active",
-                reviewStatus: "under_review",
-                isRenewal: hadSubscription,
-                isUpgrade: upgrading,
-                createdBy: req.user.id,
-                approvedBy: req.user.id,
-                salesManager: null,
-                ...(builtPaymentPlan ? { paymentPlan: builtPaymentPlan } : {}),
-            });
-            if (startsNowOrPast) {
-                member.freezeDaysUsed = 0;
-                member.invitationsUsed = 0;
-            }
             if (linkedDeskLocation) {
                 member.userlog.push({
                     type: "other",
@@ -3245,15 +3180,23 @@ const assignPackage = async (req, res) => {
                     locationId: deskLocationRaw,
                 });
             }
-            member.userlog.push({
-                type: hadSubscription ? "renewal" : "other",
-                text: packageTermsDiffer(basePkg, terms)
+            await addSubscriptionToMember(member, {
+                packageId: packageToAssign,
+                snapshot,
+                startDate: start,
+                endDate,
+                pricePaid: cashPaid,
+                discountPercent,
+                paymentPlan: builtPaymentPlan,
+                actorId: req.user.id,
+                isRenewal: hadSubscription,
+                isUpgrade: upgrading,
+                startsNowOrPast,
+                freePtSessions: basePkg.free_pt_sessions || 0,
+                logText: packageTermsDiffer(basePkg, terms)
                     ? `Package ${assignmentLabel} (exception): ${packageName}`
                     : `Package ${assignmentLabel}: ${packageName}`,
-                createdBy: req.user.id,
             });
-
-            member.PT_sessions = (member.PT_sessions || 0) + (basePkg.free_pt_sessions || 0);
         }
 
         if (ptSessionsExpDate) {
@@ -3299,6 +3242,17 @@ const assignPackage = async (req, res) => {
         }
         await member.save();
 
+        let appOrder = null;
+        if (appOrderId) {
+            const newSub = member.subscriptions[member.subscriptions.length - 1];
+            appOrder = await fulfilPackageOrder({
+                orderId: appOrderId,
+                memberId: member._id,
+                subscriptionId: newSub?._id || null,
+                userId: req.user.id,
+            });
+        }
+
         publishLive(req.user.tenantId, {
             type: "member",
             message: `${member.name} is now on ${name.trim()} · ${member.status}`,
@@ -3328,6 +3282,7 @@ const assignPackage = async (req, res) => {
         res.status(200).json({
             message: "Package assigned successfully",
             member,
+            ...(appOrder ? { appOrder: { id: String(appOrder._id), orderNo: appOrder.orderNo, status: appOrder.status } } : {}),
             ...(secondaryMembers.length
                 ? {
                     sharePartner: secondaryMembers[0],

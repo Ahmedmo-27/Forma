@@ -69,6 +69,12 @@ const photoUpload = multer({
     limits: { fileSize: INTAKE_MAX_BYTES },
 });
 
+const proofUpload = multer({
+    storage,
+    fileFilter: extensionFilter(PHOTO_EXT, "The screenshot must be a jpeg, png, or webp image"),
+    limits: { fileSize: INTAKE_MAX_BYTES },
+});
+
 const logoUpload = multer({
     storage,
     fileFilter: extensionFilter(LOGO_EXT, "Logo must be a png, jpeg, webp, or svg image", { allowSvg: true }),
@@ -127,6 +133,24 @@ const uploadSinglePhoto = (fieldName) => (req, res, next) => {
     });
 };
 
+/**
+ * A member's InstaPay transfer screenshot (field "proof"): an image, stored as
+ * "pay-<random>". Keeps the tenant context across multer's callback.
+ */
+const uploadPaymentProof = (req, res, next) => {
+    const tenant = getTenantContext();
+    proofUpload.single("proof")(req, res, (err) => {
+        const proceed = () => {
+            if (err) return handleUploadError(err, res);
+            if (!req.file) return next();
+            stampFilename(req.file, "pay-");
+            return prepareUpload(req.file, "photo").then(() => next()).catch((error) => handleUploadError(error, res));
+        };
+        if (tenant?.tenantId) return runWithTenant(tenant, proceed);
+        return proceed();
+    });
+};
+
 const uploadSpreadsheet = (req, res, next) => {
     // Multer finishes large files on a later tick, after the request has left
     // the tenant context. Capture it now and restore it before the controller runs.
@@ -180,6 +204,7 @@ module.exports = {
     uploadSingle,
     uploadSinglePhoto,
     uploadLogo,
+    uploadPaymentProof,
     uploadSpreadsheet,
     uploadMigrationTables,
     handleUploadError,

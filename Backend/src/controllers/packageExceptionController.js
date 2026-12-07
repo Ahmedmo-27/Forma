@@ -6,6 +6,11 @@ const User = require("../models/User");
 const { findMemberByIdentifier, buildMemberFilter } = require("../utils/memberLookup");
 const { generateBarcode } = require("../utils/barcodeHelper");
 const {
+    fulfilPackageOrder,
+    holdPackageOrderForApproval,
+    releasePackageOrderHold,
+} = require("../services/memberApp/orders");
+const {
     applyManualMemberId,
     assertManualMemberIdAvailable,
     isManualMemberIdError,
@@ -35,6 +40,7 @@ const {
 } = require("../utils/sharedPackageUtils");
 const { calcEndDate } = require("../utils/packageDuration");
 const { normalizePromotions, promotionsDiffer } = require("../utils/packagePromotions");
+const { classAccessTerms } = require("../utils/sessionPackageUtils");
 const {
     fulfillPackagePromotions,
     enrichPromotionNames,
@@ -76,7 +82,8 @@ const buildExceptionPackage = async (
     freePtSessions = 0,
     isShared = false,
     sharedMemberCount = 2,
-    promotions = []
+    promotions = [],
+    basePkg = null
 ) => {
     const accessType = request.accessType === "sessions" ? "sessions" : "unlimited";
     return Package.create({
@@ -94,6 +101,7 @@ const buildExceptionPackage = async (
         isShared: Boolean(isShared),
         sharedMemberCount: isShared ? Math.min(10, Math.max(2, Number(sharedMemberCount) || 2)) : 2,
         promotions: normalizePromotions(promotions),
+        ...classAccessTerms(basePkg),
         isActive: true,
         hasException: true,
         basedOn: request.basePackage,
@@ -137,7 +145,8 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
             freePtSessions,
             wantsShared,
             sharedMemberCount,
-            resolvedPromotions
+            resolvedPromotions,
+            basePkg
         );
         packageId = exceptionPkg._id;
         packageName = exceptionPkg.name;
@@ -521,6 +530,7 @@ const createException = async (req, res) => {
             sharePartners,
             promotions: rawPromotions,
             manualMemberId,
+            appOrderId,
         } = req.body;
 
         if (!memberId || !basePackageId) {
@@ -757,6 +767,7 @@ const createException = async (req, res) => {
             isUpgrade: upgrading,
             reason: reason ?? null,
             requestedMemberId: manualMemberId ?? null,
+            appOrderId: appOrderId || null,
             locationId: deskLocationRaw || null,
             notificationMessage,
             shareAsShared: wantsShared,
@@ -782,6 +793,10 @@ const createException = async (req, res) => {
             // Sales/Receptionist may request deposit or installments; Owner/GM/Accountant approve.
             ...(storedPaymentPlan ? { paymentPlan: storedPaymentPlan } : {}),
         });
+
+        if (appOrderId) {
+            await holdPackageOrderForApproval({ orderId: appOrderId, memberId: member._id, userId: req.user.id });
+        }
 
         const approvers = await User.find({
             role: { $in: ["Accountant", "Owner", "General Manager"] },
@@ -882,6 +897,22 @@ const updateExceptionStatus = async (req, res) => {
                     });
                 }
                 throw applyError;
+            }
+        }
+
+        if (request.appOrderId) {
+            const memberRef = request.member?._id || request.member;
+            if (status === "accepted") {
+                const fresh = await Member.findById(memberRef).select("subscriptions._id").lean();
+                const subs = fresh?.subscriptions || [];
+                await fulfilPackageOrder({
+                    orderId: request.appOrderId,
+                    memberId: memberRef,
+                    subscriptionId: subs[subs.length - 1]?._id || null,
+                    userId: req.user.id,
+                });
+            } else {
+                await releasePackageOrderHold({ orderId: request.appOrderId, userId: req.user.id });
             }
         }
 

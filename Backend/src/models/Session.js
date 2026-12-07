@@ -37,6 +37,11 @@ const sessionSchema = new mongoose.Schema(
             min: 1,
             max: 500,
         },
+        // Shown in the member app / web portal schedule and drop-in prices.
+        visibleInApp: {
+            type: Boolean,
+            default: true,
+        },
         allowDropIn: {
             type: Boolean,
             default: true,

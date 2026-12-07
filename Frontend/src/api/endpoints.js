@@ -368,6 +368,21 @@ export const getTenantMe = () => api.get('/tenant/me', {
   skipGlobalError: true,
 });
 export const updateTenantMe = (data) => api.patch('/tenant/me', data);
+export const getMemberAppSettings = () => api.get('/tenant/me/member-app');
+// App inbox: orders, bookings and requests members sent from the member app
+export const getAppInboxSummary = (config) => api.get('/app-inbox/summary', config);
+export const getAppOrders = (params) => api.get('/app-inbox/orders', { params });
+export const cancelAppOrder = (id, note) => api.post(`/app-inbox/orders/${id}/cancel`, { note });
+// InstaPay: the member's transfer screenshot (image blob), then approve / reject it.
+export const getAppOrderProof = (id) => api.get(`/app-inbox/orders/${id}/proof`, { responseType: 'blob' });
+export const verifyAppOrder = (id, data) => api.post(`/app-inbox/orders/${id}/verify`, data);
+export const refundAppOrder = (id, reason) => api.post(`/app-inbox/orders/${id}/refund`, { reason });
+export const getAppBookings = (params) => api.get('/app-inbox/bookings', { params });
+export const cancelAppBooking = (id) => api.post(`/app-inbox/bookings/${id}/cancel`);
+export const getAppRequests = (params) => api.get('/app-inbox/requests', { params });
+export const reviewAppRequest = (id, data) => api.post(`/app-inbox/requests/${id}/review`, data);
+export const updateMemberAppSettings = (data) => api.patch('/tenant/me/member-app', data);
+export const testMemberAppOnline = () => api.post('/tenant/me/member-app/online/test');
 export const getTenantOnboarding = () => api.get('/tenant/onboarding');
 
 // ── Contract signatures ───────────────────────────────────────────────────────

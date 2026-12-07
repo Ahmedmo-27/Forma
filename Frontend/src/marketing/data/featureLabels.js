@@ -25,6 +25,7 @@ export const FEATURE_LABELS = {
   access_control: "Access control",
   locations: "Branch settings",
   notifications: "Notifications & announcements",
+  mobile_app: "Member mobile app",
 };
 
 export function labelFeature(key) {

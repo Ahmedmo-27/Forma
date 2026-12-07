@@ -1254,6 +1254,7 @@ export function Switch({ label, hint, checked, onChange, disabled }) {
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={typeof label === 'string' ? label : undefined}
         disabled={disabled}
         onClick={() => !disabled && onChange?.(!checked)}
         style={{

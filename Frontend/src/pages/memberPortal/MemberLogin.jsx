@@ -13,7 +13,8 @@ const NAVY_HOVER = '#1E3A5F';
 const CREAM = '#FCF3E2';
 const SAND = '#E6DCC8';
 
-const USERNAME_RE = /^[a-z0-9][a-z0-9._-]*\.\d+$/i;
+// Members: gym.1024 (member ID). Guests: gym.g512 (system ID).
+const USERNAME_RE = /^[a-z0-9][a-z0-9._-]*\.g?\d+$/i;
 
 const labelStyle = {
   display: 'block', fontSize: 12, fontWeight: 600,

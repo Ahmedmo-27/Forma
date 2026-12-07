@@ -116,6 +116,9 @@ app.use(cors({
         "Accept",
         "Origin",
         "X-Requested-With",
+        // Forma member app (mobile and its web build): selects bearer-token auth
+        "X-Forma-Client",
+        "x-forma-client",
         // Distributed tracing: browser SDK → API (app/www/platform → api)
         "sentry-trace",
         "baggage",
@@ -182,6 +185,7 @@ app.use("/api/sessions", sessionRoutes);
 app.use("/api/session-categories", require("./routes/sessionCategoryRoutes"));
 app.use("/api/schedule", scheduleRoutes);
 app.use("/api/drop-ins", dropInRoutes);
+app.use("/api/app-inbox", require("./routes/appInboxRoutes"));
 app.use("/api/package-exceptions", packageExceptionRoutes);
 app.use("/api/whatsapp-templates", whatsappTemplateRoutes);
 app.use("/api/whatsapp", whatsappSessionRoutes);
@@ -205,6 +209,7 @@ app.use("/api/maintenance", maintenanceRoutes);
 app.use("/api/retail", retailRoutes);
 app.use("/api/exports", exportRoutes);
 app.use("/api/migration", require("./routes/migrationRoutes"));
+app.use("/api/webhooks", require("./routes/paymentWebhookRoutes"));
 
 const uploadReadLimiter = rateLimit(withRateLimitStore({
     windowMs: UPLOAD_READ_WINDOW_MS,

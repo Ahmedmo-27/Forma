@@ -83,6 +83,22 @@ export function memberApiError(err, fallback) {
   return err?.response?.data?.message || err?.response?.data?.error?.message || fallback;
 }
 
+// Catalog (Phase 2): what the gym offers. Members and guests; needs the catalog module.
+export const getCatalogPackages = () =>
+  memberApi.get('/member-portal/catalog/packages').then((r) => r.data);
+export const getCatalogSchedule = (params = {}) =>
+  memberApi.get('/member-portal/catalog/schedule', { params }).then((r) => r.data);
+export const getCatalogDropIns = () =>
+  memberApi.get('/member-portal/catalog/drop-ins').then((r) => r.data);
+
+export const getMemberAppConfig = () =>
+  memberApi.get('/member-portal/config').then((r) => r.data);
+
+/** Codes that mean "this session can no longer be used here": send the person to sign in. */
+const SIGN_OUT_CODES = new Set(['GUEST_ACCESS_DISABLED']);
+
 export function isMemberAuthError(err) {
-  return err?.response?.status === 401;
+  const status = err?.response?.status;
+  if (status === 401) return true;
+  return status === 403 && SIGN_OUT_CODES.has(err?.response?.data?.code);
 }

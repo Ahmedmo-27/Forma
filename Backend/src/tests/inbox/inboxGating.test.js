@@ -42,7 +42,8 @@ describe("inbox route gating", () => {
 
     it("mounts the inbox routes and no Meta webhook or OAuth surface", () => {
         expect(appSource).toContain('app.use("/api/inbox", inboxRoutes)');
-        expect(appSource).not.toMatch(/metaWebhook|\/api\/webhooks/);
+        // /api/webhooks carries member app card payments only (paymentWebhookRoutes), never Meta.
+        expect(appSource).not.toMatch(/metaWebhook|webhooks\/meta/);
         expect(routesSource).not.toMatch(/meta/i);
     });
 });

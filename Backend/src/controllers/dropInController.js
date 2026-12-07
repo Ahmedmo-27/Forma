@@ -19,6 +19,8 @@ const { findMemberByIdentifier } = require("../utils/memberLookup");
 const { cairoDayBounds } = require("../utils/revenueUtils");
 const { resolveDropInSoldBy } = require("../utils/salesCredit");
 const { resolveDropInGuest, createDropInGuest } = require("../utils/dropInGuest");
+const { hasActiveBooking, markBookingAttended, findPrepaidDropIn } = require("../services/memberApp/booking");
+const { fulfilDropInOrder } = require("../services/memberApp/orders");
 
 async function loadTenantForDropIns(tenantId) {
     return Tenant.findById(tenantId)
@@ -323,10 +325,50 @@ const recordSessionDropIn = async (req, res) => {
             }
         }
 
-        if ((slot.attendees || []).length >= slot.capacity) {
+        // Seats held by app bookings count as taken, except the one this person booked.
+        const ownBooking = member ? await hasActiveBooking({ slotId: slot._id, memberId: member._id }) : false;
+        const seatsTaken = (slot.attendees || []).length + (Number(slot.bookedCount) || 0) - (ownBooking ? 1 : 0);
+        if (seatsTaken >= slot.capacity) {
             return res.status(409).json({
                 code: "SLOT_FULL",
                 message: "This slot has no remaining spots",
+            });
+        }
+
+        // Paid by card in the app already: check them in, charge nothing.
+        const prepaid = member && ownBooking ? await findPrepaidDropIn({ slotId: slot._id, memberId: member._id }) : null;
+        if (prepaid) {
+            slot.attendees.push({
+                memberId: member._id,
+                memberName: member.name || "",
+                method: "drop_in",
+                dropInId: prepaid.order.dropInId,
+                checkedInAt: new Date(),
+            });
+            await slot.save();
+            await markBookingAttended({ slotId: slot._id, memberId: member._id });
+            const sessionName = priced.session?.name || "session";
+            member.userlog.push({
+                type: "check-in",
+                text: `Session drop-in · ${sessionName} · paid in the app (${prepaid.order.orderNo})`,
+                createdBy: req.user.id,
+                locationId: slot.locationId,
+                sessionId: slot.sessionId,
+                sessionName,
+            });
+            await member.save();
+            publishLive(req.user.tenantId, {
+                type: "drop-in",
+                message: `${member.name} checked in to a class paid in the app`,
+                dropInId: prepaid.order.dropInId,
+                slotId: slot._id,
+            });
+            return res.status(200).json({
+                message: "Already paid in the app. Checked in.",
+                prepaid: true,
+                orderNo: prepaid.order.orderNo,
+                slotId: slot._id,
+                member: dropInPersonPayload(member),
             });
         }
 
@@ -360,6 +402,13 @@ const recordSessionDropIn = async (req, res) => {
             checkedInAt: new Date(),
         });
         await slot.save();
+
+        if (member && ownBooking) {
+            const booking = await markBookingAttended({ slotId: slot._id, memberId: member._id });
+            if (booking?.orderId) {
+                await fulfilDropInOrder({ orderId: booking.orderId, dropInId: dropIn._id, userId: req.user.id });
+            }
+        }
 
         if (member) {
             const sessionName = priced.session?.name || "session";

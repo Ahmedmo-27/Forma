@@ -19,9 +19,34 @@ function portalUsername(tenantSlug, memberId) {
 }
 
 /**
- * Split a portal username into gym slug and numeric member ID.
+ * Guest username, "<gym slug>.g<systemId>", e.g. "leap.g512".
+ * The "g" keeps it apart from member usernames: systemId and memberId are
+ * separate number sequences, so "leap.512" may be a different person.
+ */
+function guestPortalUsername(tenantSlug, systemId) {
+    if (!tenantSlug || systemId == null || String(systemId).trim() === "") return null;
+    return `${String(tenantSlug).trim().toLowerCase()}.g${String(systemId).trim()}`;
+}
+
+/** A subscribed member with a member ID. Everyone else in the system is a guest. */
+function isFullMember(member) {
+    const isGuest = member?.status === "guest" || member?.isMember === false;
+    const hasMemberId = member?.memberId != null && String(member.memberId).trim() !== "";
+    return !isGuest && hasMemberId;
+}
+
+/** The username a person signs in with now: member style once they have a member ID. */
+function portalUsernameFor(tenantSlug, member) {
+    if (isFullMember(member)) return portalUsername(tenantSlug, member.memberId);
+    return guestPortalUsername(tenantSlug, member?.systemId);
+}
+
+/**
+ * Split a portal username into gym slug and number.
+ *   "<slug>.<digits>"  → { kind: "member", memberId }
+ *   "<slug>.g<digits>" → { kind: "guest",  systemId }
  * Splits on the last period so a slug that contains one still works.
- * Returns null when it is not in "<slug>.<digits>" form.
+ * Returns null for anything else.
  */
 function parsePortalUsername(value) {
     const raw = String(value || "").trim().toLowerCase();
@@ -31,10 +56,14 @@ function parsePortalUsername(value) {
     const slug = raw.slice(0, dot);
     const idPart = raw.slice(dot + 1);
     if (!/^[a-z0-9][a-z0-9._-]*$/.test(slug)) return null;
-    if (!/^\d{1,12}$/.test(idPart)) return null;
-    const memberId = Number(idPart);
-    if (!Number.isSafeInteger(memberId)) return null;
-    return { slug, memberId, username: `${slug}.${memberId}` };
+    const match = /^(g?)(\d{1,12})$/.exec(idPart);
+    if (!match) return null;
+    const number = Number(match[2]);
+    if (!Number.isSafeInteger(number)) return null;
+    if (match[1] === "g") {
+        return { slug, kind: "guest", systemId: number, username: `${slug}.g${number}` };
+    }
+    return { slug, kind: "member", memberId: number, username: `${slug}.${number}` };
 }
 
 function generatePortalPassword(length = GENERATED_PASSWORD_LENGTH) {
@@ -89,11 +118,11 @@ function isMemberToken(decoded) {
 }
 
 /** WhatsApp text with the login details. Outbound to the member, so it stays in English. */
-function portalAccessMessage({ memberName, gymName, username, password, loginUrl }) {
+function portalAccessMessage({ memberName, gymName, username, password, loginUrl, guest = false }) {
     const name = memberName || "there";
     const brand = gymName || "your gym";
     const lines = [
-        `Hello ${name}, your ${brand} member account is ready.`,
+        `Hello ${name}, your ${brand} ${guest ? "guest" : "member"} account is ready.`,
         "",
         `Username: ${username}`,
         `Password: ${password}`,
@@ -107,6 +136,9 @@ module.exports = {
     MEMBER_SESSION_TTL,
     GENERATED_PASSWORD_LENGTH,
     portalUsername,
+    guestPortalUsername,
+    portalUsernameFor,
+    isFullMember,
     parsePortalUsername,
     generatePortalPassword,
     validateMemberPassword,

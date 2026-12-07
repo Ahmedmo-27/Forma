@@ -11,6 +11,7 @@ import {
   RefreshCw,
   ScrollText,
   Shield,
+  Smartphone,
   Tags,
   Target,
   Ticket,
@@ -90,6 +91,7 @@ export default function Management() {
     schedule: isGymSessionsMode && allow('packages', '/sales/schedule'),
     dropInPricing: (allowsOpenGymDropIns || allowsSessionDropIns) && allow('packages', '/sales/drop-in-pricing'),
     dropIns: (allowsOpenGymDropIns || allowsSessionDropIns) && allow(['check_in', 'packages'], '/sales/drop-ins'),
+    appInbox: allow(['check_in', 'members'], '/app-inbox'),
     whatsapp: allow('whatsapp_templates', whatsappTo),
     salesTeam: allow('sales_team', '/sales/team'),
     staff: allow('staff', '/sales/staff'),
@@ -115,7 +117,7 @@ export default function Management() {
       <div className="page-wrap" data-walkthrough="management-board" style={{ paddingTop: 24, paddingBottom: 40 }}>
 
         {/* ── Operations ──────────────────────────────────────── */}
-        {(show.requests || show.taskRequests || show.packages || show.sessions || show.sessionCategories || show.schedule || show.dropInPricing || show.dropIns || show.whatsapp || show.coachAttendance || show.assignCoaches || show.maintenance) && (
+        {(show.requests || show.taskRequests || show.packages || show.sessions || show.sessionCategories || show.schedule || show.dropInPricing || show.dropIns || show.appInbox || show.whatsapp || show.coachAttendance || show.assignCoaches || show.maintenance) && (
           <Section title={t('Operations')} sub={t('Requests, packages, attendance and assignments')}>
             {show.requests && (
               <MgmtCard walkthrough="mgmt-requests" icon={ClipboardList} title={t('Requests')}    sub={t('Package assignment requests')}      to="/sales/requests"           iconBg="#F0F9FF" />
@@ -140,6 +142,9 @@ export default function Management() {
             )}
             {show.dropIns && (
               <MgmtCard walkthrough="mgmt-drop-ins" icon={Ticket} title={t('Drop-ins')} sub={t('Record open gym and session drop-ins')} to="/sales/drop-ins" iconBg="#F0F9FF" />
+            )}
+            {show.appInbox && (
+              <MgmtCard walkthrough="mgmt-app-inbox" icon={Smartphone} title={t('App inbox')} sub={t('Orders, class bookings and requests from the member app')} to="/app-inbox" iconBg="#F0F9FF" />
             )}
             {show.maintenance && (
               <MgmtCard walkthrough="mgmt-maintenance" icon={Wrench} title={t('Maintenance')} sub={t('Branch maintenance checklist')} to="/maintenance" iconBg="#F0F9FF" />

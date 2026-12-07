@@ -1,3 +1,4 @@
+const { cancelBookingsForSlot } = require("../services/memberApp/booking");
 const SessionSeries = require("../models/SessionSeries");
 const SessionSlot = require("../models/SessionSlot");
 const Location = require("../models/Location");
@@ -521,7 +522,9 @@ const cancelSlot = async (req, res) => {
             { new: true }
         );
         if (!slot) return res.status(404).json({ message: "Slot not found" });
-        res.json({ message: "Slot cancelled", slot });
+        // People who booked this class in the member app see it as cancelled.
+        const bookingsCancelled = await cancelBookingsForSlot({ slotId: slot._id, userId: req.user.id });
+        res.json({ message: "Slot cancelled", slot, bookingsCancelled });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }

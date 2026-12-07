@@ -56,6 +56,7 @@ import ManageSessionCategories from './pages/sales/ManageSessionCategories';
 import SessionSchedule      from './pages/sales/SessionSchedule';
 import DropInPricing      from './pages/sales/DropInPricing';
 import DropIns            from './pages/sales/DropIns';
+import AppInbox           from './pages/appInbox/AppInbox';
 import ManageWhatsAppTemplates from './pages/sales/ManageWhatsAppTemplates';
 import ConnectWhatsApp from './pages/account/ConnectWhatsApp';
 import ConnectChannels from './pages/account/ConnectChannels';
@@ -135,6 +136,7 @@ const PAGES = {
   SessionSchedule,
   DropInPricing,
   DropIns,
+  AppInbox,
   ManageWhatsAppTemplates,
   TargetDashboard,
   SalesSubscriptions,

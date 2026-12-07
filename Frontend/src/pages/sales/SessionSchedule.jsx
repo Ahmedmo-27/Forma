@@ -15,7 +15,7 @@ import {
 } from '../../components/ui';
 import DatePicker from '../../components/DatePicker';
 import {
-  getSchedule, getSessionSeries, getSessionSlot,
+  getSchedule, getSessionSeries, getSessionSlot, getAppBookings,
   createSessionSeries, updateSessionSeries, deleteSessionSeries,
   createSessionSlot, updateSessionSlot, cancelSessionSlot, getSessions, listLocations, getCoachTeam,
 } from '../../api/endpoints';
@@ -60,7 +60,8 @@ function formatCoachLabel(coachIds, guestCoachName, guestSuffix = ' (Guest)') {
 
 function slotCapacity(slot) {
   const capacity = Number(slot.capacity) || 0;
-  const booked = Array.isArray(slot.attendees) ? slot.attendees.length : 0;
+  // Seats held by member app bookings count as taken until the person checks in.
+  const booked = (Array.isArray(slot.attendees) ? slot.attendees.length : 0) + (Number(slot.bookedCount) || 0);
   return {
     capacity,
     booked,
@@ -100,6 +101,7 @@ export default function SessionSchedule() {
   const [editSlot, setEditSlot] = useState(null);
   const [attendanceSlot, setAttendanceSlot] = useState(null);
   const [attendanceRows, setAttendanceRows] = useState([]);
+  const [appBookings, setAppBookings] = useState([]);
   const [attendanceLoading, setAttendanceLoading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteSlotTarget, setDeleteSlotTarget] = useState(null);
@@ -348,7 +350,13 @@ export default function SessionSchedule() {
   const openAttendance = async (slot) => {
     setAttendanceSlot(slot);
     setAttendanceRows(Array.isArray(slot.attendees) ? slot.attendees : []);
+    setAppBookings([]);
     setAttendanceLoading(true);
+    if (hasFeature?.('mobile_app') && Number(slot.bookedCount) > 0) {
+      getAppBookings({ slotId: slot._id })
+        .then((res) => setAppBookings(res.data?.bookings || []))
+        .catch(() => {});
+    }
     try {
       const res = await getSessionSlot(slot._id);
       const detail = res.data?.slot;
@@ -364,6 +372,7 @@ export default function SessionSchedule() {
   const closeAttendance = () => {
     setAttendanceSlot(null);
     setAttendanceRows([]);
+    setAppBookings([]);
     setAttendanceLoading(false);
   };
 
@@ -755,6 +764,22 @@ export default function SessionSchedule() {
                 {t('{count} attendees', { count: attendanceRows.length })}
               </div>
             </div>
+
+            {appBookings.length > 0 && (
+              <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 14px' }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t2)', marginBottom: 6 }}>
+                  {t('Booked in the app, not checked in yet ({count})', { count: appBookings.length })}
+                </div>
+                {appBookings.map((b) => (
+                  <div key={b.id} style={{ fontSize: 13, color: 'var(--t1)', display: 'flex', justifyContent: 'space-between', gap: 8, padding: '3px 0' }}>
+                    <span>{b.member?.name || '—'}</span>
+                    <span style={{ fontSize: 12, color: 'var(--t3)' }}>
+                      {b.coveredBy === 'package' ? t('Their package') : t('Drop-in, pays at the gym')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {attendanceLoading ? (
               <div style={{ padding: 24, display: 'flex', justifyContent: 'center' }}><Spinner /></div>

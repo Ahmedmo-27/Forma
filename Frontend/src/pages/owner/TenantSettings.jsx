@@ -53,9 +53,10 @@ const PALETTE_FIELDS = [
 
 import LocationsSettingsPanel from './LocationsSettingsPanel';
 import BillingProfilePanel from './BillingProfilePanel';
+import MemberAppSettingsPanel from './MemberAppSettingsPanel';
 import { useAuth } from '../../context/AuthContext';
 
-const SETTINGS_TABS = ['branding', 'locale', 'whatsapp', 'locations', 'billing', 'plan'];
+const SETTINGS_TABS = ['branding', 'locale', 'whatsapp', 'locations', 'memberApp', 'billing', 'plan'];
 
 const ACTIVITY_LABELS = {
   gym: tr('Gym'),
@@ -514,6 +515,7 @@ export default function TenantSettings() {
                   : (waSession?.status === 'qr' ? 'qr' : 'disconnected'),
             },
             { id: 'locations', label: t('Locations') },
+            { id: 'memberApp', label: t('Member App') },
             { id: 'billing', label: t('Billing & Reports') },
             { id: 'plan', label: t('Plan & Usage') },
           ].map(tabItem => {
@@ -914,6 +916,10 @@ export default function TenantSettings() {
               </div>
             </Card>
           </div>
+        )}
+
+        {activeTab === 'memberApp' && (
+          <MemberAppSettingsPanel isOwner={user?.role === 'Owner'} />
         )}
 
         {activeTab === 'billing' && (

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { format, addDays } from 'date-fns';
 import usePageTitle from '../../hooks/usePageTitle';
@@ -49,6 +49,21 @@ export default function DropIns() {
   const [member, setMember] = useState(null);
 
   const debouncedMember = useDebounce(memberQuery, 300);
+
+  // Opened from the App inbox ("Take drop-in payment" for a class booked in the
+  // member app): pre-select the class and the person, whose booking then closes.
+  const [searchParams] = useSearchParams();
+  useEffect(() => {
+    const presetMember = searchParams.get('memberId');
+    if (searchParams.get('tab') === 'session') setTab('session');
+    if (searchParams.get('slotId')) setSlotId(searchParams.get('slotId'));
+    if (presetMember) {
+      setMode('member');
+      setMember({ _id: presetMember, name: searchParams.get('memberName') || '' });
+    }
+    // Read once when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);

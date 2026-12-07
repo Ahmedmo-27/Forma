@@ -207,7 +207,9 @@ export default function MemberProfile() {
       >
         <div className="member-profile-actions" data-walkthrough="member-actions" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           {canSendQr && <MemberQrButton member={member} onSent={fetchProfile} />}
-          {canSendQr && ['Receptionist', 'Owner', 'General Manager', 'Sales', 'Sales Manager'].includes(user?.role) && (
+          {/* Guests too: the button asks the server whether this person may get a login
+              (members always; guests while the gym allows guests in Member App settings). */}
+          {member && ['Receptionist', 'Owner', 'General Manager', 'Sales', 'Sales Manager'].includes(user?.role) && (
             <MemberPortalAccessButton member={member} />
           )}
           {member && canUseCheckIn && ['Receptionist', 'Owner', 'Sales Manager'].includes(user?.role) && (

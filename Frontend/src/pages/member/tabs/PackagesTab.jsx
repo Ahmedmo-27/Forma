@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
+import { useSearchParams } from 'react-router-dom';
 import { Card, CardHeader, Badge, Table, EmptyState, Btn, Modal, Input, Textarea, Select, Spinner, ConfirmDialog, Switch, Alert, toLocalDateString } from '../../../components/ui';
 import { getPackages, getSessionCategories, getSalesUsers, getMemberPendingException, createPackageException, updatePackageExceptionStatus, assignPackage, updateMemberSubscription, createPackage, addPTSessions, refundMember, refundPTSessions, cancelMemberPackage, transferMemberPackage } from '../../../api/endpoints';
 import CatalogPackageForm, { EMPTY_PACKAGE_FORM, validatePackageForm, packageFormToPayload } from '../../../components/PackageForm';
@@ -733,6 +734,9 @@ function PackagesContent({ member, user, onRefresh }) {
   const [loadingPending, setLoadingPending] = useState(true);
   const [showAddPackage, setShowAddPackage] = useState(false);
   const [packageMode, setPackageMode] = useState('add');
+  // Opened from the App inbox: "Sell package" for an order a member placed in the app.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [appOrder, setAppOrder] = useState(null);
   useTourReveal('add-package', () => { setPackageMode('add'); setShowAddPackage(true); }, () => setShowAddPackage(false));
   useTourReveal('upgrade-package', () => { setPackageMode('upgrade'); setShowAddPackage(true); }, () => setShowAddPackage(false));
   useTourReveal('refund-package', () => setShowRefundModal(true), () => setShowRefundModal(false));
@@ -798,6 +802,25 @@ function PackagesContent({ member, user, onRefresh }) {
   const canAssignPackageDirectly = isAccountant || isOwner || isGM || canBypassPackageApproval;
   const canCreateCatalogPackage = hasAccess(user, 'packages_create');
   const canAddPackage = canRequestPackage || isAccountant || isOwner || isGM || canBypassPackageApproval;
+
+  useEffect(() => {
+    const orderId = searchParams.get('appOrder');
+    if (!orderId || !canAddPackage) return;
+    setAppOrder({
+      id: orderId,
+      packageId: searchParams.get('package') || '',
+      // InstaPay orders arrive already checked by staff: record them as a transfer.
+      // Card orders were paid in the app but could not start by themselves: record them as Visa.
+      paymentMethod: { instapay: 'instapay_bank_transfer', card: 'visa' }[searchParams.get('pay')] || null,
+    });
+    setPackageMode('add');
+    setShowAddPackage(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete('appOrder');
+    next.delete('package');
+    next.delete('pay');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, canAddPackage]);
   const requestOnly = canRequestPackage && !canAssignPackageDirectly;
   const canRefund = isOwner || isAccountant || isGM;
   const canTransfer = isOwner || isAccountant || isGM;
@@ -1464,7 +1487,8 @@ function PackagesContent({ member, user, onRefresh }) {
       {showAddPackage && (
         <AddPackageModal
           open={showAddPackage}
-          onClose={() => setShowAddPackage(false)}
+          onClose={() => { setShowAddPackage(false); setAppOrder(null); }}
+          appOrder={appOrder}
           member={member}
           pending={pending}
           canReview={canReviewException}
@@ -1473,6 +1497,7 @@ function PackagesContent({ member, user, onRefresh }) {
           upgrade={packageMode === 'upgrade'}
           onSuccess={(request) => {
             setShowAddPackage(false);
+            setAppOrder(null);
             if (request) {
               setPending(request);
             } else {
@@ -2021,7 +2046,7 @@ function EditPackageModal({ open, onClose, member, subscription, onSuccess }) {
   );
 }
 
-function AddPackageModal({ open, onClose, member, pending, canReview = false, canAssignDirectly = false, canCreateCatalogPackage = false, onSuccess, onReview, upgrade = false }) {
+function AddPackageModal({ open, onClose, member, pending, canReview = false, canAssignDirectly = false, canCreateCatalogPackage = false, onSuccess, onReview, upgrade = false, appOrder = null }) {
   const { t } = useI18n();
   const { fmtNumber } = useFormat();
   const tenantCtx = useTenant() || {};
@@ -2130,6 +2155,18 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       ...(upgrade ? {} : { startDate: categoryStart || '' }),
     }));
   };
+
+  // Pre-select the package the member asked for in the app, once the catalog loads.
+  const [appOrderApplied, setAppOrderApplied] = useState(false);
+  useEffect(() => { setAppOrderApplied(false); }, [appOrder?.id, open]);
+  useEffect(() => {
+    if (!open || !appOrder?.packageId || appOrderApplied) return;
+    if (!packages.some((p) => p._id === appOrder.packageId)) return;
+    handlePackageChange(appOrder.packageId);
+    if (appOrder.paymentMethod) set('paymentMethod', appOrder.paymentMethod);
+    setAppOrderApplied(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, appOrder, packages, appOrderApplied]);
 
   const handleCreateCatalogPackage = async () => {
     const errs = validatePackageForm(createForm);
@@ -2305,6 +2342,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         upgrade,
         locationId: deskLocationId,
         paymentPlan: buildPaymentPlanPayload(form),
+        ...(appOrder?.id ? { appOrderId: appOrder.id } : {}),
         ...(manualMemberId.value != null ? { manualMemberId: manualMemberId.value } : {}),
         ...(wantsShared
           ? {
@@ -2413,6 +2451,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         upgrade,
         locationId: deskLocationId,
         paymentPlan: buildPaymentPlanPayload(form),
+        ...(appOrder?.id ? { appOrderId: appOrder.id } : {}),
         ...(manualMemberId.value != null ? { manualMemberId: manualMemberId.value } : {}),
         ...(wantsShared
           ? {
