@@ -18,6 +18,7 @@ const { publishLive } = require("../utils/liveEvents");
 const { findMemberByIdentifier } = require("../utils/memberLookup");
 const { cairoDayBounds } = require("../utils/revenueUtils");
 const { resolveDropInSoldBy } = require("../utils/salesCredit");
+const { resolveDropInGuest, createDropInGuest } = require("../utils/dropInGuest");
 
 async function loadTenantForDropIns(tenantId) {
     return Tenant.findById(tenantId)
@@ -61,6 +62,11 @@ async function assertAnyDropIns(req) {
         };
     }
     return null;
+}
+
+function dropInPersonPayload(member) {
+    if (!member) return null;
+    return { _id: member._id, name: member.name, systemId: member.systemId, status: member.status };
 }
 
 function paymentMethodOrDefault(value) {
@@ -178,6 +184,21 @@ async function resolveMember(identifier) {
     return findMemberByIdentifier(identifier);
 }
 
+/**
+ * Who the drop-in is for: an existing member/guest (by id, or by the guest's
+ * phone) or a new guest to create once the drop-in passes its checks.
+ */
+async function resolveDropInPerson(req) {
+    if (req.body.memberId || req.body.identifier) {
+        const member = await resolveMember(req.body.memberId || req.body.identifier);
+        if (!member) return { error: { status: 404, message: "Member not found" } };
+        return { member };
+    }
+    const guest = await resolveDropInGuest(req);
+    if (guest.error) return guest;
+    return { member: guest.member || null, pendingGuest: guest.pendingGuest || null, linkedExisting: Boolean(guest.linkedExisting) };
+}
+
 const recordOpenGymDropIn = async (req, res) => {
     try {
         const blocked = await assertOpenGymDropIns(req);
@@ -195,15 +216,9 @@ const recordOpenGymDropIn = async (req, res) => {
             ? asMoney(req.body.amount, priced.price)
             : priced.price;
 
-        let member = null;
-        if (req.body.memberId || req.body.identifier) {
-            member = await resolveMember(req.body.memberId || req.body.identifier);
-            if (!member) return res.status(404).json({ message: "Member not found" });
-        }
-        const guestName = String(req.body.guestName || "").trim();
-        if (!member && !guestName) {
-            return res.status(400).json({ message: "Provide a member or guest name" });
-        }
+        const person = await resolveDropInPerson(req);
+        if (person.error) return res.status(person.error.status).json(person.error);
+        let member = person.member;
 
         // One open-gym drop-in per member per branch per day
         if (member) {
@@ -222,12 +237,18 @@ const recordOpenGymDropIn = async (req, res) => {
             }
         }
 
+        let guestCreated = false;
+        if (!member && person.pendingGuest) {
+            member = await createDropInGuest(req, person.pendingGuest, locationId);
+            guestCreated = true;
+        }
+
         const dropIn = await DropIn.create({
             kind: "open_gym",
             locationId,
             memberId: member?._id || null,
             memberName: member?.name || "",
-            guestName: member ? "" : guestName,
+            guestName: "",
             amount,
             listPrice: priced.price,
             paymentMethod: paymentMethodOrDefault(req.body.paymentMethod),
@@ -248,11 +269,17 @@ const recordOpenGymDropIn = async (req, res) => {
 
         publishLive(req.user.tenantId, {
             type: "drop-in",
-            message: `${member?.name || guestName} open gym drop-in`,
+            message: `${member?.name || "Guest"} open gym drop-in`,
             dropInId: dropIn._id,
         });
 
-        res.status(201).json({ message: "Open gym drop-in recorded", dropIn });
+        res.status(201).json({
+            message: "Open gym drop-in recorded",
+            dropIn,
+            member: dropInPersonPayload(member),
+            guestCreated,
+            linkedExisting: Boolean(person.linkedExisting),
+        });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
@@ -283,15 +310,9 @@ const recordClassDropIn = async (req, res) => {
             ? asMoney(req.body.amount, priced.price)
             : priced.price;
 
-        let member = null;
-        if (req.body.memberId || req.body.identifier) {
-            member = await resolveMember(req.body.memberId || req.body.identifier);
-            if (!member) return res.status(404).json({ message: "Member not found" });
-        }
-        const guestName = String(req.body.guestName || "").trim();
-        if (!member && !guestName) {
-            return res.status(400).json({ message: "Provide a member or guest name" });
-        }
+        const person = await resolveDropInPerson(req);
+        if (person.error) return res.status(person.error.status).json(person.error);
+        let member = person.member;
 
         if (member) {
             const already = (session.attendees || []).some(
@@ -309,12 +330,18 @@ const recordClassDropIn = async (req, res) => {
             });
         }
 
+        let guestCreated = false;
+        if (!member && person.pendingGuest) {
+            member = await createDropInGuest(req, person.pendingGuest, session.locationId);
+            guestCreated = true;
+        }
+
         const dropIn = await DropIn.create({
             kind: "class",
             locationId: session.locationId,
             memberId: member?._id || null,
             memberName: member?.name || "",
-            guestName: member ? "" : guestName,
+            guestName: "",
             classId: session.classId,
             sessionId: session._id,
             amount,
@@ -327,7 +354,7 @@ const recordClassDropIn = async (req, res) => {
 
         session.attendees.push({
             memberId: member?._id || null,
-            memberName: member?.name || guestName,
+            memberName: member?.name || "",
             method: "drop_in",
             dropInId: dropIn._id,
             checkedInAt: new Date(),
@@ -349,12 +376,19 @@ const recordClassDropIn = async (req, res) => {
 
         publishLive(req.user.tenantId, {
             type: "drop-in",
-            message: `${member?.name || guestName} class drop-in`,
+            message: `${member?.name || "Guest"} class drop-in`,
             dropInId: dropIn._id,
             sessionId: session._id,
         });
 
-        res.status(201).json({ message: "Class drop-in recorded", dropIn, sessionId: session._id });
+        res.status(201).json({
+            message: "Class drop-in recorded",
+            dropIn,
+            sessionId: session._id,
+            member: dropInPersonPayload(member),
+            guestCreated,
+            linkedExisting: Boolean(person.linkedExisting),
+        });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
