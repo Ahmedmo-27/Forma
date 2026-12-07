@@ -160,6 +160,7 @@ describe("Gym vs Gym + Sessions separation", () => {
         });
 
         it("allows open-gym drop-ins but rejects session drop-ins for floor-only tenants", async () => {
+            vi.spyOn(Tenant, "findById").mockReturnValue(tenantLean("gym", ACADEMY_TYPE));
             const sessionDrop = makeReqRes({
                 body: { slotId: new mongoose.Types.ObjectId().toString(), guestName: "Walk-in" },
             });

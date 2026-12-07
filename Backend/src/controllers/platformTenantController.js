@@ -16,7 +16,7 @@ const {
     resolveAmountDue,
 } = require("../models/Tenant");
 const { applyDefaultRoleAccess } = require("../utils/tenantTypeAccess");
-const { legacyGymModeFromBehavior } = require("../utils/tenantTypeBehavior");
+const { legacyGymModeFromBehavior } = require("../utils/gymMode");
 const { runAsPlatform, runWithTenant } = require("../context/tenantContext");
 const storageService = require("../services/storageService");
 const { normalizeEmail, hashPassword } = require("../utils/passwordUtils");

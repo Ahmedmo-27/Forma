@@ -11,7 +11,8 @@ const {
     getEffectiveRoles,
     resolvePeriodMonths,
 } = require("../models/Tenant");
-const { legacyGymModeFromBehavior, resolveTenantBehavior } = require("../utils/tenantTypeBehavior");
+const { resolveTenantBehavior } = require("../utils/tenantTypeBehavior");
+const { legacyGymModeFromBehavior } = require("../utils/gymMode");
 const {
     AREAS,
     CHECKLIST_ROLES,
