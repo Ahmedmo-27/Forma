@@ -140,10 +140,10 @@ function sanitizeTenantResponse(tenant, plan, usage = {}) {
                 currency: tenant.settings?.locale?.currency || BILLING_CURRENCY,
             },
             enabledActivities: tenant.settings?.enabledActivities || [
-                "gym", "classes",
+                "gym", "sessions",
             ],
             gymMode: legacyGymModeFromBehavior(behavior),
-            defaultClassDropInPrice: Number(tenant.settings?.defaultClassDropInPrice) || 0,
+            defaultSessionDropInPrice: Number(tenant.settings?.defaultSessionDropInPrice) || 0,
             defaultOpenGymDropInPrice: Number(tenant.settings?.defaultOpenGymDropInPrice) || 0,
             whatsapp: {
                 phoneNumberId: tenant.settings?.whatsapp?.phoneNumberId || null,
@@ -313,7 +313,7 @@ const updateMyTenantSettings = async (req, res) => {
             locale,
             enabledActivities,
             gymMode,
-            defaultClassDropInPrice,
+            defaultSessionDropInPrice,
             defaultOpenGymDropInPrice,
             whatsapp,
             featureConfig,
@@ -372,13 +372,13 @@ const updateMyTenantSettings = async (req, res) => {
             tenant.markModified("settings.gymMode");
         }
 
-        if (defaultClassDropInPrice !== undefined && defaultClassDropInPrice !== null && defaultClassDropInPrice !== "") {
-            const n = Number(defaultClassDropInPrice);
+        if (defaultSessionDropInPrice !== undefined && defaultSessionDropInPrice !== null && defaultSessionDropInPrice !== "") {
+            const n = Number(defaultSessionDropInPrice);
             if (!Number.isFinite(n) || n < 0) {
-                return res.status(400).json({ message: "Enter a valid default class drop-in price" });
+                return res.status(400).json({ message: "Enter a valid default session drop-in price" });
             }
-            tenant.settings.defaultClassDropInPrice = n;
-            tenant.markModified("settings.defaultClassDropInPrice");
+            tenant.settings.defaultSessionDropInPrice = n;
+            tenant.markModified("settings.defaultSessionDropInPrice");
         }
         if (defaultOpenGymDropInPrice !== undefined && defaultOpenGymDropInPrice !== null && defaultOpenGymDropInPrice !== "") {
             const n = Number(defaultOpenGymDropInPrice);

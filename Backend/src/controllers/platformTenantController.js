@@ -192,7 +192,7 @@ async function getTenants(req, res) {
                     tags: t.tags || [],
                     purpose: t.purpose === "showcase" ? "showcase" : "customer",
                     gymMode: legacyGymModeFromBehavior(t.tenantTypeId?.behavior) ||
-                        (t.settings?.gymMode === "gym_classes" ? "gym_classes" : "gym"),
+                        (t.settings?.gymMode === "gym_sessions" ? "gym_sessions" : "gym"),
                     lastActivityAt: t.lastActivityAt || t.updatedAt,
                     createdAt: t.createdAt,
                 };
@@ -275,7 +275,7 @@ async function getTenantDetail(req, res) {
                 status: tenant.status,
                 purpose: tenant.purpose === "showcase" ? "showcase" : "customer",
                 gymMode: legacyGymModeFromBehavior(tenant.tenantTypeId?.behavior) ||
-                    (tenant.settings?.gymMode === "gym_classes" ? "gym_classes" : "gym"),
+                    (tenant.settings?.gymMode === "gym_sessions" ? "gym_sessions" : "gym"),
                 plan: entitlement,
                 tenantType: tenant.tenantTypeId || null,
                 periodMonths,
@@ -1110,16 +1110,16 @@ async function updateTenantName(req, res) {
 }
 
 /**
- * Set facility mode: floor-only gym vs gym that also runs classes.
+ * Set facility mode: floor-only gym vs gym that also runs sessions.
  * PATCH /api/platform/tenants/:id/gym-mode
- * Body: { gymMode: "gym" | "gym_classes" }
+ * Body: { gymMode: "gym" | "gym_sessions" }
  */
 async function updateTenantGymMode(req, res) {
     try {
         const { normalizeGymMode, GYM_MODES } = require("../utils/gymMode");
         const rawMode = String(req.body?.gymMode || "").trim().toLowerCase();
         if (!GYM_MODES.includes(rawMode)) {
-            return res.status(400).json({ message: "gymMode must be gym or gym_classes" });
+            return res.status(400).json({ message: "gymMode must be gym or gym_sessions" });
         }
         const gymMode = normalizeGymMode(rawMode);
 
@@ -1129,7 +1129,7 @@ async function updateTenantGymMode(req, res) {
         }
 
         if (!tenant.settings) tenant.settings = {};
-        const previous = tenant.settings.gymMode === "gym_classes" ? "gym_classes" : "gym";
+        const previous = tenant.settings.gymMode === "gym_sessions" ? "gym_sessions" : "gym";
         tenant.settings.gymMode = gymMode;
         tenant.markModified("settings.gymMode");
         await tenant.save();
@@ -1159,9 +1159,9 @@ async function updateTenantGymMode(req, res) {
         }
 
         res.json({
-            message: gymMode === "gym_classes"
-                ? "Tenant set to Gym + Classes. Class catalog and package inclusions are available."
-                : "Tenant set to Gym. Class catalog UI is hidden; existing class data is kept.",
+            message: gymMode === "gym_sessions"
+                ? "Tenant set to Gym + Sessions. Session catalog and package inclusions are available."
+                : "Tenant set to Gym. Session catalog UI is hidden; existing session data is kept.",
             tenant: {
                 id: tenant._id,
                 gymMode,

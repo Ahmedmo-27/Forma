@@ -1,13 +1,13 @@
 /**
- * Migration: specialty activityType values → activityType "classes" + ClassCategory.
+ * Migration: specialty activityType values → activityType "sessions" + SessionCategory.
  *
  * Maps:
  *   gym → activityType=gym, categoryId=null
- *   crossfit|box|mma|kickboxing|calisthenics → activityType=classes + matching ClassCategory
+ *   crossfit|box|mma|kickboxing|calisthenics → activityType=sessions + matching SessionCategory
  *
  * Also:
- *   - Seeds ClassCategory docs per tenant for specialty names (idempotent)
- *   - Rewrites Tenant.settings.enabledActivities to gym|classes only
+ *   - Seeds SessionCategory docs per tenant for specialty names (idempotent)
+ *   - Rewrites Tenant.settings.enabledActivities to gym|sessions only
  *   - Updates Package, Member.subscriptions.packageSnapshot, SharedPackageGroup,
  *     PackageExceptionRequest
  *
@@ -35,7 +35,7 @@ const { runAsPlatform, runWithTenant } = require("../context/tenantContext");
 
 const SPECIALTY_TYPES = ["crossfit", "box", "mma", "kickboxing", "calisthenics"];
 const SPECIALTY_SET = new Set(SPECIALTY_TYPES);
-const ACTIVITY_LINE_TYPES = new Set(["gym", "classes"]);
+const ACTIVITY_LINE_TYPES = new Set(["gym", "sessions"]);
 
 const CATEGORY_DISPLAY_NAMES = {
     crossfit: "Crossfit",
@@ -57,20 +57,20 @@ function mapEnabledActivities(list) {
         const slug = normalizeActivitySlug(raw);
         if (slug === "gym") {
             if (!next.includes("gym")) next.push("gym");
-        } else if (slug === "classes") {
-            if (!next.includes("classes")) next.push("classes");
+        } else if (slug === "sessions") {
+            if (!next.includes("sessions")) next.push("sessions");
         } else if (SPECIALTY_SET.has(slug)) {
             hadSpecialty = true;
         }
     }
-    if (hadSpecialty && !next.includes("classes")) next.push("classes");
-    if (!next.length) return ["gym", "classes"];
+    if (hadSpecialty && !next.includes("sessions")) next.push("sessions");
+    if (!next.length) return ["gym", "sessions"];
     return next;
 }
 
 async function ensureSpecialtyCategories(createdBy) {
-    const ClassCategory = require("../models/ClassCategory");
-    const existing = await ClassCategory.find({}).select("_id name").lean();
+    const SessionCategory = require("../models/SessionCategory");
+    const existing = await SessionCategory.find({}).select("_id name").lean();
     const byName = new Map(
         existing.map((row) => [normalizeActivitySlug(row.name), row])
     );
@@ -80,14 +80,14 @@ async function ensureSpecialtyCategories(createdBy) {
         const display = CATEGORY_DISPLAY_NAMES[slug];
         let row = byName.get(slug) || byName.get(normalizeActivitySlug(display));
         if (!row) {
-            row = await ClassCategory.create({
+            row = await SessionCategory.create({
                 name: display,
                 description: `Migrated from activity type "${slug}"`,
                 isActive: true,
                 createdBy,
             });
             byName.set(slug, row);
-            console.log(`    + ClassCategory "${display}" (${row._id})`);
+            console.log(`    + SessionCategory "${display}" (${row._id})`);
         }
         map[slug] = row._id;
     }
@@ -99,12 +99,12 @@ function resolveMappedLine(activityType, categoryMap) {
     if (!slug || slug === "gym") {
         return { activityType: "gym", categoryId: null, changed: slug !== "gym" && slug !== "" };
     }
-    if (slug === "classes") {
-        return { activityType: "classes", categoryId: undefined, changed: false };
+    if (slug === "sessions") {
+        return { activityType: "sessions", categoryId: undefined, changed: false };
     }
     if (SPECIALTY_SET.has(slug)) {
         return {
-            activityType: "classes",
+            activityType: "sessions",
             categoryId: categoryMap[slug],
             changed: true,
         };
@@ -125,7 +125,7 @@ async function migratePackages(categoryMap, isDryRun, summary) {
         const nextCategoryId = mapped.categoryId === undefined
             ? (pkg.categoryId || null)
             : mapped.categoryId;
-        const needsCategory = mapped.activityType === "classes" && !nextCategoryId;
+        const needsCategory = mapped.activityType === "sessions" && !nextCategoryId;
         const categoryChanged = String(pkg.categoryId || "") !== String(nextCategoryId || "");
         const typeChanged = normalizeActivitySlug(pkg.activityType) !== mapped.activityType;
         if (!typeChanged && !categoryChanged && !needsCategory) continue;
@@ -141,7 +141,7 @@ async function migratePackages(categoryMap, isDryRun, summary) {
                 {
                     $set: {
                         activityType: mapped.activityType,
-                        categoryId: mapped.activityType === "classes" ? nextCategoryId : null,
+                        categoryId: mapped.activityType === "sessions" ? nextCategoryId : null,
                     },
                 }
             );
@@ -170,7 +170,7 @@ async function migrateExceptionRequests(categoryMap, isDryRun, summary) {
                 {
                     $set: {
                         activityType: mapped.activityType,
-                        categoryId: mapped.activityType === "classes" ? nextCategoryId : null,
+                        categoryId: mapped.activityType === "sessions" ? nextCategoryId : null,
                     },
                 }
             );
@@ -202,7 +202,7 @@ async function migrateSharedGroups(categoryMap, isDryRun, summary) {
                     $set: {
                         "packageSnapshot.activityType": mapped.activityType,
                         "packageSnapshot.categoryId":
-                            mapped.activityType === "classes" ? nextCategoryId : null,
+                            mapped.activityType === "sessions" ? nextCategoryId : null,
                     },
                 }
             );
@@ -235,7 +235,7 @@ async function migrateMemberSnapshots(categoryMap, isDryRun, summary) {
                 packageSnapshot: {
                     ...snap,
                     activityType: mapped.activityType,
-                    categoryId: mapped.activityType === "classes" ? nextCategoryId : null,
+                    categoryId: mapped.activityType === "sessions" ? nextCategoryId : null,
                 },
             };
         });
@@ -252,7 +252,7 @@ async function migrateMemberSnapshots(categoryMap, isDryRun, summary) {
 
 async function migrateActivityTypesToCategories(options = {}) {
     const isDryRun = options.isDryRun || process.argv.includes("--dry-run");
-    console.log(`\n=== Migrate activity types → gym/classes + ClassCategory ${isDryRun ? "[DRY RUN]" : "[LIVE]"} ===\n`);
+    console.log(`\n=== Migrate activity types → gym/sessions + SessionCategory ${isDryRun ? "[DRY RUN]" : "[LIVE]"} ===\n`);
 
     const Tenant = require("../models/Tenant");
     const User = require("../models/User");
@@ -288,8 +288,8 @@ async function migrateActivityTypesToCategories(options = {}) {
                 let categoryMap = {};
                 if (isDryRun) {
                     // Dry-run: use existing categories if present; do not create.
-                    const ClassCategory = require("../models/ClassCategory");
-                    const existing = await ClassCategory.find({}).select("_id name").lean();
+                    const SessionCategory = require("../models/SessionCategory");
+                    const existing = await SessionCategory.find({}).select("_id name").lean();
                     const byName = new Map(
                         existing.map((row) => [normalizeActivitySlug(row.name), row._id])
                     );
@@ -300,13 +300,13 @@ async function migrateActivityTypesToCategories(options = {}) {
                             || new mongoose.Types.ObjectId();
                         if (!byName.get(slug) && !byName.get(normalizeActivitySlug(display))) {
                             summary.categoriesSeeded += 1;
-                            console.log(`    would seed ClassCategory "${display}"`);
+                            console.log(`    would seed SessionCategory "${display}"`);
                         }
                     }
                 } else {
-                    const before = await require("../models/ClassCategory").countDocuments({});
+                    const before = await require("../models/SessionCategory").countDocuments({});
                     categoryMap = await ensureSpecialtyCategories(anyUser._id);
-                    const after = await require("../models/ClassCategory").countDocuments({});
+                    const after = await require("../models/SessionCategory").countDocuments({});
                     summary.categoriesSeeded += Math.max(0, after - before);
                 }
 

@@ -173,7 +173,7 @@ export default {
       },
       {
         q: "What is the difference between Gym and Academy?",
-        a: "Gym includes classes, schedule, and full staff roles. Academy focuses on floor operations with Owner, General Manager, and Sales — open-gym drop-ins only. Features and limits come from the tenant type; billing is by period (3, 6, or 12 months).",
+        a: "Gym includes sessions, schedule, and full staff roles. Academy focuses on floor operations with Owner, General Manager, and Sales — open-gym drop-ins only. Features and limits come from the tenant type; billing is by period (3, 6, or 12 months).",
       },
       {
         q: "Can Forma run more than one branch?",
@@ -335,7 +335,7 @@ export default {
       faq: [
         {
           q: "Which plan includes sales CRM?",
-          a: "Gym includes fuller staff roles, classes, and analytics modules as enabled on the type. Academy keeps a focused Owner / GM / Sales set with open-gym drop-ins.",
+          a: "Gym includes fuller staff roles, sessions, and analytics modules as enabled on the type. Academy keeps a focused Owner / GM / Sales set with open-gym drop-ins.",
         },
         {
           q: "Can reception and sales share the same member truth?",
@@ -373,7 +373,7 @@ export default {
         },
         {
           q: "What does Gym add over Academy?",
-          a: "Gym unlocks classes, schedule, fuller staff roles, and richer modules for multi-location operators who need the full picture.",
+          a: "Gym unlocks sessions, schedule, fuller staff roles, and richer modules for multi-location operators who need the full picture.",
         },
       ],
       ctaHeading: "Plan for the next location now.",

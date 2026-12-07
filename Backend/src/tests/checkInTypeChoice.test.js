@@ -145,7 +145,7 @@ describe("Front desk check-in: gym or PT", () => {
         expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ checkInType: "pt" }));
     });
 
-    it("records a class check-in when the desk picks a package category", async () => {
+    it("records a session check-in when the desk picks a package category", async () => {
         const crossfit = activeSub("crossfit", "CrossFit Month");
         const { req, res } = makeReqRes({ body: { type: "crossfit" } });
         const update = vi.spyOn(Member, "findOneAndUpdate").mockReturnValue(leanOnce({

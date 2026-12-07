@@ -51,9 +51,9 @@ import SalesPersonProfile from './pages/sales/SalesPersonProfile';
 import ReceptionistProfile from './pages/sales/ReceptionistProfile';
 import ManageStaff        from './pages/sales/ManageStaff';
 import ManagePackages     from './pages/sales/ManagePackages';
-import ManageClasses      from './pages/sales/ManageClasses';
-import ManageClassCategories from './pages/sales/ManageClassCategories';
-import ClassSchedule      from './pages/sales/ClassSchedule';
+import ManageSessions      from './pages/sales/ManageSessions';
+import ManageSessionCategories from './pages/sales/ManageSessionCategories';
+import SessionSchedule      from './pages/sales/SessionSchedule';
 import DropInPricing      from './pages/sales/DropInPricing';
 import DropIns            from './pages/sales/DropIns';
 import ManageWhatsAppTemplates from './pages/sales/ManageWhatsAppTemplates';
@@ -130,9 +130,9 @@ const PAGES = {
   CallCenter,
   ManageStaff,
   ManagePackages,
-  ManageClasses,
-  ManageClassCategories,
-  ClassSchedule,
+  ManageSessions,
+  ManageSessionCategories,
+  SessionSchedule,
   DropInPricing,
   DropIns,
   ManageWhatsAppTemplates,

@@ -1,29 +1,29 @@
-const ClassSeries = require("../models/ClassSeries");
-const ClassSession = require("../models/ClassSession");
+const SessionSeries = require("../models/SessionSeries");
+const SessionSlot = require("../models/SessionSlot");
 const Location = require("../models/Location");
 const User = require("../models/User");
 const Tenant = require("../models/Tenant");
-const { isGymClassesMode } = require("../utils/gymMode");
+const { isGymSessionsMode } = require("../utils/gymMode");
 const { TIME_RE, parseHhMm, dateKeyInZone, zonedLocalDateTimeUtc } = require("../utils/scheduleTime");
 const { addLocalDays } = require("../services/bi/time");
-const { mergePackageLogsIntoSessionAttendance } = require("../utils/classSessionAttendance");
+const { mergePackageLogsIntoSlotAttendance } = require("../utils/sessionSlotAttendance");
 const {
     DEFAULT_HORIZON_DAYS,
     rematerializeSeriesFuture,
     deactivateSeries,
-    listSessionsInRange,
+    listSlotsInRange,
     ensureHorizon,
-    assertClassForSchedule,
+    assertSessionForSchedule,
 } = require("../services/scheduleService");
 
-async function assertGymClasses(req) {
+async function assertGymSessions(req) {
     const tenant = await Tenant.findById(req.user.tenantId).select("settings.gymMode settings.locale.timezone").lean();
-    if (!isGymClassesMode(tenant)) {
+    if (!isGymSessionsMode(tenant)) {
         return {
             error: {
                 status: 403,
-                code: "GYM_CLASSES_DISABLED",
-                message: "Schedule is only available when this gym is set to Gym + Classes mode",
+                code: "GYM_SESSIONS_DISABLED",
+                message: "Schedule is only available when this gym is set to Gym + Sessions mode",
             },
         };
     }
@@ -60,11 +60,11 @@ function assertCoachAssignment(coachIds, guestCoachName) {
 
 const createSeries = async (req, res) => {
     try {
-        const gate = await assertGymClasses(req);
+        const gate = await assertGymSessions(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
         const {
-            classId,
+            sessionId,
             locationId,
             coachIds,
             guestCoachName,
@@ -76,8 +76,8 @@ const createSeries = async (req, res) => {
             effectiveUntil,
         } = req.body;
 
-        const classCheck = await assertClassForSchedule(classId);
-        if (classCheck.error) return res.status(404).json({ message: classCheck.error });
+        const sessionCheck = await assertSessionForSchedule(sessionId);
+        if (sessionCheck.error) return res.status(404).json({ message: sessionCheck.error });
 
         const location = await Location.findById(locationId).select("_id").lean();
         if (!location) return res.status(404).json({ message: "Branch not found" });
@@ -108,11 +108,11 @@ const createSeries = async (req, res) => {
             }
         }
 
-        const duration = Number(durationMinutes) || classCheck.class.defaultDurationMinutes || 60;
-        const seats = Number(capacity) || classCheck.class.defaultCapacity || 20;
+        const duration = Number(durationMinutes) || sessionCheck.session.defaultDurationMinutes || 60;
+        const seats = Number(capacity) || sessionCheck.session.defaultCapacity || 20;
 
-        const series = await ClassSeries.create({
-            classId,
+        const series = await SessionSeries.create({
+            sessionId,
             locationId,
             coachIds: coaches,
             guestCoachName: guestName,
@@ -128,12 +128,12 @@ const createSeries = async (req, res) => {
 
         await rematerializeSeriesFuture(series, gate.timeZone, req.user.id);
 
-        const populated = await ClassSeries.findById(series._id)
-            .populate("classId", "name")
+        const populated = await SessionSeries.findById(series._id)
+            .populate("sessionId", "name")
             .populate("locationId", "name locationId")
             .populate("coachIds", "name role");
 
-        res.status(201).json({ message: "Recurring session created", series: populated });
+        res.status(201).json({ message: "Recurring slot created", series: populated });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
@@ -141,7 +141,7 @@ const createSeries = async (req, res) => {
 
 const listSeries = async (req, res) => {
     try {
-        const gate = await assertGymClasses(req);
+        const gate = await assertGymSessions(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
         const filter = {};
@@ -150,8 +150,8 @@ const listSeries = async (req, res) => {
         }
         if (req.query.locationId) filter.locationId = req.query.locationId;
 
-        const series = await ClassSeries.find(filter)
-            .populate("classId", "name")
+        const series = await SessionSeries.find(filter)
+            .populate("sessionId", "name")
             .populate("locationId", "name locationId")
             .populate("coachIds", "name role")
             .sort({ dayOfWeek: 1, startTimeLocal: 1 });
@@ -164,16 +164,16 @@ const listSeries = async (req, res) => {
 
 const updateSeries = async (req, res) => {
     try {
-        const gate = await assertGymClasses(req);
+        const gate = await assertGymSessions(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
-        const series = await ClassSeries.findById(req.params.id);
-        if (!series) return res.status(404).json({ message: "Recurring session not found" });
+        const series = await SessionSeries.findById(req.params.id);
+        if (!series) return res.status(404).json({ message: "Recurring slot not found" });
 
-        if (req.body.classId !== undefined) {
-            const classCheck = await assertClassForSchedule(req.body.classId);
-            if (classCheck.error) return res.status(404).json({ message: classCheck.error });
-            series.classId = req.body.classId;
+        if (req.body.sessionId !== undefined) {
+            const sessionCheck = await assertSessionForSchedule(req.body.sessionId);
+            if (sessionCheck.error) return res.status(404).json({ message: sessionCheck.error });
+            series.sessionId = req.body.sessionId;
         }
         if (req.body.locationId !== undefined) {
             const location = await Location.findById(req.body.locationId).select("_id").lean();
@@ -235,12 +235,12 @@ const updateSeries = async (req, res) => {
         await series.save();
         await rematerializeSeriesFuture(series, gate.timeZone, req.user.id);
 
-        const populated = await ClassSeries.findById(series._id)
-            .populate("classId", "name")
+        const populated = await SessionSeries.findById(series._id)
+            .populate("sessionId", "name")
             .populate("locationId", "name locationId")
             .populate("coachIds", "name role");
 
-        res.json({ message: "Recurring session updated", series: populated });
+        res.json({ message: "Recurring slot updated", series: populated });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
@@ -248,14 +248,14 @@ const updateSeries = async (req, res) => {
 
 const deleteSeries = async (req, res) => {
     try {
-        const gate = await assertGymClasses(req);
+        const gate = await assertGymSessions(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
-        const series = await ClassSeries.findById(req.params.id);
-        if (!series) return res.status(404).json({ message: "Recurring session not found" });
+        const series = await SessionSeries.findById(req.params.id);
+        if (!series) return res.status(404).json({ message: "Recurring slot not found" });
 
         await deactivateSeries(series, gate.timeZone);
-        res.json({ message: "Recurring session deactivated; future unlocked sessions cancelled" });
+        res.json({ message: "Recurring slot deactivated; future unlocked slots cancelled" });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
@@ -263,7 +263,7 @@ const deleteSeries = async (req, res) => {
 
 const getSchedule = async (req, res) => {
     try {
-        const gate = await assertGymClasses(req);
+        const gate = await assertGymSessions(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
         const timeZone = gate.timeZone;
@@ -284,7 +284,7 @@ const getSchedule = async (req, res) => {
             createdBy: req.user.id,
         });
 
-        const sessions = await listSessionsInRange({
+        const slots = await listSlotsInRange({
             fromKey,
             toKey,
             timeZone,
@@ -296,32 +296,32 @@ const getSchedule = async (req, res) => {
             from: fromKey,
             to: toKey,
             timeZone,
-            count: sessions.length,
-            sessions,
+            count: slots.length,
+            slots,
         });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
 };
 
-const createSession = async (req, res) => {
+const createSlot = async (req, res) => {
     try {
-        const gate = await assertGymClasses(req);
+        const gate = await assertGymSessions(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
         const {
-            classId,
+            sessionId,
             locationId,
             coachIds,
             guestCoachName,
-            sessionDate,
+            slotDate,
             startTimeLocal,
             durationMinutes,
             capacity,
         } = req.body;
 
-        const classCheck = await assertClassForSchedule(classId);
-        if (classCheck.error) return res.status(404).json({ message: classCheck.error });
+        const sessionCheck = await assertSessionForSchedule(sessionId);
+        if (sessionCheck.error) return res.status(404).json({ message: sessionCheck.error });
 
         const location = await Location.findById(locationId).select("_id").lean();
         if (!location) return res.status(404).json({ message: "Branch not found" });
@@ -333,24 +333,24 @@ const createSession = async (req, res) => {
         const coachErr = await assertCoaches(coaches);
         if (coachErr) return res.status(400).json({ message: coachErr });
 
-        const dateKey = String(sessionDate || "").slice(0, 10);
+        const dateKey = String(slotDate || "").slice(0, 10);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
-            return res.status(400).json({ message: "sessionDate must be YYYY-MM-DD" });
+            return res.status(400).json({ message: "slotDate must be YYYY-MM-DD" });
         }
         if (!parseHhMm(startTimeLocal)) {
             return res.status(400).json({ message: "startTimeLocal must be HH:mm" });
         }
 
-        const duration = Number(durationMinutes) || classCheck.class.defaultDurationMinutes || 60;
-        const seats = Number(capacity) || classCheck.class.defaultCapacity || 20;
+        const duration = Number(durationMinutes) || sessionCheck.session.defaultDurationMinutes || 60;
+        const seats = Number(capacity) || sessionCheck.session.defaultCapacity || 20;
         const startAt = zonedLocalDateTimeUtc(dateKey, String(startTimeLocal).trim(), gate.timeZone);
         const endAt = new Date(startAt.getTime() + Math.max(15, duration) * 60 * 1000);
 
-        let session;
+        let slot;
         try {
-            session = await ClassSession.create({
+            slot = await SessionSlot.create({
                 seriesId: null,
-                classId,
+                sessionId,
                 locationId,
                 coachIds: coaches,
                 guestCoachName: guestName,
@@ -364,44 +364,44 @@ const createSession = async (req, res) => {
         } catch (err) {
             if (err?.code === 11000) {
                 return res.status(409).json({
-                    message: "A session already exists for this class, branch, and start time",
+                    message: "A slot already exists for this session, branch, and start time",
                 });
             }
             throw err;
         }
 
-        const populated = await ClassSession.findById(session._id)
-            .populate("classId", "name allowDropIn dropInPrice")
+        const populated = await SessionSlot.findById(slot._id)
+            .populate("sessionId", "name allowDropIn dropInPrice")
             .populate("locationId", "name locationId")
             .populate("coachIds", "name role");
 
-        res.status(201).json({ message: "Session created", session: populated });
+        res.status(201).json({ message: "Slot created", slot: populated });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
 };
 
-const updateSession = async (req, res) => {
+const updateSlot = async (req, res) => {
     try {
-        const gate = await assertGymClasses(req);
+        const gate = await assertGymSessions(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
-        const session = await ClassSession.findById(req.params.id);
-        if (!session) return res.status(404).json({ message: "Session not found" });
+        const slot = await SessionSlot.findById(req.params.id);
+        if (!slot) return res.status(404).json({ message: "Slot not found" });
 
         let locked = false;
 
-        if (req.body.classId !== undefined) {
-            const classCheck = await assertClassForSchedule(req.body.classId);
-            if (classCheck.error) return res.status(404).json({ message: classCheck.error });
-            session.classId = req.body.classId;
+        if (req.body.sessionId !== undefined) {
+            const sessionCheck = await assertSessionForSchedule(req.body.sessionId);
+            if (sessionCheck.error) return res.status(404).json({ message: sessionCheck.error });
+            slot.sessionId = req.body.sessionId;
             locked = true;
         }
 
-        if (req.body.sessionDate !== undefined || req.body.startTimeLocal !== undefined) {
-            const dateKey = String(req.body.sessionDate || dateKeyInZone(session.startAt, gate.timeZone)).slice(0, 10);
+        if (req.body.slotDate !== undefined || req.body.startTimeLocal !== undefined) {
+            const dateKey = String(req.body.slotDate || dateKeyInZone(slot.startAt, gate.timeZone)).slice(0, 10);
             if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
-                return res.status(400).json({ message: "sessionDate must be YYYY-MM-DD" });
+                return res.status(400).json({ message: "slotDate must be YYYY-MM-DD" });
             }
             const timeLocal = req.body.startTimeLocal
                 || (() => {
@@ -410,7 +410,7 @@ const updateSession = async (req, res) => {
                         hour: "2-digit",
                         minute: "2-digit",
                         hour12: false,
-                    }).formatToParts(session.startAt);
+                    }).formatToParts(slot.startAt);
                     const hour = parts.find((p) => p.type === "hour")?.value || "00";
                     const minute = parts.find((p) => p.type === "minute")?.value || "00";
                     return `${hour}:${minute}`;
@@ -418,13 +418,13 @@ const updateSession = async (req, res) => {
             if (!parseHhMm(timeLocal)) {
                 return res.status(400).json({ message: "startTimeLocal must be HH:mm" });
             }
-            const currentDurationMs = session.endAt.getTime() - session.startAt.getTime();
+            const currentDurationMs = slot.endAt.getTime() - slot.startAt.getTime();
             const durationMinutes = req.body.durationMinutes !== undefined
                 ? Math.max(15, Number(req.body.durationMinutes) || 60)
                 : Math.max(15, Math.round(currentDurationMs / 60000) || 60);
             const startAt = zonedLocalDateTimeUtc(dateKey, String(timeLocal).trim(), gate.timeZone);
-            session.startAt = startAt;
-            session.endAt = new Date(startAt.getTime() + durationMinutes * 60 * 1000);
+            slot.startAt = startAt;
+            slot.endAt = new Date(startAt.getTime() + durationMinutes * 60 * 1000);
             locked = true;
         } else {
             if (req.body.startAt !== undefined) {
@@ -432,10 +432,10 @@ const updateSession = async (req, res) => {
                 if (Number.isNaN(startAt.getTime())) {
                     return res.status(400).json({ message: "Invalid startAt" });
                 }
-                const durationMs = session.endAt.getTime() - session.startAt.getTime();
-                session.startAt = startAt;
+                const durationMs = slot.endAt.getTime() - slot.startAt.getTime();
+                slot.startAt = startAt;
                 if (req.body.endAt === undefined && req.body.durationMinutes === undefined) {
-                    session.endAt = new Date(startAt.getTime() + durationMs);
+                    slot.endAt = new Date(startAt.getTime() + durationMs);
                 }
                 locked = true;
             }
@@ -444,11 +444,11 @@ const updateSession = async (req, res) => {
                 if (Number.isNaN(endAt.getTime())) {
                     return res.status(400).json({ message: "Invalid endAt" });
                 }
-                session.endAt = endAt;
+                slot.endAt = endAt;
                 locked = true;
             } else if (req.body.durationMinutes !== undefined) {
                 const durationMinutes = Math.max(15, Number(req.body.durationMinutes) || 60);
-                session.endAt = new Date(session.startAt.getTime() + durationMinutes * 60 * 1000);
+                slot.endAt = new Date(slot.startAt.getTime() + durationMinutes * 60 * 1000);
                 locked = true;
             }
         }
@@ -456,108 +456,108 @@ const updateSession = async (req, res) => {
         if (req.body.coachIds !== undefined || req.body.guestCoachName !== undefined) {
             const coaches = req.body.coachIds !== undefined
                 ? normalizeCoachIds(req.body.coachIds)
-                : normalizeCoachIds(session.coachIds);
+                : normalizeCoachIds(slot.coachIds);
             const guestName = req.body.guestCoachName !== undefined
                 ? normalizeGuestCoachName(req.body.guestCoachName)
-                : normalizeGuestCoachName(session.guestCoachName);
+                : normalizeGuestCoachName(slot.guestCoachName);
             const assignmentErr = assertCoachAssignment(coaches, guestName);
             if (assignmentErr) return res.status(400).json({ message: assignmentErr });
             const coachErr = await assertCoaches(coaches);
             if (coachErr) return res.status(400).json({ message: coachErr });
-            if (req.body.coachIds !== undefined) session.coachIds = coaches;
-            if (req.body.guestCoachName !== undefined) session.guestCoachName = guestName;
+            if (req.body.coachIds !== undefined) slot.coachIds = coaches;
+            if (req.body.guestCoachName !== undefined) slot.guestCoachName = guestName;
             locked = true;
         }
         if (req.body.capacity !== undefined) {
-            session.capacity = Math.max(1, Number(req.body.capacity) || 1);
+            slot.capacity = Math.max(1, Number(req.body.capacity) || 1);
             locked = true;
         }
         if (req.body.locationId !== undefined) {
             const location = await Location.findById(req.body.locationId).select("_id").lean();
             if (!location) return res.status(404).json({ message: "Branch not found" });
-            session.locationId = req.body.locationId;
+            slot.locationId = req.body.locationId;
             locked = true;
         }
         if (req.body.status !== undefined) {
             if (!["scheduled", "cancelled"].includes(req.body.status)) {
                 return res.status(400).json({ message: "status must be scheduled or cancelled" });
             }
-            session.status = req.body.status;
+            slot.status = req.body.status;
             locked = true;
         }
-        if (locked) session.seriesLocked = true;
+        if (locked) slot.seriesLocked = true;
 
         try {
-            await session.save();
+            await slot.save();
         } catch (err) {
             if (err?.code === 11000) {
                 return res.status(409).json({
-                    message: "A session already exists for this class, branch, and start time",
+                    message: "A slot already exists for this session, branch, and start time",
                 });
             }
             throw err;
         }
 
-        const populated = await ClassSession.findById(session._id)
-            .populate("classId", "name allowDropIn dropInPrice")
+        const populated = await SessionSlot.findById(slot._id)
+            .populate("sessionId", "name allowDropIn dropInPrice")
             .populate("locationId", "name locationId")
             .populate("coachIds", "name role")
             .populate("seriesId", "dayOfWeek startTimeLocal");
 
-        res.json({ message: "Session updated", session: populated });
+        res.json({ message: "Slot updated", slot: populated });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
 };
 
-const cancelSession = async (req, res) => {
+const cancelSlot = async (req, res) => {
     try {
-        const gate = await assertGymClasses(req);
+        const gate = await assertGymSessions(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
-        const session = await ClassSession.findByIdAndUpdate(
+        const slot = await SessionSlot.findByIdAndUpdate(
             req.params.id,
             { $set: { status: "cancelled", seriesLocked: true } },
             { new: true }
         );
-        if (!session) return res.status(404).json({ message: "Session not found" });
-        res.json({ message: "Session cancelled", session });
+        if (!slot) return res.status(404).json({ message: "Slot not found" });
+        res.json({ message: "Slot cancelled", slot });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
 };
 
 /**
- * Session detail with attendance rows (drop-in vs package + package name).
+ * Slot detail with attendance rows (drop-in vs package + package name).
  * Backfills package check-ins from member userlogs when the roster missed them
  * (e.g. early check-in before the old ±2h/3h overlap window).
- * GET /api/schedule/sessions/:id
+ * GET /api/schedule/slots/:id
  */
-const getSession = async (req, res) => {
+const getSlot = async (req, res) => {
     try {
-        const gate = await assertGymClasses(req);
+        const gate = await assertGymSessions(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
-        let session = await ClassSession.findById(req.params.id)
-            .populate("classId", "name allowDropIn dropInPrice")
+        let slot = await SessionSlot.findById(req.params.id)
+            .populate("sessionId", "name allowDropIn dropInPrice")
             .populate("locationId", "name locationId")
             .populate("coachIds", "name role")
             .populate("seriesId", "dayOfWeek startTimeLocal")
             .populate("attendees.dropInId", "amount paymentMethod guestName note createdAt")
             .lean();
 
-        if (!session) {
-            return res.status(404).json({ message: "Session not found" });
+        if (!slot) {
+            return res.status(404).json({ message: "Slot not found" });
         }
 
         try {
-            const merged = await mergePackageLogsIntoSessionAttendance(session, {
+            const merged = await mergePackageLogsIntoSlotAttendance(slot, {
                 timeZone: gate.timeZone,
                 persist: true,
             });
             if (merged.added > 0) {
-                session = await ClassSession.findById(req.params.id)
-                    .populate("classId", "name allowDropIn dropInPrice")
+                slot = await SessionSlot.findById(req.params.id)
+                    .populate("sessionId", "name allowDropIn dropInPrice")
                     .populate("locationId", "name locationId")
                     .populate("coachIds", "name role")
                     .populate("seriesId", "dayOfWeek startTimeLocal")
@@ -568,7 +568,7 @@ const getSession = async (req, res) => {
             // Attendance still returns from the stored roster if backfill fails.
         }
 
-        const attendance = (session.attendees || []).map((row) => ({
+        const attendance = (slot.attendees || []).map((row) => ({
             memberId: row.memberId || null,
             memberName: row.memberName || row.dropInId?.guestName || "",
             method: row.method || "package",
@@ -589,8 +589,8 @@ const getSession = async (req, res) => {
         }));
 
         res.json({
-            session: {
-                ...session,
+            slot: {
+                ...slot,
                 attendance,
             },
         });
@@ -605,9 +605,9 @@ module.exports = {
     updateSeries,
     deleteSeries,
     getSchedule,
-    getSession,
-    createSession,
-    updateSession,
-    cancelSession,
+    getSlot,
+    createSlot,
+    updateSlot,
+    cancelSlot,
     TIME_RE,
 };

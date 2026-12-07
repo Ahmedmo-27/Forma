@@ -15,15 +15,15 @@ import {
 } from '../../components/ui';
 import DatePicker from '../../components/DatePicker';
 import {
-  getSchedule, getClassSeries, getClassSession,
-  createClassSeries, updateClassSeries, deleteClassSeries,
-  createClassSession, updateClassSession, cancelClassSession, getClasses, listLocations, getCoachTeam,
+  getSchedule, getSessionSeries, getSessionSlot,
+  createSessionSeries, updateSessionSeries, deleteSessionSeries,
+  createSessionSlot, updateSessionSlot, cancelSessionSlot, getSessions, listLocations, getCoachTeam,
 } from '../../api/endpoints';
 import { useTenant } from '../../context/TenantContext';
 import { useLocationScope, ALL_LOCATIONS } from '../../context/LocationContext';
 import { useI18n } from '../../i18n/useI18n';
 import 'react-day-picker/style.css';
-import './ClassSchedule.css';
+import './SessionSchedule.css';
 
 // Day name keys are passed through t() at render time.
 const DAYS = [
@@ -38,11 +38,11 @@ const DAYS = [
 
 const EMPTY_FORM = {
   isRecurring: false,
-  classId: '',
+  sessionId: '',
   locationId: '',
   coachIds: [],
   guestCoachName: '',
-  sessionDate: format(new Date(), 'yyyy-MM-dd'),
+  slotDate: format(new Date(), 'yyyy-MM-dd'),
   dayOfWeek: '2',
   startTimeLocal: '18:00',
   durationMinutes: '60',
@@ -58,9 +58,9 @@ function formatCoachLabel(coachIds, guestCoachName, guestSuffix = ' (Guest)') {
   return names.join(', ') || '—';
 }
 
-function sessionSlots(session) {
-  const capacity = Number(session.capacity) || 0;
-  const booked = Array.isArray(session.attendees) ? session.attendees.length : 0;
+function slotCapacity(slot) {
+  const capacity = Number(slot.capacity) || 0;
+  const booked = Array.isArray(slot.attendees) ? slot.attendees.length : 0;
   return {
     capacity,
     booked,
@@ -72,9 +72,9 @@ function dateKey(date) {
   return format(date, 'yyyy-MM-dd');
 }
 
-export default function ClassSchedule() {
+export default function SessionSchedule() {
   const { t, lang, isRtl } = useI18n();
-  const { isGymClassesMode, timezone, hasFeature } = useTenant();
+  const { isGymSessionsMode, timezone, hasFeature } = useTenant();
   const { selectedLocationId } = useLocationScope();
   usePageTitle(t('Schedule'));
   const coachingEnabled = hasFeature('coaching');
@@ -83,9 +83,9 @@ export default function ClassSchedule() {
   const today = startOfDay(new Date());
 
   const [selectedDate, setSelectedDate] = useState(() => today);
-  const [sessions, setSessions] = useState([]);
+  const [slots, setSlots] = useState([]);
   const [series, setSeries] = useState([]);
-  const [classes, setClasses] = useState([]);
+  const [sessions, setSessions] = useState([]);
   const [locations, setLocations] = useState([]);
   const [coaches, setCoaches] = useState([]);
   const [branchFilter, setBranchFilter] = useState('');
@@ -97,12 +97,12 @@ export default function ClassSchedule() {
   const [formErrors, setFormErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [editSeries, setEditSeries] = useState(null);
-  const [editSession, setEditSession] = useState(null);
-  const [attendanceSession, setAttendanceSession] = useState(null);
+  const [editSlot, setEditSlot] = useState(null);
+  const [attendanceSlot, setAttendanceSlot] = useState(null);
   const [attendanceRows, setAttendanceRows] = useState([]);
   const [attendanceLoading, setAttendanceLoading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [deleteSessionTarget, setDeleteSessionTarget] = useState(null);
+  const [deleteSlotTarget, setDeleteSlotTarget] = useState(null);
   const [busy, setBusy] = useState(false);
 
   const selectedKey = dateKey(selectedDate);
@@ -118,16 +118,16 @@ export default function ClassSchedule() {
       if (effectiveLocationId) params.locationId = effectiveLocationId;
       const [sched, ser, cls, locs, team] = await Promise.all([
         getSchedule(params),
-        getClassSeries(effectiveLocationId ? { locationId: effectiveLocationId } : undefined),
-        getClasses({ limit: 200 }),
+        getSessionSeries(effectiveLocationId ? { locationId: effectiveLocationId } : undefined),
+        getSessions({ limit: 200 }),
         listLocations(),
         coachingEnabled
           ? getCoachTeam().catch(() => ({ data: { team: [] } }))
           : Promise.resolve({ data: { team: [] } }),
       ]);
-      setSessions(sched.data?.sessions || []);
+      setSlots(sched.data?.slots || []);
       setSeries(ser.data?.series || []);
-      setClasses(cls.data?.classes || []);
+      setSessions(cls.data?.sessions || []);
       setLocations(locs.data?.locations || []);
       const teamList = team.data?.team || team.data?.coaches || team.data || [];
       setCoaches((Array.isArray(teamList) ? teamList : []).filter((c) => ['Coach', 'Head Coach'].includes(c.role)));
@@ -140,42 +140,42 @@ export default function ClassSchedule() {
 
   useLocationEffect(() => { load(); }, [load]);
 
-  const daySessions = useMemo(
-    () => [...sessions].sort((a, b) => new Date(a.startAt) - new Date(b.startAt)),
-    [sessions],
+  const daySlots = useMemo(
+    () => [...slots].sort((a, b) => new Date(a.startAt) - new Date(b.startAt)),
+    [slots],
   );
 
-  if (!isGymClassesMode) return <Navigate to="/management" replace />;
+  if (!isGymSessionsMode) return <Navigate to="/management" replace />;
 
   const openCreate = () => {
     setEditSeries(null);
-    setEditSession(null);
+    setEditSlot(null);
     const defaultLoc = effectiveLocationId
       || locations[0]?._id
       || '';
     setForm({
       ...EMPTY_FORM,
       isRecurring: false,
-      sessionDate: selectedKey,
+      slotDate: selectedKey,
       dayOfWeek: String(selectedDate.getDay()),
       effectiveFrom: selectedKey,
-      classId: classes[0]?._id || '',
+      sessionId: sessions[0]?._id || '',
       locationId: String(defaultLoc),
       coachIds: coaches[0]?._id ? [String(coaches[0]._id)] : [],
-      durationMinutes: String(classes[0]?.defaultDurationMinutes || 60),
-      capacity: String(classes[0]?.defaultCapacity || 20),
+      durationMinutes: String(sessions[0]?.defaultDurationMinutes || 60),
+      capacity: String(sessions[0]?.defaultCapacity || 20),
     });
     setFormErrors({});
     setShowForm(true);
   };
 
   const openEditSeries = (row) => {
-    setEditSession(null);
+    setEditSlot(null);
     setEditSeries(row);
     setForm({
       ...EMPTY_FORM,
       isRecurring: true,
-      classId: String(row.classId?._id || row.classId || ''),
+      sessionId: String(row.sessionId?._id || row.sessionId || ''),
       locationId: String(row.locationId?._id || row.locationId || ''),
       coachIds: (row.coachIds || []).map((c) => String(c._id || c)),
       guestCoachName: row.guestCoachName || '',
@@ -190,24 +190,24 @@ export default function ClassSchedule() {
     setShowForm(true);
   };
 
-  const openEditSession = (session) => {
+  const openEditSlot = (slot) => {
     setEditSeries(null);
-    setEditSession(session);
-    const start = new Date(session.startAt);
-    const end = new Date(session.endAt);
+    setEditSlot(slot);
+    const start = new Date(slot.startAt);
+    const end = new Date(slot.endAt);
     const durationMins = Math.max(15, Math.round((end.getTime() - start.getTime()) / 60000) || 60);
     setForm({
       ...EMPTY_FORM,
       isRecurring: false,
-      classId: String(session.classId?._id || session.classId || ''),
-      locationId: String(session.locationId?._id || session.locationId || ''),
-      coachIds: (session.coachIds || []).map((c) => String(c._id || c)),
-      guestCoachName: session.guestCoachName || '',
-      sessionDate: format(start, 'yyyy-MM-dd'),
+      sessionId: String(slot.sessionId?._id || slot.sessionId || ''),
+      locationId: String(slot.locationId?._id || slot.locationId || ''),
+      coachIds: (slot.coachIds || []).map((c) => String(c._id || c)),
+      guestCoachName: slot.guestCoachName || '',
+      slotDate: format(start, 'yyyy-MM-dd'),
       dayOfWeek: String(start.getDay()),
       startTimeLocal: format(start, 'HH:mm'),
       durationMinutes: String(durationMins),
-      capacity: String(session.capacity || 20),
+      capacity: String(slot.capacity || 20),
       effectiveFrom: format(start, 'yyyy-MM-dd'),
       effectiveUntil: '',
     });
@@ -217,14 +217,14 @@ export default function ClassSchedule() {
 
   const validateForm = (values) => {
     const e = {};
-    if (!values.classId) e.classId = t('Class is required');
+    if (!values.sessionId) e.sessionId = t('Session is required');
     if (!values.locationId) e.locationId = t('Branch is required');
     if (!(values.coachIds || []).length && !String(values.guestCoachName || '').trim()) {
       e.coachIds = t('Select at least one coach or enter a guest coach name');
     }
     if (!values.startTimeLocal) e.startTimeLocal = t('Start time is required');
-    if ((editSession || (!editSeries && !values.isRecurring)) && !values.sessionDate) {
-      e.sessionDate = t('Date is required');
+    if ((editSlot || (!editSeries && !values.isRecurring)) && !values.slotDate) {
+      e.slotDate = t('Date is required');
     }
     return e;
   };
@@ -234,21 +234,21 @@ export default function ClassSchedule() {
     if (Object.keys(errs).length) { setFormErrors(errs); return; }
     setSaving(true);
     try {
-      if (editSession) {
-        await updateClassSession(editSession._id, {
-          classId: form.classId,
+      if (editSlot) {
+        await updateSessionSlot(editSlot._id, {
+          sessionId: form.sessionId,
           locationId: form.locationId,
           coachIds: form.coachIds,
           guestCoachName: String(form.guestCoachName || '').trim(),
-          sessionDate: form.sessionDate,
+          slotDate: form.slotDate,
           startTimeLocal: form.startTimeLocal,
           durationMinutes: Number(form.durationMinutes) || 60,
           capacity: Number(form.capacity) || 20,
         });
-        toast.success(t('Session updated'));
+        toast.success(t('Slot updated'));
       } else if (editSeries || form.isRecurring) {
         const payload = {
-          classId: form.classId,
+          sessionId: form.sessionId,
           locationId: form.locationId,
           coachIds: form.coachIds,
           guestCoachName: String(form.guestCoachName || '').trim(),
@@ -260,31 +260,31 @@ export default function ClassSchedule() {
           effectiveUntil: form.effectiveUntil || null,
         };
         if (editSeries) {
-          await updateClassSeries(editSeries._id, payload);
-          toast.success(t('Recurring session updated'));
+          await updateSessionSeries(editSeries._id, payload);
+          toast.success(t('Recurring slot updated'));
         } else {
-          await createClassSeries(payload);
-          toast.success(t('Recurring session created'));
+          await createSessionSeries(payload);
+          toast.success(t('Recurring slot created'));
         }
       } else {
-        await createClassSession({
-          classId: form.classId,
+        await createSessionSlot({
+          sessionId: form.sessionId,
           locationId: form.locationId,
           coachIds: form.coachIds,
           guestCoachName: String(form.guestCoachName || '').trim(),
-          sessionDate: form.sessionDate,
+          slotDate: form.slotDate,
           startTimeLocal: form.startTimeLocal,
           durationMinutes: Number(form.durationMinutes) || 60,
           capacity: Number(form.capacity) || 20,
         });
-        toast.success(t('Session created'));
+        toast.success(t('Slot created'));
       }
       setShowForm(false);
-      setEditSession(null);
+      setEditSlot(null);
       setEditSeries(null);
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || t('Failed to save session'));
+      toast.error(err.response?.data?.message || t('Failed to save slot'));
     } finally {
       setSaving(false);
     }
@@ -293,8 +293,8 @@ export default function ClassSchedule() {
   const confirmDeleteSeries = async () => {
     setBusy(true);
     try {
-      await deleteClassSeries(deleteTarget._id);
-      toast.success(t('Recurring session removed'));
+      await deleteSessionSeries(deleteTarget._id);
+      toast.success(t('Recurring slot removed'));
       setDeleteTarget(null);
       load();
     } catch (err) {
@@ -304,15 +304,15 @@ export default function ClassSchedule() {
     }
   };
 
-  const confirmDeleteSession = async () => {
+  const confirmDeleteSlot = async () => {
     setBusy(true);
     try {
-      await cancelClassSession(deleteSessionTarget._id);
-      toast.success(t('Session deleted'));
-      setDeleteSessionTarget(null);
+      await cancelSessionSlot(deleteSlotTarget._id);
+      toast.success(t('Slot deleted'));
+      setDeleteSlotTarget(null);
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || t('Failed to delete session'));
+      toast.error(err.response?.data?.message || t('Failed to delete slot'));
     } finally {
       setBusy(false);
     }
@@ -325,18 +325,18 @@ export default function ClassSchedule() {
     setForm({ ...form, coachIds: [...setIds] });
   };
 
-  const isRecurringMode = Boolean(editSeries) || (!editSession && form.isRecurring);
-  const modalTitle = editSession
-    ? t('Edit session')
+  const isRecurringMode = Boolean(editSeries) || (!editSlot && form.isRecurring);
+  const modalTitle = editSlot
+    ? t('Edit slot')
     : editSeries
-      ? t('Edit recurring session')
-      : (form.isRecurring ? t('New recurring session') : t('New session'));
+      ? t('Edit recurring slot')
+      : (form.isRecurring ? t('New recurring slot') : t('New slot'));
 
   const dayLabel = format(selectedDate, 'EEEE d MMM yyyy', formatOptions);
   const showBranchSelect = !scopeLocationId && locations.length > 1;
 
-  const renderSlotsBadge = (session) => {
-    const { available, capacity } = sessionSlots(session);
+  const renderSlotsBadge = (slot) => {
+    const { available, capacity } = slotCapacity(slot);
     const cls = available <= 0 ? 'danger' : available <= 3 ? 'warn' : '';
     return (
       <span className={`cs-badge ${cls}`.trim()}>
@@ -345,14 +345,14 @@ export default function ClassSchedule() {
     );
   };
 
-  const openAttendance = async (session) => {
-    setAttendanceSession(session);
-    setAttendanceRows(Array.isArray(session.attendees) ? session.attendees : []);
+  const openAttendance = async (slot) => {
+    setAttendanceSlot(slot);
+    setAttendanceRows(Array.isArray(slot.attendees) ? slot.attendees : []);
     setAttendanceLoading(true);
     try {
-      const res = await getClassSession(session._id);
-      const detail = res.data?.session;
-      setAttendanceSession(detail || session);
+      const res = await getSessionSlot(slot._id);
+      const detail = res.data?.slot;
+      setAttendanceSlot(detail || slot);
       setAttendanceRows(detail?.attendance || detail?.attendees || []);
     } catch (err) {
       toast.error(err.response?.data?.message || t('Failed to load attendance'));
@@ -362,7 +362,7 @@ export default function ClassSchedule() {
   };
 
   const closeAttendance = () => {
-    setAttendanceSession(null);
+    setAttendanceSlot(null);
     setAttendanceRows([]);
     setAttendanceLoading(false);
   };
@@ -373,11 +373,11 @@ export default function ClassSchedule() {
     return t('Package');
   };
 
-  const renderSessionActions = (session) => (
+  const renderSlotActions = (slot) => (
     <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-      <Btn variant="outline" size="xs" onClick={() => openAttendance(session)}>{t('Attendance')}</Btn>
-      <Btn variant="outline" size="xs" onClick={() => openEditSession(session)}>{t('Edit')}</Btn>
-      <Btn variant="danger" size="xs" onClick={() => setDeleteSessionTarget(session)}>{t('Delete')}</Btn>
+      <Btn variant="outline" size="xs" onClick={() => openAttendance(slot)}>{t('Attendance')}</Btn>
+      <Btn variant="outline" size="xs" onClick={() => openEditSlot(slot)}>{t('Edit')}</Btn>
+      <Btn variant="danger" size="xs" onClick={() => setDeleteSlotTarget(slot)}>{t('Delete')}</Btn>
     </div>
   );
 
@@ -385,12 +385,12 @@ export default function ClassSchedule() {
     <Layout>
       <PageHeader
         walkthrough="schedule-header"
-        title={t('Scheduled classes')}
+        title={t('Scheduled sessions')}
         backTo="/management"
         backLabel={t('Management')}
       >
         <span data-walkthrough="schedule-new">
-          <Btn variant="blue" size="sm" onClick={openCreate}>{t('Schedule class')}</Btn>
+          <Btn variant="blue" size="sm" onClick={openCreate}>{t('Schedule session')}</Btn>
         </span>
       </PageHeader>
 
@@ -402,7 +402,7 @@ export default function ClassSchedule() {
                 <p style={{ margin: 0, fontSize: 13, color: 'var(--t3)' }}>
                   {loading
                     ? t('Loading…')
-                    : t('{n} classes scheduled for {date}', { n: daySessions.length, date: dayLabel })}
+                    : t('{n} sessions scheduled for {date}', { n: daySlots.length, date: dayLabel })}
                 </p>
                 <p className="cs-muted" style={{ marginTop: 2 }}>
                   {t('Timezone: {tz}', { tz: timezone || 'Africa/Cairo' })}
@@ -412,12 +412,12 @@ export default function ClassSchedule() {
 
             {loading ? (
               <div style={{ padding: 40, display: 'flex', justifyContent: 'center' }}><Spinner /></div>
-            ) : daySessions.length === 0 ? (
+            ) : daySlots.length === 0 ? (
               <div className="cs-empty">
-                <strong>{t('No classes scheduled')}</strong>
-                <span>{t('Schedule a class to get started')}</span>
+                <strong>{t('No sessions scheduled')}</strong>
+                <span>{t('Schedule a session to get started')}</span>
                 <div style={{ marginTop: 14 }}>
-                  <Btn variant="blue" size="sm" onClick={openCreate}>{t('Schedule class')}</Btn>
+                  <Btn variant="blue" size="sm" onClick={openCreate}>{t('Schedule session')}</Btn>
                 </div>
               </div>
             ) : (
@@ -426,7 +426,7 @@ export default function ClassSchedule() {
                   <table className="cs-table">
                     <thead>
                       <tr>
-                        <th>{t('Class')}</th>
+                        <th>{t('Session')}</th>
                         <th>{t('Slots')}</th>
                         <th>{t('Start')}</th>
                         <th>{t('End')}</th>
@@ -437,29 +437,29 @@ export default function ClassSchedule() {
                       </tr>
                     </thead>
                     <tbody>
-                      {daySessions.map((session) => {
-                        const slots = sessionSlots(session);
+                      {daySlots.map((slot) => {
+                        const slots = slotCapacity(slot);
                         return (
                           <tr
-                            key={session._id}
+                            key={slot._id}
                             style={{ cursor: 'pointer' }}
-                            onClick={() => openAttendance(session)}
+                            onClick={() => openAttendance(slot)}
                           >
                             <td>
-                              <div className="cs-class-name">{session.classId?.name || t('Class')}</div>
-                              {!session.seriesId && <div className="cs-muted">{t('One-off')}</div>}
+                              <div className="cs-session-name">{slot.sessionId?.name || t('Session')}</div>
+                              {!slot.seriesId && <div className="cs-muted">{t('One-off')}</div>}
                             </td>
-                            <td>{renderSlotsBadge(session)}</td>
-                            <td>{format(new Date(session.startAt), 'HH:mm')}</td>
-                            <td>{format(new Date(session.endAt), 'HH:mm')}</td>
-                            <td>{formatCoachLabel(session.coachIds, session.guestCoachName, ` ${t('(Guest)')}`)}</td>
-                            <td>{session.locationId?.name || '—'}</td>
+                            <td>{renderSlotsBadge(slot)}</td>
+                            <td>{format(new Date(slot.startAt), 'HH:mm')}</td>
+                            <td>{format(new Date(slot.endAt), 'HH:mm')}</td>
+                            <td>{formatCoachLabel(slot.coachIds, slot.guestCoachName, ` ${t('(Guest)')}`)}</td>
+                            <td>{slot.locationId?.name || '—'}</td>
                             <td>{slots.booked}</td>
                             <td
                               style={{ textAlign: 'end' }}
                               onClick={(e) => e.stopPropagation()}
                             >
-                              {renderSessionActions(session)}
+                              {renderSlotActions(slot)}
                             </td>
                           </tr>
                         );
@@ -469,38 +469,38 @@ export default function ClassSchedule() {
                 </div>
 
                 <div className="cs-mobile-list">
-                  {daySessions.map((session) => {
-                    const slots = sessionSlots(session);
+                  {daySlots.map((slot) => {
+                    const slots = slotCapacity(slot);
                     return (
                       <div
-                        key={session._id}
+                        key={slot._id}
                         className="cs-mobile-card"
                         role="button"
                         tabIndex={0}
-                        onClick={() => openAttendance(session)}
+                        onClick={() => openAttendance(slot)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
-                            openAttendance(session);
+                            openAttendance(slot);
                           }
                         }}
                       >
                         <div className="cs-mobile-card-top">
                           <div>
-                            <div className="cs-class-name">{session.classId?.name || t('Class')}</div>
+                            <div className="cs-session-name">{slot.sessionId?.name || t('Session')}</div>
                             <div className="cs-muted">
-                              {format(new Date(session.startAt), 'HH:mm')}–{format(new Date(session.endAt), 'HH:mm')}
-                              {!session.seriesId ? ` · ${t('One-off')}` : ''}
+                              {format(new Date(slot.startAt), 'HH:mm')}–{format(new Date(slot.endAt), 'HH:mm')}
+                              {!slot.seriesId ? ` · ${t('One-off')}` : ''}
                             </div>
                           </div>
-                          {renderSlotsBadge(session)}
+                          {renderSlotsBadge(slot)}
                         </div>
                         <div className="cs-muted">
-                          {formatCoachLabel(session.coachIds, session.guestCoachName, ` ${t('(Guest)')}`)}
+                          {formatCoachLabel(slot.coachIds, slot.guestCoachName, ` ${t('(Guest)')}`)}
                         </div>
-                        <div className="cs-muted">{session.locationId?.name || '—'} · {t('Booked')}: {slots.booked}</div>
+                        <div className="cs-muted">{slot.locationId?.name || '—'} · {t('Booked')}: {slots.booked}</div>
                         <div style={{ marginTop: 4 }} onClick={(e) => e.stopPropagation()}>
-                          {renderSessionActions(session)}
+                          {renderSlotActions(slot)}
                         </div>
                       </div>
                     );
@@ -564,7 +564,7 @@ export default function ClassSchedule() {
             >
               <span>
                 <span className="cs-recurring-title" style={{ fontSize: 14, fontWeight: 700, color: 'var(--t1)' }}>
-                  {t('Recurring sessions')}
+                  {t('Recurring slots')}
                 </span>
                 <span style={{ display: 'block', fontSize: 12, color: 'var(--t3)', marginTop: 2 }}>
                   {t('Weekly rules that auto-fill the timetable')}
@@ -574,21 +574,21 @@ export default function ClassSchedule() {
             </button>
           </div>
           {showRecurring && (
-            <Table headers={[t('Class'), t('Day'), t('Time'), t('Coach'), t('Branch'), t('Capacity'), '']} loading={loading} skeletonRows={3}>
+            <Table headers={[t('Session'), t('Day'), t('Time'), t('Coach'), t('Branch'), t('Capacity'), '']} loading={loading} skeletonRows={3}>
               {!loading && series.length === 0 && (
                 <tr>
                   <td colSpan={7}>
                     <EmptyState
                       icon={CalendarDays}
-                      message={t('No recurring sessions yet')}
-                      sub={t('Turn on Repeat weekly when adding a session')}
+                      message={t('No recurring slots yet')}
+                      sub={t('Turn on Repeat weekly when adding a slot')}
                     />
                   </td>
                 </tr>
               )}
               {series.map((row) => (
                 <tr key={row._id} style={{ borderBottom: '1px solid var(--border)' }}>
-                  <td style={{ padding: '10px 14px', fontWeight: 600 }}>{row.classId?.name || '—'}</td>
+                  <td style={{ padding: '10px 14px', fontWeight: 600 }}>{row.sessionId?.name || '—'}</td>
                   <td style={{ padding: '10px 14px' }}>{t(DAYS.find((d) => d.value === row.dayOfWeek)?.dayKey || '—')}</td>
                   <td style={{ padding: '10px 14px' }}>{row.startTimeLocal} · {t('{n}m', { n: row.durationMinutes })}</td>
                   <td style={{ padding: '10px 14px' }}>{formatCoachLabel(row.coachIds, row.guestCoachName, ` ${t('(Guest)')}`)}</td>
@@ -610,12 +610,12 @@ export default function ClassSchedule() {
 
       <Modal
         open={showForm}
-        onClose={() => { setShowForm(false); setEditSession(null); setEditSeries(null); }}
+        onClose={() => { setShowForm(false); setEditSlot(null); setEditSeries(null); }}
         title={modalTitle}
         size="md"
         footer={(
           <>
-            <Btn variant="ghost" size="sm" onClick={() => { setShowForm(false); setEditSession(null); setEditSeries(null); }} disabled={saving}>{t('Cancel')}</Btn>
+            <Btn variant="ghost" size="sm" onClick={() => { setShowForm(false); setEditSlot(null); setEditSeries(null); }} disabled={saving}>{t('Cancel')}</Btn>
             <Btn variant="blue" size="sm" onClick={saveForm} disabled={saving}>
               {saving ? <Spinner size="sm" /> : t('Save')}
             </Btn>
@@ -623,12 +623,12 @@ export default function ClassSchedule() {
         )}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {editSession?.seriesId && (
+          {editSlot?.seriesId && (
             <p style={{ margin: 0, fontSize: 12, color: 'var(--t3)', lineHeight: 1.4 }}>
               {t('Editing this occurrence only. Future weeks from the recurring rule stay unchanged.')}
             </p>
           )}
-          {!editSeries && !editSession && (
+          {!editSeries && !editSlot && (
             <label style={{
               display: 'flex',
               gap: 10,
@@ -645,9 +645,9 @@ export default function ClassSchedule() {
                 onChange={(e) => {
                   const checked = e.target.checked;
                   const next = { ...form, isRecurring: checked };
-                  if (checked && form.sessionDate) {
-                    next.dayOfWeek = String(new Date(`${form.sessionDate}T12:00:00`).getDay());
-                    next.effectiveFrom = form.sessionDate;
+                  if (checked && form.slotDate) {
+                    next.dayOfWeek = String(new Date(`${form.slotDate}T12:00:00`).getDay());
+                    next.effectiveFrom = form.slotDate;
                   }
                   setForm(next);
                 }}
@@ -662,17 +662,17 @@ export default function ClassSchedule() {
             </label>
           )}
 
-          <Select label={t('Class *')} value={form.classId} error={formErrors.classId} onChange={(e) => {
-            const cls = classes.find((c) => String(c._id) === e.target.value);
+          <Select label={t('Session *')} value={form.sessionId} error={formErrors.sessionId} onChange={(e) => {
+            const cls = sessions.find((c) => String(c._id) === e.target.value);
             setForm({
               ...form,
-              classId: e.target.value,
+              sessionId: e.target.value,
               durationMinutes: String(cls?.defaultDurationMinutes || form.durationMinutes),
               capacity: String(cls?.defaultCapacity || form.capacity),
             });
           }}>
-            <option value="">{t('Select class')}</option>
-            {classes.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+            <option value="">{t('Select session')}</option>
+            {sessions.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
           </Select>
           <Select label={t('Branch *')} value={form.locationId} error={formErrors.locationId} onChange={(e) => setForm({ ...form, locationId: e.target.value })}>
             <option value="">{t('Select branch')}</option>
@@ -682,9 +682,9 @@ export default function ClassSchedule() {
           {!isRecurringMode ? (
             <DatePicker
               label={t('Date *')}
-              value={form.sessionDate}
-              error={formErrors.sessionDate}
-              onChange={(e) => setForm({ ...form, sessionDate: e.target.value })}
+              value={form.slotDate}
+              error={formErrors.slotDate}
+              onChange={(e) => setForm({ ...form, slotDate: e.target.value })}
             />
           ) : (
             <>
@@ -733,24 +733,24 @@ export default function ClassSchedule() {
       </Modal>
 
       <Modal
-        open={Boolean(attendanceSession)}
+        open={Boolean(attendanceSlot)}
         onClose={closeAttendance}
-        title={t('Session attendance')}
+        title={t('Slot attendance')}
         size="md"
         footer={(
           <Btn variant="ghost" size="sm" onClick={closeAttendance}>{t('Close')}</Btn>
         )}
       >
-        {attendanceSession && (
+        {attendanceSlot && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
               <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--t1)' }}>
-                {attendanceSession.classId?.name || t('Class')}
+                {attendanceSlot.sessionId?.name || t('Session')}
               </div>
               <div style={{ fontSize: 12, color: 'var(--t3)', marginTop: 4 }}>
-                {format(new Date(attendanceSession.startAt), 'EEEE d MMM yyyy · HH:mm', formatOptions)}
+                {format(new Date(attendanceSlot.startAt), 'EEEE d MMM yyyy · HH:mm', formatOptions)}
                 {' · '}
-                {attendanceSession.locationId?.name || '—'}
+                {attendanceSlot.locationId?.name || '—'}
                 {' · '}
                 {t('{count} attendees', { count: attendanceRows.length })}
               </div>
@@ -759,7 +759,7 @@ export default function ClassSchedule() {
             {attendanceLoading ? (
               <div style={{ padding: 24, display: 'flex', justifyContent: 'center' }}><Spinner /></div>
             ) : attendanceRows.length === 0 ? (
-              <EmptyState message={t('No attendance for this session yet')} />
+              <EmptyState message={t('No attendance for this slot yet')} />
             ) : (
               <Table headers={[t('Attendee'), t('Type'), t('Package'), t('Checked in')]}>
                 {attendanceRows.map((row, idx) => (
@@ -799,19 +799,19 @@ export default function ClassSchedule() {
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDeleteSeries}
         loading={busy}
-        title={t('Delete recurring session?')}
-        message={t('Future unlocked sessions from this rule will be cancelled. Edited one-off sessions stay.')}
+        title={t('Delete recurring slot?')}
+        message={t('Future unlocked slots from this rule will be cancelled. Edited one-off slots stay.')}
       />
       <ConfirmDialog
-        open={Boolean(deleteSessionTarget)}
-        onClose={() => setDeleteSessionTarget(null)}
-        onConfirm={confirmDeleteSession}
+        open={Boolean(deleteSlotTarget)}
+        onClose={() => setDeleteSlotTarget(null)}
+        onConfirm={confirmDeleteSlot}
         loading={busy}
         danger
-        title={t('Delete this session?')}
-        message={deleteSessionTarget?.seriesId
+        title={t('Delete this slot?')}
+        message={deleteSlotTarget?.seriesId
           ? t('Only this occurrence is removed. The weekly rule stays.')
-          : t('This session will be removed from the schedule.')}
+          : t('This slot will be removed from the schedule.')}
         confirmLabel={t('Delete')}
       />
     </Layout>

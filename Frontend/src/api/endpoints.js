@@ -147,8 +147,8 @@ export const confirmMigrationDraft = (draftId, data = {}) =>
 export const getMigrationJob = (jobId) => api.get(`/migration/jobs/${jobId}`, { skipGlobalError: true });
 export const getMigrationAssignees = () => api.get('/migration/assignees');
 export const getMemberProfile  = (id)       => api.get(`/members/${id}`);
-export const getMemberClassActivity = (id, params) =>
-  api.get(`/members/${id}/class-activity`, { params });
+export const getMemberSessionActivity = (id, params) =>
+  api.get(`/members/${id}/session-activity`, { params });
 export const createMember      = (data, config) => api.post('/members', data, config);
 export const updateMember      = (id, data) => api.patch(`/members/${id}`, data);
 export const assignMemberLocation = (id, data) => api.post(`/members/${id}/locations`, data);
@@ -198,27 +198,27 @@ export const createPackage = (data)     => api.post('/packages', data);
 export const updatePackage = (id, data) => api.patch(`/packages/${id}`, data);
 export const deletePackage = (id)       => api.delete(`/packages/${id}`);
 
-// ── Classes (Gym + Classes mode) ──────────────────────────────────────────────
-export const getClasses   = (params) => api.get('/classes', { params });
-export const createClass  = (data)     => api.post('/classes', data);
-export const updateClass  = (id, data) => api.patch(`/classes/${id}`, data);
-export const deleteClass  = (id)       => api.delete(`/classes/${id}`);
+// ── Sessions (Gym + Sessions mode) ──────────────────────────────────────────────
+export const getSessions   = (params) => api.get('/sessions', { params });
+export const createSession  = (data)     => api.post('/sessions', data);
+export const updateSession  = (id, data) => api.patch(`/sessions/${id}`, data);
+export const deleteSession  = (id)       => api.delete(`/sessions/${id}`);
 
-export const getClassCategories = (params) => api.get('/class-categories', { params });
-export const createClassCategory = (data) => api.post('/class-categories', data);
-export const updateClassCategory = (id, data) => api.patch(`/class-categories/${id}`, data);
-export const deleteClassCategory = (id) => api.delete(`/class-categories/${id}`);
+export const getSessionCategories = (params) => api.get('/session-categories', { params });
+export const createSessionCategory = (data) => api.post('/session-categories', data);
+export const updateSessionCategory = (id, data) => api.patch(`/session-categories/${id}`, data);
+export const deleteSessionCategory = (id) => api.delete(`/session-categories/${id}`);
 
-// ── Schedule / recurring sessions ─────────────────────────────────────────────
+// ── Schedule / recurring slots ─────────────────────────────────────────────
 export const getSchedule = (params) => api.get('/schedule', { params });
-export const getClassSeries = (params) => api.get('/schedule/series', { params });
-export const createClassSeries = (data) => api.post('/schedule/series', data);
-export const updateClassSeries = (id, data) => api.patch(`/schedule/series/${id}`, data);
-export const deleteClassSeries = (id) => api.delete(`/schedule/series/${id}`);
-export const getClassSession = (id) => api.get(`/schedule/sessions/${id}`);
-export const createClassSession = (data) => api.post('/schedule/sessions', data);
-export const updateClassSession = (id, data) => api.patch(`/schedule/sessions/${id}`, data);
-export const cancelClassSession = (id) => api.delete(`/schedule/sessions/${id}`);
+export const getSessionSeries = (params) => api.get('/schedule/series', { params });
+export const createSessionSeries = (data) => api.post('/schedule/series', data);
+export const updateSessionSeries = (id, data) => api.patch(`/schedule/series/${id}`, data);
+export const deleteSessionSeries = (id) => api.delete(`/schedule/series/${id}`);
+export const getSessionSlot = (id) => api.get(`/schedule/slots/${id}`);
+export const createSessionSlot = (data) => api.post('/schedule/slots', data);
+export const updateSessionSlot = (id, data) => api.patch(`/schedule/slots/${id}`, data);
+export const cancelSessionSlot = (id) => api.delete(`/schedule/slots/${id}`);
 
 // ── Drop-ins ──────────────────────────────────────────────────────────────────
 export const getDropInPricing = () => api.get('/drop-ins/pricing');
@@ -226,7 +226,7 @@ export const updateDropInDefaults = (data) => api.patch('/drop-ins/defaults', da
 export const updateBranchOpenGymPrice = (locationId, data) =>
   api.patch(`/drop-ins/branches/${locationId}/open-gym-price`, data);
 export const recordOpenGymDropIn = (data) => api.post('/drop-ins/open-gym', data);
-export const recordClassDropIn = (data) => api.post('/drop-ins/class', data);
+export const recordSessionDropIn = (data) => api.post('/drop-ins/session', data);
 export const listDropIns = (params) => api.get('/drop-ins', { params });
 
 // ── WhatsApp Templates ────────────────────────────────────────────────────────

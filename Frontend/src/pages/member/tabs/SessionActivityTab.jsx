@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Card, CardHeader, Table, EmptyState, Spinner, Btn } from '../../../components/ui';
-import { getMemberClassActivity } from '../../../api/endpoints';
+import { getMemberSessionActivity } from '../../../api/endpoints';
 import { useI18n } from '../../../i18n/useI18n';
 import { useMemberDates } from '../useMemberDates';
 import { useAuth } from '../../../context/AuthContext';
@@ -29,12 +29,12 @@ function TypeChip({ children }) {
 }
 
 function kindLabel(t, kind) {
-  if (kind === 'class') return t('Class');
+  if (kind === 'session') return t('Session');
   if (kind === 'open_gym') return t('Open gym');
   return kind || '—';
 }
 
-export default function ClassActivityTab({ memberId, memberName, isBlocked = false }) {
+export default function SessionActivityTab({ memberId, memberName, isBlocked = false }) {
   const { t } = useI18n();
   const { user } = useAuth();
   const canAddDropIn = DROP_IN_ROLES.includes(user?.role) && !isBlocked;
@@ -44,22 +44,22 @@ export default function ClassActivityTab({ memberId, memberName, isBlocked = fal
   const [tab, setTab] = useState('attendance'); // 'attendance' | 'dropins'
   const [loading, setLoading] = useState(true);
   const [dropIns, setDropIns] = useState([]);
-  const [classAttendance, setClassAttendance] = useState([]);
+  const [sessionAttendance, setSessionAttendance] = useState([]);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       if (!reloadKey) setLoading(true);
       try {
-        const res = await getMemberClassActivity(memberId);
+        const res = await getMemberSessionActivity(memberId);
         if (cancelled) return;
         setDropIns(res.data?.dropIns || []);
-        setClassAttendance(res.data?.classAttendance || []);
+        setSessionAttendance(res.data?.sessionAttendance || []);
       } catch (err) {
         if (!cancelled) {
-          toast.error(err.response?.data?.message || t('Failed to load class activity'));
+          toast.error(err.response?.data?.message || t('Failed to load session activity'));
           setDropIns([]);
-          setClassAttendance([]);
+          setSessionAttendance([]);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -77,10 +77,10 @@ export default function ClassActivityTab({ memberId, memberName, isBlocked = fal
   }
 
   return (
-    <div data-walkthrough="member-class-activity" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div data-walkthrough="member-session-activity" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', borderBottom: '1px solid var(--border)' }}>
         {[
-          { id: 'attendance', label: t('Class attendance ({count})', { count: classAttendance.length }) },
+          { id: 'attendance', label: t('Session attendance ({count})', { count: sessionAttendance.length }) },
           { id: 'dropins', label: t('Drop-ins ({count})', { count: dropIns.length }) },
         ].map((st) => (
           <button
@@ -116,14 +116,14 @@ export default function ClassActivityTab({ memberId, memberName, isBlocked = fal
 
       {tab === 'attendance' && (
         <Card noPad>
-          <CardHeader title={t('Class attendance history')} />
-          {!classAttendance.length ? (
-            <EmptyState message={t('No class attendance recorded yet')} />
+          <CardHeader title={t('Session attendance history')} />
+          {!sessionAttendance.length ? (
+            <EmptyState message={t('No session attendance recorded yet')} />
           ) : (
-            <Table headers={[t('When'), t('Class'), t('Branch'), t('Type'), t('Package')]}>
-              {classAttendance.map((row, idx) => (
+            <Table headers={[t('When'), t('Session'), t('Branch'), t('Type'), t('Package')]}>
+              {sessionAttendance.map((row, idx) => (
                 <tr
-                  key={row.sessionId || `${row.classId || 'class'}-${row.checkedInAt || row.startAt || idx}`}
+                  key={row.slotId || `${row.sessionId || 'session'}-${row.checkedInAt || row.startAt || idx}`}
                   className="tbl-row"
                   style={{ borderBottom: '1px solid var(--border)' }}
                 >
@@ -131,7 +131,7 @@ export default function ClassActivityTab({ memberId, memberName, isBlocked = fal
                     {fmtDateTime(row.checkedInAt || row.startAt)}
                   </td>
                   <td style={{ padding: '10px 14px', fontSize: 13, fontWeight: 600, color: 'var(--t1)' }}>
-                    {row.className || t('Class')}
+                    {row.sessionName || t('Session')}
                   </td>
                   <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t3)' }}>
                     {row.locationName || '—'}
@@ -155,7 +155,7 @@ export default function ClassActivityTab({ memberId, memberName, isBlocked = fal
           {!dropIns.length ? (
             <EmptyState message={t('No drop-ins yet')} />
           ) : (
-            <Table headers={[t('When'), t('Type'), t('Branch / Class'), t('Amount'), t('Payment')]}>
+            <Table headers={[t('When'), t('Type'), t('Branch / Session'), t('Amount'), t('Payment')]}>
               {dropIns.map((d) => (
                 <tr key={d._id} className="tbl-row" style={{ borderBottom: '1px solid var(--border)' }}>
                   <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)', whiteSpace: 'nowrap' }}>
@@ -165,12 +165,12 @@ export default function ClassActivityTab({ memberId, memberName, isBlocked = fal
                     {kindLabel(t, d.kind)}
                   </td>
                   <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>
-                    {d.kind === 'class'
-                      ? (d.classId?.name || t('Class'))
+                    {d.kind === 'session'
+                      ? (d.sessionId?.name || t('Session'))
                       : (d.locationId?.name || '—')}
-                    {d.sessionId?.startAt ? (
+                    {d.slotId?.startAt ? (
                       <div style={{ color: 'var(--t4)', fontSize: 11, marginTop: 2 }}>
-                        {fmtDateTime(d.sessionId.startAt)}
+                        {fmtDateTime(d.slotId.startAt)}
                       </div>
                     ) : null}
                   </td>

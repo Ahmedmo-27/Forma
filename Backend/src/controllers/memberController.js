@@ -9,10 +9,10 @@ const { hasAccess, hasExplicitGrant, requiresTaskApproval, isTaskAssignmentSourc
 const { createTaskAssignmentRequest } = require("../services/taskAssignmentService");
 const { attachCurrentPackage, cairoDayBounds, dayKey, addLocalDays, CAIRO_ZONE } = require("../utils/revenueUtils");
 const {
-    attachPackageCheckInToSession,
+    attachPackageCheckInToSlot,
     packageNameFromSubscriptions,
-    isPackageClassLog,
-} = require("../utils/classSessionAttendance");
+    isPackageSessionLog,
+} = require("../utils/sessionSlotAttendance");
 const { findMemberByIdentifier, buildMemberFilter } = require("../utils/memberLookup");
 const { userCanAccessLocation, forbidIfOutOfLocationScope } = require("../utils/locationScope");
 const { calcEndDate } = require("../utils/packageDuration");
@@ -108,7 +108,7 @@ const {
     resolveSharePartners,
     enrollSharedOnMembers,
     burnSharedSubscriptionSession,
-    burnSharedClassCredit,
+    burnSharedSessionCredit,
     debitSharedFreezeDays,
     debitSharedInvitation,
     closeSharedGroupWithPartner,
@@ -144,17 +144,17 @@ const {
 } = require("../utils/checkInOptions");
 const {
     includesOpenGym,
-    packageOpensClass,
-    hasClassCreditQuota,
-    burnClassCredit,
-    classCreditsLeft,
-    classCreditLimit,
-    UNLIMITED_CLASS_CREDITS,
-} = require("../utils/classPackageUtils");
-const { isGymClassesMode } = require("../utils/gymMode");
+    packageOpensSession,
+    hasSessionCreditQuota,
+    burnSessionCredit,
+    sessionCreditsLeft,
+    sessionCreditLimit,
+    UNLIMITED_SESSION_CREDITS,
+} = require("../utils/sessionPackageUtils");
+const { isGymSessionsMode } = require("../utils/gymMode");
 const Tenant = require("../models/Tenant");
-const Class = require("../models/Class");
-const ClassSession = require("../models/ClassSession");
+const Session = require("../models/Session");
+const SessionSlot = require("../models/SessionSlot");
 const DropIn = require("../models/DropIn");
 const { setPackageTransferFee } = require("../utils/packageTransferFee");
 const { buildPackageSnapshot, resolveSubscriptionPackage } = require("../utils/packageSnapshot");
@@ -169,12 +169,12 @@ const { publishLive } = require("../utils/liveEvents");
 const logger = require("../utils/logger");
 const mongoose = require("mongoose");
 
-async function tenantClassesEnabled(req) {
+async function tenantSessionsEnabled(req) {
     const tenant = await Tenant.findById(req.user.tenantId).select("settings.gymMode").lean();
-    return isGymClassesMode(tenant);
+    return isGymSessionsMode(tenant);
 }
 
-function findActiveClassSubscription(subscriptions, classId, categoryId = null, now = new Date()) {
+function findActiveSessionSubscription(subscriptions, sessionId, categoryId = null, now = new Date()) {
     const list = subscriptions || [];
     for (let i = list.length - 1; i >= 0; i -= 1) {
         const sub = list[i];
@@ -182,8 +182,8 @@ function findActiveClassSubscription(subscriptions, classId, categoryId = null, 
         if (isClosedSubscription(sub)) continue;
         if (!sub.startDate || !sub.endDate) continue;
         if (new Date(sub.startDate) > now || new Date(sub.endDate) <= now) continue;
-        if (!packageOpensClass(sub, classId, categoryId)) continue;
-        if (!hasClassCreditQuota(sub)) continue;
+        if (!packageOpensSession(sub, sessionId, categoryId)) continue;
+        if (!hasSessionCreditQuota(sub)) continue;
         return sub;
     }
     return null;
@@ -197,7 +197,7 @@ function findActiveSubscriptionsOpenGym(subscriptions, now = new Date()) {
     return null;
 }
 
-async function recordClassAttendance(req, res, { query, deskLoc, now }) {
+async function recordSessionAttendance(req, res, { query, deskLoc, now }) {
     const memberDoc = await findMember(req.params.memberId);
     if (!memberDoc) {
         return res.status(404).json({ message: "Member not found" });
@@ -211,37 +211,37 @@ async function recordClassAttendance(req, res, { query, deskLoc, now }) {
         lazyExpireSubscription(sub, now);
     }
 
-    const classId = String(req.body?.classId || "").trim();
-    if (!classId || !mongoose.Types.ObjectId.isValid(classId)) {
-        const { activeClassPackageOptions } = require("../utils/checkInOptions");
-        const { expandClassPackageOptions } = require("../utils/classPackageUtils");
-        const classPackages = await expandClassPackageOptions(
-            activeClassPackageOptions(member, now),
-            Class
+    const sessionId = String(req.body?.sessionId || "").trim();
+    if (!sessionId || !mongoose.Types.ObjectId.isValid(sessionId)) {
+        const { activeSessionPackageOptions } = require("../utils/checkInOptions");
+        const { expandSessionPackageOptions } = require("../utils/sessionPackageUtils");
+        const sessionPackages = await expandSessionPackageOptions(
+            activeSessionPackageOptions(member, now),
+            Session
         );
         return res.status(400).json({
-            code: "CLASS_ID_REQUIRED",
-            message: "Select a class for this check-in",
-            classPackages,
+            code: "SESSION_ID_REQUIRED",
+            message: "Select a session for this check-in",
+            sessionPackages,
         });
     }
 
-    const cls = await Class.findOne({ _id: classId, isActive: true })
+    const cls = await Session.findOne({ _id: sessionId, isActive: true })
         .select("_id name categoryId")
         .lean();
     if (!cls) {
-        return res.status(404).json({ message: "Class not found" });
+        return res.status(404).json({ message: "Session not found" });
     }
 
-    const currentSub = findActiveClassSubscription(
+    const currentSub = findActiveSessionSubscription(
         member.subscriptions,
-        classId,
+        sessionId,
         cls.categoryId || null,
         now
     );
     if (!currentSub) {
         return res.status(400).json({
-            message: "Cannot check in — this member has no active package that opens this class",
+            message: "Cannot check in — this member has no active package that opens this session",
         });
     }
 
@@ -272,7 +272,7 @@ async function recordClassAttendance(req, res, { query, deskLoc, now }) {
             }
             member.userlog.push({
                 type: "other",
-                text: `Freeze ended early on class check-in. Actual freeze: ${actualFrozenDays} day(s). Subscription extended by ${daysSaved} day(s).`,
+                text: `Freeze ended early on session check-in. Actual freeze: ${actualFrozenDays} day(s). Subscription extended by ${daysSaved} day(s).`,
                 createdBy: req.user.id,
             });
         }
@@ -286,10 +286,10 @@ async function recordClassAttendance(req, res, { query, deskLoc, now }) {
         member.status = "active";
     }
 
-    const sharedClassBurn = await burnSharedClassCredit(member, currentSub);
-    const burn = sharedClassBurn.handled
-        ? sharedClassBurn
-        : burnClassCredit(currentSub);
+    const sharedSessionBurn = await burnSharedSessionCredit(member, currentSub);
+    const burn = sharedSessionBurn.handled
+        ? sharedSessionBurn
+        : burnSessionCredit(currentSub);
     if (!burn.ok) {
         return res.status(400).json({ message: burn.message });
     }
@@ -297,8 +297,8 @@ async function recordClassAttendance(req, res, { query, deskLoc, now }) {
     const pkgName = currentSub?.packageSnapshot?.name
         || (currentSub?.package && typeof currentSub.package === "object" ? currentSub.package.name : null)
         || null;
-    const left = classCreditsLeft(currentSub);
-    const limit = classCreditLimit(currentSub);
+    const left = sessionCreditsLeft(currentSub);
+    const limit = sessionCreditLimit(currentSub);
 
     let timeZone = CAIRO_ZONE;
     try {
@@ -306,23 +306,23 @@ async function recordClassAttendance(req, res, { query, deskLoc, now }) {
         if (tenant?.settings?.locale?.timezone) timeZone = tenant.settings.locale.timezone;
     } catch (_) { /* keep Cairo default */ }
 
-    // Keep the scheduled-class roster in sync so session attendance shows package check-ins.
-    let attachedSession = null;
+    // Keep the scheduled-session roster in sync so session attendance shows package check-ins.
+    let attachedSlot = null;
     try {
-        attachedSession = await attachPackageCheckInToSession({
-            classId: cls._id,
+        attachedSlot = await attachPackageCheckInToSlot({
+            sessionId: cls._id,
             locationId: deskLoc.locationId || null,
             member,
             packageName: pkgName || "",
             subscriptionId: currentSub?._id || null,
-            sessionId: req.body?.sessionId || null,
+            slotId: req.body?.slotId || null,
             now,
             timeZone,
         });
     } catch (attachErr) {
-        logger.warn("members", "Class session roster was not updated after package check-in", {
+        logger.warn("members", "Session slot roster was not updated after package check-in", {
             message: attachErr.message,
-            classId: String(cls._id),
+            sessionId: String(cls._id),
             memberId: String(member._id),
         });
     }
@@ -330,15 +330,15 @@ async function recordClassAttendance(req, res, { query, deskLoc, now }) {
     const entry = {
         _id: new mongoose.Types.ObjectId(),
         type: "check-in",
-        text: `Member checked in · class · ${cls.name}`,
+        text: `Member checked in · session · ${cls.name}`,
         createdBy: req.user.id,
         createdAt: now,
-        locationId: deskLoc.locationId || attachedSession?.locationId || null,
-        classId: cls._id,
-        className: cls.name,
+        locationId: deskLoc.locationId || attachedSlot?.locationId || null,
+        sessionId: cls._id,
+        sessionName: cls.name,
         packageName: pkgName || "",
         subscriptionId: currentSub?._id || null,
-        sessionId: attachedSession?._id || null,
+        slotId: attachedSlot?._id || null,
     };
     member.userlog.push(entry);
     if (typeof member.markModified === "function") member.markModified("subscriptions");
@@ -356,15 +356,15 @@ async function recordClassAttendance(req, res, { query, deskLoc, now }) {
         packageName: pkgName,
     });
     return res.status(201).json({
-        message: "Class check-in recorded",
-        checkInType: "class",
-        classId: cls._id,
-        className: cls.name,
+        message: "Session check-in recorded",
+        checkInType: "session",
+        sessionId: cls._id,
+        sessionName: cls.name,
         checkIn: savedEntry,
         status: member.status,
-        ...(limit < UNLIMITED_CLASS_CREDITS ? {
-            classCreditsLeft: left,
-            classCredits: limit,
+        ...(limit < UNLIMITED_SESSION_CREDITS ? {
+            sessionCreditsLeft: left,
+            sessionCredits: limit,
             subscriptionStatus: currentSub.subscriptionStatus,
         } : {}),
     });
@@ -990,10 +990,10 @@ const getMemberProfile = async (req, res) => {
 };
 
 /**
- * Drop-in history + scheduled class attendance for a member profile.
- * GET /api/members/:memberId/class-activity
+ * Drop-in history + scheduled session attendance for a member profile.
+ * GET /api/members/:memberId/session-activity
  */
-const getMemberClassActivity = async (req, res) => {
+const getMemberSessionActivity = async (req, res) => {
     try {
         const { memberId } = req.params;
         const query = buildMemberFilter(memberId);
@@ -1015,89 +1015,89 @@ const getMemberClassActivity = async (req, res) => {
 
         const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 100));
 
-        const [dropIns, sessions] = await Promise.all([
+        const [dropIns, slots] = await Promise.all([
             DropIn.find({ memberId: member._id })
                 .populate("locationId", "name locationId")
-                .populate("classId", "name")
+                .populate("sessionId", "name")
                 .populate("createdBy", "name role")
-                .populate("sessionId", "startAt endAt")
+                .populate("slotId", "startAt endAt")
                 .sort({ createdAt: -1 })
                 .limit(limit)
                 .lean(),
-            ClassSession.find({
+            SessionSlot.find({
                 "attendees.memberId": member._id,
                 status: { $ne: "cancelled" },
             })
-                .populate("classId", "name")
+                .populate("sessionId", "name")
                 .populate("locationId", "name locationId")
                 .sort({ startAt: -1 })
                 .limit(limit)
                 .lean(),
         ]);
 
-        const classAttendance = sessions.map((session) => {
-            const attendee = (session.attendees || []).find(
+        const sessionAttendance = slots.map((slot) => {
+            const attendee = (slot.attendees || []).find(
                 (a) => a.memberId && String(a.memberId) === String(member._id)
             );
-            const checkedInAt = attendee?.checkedInAt || attendee?.createdAt || session.startAt;
+            const checkedInAt = attendee?.checkedInAt || attendee?.createdAt || slot.startAt;
             return {
-                sessionId: session._id,
-                startAt: session.startAt,
-                endAt: session.endAt,
-                classId: session.classId?._id || session.classId,
-                className: session.classId?.name || "",
-                locationId: session.locationId?._id || session.locationId,
-                locationName: session.locationId?.name || "",
+                slotId: slot._id,
+                startAt: slot.startAt,
+                endAt: slot.endAt,
+                sessionId: slot.sessionId?._id || slot.sessionId,
+                sessionName: slot.sessionId?.name || "",
+                locationId: slot.locationId?._id || slot.locationId,
+                locationName: slot.locationId?.name || "",
                 method: attendee?.method || "package",
                 packageName: attendee?.packageName
-                    || packageNameFromSubscriptions(member.subscriptions, checkedInAt, session.classId?._id || session.classId)
+                    || packageNameFromSubscriptions(member.subscriptions, checkedInAt, slot.sessionId?._id || slot.sessionId)
                     || "",
                 dropInId: attendee?.dropInId || null,
                 checkedInAt,
             };
         });
 
-        // Package class check-ins that never landed on a roster (or predate roster sync).
-        const sessionKeys = new Set(
-            classAttendance.map((row) => {
-                const classKey = row.classId ? String(row.classId) : "";
+        // Package session check-ins that never landed on a roster (or predate roster sync).
+        const slotKeys = new Set(
+            sessionAttendance.map((row) => {
+                const sessionKey = row.sessionId ? String(row.sessionId) : "";
                 const day = row.checkedInAt ? dayKey(row.checkedInAt) : "";
-                return `${classKey}|${day}`;
+                return `${sessionKey}|${day}`;
             })
         );
-        // Also suppress log rows already linked by sessionId.
-        const linkedSessionIds = new Set(
-            classAttendance.map((row) => (row.sessionId ? String(row.sessionId) : "")).filter(Boolean)
+        // Also suppress log rows already linked by slotId.
+        const linkedSlotIds = new Set(
+            sessionAttendance.map((row) => (row.slotId ? String(row.slotId) : "")).filter(Boolean)
         );
 
         const orphanLogs = (member.userlog || [])
-            .filter(isPackageClassLog)
+            .filter(isPackageSessionLog)
             .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
             .filter((log) => {
-                if (log.sessionId && linkedSessionIds.has(String(log.sessionId))) return false;
+                if (log.slotId && linkedSlotIds.has(String(log.slotId))) return false;
                 const day = log.createdAt ? dayKey(log.createdAt) : "";
-                const key = `${String(log.classId)}|${day}`;
-                if (sessionKeys.has(key)) return false;
-                sessionKeys.add(key);
+                const key = `${String(log.sessionId)}|${day}`;
+                if (slotKeys.has(key)) return false;
+                slotKeys.add(key);
                 return true;
             })
             .slice(0, limit);
 
-        // Resolve branch names from log.locationId and/or a same-day ClassSession.
-        const orphanClassIds = [...new Set(orphanLogs.map((log) => String(log.classId)).filter(Boolean))];
+        // Resolve branch names from log.locationId and/or a same-day SessionSlot.
+        const orphanSessionIds = [...new Set(orphanLogs.map((log) => String(log.sessionId)).filter(Boolean))];
         const dayKeys = [...new Set(orphanLogs.map((log) => (log.createdAt ? dayKey(log.createdAt) : "")).filter(Boolean))];
         const dayBounds = dayKeys.length
             ? cairoDayBounds(dayKeys.reduce((a, b) => (a < b ? a : b)), dayKeys.reduce((a, b) => (a > b ? a : b)))
             : null;
 
-        const sameDaySessions = (orphanClassIds.length && dayBounds)
-            ? await ClassSession.find({
-                classId: { $in: orphanClassIds },
+        const sameDaySlots = (orphanSessionIds.length && dayBounds)
+            ? await SessionSlot.find({
+                sessionId: { $in: orphanSessionIds },
                 status: { $ne: "cancelled" },
                 startAt: { $gte: dayBounds.start, $lte: dayBounds.end },
             })
                 .populate("locationId", "name")
-                .select("classId locationId startAt")
+                .select("sessionId locationId startAt")
                 .lean()
             : [];
 
@@ -1119,10 +1119,10 @@ const getMemberClassActivity = async (req, res) => {
         const logOnly = orphanLogs.map((log) => {
             let locId = log.locationId || null;
             let locationName = locId ? (locationNameById.get(String(locId)) || "") : "";
-            let sessionId = log.sessionId || null;
+            let slotId = log.slotId || null;
 
-            const candidates = sameDaySessions.filter((s) => {
-                if (String(s.classId) !== String(log.classId)) return false;
+            const candidates = sameDaySlots.filter((s) => {
+                if (String(s.sessionId) !== String(log.sessionId)) return false;
                 if (dayKey(s.startAt) !== dayKey(log.createdAt)) return false;
                 if (locId && s.locationId && String(s.locationId._id || s.locationId) !== String(locId)) {
                     return false;
@@ -1139,7 +1139,7 @@ const getMemberClassActivity = async (req, res) => {
                 : null;
 
             if (nearest) {
-                sessionId = sessionId || nearest._id;
+                slotId = slotId || nearest._id;
                 if (!locId && nearest.locationId) {
                     locId = nearest.locationId._id || nearest.locationId;
                     locationName = nearest.locationId?.name || locationName;
@@ -1149,16 +1149,16 @@ const getMemberClassActivity = async (req, res) => {
             }
 
             return {
-                sessionId,
+                slotId,
                 startAt: log.createdAt,
                 endAt: log.createdAt,
-                classId: log.classId,
-                className: log.className || "",
+                sessionId: log.sessionId,
+                sessionName: log.sessionName || "",
                 locationId: locId,
                 locationName: locationName || "",
                 method: "package",
                 packageName: log.packageName
-                    || packageNameFromSubscriptions(member.subscriptions, log.createdAt, log.classId)
+                    || packageNameFromSubscriptions(member.subscriptions, log.createdAt, log.sessionId)
                     || "",
                 dropInId: null,
                 checkedInAt: log.createdAt,
@@ -1166,16 +1166,16 @@ const getMemberClassActivity = async (req, res) => {
             };
         });
 
-        const mergedAttendance = [...classAttendance, ...logOnly]
+        const mergedAttendance = [...sessionAttendance, ...logOnly]
             .sort((a, b) => new Date(b.checkedInAt || b.startAt) - new Date(a.checkedInAt || a.startAt))
             .slice(0, limit);
 
         res.json({
             dropIns,
-            classAttendance: mergedAttendance,
+            sessionAttendance: mergedAttendance,
             counts: {
                 dropIns: dropIns.length,
-                classAttendance: mergedAttendance.length,
+                sessionAttendance: mergedAttendance.length,
             },
         });
     } catch (error) {
@@ -1334,7 +1334,7 @@ function activeSubscriptionMongoCond(now, activityType = null) {
         { $lte: [{ $ifNull: ["$$sub.refundAmount", 0] }, 0] },
         // Fast path is unlimited-only; session packages fall through to burn on save
         { $ne: [{ $ifNull: ["$$sub.packageSnapshot.accessType", "unlimited"] }, "sessions"] },
-        // Class-only packages must not match open-gym check-in
+        // Session-only packages must not match open-gym check-in
         { $ne: [{ $ifNull: ["$$sub.packageSnapshot.includesOpenGym", true] }, false] },
     ];
     if (activityType) {
@@ -1362,18 +1362,18 @@ function burnSubscriptionSession(sub) {
 }
 
 async function checkInTypeRequiredPayload(member, options, coachName = null) {
-    const { expandClassPackageOptions } = require("../utils/classPackageUtils");
+    const { expandSessionPackageOptions } = require("../utils/sessionPackageUtils");
     const packages = options.packages || [];
-    const classPackages = await expandClassPackageOptions(options.classPackages || [], Class);
-    const expandedOptions = { ...options, classPackages };
+    const sessionPackages = await expandSessionPackageOptions(options.sessionPackages || [], Session);
+    const expandedOptions = { ...options, sessionPackages };
     const choices = checkInChoiceKeys(expandedOptions);
     const gymPkg = packages.find((pkg) => pkg.activityType === "gym") || null;
     const hasMultiplePackages = packages.length > 1;
     const hasPt = Boolean(options.pt);
-    const hasClass = Boolean(options.class);
+    const hasSession = Boolean(options.session);
     let message = "This member has more than one active package. Ask what they are attending.";
-    if (hasClass && (packages.length > 0 || hasPt)) {
-        message = "This member can check in for open gym and/or a class. Ask what they are attending.";
+    if (hasSession && (packages.length > 0 || hasPt)) {
+        message = "This member can check in for open gym and/or a session. Ask what they are attending.";
     } else if (hasMultiplePackages && hasPt) {
         message = "This member has multiple active packages and PT sessions. Ask what they are attending.";
     } else if (!hasMultiplePackages && hasPt && packages.length === 1) {
@@ -1384,13 +1384,13 @@ async function checkInTypeRequiredPayload(member, options, coachName = null) {
         message,
         options: choices,
         packages,
-        classPackages,
+        sessionPackages,
         member: {
             name: member.name,
             systemId: member.systemId,
             memberId: member.memberId,
             packages,
-            classPackages,
+            sessionPackages,
             gymPackage: gymPkg?.packageName || packages[0]?.packageName || null,
             gymEndsAt: gymPkg?.endsAt || packages[0]?.endsAt || null,
             ptSessionsLeft: options.ptSessionsLeft,
@@ -1439,7 +1439,7 @@ const checkInMember = async (req, res) => {
 
         const now = new Date();
         const ptEnabled = Array.isArray(req.planFeatures) ? req.planFeatures.includes("pt_tracking") : true;
-        const classesEnabled = await tenantClassesEnabled(req);
+        const sessionsEnabled = await tenantSessionsEnabled(req);
 
         // Deposit overdue / blockedForPayment must fail before the fast-path write.
         try {
@@ -1463,18 +1463,18 @@ const checkInMember = async (req, res) => {
             return await recordFrontDeskPtSession(req, res, { query, deskLoc, now });
         }
 
-        if (requestedType === "class") {
-            if (!classesEnabled) {
+        if (requestedType === "session") {
+            if (!sessionsEnabled) {
                 return res.status(403).json({
-                    code: "GYM_CLASSES_DISABLED",
-                    message: "Classes are only available when this gym is set to Gym + Classes mode",
+                    code: "GYM_SESSIONS_DISABLED",
+                    message: "Sessions are only available when this gym is set to Gym + Sessions mode",
                 });
             }
-            return await recordClassAttendance(req, res, { query, deskLoc, now });
+            return await recordSessionAttendance(req, res, { query, deskLoc, now });
         }
 
         // No explicit type: skip the fast path when the member might have more than one choice
-        // (multiple package categories, class credits, and/or PT). Slow path loads the member and asks or auto-picks.
+        // (multiple package categories, session credits, and/or PT). Slow path loads the member and asks or auto-picks.
         const decideType = !requestedType;
         const membershipType = isMembershipCheckInType(requestedType) ? requestedType : null;
 
@@ -1561,7 +1561,7 @@ const checkInMember = async (req, res) => {
                 now,
                 dayStart: cairoDayBounds().start,
                 ptEnabled,
-                classesEnabled,
+                sessionsEnabled,
             });
             const choices = checkInChoiceKeys(options);
             if (choices.length > 1) {
@@ -1575,8 +1575,8 @@ const checkInMember = async (req, res) => {
             if (choices.length === 1 && choices[0] === "pt") {
                 return await recordFrontDeskPtSession(req, res, { query, deskLoc, now });
             }
-            if (choices.length === 1 && choices[0] === "class") {
-                return await recordClassAttendance(req, res, { query, deskLoc, now });
+            if (choices.length === 1 && choices[0] === "session") {
+                return await recordSessionAttendance(req, res, { query, deskLoc, now });
             }
         }
 
@@ -2887,11 +2887,11 @@ const assignPackage = async (req, res) => {
         const resolvedPromotions = await enrichPromotionNames(promotionsInput);
 
         const assignActivityType = activityType ?? basePkg.activityType ?? "gym";
-        const assignCategoryId = assignActivityType === "classes"
+        const assignCategoryId = assignActivityType === "sessions"
             ? (categoryId ?? basePkg.categoryId ?? null)
             : null;
-        if (assignActivityType === "classes" && !assignCategoryId) {
-            return res.status(400).json({ message: "Category is required when activity type is classes" });
+        if (assignActivityType === "sessions" && !assignCategoryId) {
+            return res.status(400).json({ message: "Category is required when activity type is sessions" });
         }
 
         const terms = {
@@ -2971,10 +2971,10 @@ const assignPackage = async (req, res) => {
             locationScope: basePkg.locationScope || "all",
             eligibleLocationIds: basePkg.eligibleLocationIds || [],
             includesOpenGym: basePkg.includesOpenGym,
-            opensAllClasses: basePkg.opensAllClasses,
-            opensClassIds: basePkg.opensClassIds,
+            opensAllSessions: basePkg.opensAllSessions,
+            opensSessionIds: basePkg.opensSessionIds,
             opensCategoryIds: basePkg.opensCategoryIds,
-            classCredits: basePkg.classCredits,
+            sessionCredits: basePkg.sessionCredits,
             promotions: resolvedPromotions,
         };
 
@@ -3453,11 +3453,11 @@ const updateSubscription = async (req, res) => {
             const nextActivityType = activityType !== undefined
                 ? activityType
                 : (currentTerms.activityType || "gym");
-            const nextCategoryId = nextActivityType === "classes"
+            const nextCategoryId = nextActivityType === "sessions"
                 ? (categoryId !== undefined ? categoryId : (currentTerms.categoryId || null))
                 : null;
-            if (nextActivityType === "classes" && !nextCategoryId) {
-                return res.status(400).json({ message: "Category is required when activity type is classes" });
+            if (nextActivityType === "sessions" && !nextCategoryId) {
+                return res.status(400).json({ message: "Category is required when activity type is sessions" });
             }
 
             const termsChanged = packageTermsDiffer(currentTerms, {
@@ -5613,7 +5613,7 @@ module.exports = {
     assignMemberLocation,
     getAllMembers,
     getMemberProfile,
-    getMemberClassActivity,
+    getMemberSessionActivity,
     checkInMember,
     assignSalesman,
     freezeMember,

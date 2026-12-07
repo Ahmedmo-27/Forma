@@ -90,7 +90,7 @@ export function WalkthroughProvider({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
-  const { hasFeature, isGymClassesMode } = useTenant();
+  const { hasFeature, isGymSessionsMode } = useTenant();
 
   const [activeScenarioId, setActiveScenarioId] = useState(null);
   const [stepIndex, setStepIndex] = useState(0);
@@ -106,10 +106,10 @@ export function WalkthroughProvider({ children }) {
     if (!activeScenarioId) return null;
     const scenario = findTutorialScenario(activeScenarioId);
     if (!scenario) return null;
-    const steps = visibleSteps(scenario, user, hasFeature, isGymClassesMode);
+    const steps = visibleSteps(scenario, user, hasFeature, isGymSessionsMode);
     if (!steps.length) return null;
     return { ...scenario, steps };
-  }, [activeScenarioId, user, hasFeature, isGymClassesMode]);
+  }, [activeScenarioId, user, hasFeature, isGymSessionsMode]);
 
   const baseSteps = activeScenario?.steps ?? EMPTY_STEPS;
   const steps = useMemo(
@@ -228,7 +228,7 @@ export function WalkthroughProvider({ children }) {
     const seq = startSeq.current + 1;
     startSeq.current = seq;
     const scenario = findTutorialScenario(scenarioId);
-    const nextSteps = visibleSteps(scenario, user, hasFeature, isGymClassesMode);
+    const nextSteps = visibleSteps(scenario, user, hasFeature, isGymSessionsMode);
     if (!nextSteps.length) {
       toast.error('This guide is not available for your access');
       return;
@@ -286,7 +286,7 @@ export function WalkthroughProvider({ children }) {
     };
 
     begin();
-  }, [user, hasFeature, isGymClassesMode, location, navigate, tourMemberId, tourSubjectIds]);
+  }, [user, hasFeature, isGymSessionsMode, location, navigate, tourMemberId, tourSubjectIds]);
 
   const nextStep = useCallback(() => {
     if (!isActive) return;

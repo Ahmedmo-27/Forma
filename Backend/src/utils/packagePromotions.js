@@ -4,7 +4,7 @@
 
 const { PROMOTION_TYPES, REF_REQUIRED_TYPES } = require("../models/packagePromotionSchema");
 
-const ENTITLEMENT_TYPES = new Set(["freeze_days", "invitations", "pt_sessions", "class_credits"]);
+const ENTITLEMENT_TYPES = new Set(["freeze_days", "invitations", "pt_sessions", "session_credits"]);
 
 function refIdToString(refId) {
     if (refId == null || refId === "") return null;

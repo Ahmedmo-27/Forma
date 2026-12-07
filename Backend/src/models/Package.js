@@ -14,10 +14,10 @@ const packageSchema = new mongoose.Schema({
         default: "gym"
     },
 
-    // Product-line category when activityType is "classes" (ref ClassCategory). Null for gym.
+    // Product-line category when activityType is "sessions" (ref SessionCategory). Null for gym.
     categoryId: {
         type: mongoose.Schema.Types.ObjectId,
-        ref: "ClassCategory",
+        ref: "SessionCategory",
         default: null,
     },
 
@@ -121,30 +121,30 @@ const packageSchema = new mongoose.Schema({
         default: 0
     },
 
-    // Gym + Classes inclusions (ignored for gym-only tenants).
+    // Gym + Sessions inclusions (ignored for gym-only tenants).
     // Legacy packages without these fields behave as open-gym only.
     includesOpenGym: {
         type: Boolean,
         default: true,
     },
-    // Ultimate-style all-access: open gym + every class for the subscription period
-    // (unlimited class credits; no need to pick categories/classes).
-    opensAllClasses: {
+    // Ultimate-style all-access: open gym + every session for the subscription period
+    // (unlimited session credits; no need to pick categories/sessions).
+    opensAllSessions: {
         type: Boolean,
         default: false,
     },
-    opensClassIds: [{
+    opensSessionIds: [{
         type: mongoose.Schema.Types.ObjectId,
-        ref: "Class",
+        ref: "Session",
     }],
-    // Categories this package opens — every active class in these categories is covered.
+    // Categories this package opens — every active session in these categories is covered.
     opensCategoryIds: [{
         type: mongoose.Schema.Types.ObjectId,
-        ref: "ClassCategory",
+        ref: "SessionCategory",
     }],
-    // Class session pool when classes or categories are opened (open gym does not debit this).
-    // Ignored / treated as unlimited when opensAllClasses is true.
-    classCredits: {
+    // Session credit pool when sessions or categories are opened (open gym does not debit this).
+    // Ignored / treated as unlimited when opensAllSessions is true.
+    sessionCredits: {
         type: Number,
         default: 0,
         min: 0,

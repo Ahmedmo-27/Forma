@@ -28,7 +28,7 @@ const STAFF_ROLE_OPTIONS = [
   'Owner', 'General Manager', 'Sales Manager', 'Sales', 'Head Coach', 'Coach', 'Receptionist', 'Accountant', 'Retail',
 ];
 
-const ACTIVITY_OPTIONS = ['gym', 'classes'];
+const ACTIVITY_OPTIONS = ['gym', 'sessions'];
 const ACCESS_OPTIONS = ['unlimited', 'sessions'];
 const PAYMENT_OPTIONS = ['cash', 'card', 'wallet'];
 const GENDER_OPTIONS = ['', 'male', 'female'];
@@ -65,8 +65,8 @@ const ENTITY_COLUMNS = {
     { key: 'promotions', label: tr('Promotions'), type: 'text', minWidth: 200 },
     { key: 'description', label: tr('Notes'), type: 'text', minWidth: 150 },
   ],
-  classes: [
-    { key: 'name', label: tr('Class Name'), type: 'text', minWidth: 150, required: true },
+  sessions: [
+    { key: 'name', label: tr('Session Name'), type: 'text', minWidth: 150, required: true },
     { key: 'category', label: tr('Category'), type: 'text', minWidth: 120 },
     { key: 'duration', label: tr('Duration'), type: 'number', width: 85 },
     { key: 'capacity', label: tr('Capacity'), type: 'number', width: 85 },
@@ -373,7 +373,7 @@ export default function MigrateReview() {
     ? [...draft.allowedEntityTypes, 'unknown']
     : (draft.entityTypes || [
       'sales_ledger', 'members', 'contracts', 'packages', 'locations', 'staff',
-      'dropins', 'products', 'retail_sales', 'classes', 'unknown',
+      'dropins', 'products', 'retail_sales', 'sessions', 'unknown',
     ]));
   const rowRevision = `${section?.id || ''}-${draft.updatedAt || draft.createdAt || ''}`;
 
@@ -838,7 +838,7 @@ export default function MigrateReview() {
                                           <option value="guest">{t('guest')}</option>
                                           <option value="staff">{t('staff')}</option>
                                           <option value="product">{t('product')}</option>
-                                          <option value="class">{t('class')}</option>
+                                          <option value="session">{t('session')}</option>
                                           <option value="unknown">{t('unknown')}</option>
                                         </select>
                                       </td>

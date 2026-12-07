@@ -38,7 +38,7 @@ const PROMOTION_TYPE_ENUM = [
     "freeze_days",
     "invitations",
     "pt_sessions",
-    "class_credits",
+    "session_credits",
 ];
 const REF_REQUIRED_PROMOTION_TYPES = new Set(["package", "product"]);
 
@@ -100,15 +100,15 @@ const plainText = (maxLen) =>
         .transform(sanitizePlainText)
         .refine((val) => val.length >= 1, "Text is required");
 
-const activityType = z.enum(["gym", "classes"]);
+const activityType = z.enum(["gym", "sessions"]);
 
-/** Product-line category required when activityType is classes; cleared for gym. */
+/** Product-line category required when activityType is sessions; cleared for gym. */
 function refineActivityCategory(data, ctx) {
-    if (data.activityType === "classes") {
+    if (data.activityType === "sessions") {
         if (!data.categoryId) {
             ctx.addIssue({
                 code: z.ZodIssueCode.custom,
-                message: "Category is required when activity type is classes",
+                message: "Category is required when activity type is sessions",
                 path: ["categoryId"],
             });
         }
@@ -645,10 +645,10 @@ const packageFieldsSchema = z.object({
     ).optional(),
     sharedMemberCount: z.coerce.number().int().min(2).max(10).optional(),
     includesOpenGym: z.boolean().optional(),
-    opensAllClasses: z.boolean().optional(),
-    opensClassIds: z.array(z.string().trim().min(1)).optional(),
+    opensAllSessions: z.boolean().optional(),
+    opensSessionIds: z.array(z.string().trim().min(1)).optional(),
     opensCategoryIds: z.array(z.string().trim().min(1)).optional(),
-    classCredits: z.coerce.number().int().nonnegative().optional(),
+    sessionCredits: z.coerce.number().int().nonnegative().optional(),
     locationScope: z.enum(["all", "branches"]).optional(),
     eligibleLocationIds: z.array(z.string().trim().min(1)).optional(),
     promotions: packagePromotionsSchema,
@@ -664,25 +664,25 @@ function refinePackageLocationScope(data, ctx) {
     }
 }
 
-function refinePackageClassInclusions(data, ctx) {
-    if (data.opensAllClasses === true) return;
-    const opens = Array.isArray(data.opensClassIds) ? data.opensClassIds : [];
+function refinePackageSessionInclusions(data, ctx) {
+    if (data.opensAllSessions === true) return;
+    const opens = Array.isArray(data.opensSessionIds) ? data.opensSessionIds : [];
     const categories = Array.isArray(data.opensCategoryIds) ? data.opensCategoryIds : [];
     const hasPool = opens.length > 0 || categories.length > 0;
     if (hasPool) {
-        const credits = Number(data.classCredits);
+        const credits = Number(data.sessionCredits);
         if (!Number.isFinite(credits) || credits < 1) {
             ctx.addIssue({
                 code: z.ZodIssueCode.custom,
-                message: "Class credits must be at least 1 when the package opens classes or categories",
-                path: ["classCredits"],
+                message: "Session credits must be at least 1 when the package opens sessions or categories",
+                path: ["sessionCredits"],
             });
         }
     }
     if (data.includesOpenGym === false && !hasPool) {
         ctx.addIssue({
             code: z.ZodIssueCode.custom,
-            message: "Package must include open gym and/or at least one class or category",
+            message: "Package must include open gym and/or at least one session or category",
             path: ["includesOpenGym"],
         });
     }
@@ -691,7 +691,7 @@ function refinePackageClassInclusions(data, ctx) {
 const createPackageSchema = packageFieldsSchema
     .superRefine(refinePackageLocationScope)
     .superRefine(refinePackageAccessType)
-    .superRefine(refinePackageClassInclusions)
+    .superRefine(refinePackageSessionInclusions)
     .superRefine(refineActivityCategory);
 
 const updatePackageSchema = packageFieldsSchema.partial().extend({
@@ -703,13 +703,13 @@ const updatePackageSchema = packageFieldsSchema.partial().extend({
             ctx,
         );
     }
-}).superRefine(refinePackageClassInclusions).superRefine((data, ctx) => {
+}).superRefine(refinePackageSessionInclusions).superRefine((data, ctx) => {
     if (data.activityType != null) {
         refineActivityCategory(data, ctx);
     }
 });
 
-const classFieldsSchema = z.object({
+const sessionFieldsSchema = z.object({
     name: z.string().trim().min(1).max(120),
     description: z.string().trim().max(1000).nullable().optional(),
     categoryId: z.preprocess(
@@ -749,8 +749,8 @@ function refineSeriesCoachAssignment(data, ctx) {
     }
 }
 
-const classSeriesFieldsSchema = z.object({
-    classId: objectId,
+const sessionSeriesFieldsSchema = z.object({
+    sessionId: objectId,
     locationId: objectId,
     // No .default() here — validate middleware replaces req.body with parsed data,
     // and defaults on a .partial() update schema would inject empty coach fields.
@@ -772,24 +772,24 @@ const classSeriesFieldsSchema = z.object({
     ),
 });
 
-const createClassSeriesSchema = classSeriesFieldsSchema.superRefine((data, ctx) => {
+const createSessionSeriesSchema = sessionSeriesFieldsSchema.superRefine((data, ctx) => {
     refineSeriesCoachAssignment({
         coachIds: data.coachIds ?? [],
         guestCoachName: data.guestCoachName ?? "",
     }, ctx);
 });
 
-const updateClassSeriesSchema = classSeriesFieldsSchema.partial().superRefine((data, ctx) => {
+const updateSessionSeriesSchema = sessionSeriesFieldsSchema.partial().superRefine((data, ctx) => {
     // Only when both coach fields are in the payload; otherwise the controller merges with existing values
     if (data.coachIds === undefined || data.guestCoachName === undefined) return;
     refineSeriesCoachAssignment(data, ctx);
 });
 
-const updateClassSessionSchema = z.object({
-    classId: objectId.optional(),
+const updateSessionSlotSchema = z.object({
+    sessionId: objectId.optional(),
     startAt: z.string().datetime().optional(),
     endAt: z.string().datetime().optional(),
-    sessionDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    slotDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     startTimeLocal: z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
     durationMinutes: z.coerce.number().int().min(15).max(24 * 60).optional(),
     coachIds: z.array(objectId).optional(),
@@ -798,10 +798,10 @@ const updateClassSessionSchema = z.object({
     locationId: objectId.optional(),
     status: z.enum(["scheduled", "cancelled"]).optional(),
 }).superRefine((data, ctx) => {
-    if (data.sessionDate && !data.startTimeLocal && !data.startAt) {
+    if (data.slotDate && !data.startTimeLocal && !data.startAt) {
         ctx.addIssue({
             code: z.ZodIssueCode.custom,
-            message: "startTimeLocal is required when sessionDate is provided",
+            message: "startTimeLocal is required when slotDate is provided",
             path: ["startTimeLocal"],
         });
     }
@@ -809,13 +809,13 @@ const updateClassSessionSchema = z.object({
     refineSeriesCoachAssignment(data, ctx);
 });
 
-/** One-off timetable session (not generated from a weekly series). */
-const createClassSessionSchema = z.object({
-    classId: objectId,
+/** One-off timetable slot (not generated from a weekly series). */
+const createSessionSlotSchema = z.object({
+    sessionId: objectId,
     locationId: objectId,
     coachIds: z.array(objectId).optional(),
     guestCoachName: z.string().trim().max(120).optional(),
-    sessionDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/),
+    slotDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/),
     startTimeLocal: z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
     durationMinutes: z.coerce.number().int().min(15).max(24 * 60).optional(),
     capacity: z.coerce.number().int().min(1).max(500).optional(),
@@ -826,9 +826,9 @@ const createClassSessionSchema = z.object({
     }, ctx);
 });
 
-const createClassSchema = classFieldsSchema.superRefine(refinePackageLocationScope);
+const createSessionSchema = sessionFieldsSchema.superRefine(refinePackageLocationScope);
 
-const updateClassSchema = classFieldsSchema.partial().extend({
+const updateSessionSchema = sessionFieldsSchema.partial().extend({
     isActive: z.boolean().optional(),
 }).superRefine(refinePackageLocationScope);
 
@@ -992,8 +992,8 @@ const tenantSettingsSchema = z.object({
         language: z.string().trim().max(10).optional(),
     }).optional(),
     enabledActivities: z.array(z.string().trim().min(1)).optional(),
-    gymMode: z.enum(["gym", "gym_classes"]).optional(),
-    defaultClassDropInPrice: z.coerce.number().min(0).optional(),
+    gymMode: z.enum(["gym", "gym_sessions"]).optional(),
+    defaultSessionDropInPrice: z.coerce.number().min(0).optional(),
     defaultOpenGymDropInPrice: z.coerce.number().min(0).optional(),
     whatsapp: z.object({
         phoneNumberId: z.string().trim().nullable().optional(),
@@ -1006,8 +1006,8 @@ const tenantSettingsSchema = z.object({
         notifications: tenantNotificationSettingsSchema,
         onboarding: tenantOnboardingSettingsSchema,
         contractTerms: contractTermsText,
-        gymMode: z.enum(["gym", "gym_classes"]).optional(),
-        defaultClassDropInPrice: z.coerce.number().min(0).optional(),
+        gymMode: z.enum(["gym", "gym_sessions"]).optional(),
+        defaultSessionDropInPrice: z.coerce.number().min(0).optional(),
         defaultOpenGymDropInPrice: z.coerce.number().min(0).optional(),
         branding: z.object({
             logoKey: z.string().nullable().optional(),
@@ -1029,8 +1029,8 @@ const tenantSettingsSchema = z.object({
             language: z.string().trim().max(10).optional(),
         }).optional(),
         enabledActivities: z.array(z.string().trim().min(1)).optional(),
-        gymMode: z.enum(["gym", "gym_classes"]).optional(),
-        defaultClassDropInPrice: z.coerce.number().min(0).optional(),
+        gymMode: z.enum(["gym", "gym_sessions"]).optional(),
+        defaultSessionDropInPrice: z.coerce.number().min(0).optional(),
         defaultOpenGymDropInPrice: z.coerce.number().min(0).optional(),
         whatsapp: z.object({
             phoneNumberId: z.string().trim().nullable().optional(),
@@ -1354,12 +1354,12 @@ module.exports = {
     createStaffSchema,
     createPackageSchema,
     updatePackageSchema,
-    createClassSchema,
-    updateClassSchema,
-    createClassSeriesSchema,
-    updateClassSeriesSchema,
-    createClassSessionSchema,
-    updateClassSessionSchema,
+    createSessionSchema,
+    updateSessionSchema,
+    createSessionSeriesSchema,
+    updateSessionSeriesSchema,
+    createSessionSlotSchema,
+    updateSessionSlotSchema,
     createWhatsAppTemplateSchema,
     updateWhatsAppTemplateSchema,
     logWhatsAppTemplateSendSchema,

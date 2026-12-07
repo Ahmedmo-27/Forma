@@ -5,7 +5,7 @@ import { Modal, Btn, Badge, CAIRO_ZONE, Input, Select, Spinner, Alert, ConfirmDi
 import SalesManagerSection from './SalesManagerSection';
 import PackageTermsGrid from './PackageTermsGrid';
 import PaymentPlanSettlementModal from '../PaymentPlanSettlementModal';
-import { getSalesUsers, getClassCategories, updateMemberSubscription, reviewMemberSubscription } from '../../api/endpoints';
+import { getSalesUsers, getSessionCategories, updateMemberSubscription, reviewMemberSubscription } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
 import { CONTRACT_REVIEW_ROLES as REVIEW_ROLES } from '../../lib/roles';
@@ -19,7 +19,7 @@ import {
   isValidPackageDuration,
 } from '../../lib/packageDuration';
 
-const ACTIVITY_TYPES = ['gym', 'classes'];
+const ACTIVITY_TYPES = ['gym', 'sessions'];
 const EDIT_ROLES = new Set(['Owner', 'General Manager', 'Sales Manager']);
 const SETTLE_ROLES = new Set(['Owner', 'General Manager', 'Sales Manager', 'Accountant']);
 
@@ -47,11 +47,11 @@ function sourceLabel(t, source) {
 function formFromContract(contract) {
   const pkg = contract?.packageSnapshot ?? contract?.package ?? {};
   const salesId = contract?.salesManager?._id ?? contract?.salesManager ?? '';
-  const activityType = pkg.activityType === 'classes' ? 'classes' : 'gym';
+  const activityType = pkg.activityType === 'sessions' ? 'sessions' : 'gym';
   return {
     name: pkg.name ?? '',
     activityType,
-    categoryId: activityType === 'classes'
+    categoryId: activityType === 'sessions'
       ? String(pkg.categoryId?._id || pkg.categoryId || '')
       : '',
     duration: pkg.duration ?? '1 month',
@@ -106,7 +106,7 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
       .catch(() => {
         if (!cancelled) setSalesUsers([]);
       });
-    getClassCategories({ limit: 200 })
+    getSessionCategories({ limit: 200 })
       .then((res) => {
         if (!cancelled) setCategories(res.data?.categories ?? []);
       })
@@ -147,8 +147,8 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
     setForm((prev) => {
       const next = { ...prev, [key]: value };
       if (key === 'activityType') {
-        next.activityType = value === 'classes' ? 'classes' : 'gym';
-        if (next.activityType !== 'classes') next.categoryId = '';
+        next.activityType = value === 'sessions' ? 'sessions' : 'gym';
+        if (next.activityType !== 'sessions') next.categoryId = '';
       }
       if (key === 'price' || key === 'discountPercent') {
         const price = Number(key === 'price' ? value : next.price) || 0;
@@ -189,15 +189,15 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
       reason: form.reason?.trim() || undefined,
     };
     if (!termsLocked) {
-      const activityType = form.activityType === 'classes' ? 'classes' : 'gym';
-      if (activityType === 'classes' && !form.categoryId) {
-        toast.error(t('Category is required when activity type is classes'));
+      const activityType = form.activityType === 'sessions' ? 'sessions' : 'gym';
+      if (activityType === 'sessions' && !form.categoryId) {
+        toast.error(t('Category is required when activity type is sessions'));
         return;
       }
       Object.assign(payload, {
         name: form.name.trim(),
         activityType,
-        categoryId: activityType === 'classes' ? form.categoryId : null,
+        categoryId: activityType === 'sessions' ? form.categoryId : null,
         duration: formatPackageDuration(durationToMonths(form.duration)),
         price: Number(form.price) || 0,
         freezeLimitDays: Number(form.freezeLimitDays) || 0,
@@ -433,7 +433,7 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
               <Select label={t('Activity')} value={form.activityType} onChange={set('activityType')} disabled={termsLocked} readOnly={termsLocked}>
                 {ACTIVITY_TYPES.map((a) => <option key={a} value={a}>{t(a)}</option>)}
               </Select>
-              {form.activityType === 'classes' && (
+              {form.activityType === 'sessions' && (
                 <Select
                   label={t('Category')}
                   value={form.categoryId || ''}

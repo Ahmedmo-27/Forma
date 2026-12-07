@@ -2,19 +2,19 @@ const mongoose = require("mongoose");
 const tenantPlugin = require("../plugins/tenantPlugin");
 
 /**
- * One concrete class occurrence on the timetable.
- * Usually generated from a ClassSeries; may be a one-off (seriesId null).
+ * One concrete session occurrence on the timetable.
+ * Usually generated from a SessionSeries; may be a one-off (seriesId null).
  */
-const classSessionSchema = new mongoose.Schema(
+const sessionSlotSchema = new mongoose.Schema(
     {
         seriesId: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "ClassSeries",
+            ref: "SessionSeries",
             default: null,
         },
-        classId: {
+        sessionId: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "Class",
+            ref: "Session",
             required: true,
         },
         locationId: {
@@ -82,14 +82,14 @@ const classSessionSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
-classSessionSchema.plugin(tenantPlugin);
-classSessionSchema.index({ tenantId: 1, startAt: 1, locationId: 1 });
-classSessionSchema.index({ tenantId: 1, status: 1, startAt: 1, locationId: 1 });
-classSessionSchema.index({ tenantId: 1, seriesId: 1, startAt: 1 });
-classSessionSchema.index({ tenantId: 1, "attendees.memberId": 1, startAt: -1 });
-classSessionSchema.index(
-    { tenantId: 1, classId: 1, locationId: 1, startAt: 1 },
+sessionSlotSchema.plugin(tenantPlugin);
+sessionSlotSchema.index({ tenantId: 1, startAt: 1, locationId: 1 });
+sessionSlotSchema.index({ tenantId: 1, status: 1, startAt: 1, locationId: 1 });
+sessionSlotSchema.index({ tenantId: 1, seriesId: 1, startAt: 1 });
+sessionSlotSchema.index({ tenantId: 1, "attendees.memberId": 1, startAt: -1 });
+sessionSlotSchema.index(
+    { tenantId: 1, sessionId: 1, locationId: 1, startAt: 1 },
     { unique: true }
 );
 
-module.exports = mongoose.models.ClassSession || mongoose.model("ClassSession", classSessionSchema);
+module.exports = mongoose.models.SessionSlot || mongoose.model("SessionSlot", sessionSlotSchema, "classsessions"); // keeps the existing collection

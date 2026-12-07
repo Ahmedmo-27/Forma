@@ -4,13 +4,13 @@ const tenantPlugin = require("../plugins/tenantPlugin");
 const PAYMENT_METHODS = ["cash", "card", "wallet"];
 
 /**
- * Paid walk-in / day-use for open gym or a class session.
+ * Paid walk-in / day-use for open gym or a session slot.
  */
 const dropInSchema = new mongoose.Schema(
     {
         kind: {
             type: String,
-            enum: ["open_gym", "class"],
+            enum: ["open_gym", "session"],
             required: true,
         },
         locationId: {
@@ -34,14 +34,14 @@ const dropInSchema = new mongoose.Schema(
             trim: true,
             maxlength: 120,
         },
-        classId: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "Class",
-            default: null,
-        },
         sessionId: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "ClassSession",
+            ref: "Session",
+            default: null,
+        },
+        slotId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "SessionSlot",
             default: null,
         },
         amount: {

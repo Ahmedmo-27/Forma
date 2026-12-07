@@ -45,25 +45,25 @@ describe("packagePromotions", () => {
 
     it("snapshots promotions for packageSnapshot", () => {
         expect(snapshotPromotions([
-            { type: "class_credits", quantity: "4" },
+            { type: "session_credits", quantity: "4" },
         ])).toEqual([
-            { type: "class_credits", refId: null, quantity: 4, name: "" },
+            { type: "session_credits", refId: null, quantity: 4, name: "" },
         ]);
     });
 });
 
 describe("applyEntitlementPromotions", () => {
-    it("bumps freeze, invites, class credits and returns PT extras", () => {
+    it("bumps freeze, invites, session credits and returns PT extras", () => {
         const snap = {
             freezeLimitDays: 5,
             invitationLimit: 1,
-            classCredits: 8,
-            opensAllClasses: false,
+            sessionCredits: 8,
+            opensAllSessions: false,
         };
         const pt = applyEntitlementPromotions(snap, [
             { type: "freeze_days", quantity: 3 },
             { type: "invitations", quantity: 2 },
-            { type: "class_credits", quantity: 4 },
+            { type: "session_credits", quantity: 4 },
             { type: "pt_sessions", quantity: 5 },
             { type: "package", refId: "x", quantity: 1 },
         ]);
@@ -71,13 +71,13 @@ describe("applyEntitlementPromotions", () => {
         expect(snap).toMatchObject({
             freezeLimitDays: 8,
             invitationLimit: 3,
-            classCredits: 12,
+            sessionCredits: 12,
         });
     });
 
-    it("skips class credit bumps for all-access snapshots", () => {
-        const snap = { classCredits: 10000, opensAllClasses: true };
-        applyEntitlementPromotions(snap, [{ type: "class_credits", quantity: 9 }]);
-        expect(snap.classCredits).toBe(10000);
+    it("skips session credit bumps for all-access snapshots", () => {
+        const snap = { sessionCredits: 10000, opensAllSessions: true };
+        applyEntitlementPromotions(snap, [{ type: "session_credits", quantity: 9 }]);
+        expect(snap.sessionCredits).toBe(10000);
     });
 });

@@ -22,10 +22,10 @@ const SNAPSHOT_FIELDS = [
     "sharedMemberCount",
     "free_pt_sessions",
     "includesOpenGym",
-    "opensAllClasses",
-    "opensClassIds",
+    "opensAllSessions",
+    "opensSessionIds",
     "opensCategoryIds",
-    "classCredits",
+    "sessionCredits",
     "locationScope",
     "eligibleLocationIds",
     "promotions",
@@ -47,26 +47,26 @@ function buildPackageSnapshot(source) {
     const sessionLimit = accessType === "sessions"
         ? Math.max(0, Number(plain.sessionLimit) || 0)
         : 0;
-    const opensAllClasses = Boolean(plain.opensAllClasses);
-    const opensClassIds = opensAllClasses
+    const opensAllSessions = Boolean(plain.opensAllSessions);
+    const opensSessionIds = opensAllSessions
         ? []
-        : (Array.isArray(plain.opensClassIds)
-            ? plain.opensClassIds.map((id) => id?._id || id).filter(Boolean)
+        : (Array.isArray(plain.opensSessionIds)
+            ? plain.opensSessionIds.map((id) => id?._id || id).filter(Boolean)
             : []);
-    const opensCategoryIds = opensAllClasses
+    const opensCategoryIds = opensAllSessions
         ? []
         : (Array.isArray(plain.opensCategoryIds)
             ? plain.opensCategoryIds.map((id) => id?._id || id).filter(Boolean)
             : []);
-    const includesOpenGym = opensAllClasses ? true : plain.includesOpenGym !== false;
-    const classCredits = opensAllClasses
+    const includesOpenGym = opensAllSessions ? true : plain.includesOpenGym !== false;
+    const sessionCredits = opensAllSessions
         ? 10000
-        : ((opensClassIds.length || opensCategoryIds.length)
-            ? Math.max(0, Number(plain.classCredits) || 0)
+        : ((opensSessionIds.length || opensCategoryIds.length)
+            ? Math.max(0, Number(plain.sessionCredits) || 0)
             : 0);
 
     const activityType = plain.activityType ?? "gym";
-    const categoryId = activityType === "classes"
+    const categoryId = activityType === "sessions"
         ? (plain.categoryId?._id || plain.categoryId || null)
         : null;
 
@@ -90,10 +90,10 @@ function buildPackageSnapshot(source) {
         ),
         free_pt_sessions: Number(plain.free_pt_sessions) || 0,
         includesOpenGym,
-        opensAllClasses,
-        opensClassIds,
+        opensAllSessions,
+        opensSessionIds,
         opensCategoryIds,
-        classCredits,
+        sessionCredits,
         locationScope,
         eligibleLocationIds: locationScope === "branches" ? eligibleLocationIds : [],
         promotions: snapshotPromotions(plain.promotions),

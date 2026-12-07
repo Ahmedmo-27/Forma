@@ -153,7 +153,7 @@ const FEATURES = [
         category: "finance",
         kind: "feature",
         moduleGroup: "packages",
-        description: "Sell multi-holder shared memberships with one pooled sessions, class credits, freeze, and invitation budget",
+        description: "Sell multi-holder shared memberships with one pooled sessions, session credits, freeze, and invitation budget",
         isCore: false,
         backfill: null,
         pages: ["Manage packages", "Assign package", "Package requests", "Member packages"],

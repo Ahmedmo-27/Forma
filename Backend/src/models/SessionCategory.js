@@ -2,10 +2,10 @@ const mongoose = require("mongoose");
 const tenantPlugin = require("../plugins/tenantPlugin");
 
 /**
- * Tenant-defined group of classes (e.g. Studio, Functional, Cycling).
- * Packages can open a category so credits apply to every class in that group.
+ * Tenant-defined group of sessions (e.g. Studio, Functional, Cycling).
+ * Packages can open a category so credits apply to every session in that group.
  */
-const classCategorySchema = new mongoose.Schema(
+const sessionCategorySchema = new mongoose.Schema(
     {
         name: {
             type: String,
@@ -32,9 +32,9 @@ const classCategorySchema = new mongoose.Schema(
     { timestamps: true }
 );
 
-classCategorySchema.plugin(tenantPlugin);
-classCategorySchema.index({ tenantId: 1, name: 1 });
-classCategorySchema.index({ tenantId: 1, isActive: 1 });
+sessionCategorySchema.plugin(tenantPlugin);
+sessionCategorySchema.index({ tenantId: 1, name: 1 });
+sessionCategorySchema.index({ tenantId: 1, isActive: 1 });
 
-module.exports = mongoose.models.ClassCategory
-    || mongoose.model("ClassCategory", classCategorySchema);
+module.exports = mongoose.models.SessionCategory
+    || mongoose.model("SessionCategory", sessionCategorySchema, "classcategories"); // keeps the existing collection

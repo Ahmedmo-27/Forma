@@ -1,5 +1,5 @@
 /**
- * Shared multi-holder package helpers — pooled sessions / class credits / freeze / invitations.
+ * Shared multi-holder package helpers — pooled sessions / session credits / freeze / invitations.
  */
 const SharedPackageGroup = require("../models/SharedPackageGroup");
 const Member = require("../models/Member");
@@ -13,11 +13,11 @@ const {
     closeRefundedSubscription,
 } = require("./subscriptionUtils");
 const {
-    hasClassPool,
-    classCreditLimit,
+    hasSessionPool,
+    sessionCreditLimit,
     includesOpenGym,
-    UNLIMITED_CLASS_CREDITS,
-} = require("./classPackageUtils");
+    UNLIMITED_SESSION_CREDITS,
+} = require("./sessionPackageUtils");
 
 function tenantHasSharedPackages(tenant, plan) {
     const features = getEffectiveFeatures(tenant, plan) || [];
@@ -124,7 +124,7 @@ function applyGroupPoolToMember(member, group) {
     );
     if (!sub) return;
     sub.sessionsUsed = Number(group.sessionsUsed) || 0;
-    sub.classCreditsUsed = Number(group.classCreditsUsed) || 0;
+    sub.sessionCreditsUsed = Number(group.sessionCreditsUsed) || 0;
     if (group.subscriptionStatus && sub.subscriptionStatus !== "cancelled") {
         if (group.subscriptionStatus === "completed" || group.subscriptionStatus === "expired") {
             sub.subscriptionStatus = group.subscriptionStatus;
@@ -215,29 +215,29 @@ async function burnSharedSubscriptionSession(member, sub) {
 }
 
 /**
- * Consume one class credit from the shared pool (same pattern as session burns).
- * Unlimited class packages do not increment the counter.
+ * Consume one session credit from the shared pool (same pattern as session burns).
+ * Unlimited session packages do not increment the counter.
  */
-async function burnSharedClassCredit(member, sub) {
+async function burnSharedSessionCredit(member, sub) {
     if (!isSharedSubscription(sub)) {
         return { handled: false };
     }
-    if (!hasClassPool(sub)) {
+    if (!hasSessionPool(sub)) {
         return {
             handled: true,
             ok: false,
-            message: "Cannot check in — this package does not open any classes",
+            message: "Cannot check in — this package does not open any sessions",
         };
     }
 
-    const limit = classCreditLimit(sub);
-    if (limit >= UNLIMITED_CLASS_CREDITS) {
+    const limit = sessionCreditLimit(sub);
+    if (limit >= UNLIMITED_SESSION_CREDITS) {
         const group = await loadSharedGroup(sub.sharedGroupId);
         if (!group || ["cancelled", "completed"].includes(group.subscriptionStatus)) {
             return {
                 handled: true,
                 ok: false,
-                message: "Cannot check in — this shared package has no class sessions left",
+                message: "Cannot check in — this shared package has no session credits left",
             };
         }
         applyGroupPoolToMember(member, group);
@@ -248,21 +248,21 @@ async function burnSharedClassCredit(member, sub) {
         {
             _id: sub.sharedGroupId,
             subscriptionStatus: { $nin: ["cancelled", "completed"] },
-            classCreditsUsed: { $lt: limit },
+            sessionCreditsUsed: { $lt: limit },
         },
-        { $inc: { classCreditsUsed: 1 } },
+        { $inc: { sessionCreditsUsed: 1 } },
         { new: true }
     );
     if (!group) {
         return {
             handled: true,
             ok: false,
-            message: "Cannot check in — this shared package has no class sessions left",
+            message: "Cannot check in — this shared package has no session credits left",
         };
     }
 
     let completed = false;
-    if ((Number(group.classCreditsUsed) || 0) >= limit && !includesOpenGym(sub)) {
+    if ((Number(group.sessionCreditsUsed) || 0) >= limit && !includesOpenGym(sub)) {
         group.subscriptionStatus = "completed";
         await group.save();
         completed = true;
@@ -333,7 +333,7 @@ async function getSharedPoolUsage(sub) {
     if (!group) return null;
     return {
         sessionsUsed: Number(group.sessionsUsed) || 0,
-        classCreditsUsed: Number(group.classCreditsUsed) || 0,
+        sessionCreditsUsed: Number(group.sessionCreditsUsed) || 0,
         freezeDaysUsed: Number(group.freezeDaysUsed) || 0,
         invitationsUsed: Number(group.invitationsUsed) || 0,
         subscriptionStatus: group.subscriptionStatus,
@@ -673,7 +673,7 @@ async function enrollSharedOnMembers({
         endDate,
         subscriptionStatus: "active",
         sessionsUsed: 0,
-        classCreditsUsed: 0,
+        sessionCreditsUsed: 0,
         freezeDaysUsed: 0,
         invitationsUsed: 0,
         sharedMemberCount,
@@ -711,7 +711,7 @@ async function enrollSharedOnMembers({
         endDate,
         discountPercent: Number(discountPercent) || 0,
         sessionsUsed: 0,
-        classCreditsUsed: 0,
+        sessionCreditsUsed: 0,
         subscriptionStatus: "active",
         reviewStatus: "under_review",
         isUpgrade: Boolean(isUpgrade),
@@ -767,7 +767,7 @@ module.exports = {
     loadSharedGroup,
     syncHoldersFromGroup,
     burnSharedSubscriptionSession,
-    burnSharedClassCredit,
+    burnSharedSessionCredit,
     debitSharedFreezeDays,
     debitSharedInvitation,
     getSharedPoolUsage,

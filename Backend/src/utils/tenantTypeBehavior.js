@@ -3,35 +3,35 @@
  * Read-compat: when tenantType is missing, fall back to legacy gymMode.
  */
 
-const LEGACY_GYM_CLASSES = "gym_classes";
+const LEGACY_GYM_SESSIONS = "gym_sessions";
 const LEGACY_GYM = "gym";
 
 function normalizeBehavior(behavior) {
     return {
         openGymDropIns: Boolean(behavior?.openGymDropIns),
-        classDropIns: Boolean(behavior?.classDropIns),
-        classesAndSchedule: Boolean(behavior?.classesAndSchedule),
+        sessionDropIns: Boolean(behavior?.sessionDropIns),
+        sessionsAndSchedule: Boolean(behavior?.sessionsAndSchedule),
     };
 }
 
 function behaviorFromLegacyGymMode(gymMode) {
     const mode = String(gymMode || "").trim().toLowerCase();
-    if (mode === LEGACY_GYM_CLASSES || mode === "gym") {
-        // After rename: legacy gym_classes AND new type key "gym" mean full gym.
+    if (mode === LEGACY_GYM_SESSIONS || mode === "gym") {
+        // After rename: legacy gym_sessions AND new type key "gym" mean full gym.
         // Legacy enum "gym" (floor-only) maps to Academy-like open-gym only.
-        if (mode === LEGACY_GYM_CLASSES) {
+        if (mode === LEGACY_GYM_SESSIONS) {
             return normalizeBehavior({
                 openGymDropIns: true,
-                classDropIns: true,
-                classesAndSchedule: true,
+                sessionDropIns: true,
+                sessionsAndSchedule: true,
             });
         }
     }
     // Legacy "gym" (floor-only) and type key "academy" → open gym drop-ins only.
     return normalizeBehavior({
         openGymDropIns: true,
-        classDropIns: false,
-        classesAndSchedule: false,
+        sessionDropIns: false,
+        sessionsAndSchedule: false,
     });
 }
 
@@ -58,15 +58,15 @@ function resolveTenantBehavior(tenantOrType) {
     if (typeKey === "gym") {
         return normalizeBehavior({
             openGymDropIns: true,
-            classDropIns: true,
-            classesAndSchedule: true,
+            sessionDropIns: true,
+            sessionsAndSchedule: true,
         });
     }
     if (typeKey === "academy" || typeKey === "academies") {
         return normalizeBehavior({
             openGymDropIns: true,
-            classDropIns: false,
-            classesAndSchedule: false,
+            sessionDropIns: false,
+            sessionsAndSchedule: false,
         });
     }
 
@@ -77,31 +77,31 @@ function allowsOpenGymDropIns(tenantOrType) {
     return resolveTenantBehavior(tenantOrType).openGymDropIns;
 }
 
-function allowsClassDropIns(tenantOrType) {
-    return resolveTenantBehavior(tenantOrType).classDropIns;
+function allowsSessionDropIns(tenantOrType) {
+    return resolveTenantBehavior(tenantOrType).sessionDropIns;
 }
 
-function allowsClassesAndSchedule(tenantOrType) {
-    return resolveTenantBehavior(tenantOrType).classesAndSchedule;
+function allowsSessionsAndSchedule(tenantOrType) {
+    return resolveTenantBehavior(tenantOrType).sessionsAndSchedule;
 }
 
-/** @deprecated Prefer allowsClassesAndSchedule / allowsClassDropIns */
-function isGymClassesMode(tenantOrSettings) {
+/** @deprecated Prefer allowsSessionsAndSchedule / allowsSessionDropIns */
+function isGymSessionsMode(tenantOrSettings) {
     if (tenantOrSettings?.tenantTypeId || tenantOrSettings?.behavior) {
-        return allowsClassesAndSchedule(tenantOrSettings);
+        return allowsSessionsAndSchedule(tenantOrSettings);
     }
     const settings = tenantOrSettings?.settings || tenantOrSettings || {};
     const mode = String(settings.gymMode ?? "").trim().toLowerCase();
-    return mode === LEGACY_GYM_CLASSES;
+    return mode === LEGACY_GYM_SESSIONS;
 }
 
 /**
  * Legacy gymMode string for APIs that still expose it during rollout.
- * gym_classes ↔ full Gym type; gym ↔ Academy (floor / open-gym).
+ * gym_sessions ↔ full Gym type; gym ↔ Academy (floor / open-gym).
  */
 function legacyGymModeFromBehavior(behavior) {
     const b = normalizeBehavior(behavior);
-    if (b.classesAndSchedule || b.classDropIns) return LEGACY_GYM_CLASSES;
+    if (b.sessionsAndSchedule || b.sessionDropIns) return LEGACY_GYM_SESSIONS;
     return LEGACY_GYM;
 }
 
@@ -110,10 +110,10 @@ module.exports = {
     behaviorFromLegacyGymMode,
     resolveTenantBehavior,
     allowsOpenGymDropIns,
-    allowsClassDropIns,
-    allowsClassesAndSchedule,
-    isGymClassesMode,
+    allowsSessionDropIns,
+    allowsSessionsAndSchedule,
+    isGymSessionsMode,
     legacyGymModeFromBehavior,
     LEGACY_GYM,
-    LEGACY_GYM_CLASSES,
+    LEGACY_GYM_SESSIONS,
 };

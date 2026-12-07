@@ -243,7 +243,7 @@ const ACCESS_CATALOG = [
     {
         key: "packages",
         label: "Packages",
-        description: "Open the packages catalog and related class tools",
+        description: "Open the packages catalog and related session tools",
         icon: "Package",
         group: "Sales Manager",
         domain: "owner",

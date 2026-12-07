@@ -1,49 +1,49 @@
-const ClassCategory = require("../models/ClassCategory");
-const Class = require("../models/Class");
+const SessionCategory = require("../models/SessionCategory");
+const Session = require("../models/Session");
 const Tenant = require("../models/Tenant");
 const { parsePagination, buildPagination } = require("../utils/pagination");
 const { publishLive } = require("../utils/liveEvents");
-const { isGymClassesMode } = require("../utils/gymMode");
+const { isGymSessionsMode } = require("../utils/gymMode");
 
-async function assertGymClassesTenant(req) {
+async function assertGymSessionsTenant(req) {
     const tenant = await Tenant.findById(req.user.tenantId).select("settings.gymMode").lean();
-    if (!isGymClassesMode(tenant)) {
+    if (!isGymSessionsMode(tenant)) {
         return {
             status: 403,
-            code: "GYM_CLASSES_DISABLED",
-            message: "Class categories are only available when this gym is set to Gym + Classes mode",
+            code: "GYM_SESSIONS_DISABLED",
+            message: "Session categories are only available when this gym is set to Gym + Sessions mode",
         };
     }
     return null;
 }
 
-function normalizeClassIds(raw) {
+function normalizeSessionIds(raw) {
     if (!Array.isArray(raw)) return [];
     return [...new Set(raw.map((id) => String(id?._id || id).trim()).filter(Boolean))];
 }
 
-async function assertClassesExist(ids) {
+async function assertSessionsExist(ids) {
     if (!ids.length) return null;
-    const found = await Class.find({ _id: { $in: ids }, isActive: true }).select("_id").lean();
+    const found = await Session.find({ _id: { $in: ids }, isActive: true }).select("_id").lean();
     if (found.length !== ids.length) {
-        return "One or more classes were not found";
+        return "One or more sessions were not found";
     }
     return null;
 }
 
 /**
- * Set this category's class membership.
- * Selected classes are moved onto the category; previously linked classes
+ * Set this category's session membership.
+ * Selected sessions are moved onto the category; previously linked sessions
  * that are no longer selected become uncategorized.
  */
-async function syncCategoryClassMembership(categoryId, classIds) {
-    const ids = normalizeClassIds(classIds);
-    await Class.updateMany(
+async function syncCategorySessionMembership(categoryId, sessionIds) {
+    const ids = normalizeSessionIds(sessionIds);
+    await Session.updateMany(
         { categoryId, ...(ids.length ? { _id: { $nin: ids } } : {}) },
         { $set: { categoryId: null } }
     );
     if (ids.length) {
-        await Class.updateMany(
+        await Session.updateMany(
             { _id: { $in: ids } },
             { $set: { categoryId } }
         );
@@ -51,9 +51,9 @@ async function syncCategoryClassMembership(categoryId, classIds) {
     return ids;
 }
 
-async function loadCategoryClassMap(categoryIds) {
+async function loadCategorySessionMap(categoryIds) {
     if (!categoryIds.length) return new Map();
-    const rows = await Class.find({
+    const rows = await Session.find({
         categoryId: { $in: categoryIds },
         isActive: true,
     }).select("_id name categoryId").sort({ name: 1 }).lean();
@@ -72,34 +72,34 @@ async function loadCategoryClassMap(categoryIds) {
 
 const createCategory = async (req, res) => {
     try {
-        const blocked = await assertGymClassesTenant(req);
+        const blocked = await assertGymSessionsTenant(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const name = String(req.body?.name || "").trim();
         if (!name) return res.status(400).json({ message: "Name is required" });
 
-        const classIds = normalizeClassIds(req.body?.classIds);
-        const missing = await assertClassesExist(classIds);
+        const sessionIds = normalizeSessionIds(req.body?.sessionIds);
+        const missing = await assertSessionsExist(sessionIds);
         if (missing) return res.status(400).json({ message: missing });
 
-        const category = await ClassCategory.create({
+        const category = await SessionCategory.create({
             name,
             description: String(req.body?.description || "").trim() || null,
             isActive: true,
             createdBy: req.user.id,
         });
 
-        const assignedIds = await syncCategoryClassMembership(category._id, classIds);
-        const classMap = await loadCategoryClassMap([category._id]);
-        const classes = classMap.get(String(category._id)) || [];
+        const assignedIds = await syncCategorySessionMembership(category._id, sessionIds);
+        const sessionMap = await loadCategorySessionMap([category._id]);
+        const sessions = sessionMap.get(String(category._id)) || [];
 
         res.status(201).json({
             message: "Category created",
             category: {
                 ...(typeof category.toObject === "function" ? category.toObject() : category),
-                classCount: assignedIds.length,
-                classIds: assignedIds,
-                classes,
+                sessionCount: assignedIds.length,
+                sessionIds: assignedIds,
+                sessions,
             },
         });
     } catch (error) {
@@ -109,30 +109,30 @@ const createCategory = async (req, res) => {
 
 const getAllCategories = async (req, res) => {
     try {
-        // Readable for package product-line category pickers even outside Gym + Classes mode.
-        // Create/update/delete remain gated via assertGymClassesTenant.
+        // Readable for package product-line category pickers even outside Gym + Sessions mode.
+        // Create/update/delete remain gated via assertGymSessionsTenant.
 
         const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 100 });
         const includeInactive = req.query.includeInactive === "true" || req.query.includeInactive === "1";
         const filter = includeInactive ? {} : { isActive: true };
 
         const [total, categories] = await Promise.all([
-            ClassCategory.countDocuments(filter),
-            ClassCategory.find(filter).sort({ name: 1 }).skip(skip).limit(limit).lean(),
+            SessionCategory.countDocuments(filter),
+            SessionCategory.find(filter).sort({ name: 1 }).skip(skip).limit(limit).lean(),
         ]);
 
         const ids = categories.map((c) => c._id);
-        const classMap = await loadCategoryClassMap(ids);
+        const sessionMap = await loadCategorySessionMap(ids);
 
         res.status(200).json({
             count: total,
             categories: categories.map((c) => {
-                const classes = classMap.get(String(c._id)) || [];
+                const sessions = sessionMap.get(String(c._id)) || [];
                 return {
                     ...c,
-                    classCount: classes.length,
-                    classIds: classes.map((cls) => String(cls._id)),
-                    classes,
+                    sessionCount: sessions.length,
+                    sessionIds: sessions.map((cls) => String(cls._id)),
+                    sessions,
                 };
             }),
             pagination: buildPagination(page, limit, total),
@@ -144,7 +144,7 @@ const getAllCategories = async (req, res) => {
 
 const updateCategory = async (req, res) => {
     try {
-        const blocked = await assertGymClassesTenant(req);
+        const blocked = await assertGymSessionsTenant(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const update = {};
@@ -160,43 +160,43 @@ const updateCategory = async (req, res) => {
             update.isActive = req.body.isActive !== false && req.body.isActive !== "false";
         }
 
-        const classIdsProvided = Object.prototype.hasOwnProperty.call(req.body || {}, "classIds");
-        let classIds = null;
-        if (classIdsProvided) {
-            classIds = normalizeClassIds(req.body.classIds);
-            const missing = await assertClassesExist(classIds);
+        const sessionIdsProvided = Object.prototype.hasOwnProperty.call(req.body || {}, "sessionIds");
+        let sessionIds = null;
+        if (sessionIdsProvided) {
+            sessionIds = normalizeSessionIds(req.body.sessionIds);
+            const missing = await assertSessionsExist(sessionIds);
             if (missing) return res.status(400).json({ message: missing });
         }
 
-        if (!Object.keys(update).length && !classIdsProvided) {
+        if (!Object.keys(update).length && !sessionIdsProvided) {
             return res.status(400).json({ message: "No changes to save" });
         }
 
         let category;
         if (Object.keys(update).length) {
-            category = await ClassCategory.findByIdAndUpdate(
+            category = await SessionCategory.findByIdAndUpdate(
                 req.params.id,
                 { $set: update },
                 { returnDocument: "after", runValidators: true }
             );
         } else {
-            category = await ClassCategory.findById(req.params.id);
+            category = await SessionCategory.findById(req.params.id);
         }
         if (!category) return res.status(404).json({ message: "Category not found" });
 
         let assignedIds;
-        if (classIdsProvided) {
-            assignedIds = await syncCategoryClassMembership(category._id, classIds);
+        if (sessionIdsProvided) {
+            assignedIds = await syncCategorySessionMembership(category._id, sessionIds);
         }
 
-        const classMap = await loadCategoryClassMap([category._id]);
-        const classes = classMap.get(String(category._id)) || [];
+        const sessionMap = await loadCategorySessionMap([category._id]);
+        const sessions = sessionMap.get(String(category._id)) || [];
         if (assignedIds == null) {
-            assignedIds = classes.map((cls) => String(cls._id));
+            assignedIds = sessions.map((cls) => String(cls._id));
         }
 
         publishLive(req.user.tenantId, {
-            type: "class-category",
+            type: "session-category",
             message: `Category ${category.name} was updated`,
             categoryId: category._id,
         });
@@ -204,9 +204,9 @@ const updateCategory = async (req, res) => {
             message: "Category updated",
             category: {
                 ...(typeof category.toObject === "function" ? category.toObject() : category),
-                classCount: assignedIds.length,
-                classIds: assignedIds,
-                classes,
+                sessionCount: assignedIds.length,
+                sessionIds: assignedIds,
+                sessions,
             },
         });
     } catch (error) {
@@ -216,23 +216,23 @@ const updateCategory = async (req, res) => {
 
 const deleteCategory = async (req, res) => {
     try {
-        const blocked = await assertGymClassesTenant(req);
+        const blocked = await assertGymSessionsTenant(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
-        const category = await ClassCategory.findById(req.params.id);
+        const category = await SessionCategory.findById(req.params.id);
         if (!category) return res.status(404).json({ message: "Category not found" });
 
         category.isActive = false;
         await category.save();
 
-        // Unlink classes so deactivated categories don't leave stale refs for new packages
-        await Class.updateMany(
+        // Unlink sessions so deactivated categories don't leave stale refs for new packages
+        await Session.updateMany(
             { categoryId: category._id },
             { $set: { categoryId: null } }
         );
 
         publishLive(req.user.tenantId, {
-            type: "class-category",
+            type: "session-category",
             message: `Category ${category.name} was deactivated`,
             categoryId: category._id,
         });

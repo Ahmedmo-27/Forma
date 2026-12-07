@@ -35,7 +35,7 @@ const {
     updateMember,
     assignMemberLocation,
     getMemberProfile,
-    getMemberClassActivity,
+    getMemberSessionActivity,
     getAllMembers,
     checkInMember,
     assignSalesman,
@@ -123,7 +123,7 @@ router.get("/today-coach-transfers", protect, allowRoles("my_transfers", "Coach"
 
 router.get("/:memberId", protect, allowRoles("member_profile", "Receptionist", "Owner", "General Manager", "Sales", "Sales Manager", "Coach", "Head Coach", "Accountant"), cacheResponse({ ttlSeconds: 120, tags: ["members"] }), getMemberProfile);
 router.get(
-    "/:memberId/class-activity",
+    "/:memberId/session-activity",
     protect,
     allowAnyFeature(
         ["member_profile", "check_in", "packages"],
@@ -136,7 +136,7 @@ router.get(
         "Head Coach",
         "Accountant"
     ),
-    getMemberClassActivity
+    getMemberSessionActivity
 );
 
 router.get("/:memberId/subscriptions/:subscriptionId/signature", allowRoles("member_profile", "Receptionist", "Owner", "Sales", "Sales Manager", "Accountant", "General Manager"), getContractSignature);

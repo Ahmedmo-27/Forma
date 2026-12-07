@@ -146,7 +146,7 @@ const MIGRATION_TABLE_FIELDS = [
     { name: "locations", maxCount: 1 },
     { name: "staff", maxCount: 1 },
     { name: "packages", maxCount: 1 },
-    { name: "classes", maxCount: 1 },
+    { name: "sessions", maxCount: 1 },
     { name: "products", maxCount: 1 },
     { name: "members", maxCount: 1 },
     { name: "contracts", maxCount: 1 },

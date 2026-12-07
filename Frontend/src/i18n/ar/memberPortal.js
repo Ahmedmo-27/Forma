@@ -27,7 +27,7 @@ const AR = {
   'Days left': 'الأيام المتبقية',
   'Sessions left': 'الحصص المتبقية',
   '{left} of {total}': '{left} من {total}',
-  'Class credits left': 'رصيد الحصص الجماعية المتبقي',
+  'Session credits left': 'رصيد الحصص الجماعية المتبقي',
   'Your membership is suspended until {date}. Please contact reception.': 'اشتراكك موقوف حتى {date}. يرجى التواصل مع الاستقبال.',
   'Your membership is on hold. Please contact reception.': 'اشتراكك معلّق. يرجى التواصل مع الاستقبال.',
   'Your membership is frozen until {date}.': 'اشتراكك مجمّد حتى {date}.',

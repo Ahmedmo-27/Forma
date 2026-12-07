@@ -51,7 +51,7 @@ const GYM_FEATURES = [
     ...MODULE_KEYS,
 ].filter((key) => FEATURE_KEYS.includes(key));
 
-/** Focused Academy subset — no class-heavy / coach-heavy modules. */
+/** Focused Academy subset — no session-heavy / coach-heavy modules. */
 const ACADEMY_FEATURES = [
     "members",
     "checkin",
@@ -108,7 +108,7 @@ const DEFAULT_TENANT_TYPES = [
     {
         key: "gym",
         name: "Gym",
-        description: "Full gym with classes, schedule, and open-gym + class drop-ins.",
+        description: "Full gym with sessions, schedule, and open-gym + session drop-ins.",
         features: GYM_FEATURES,
         allowedRoles: GYM_ROLES,
         defaultRoleAccess: {
@@ -125,8 +125,8 @@ const DEFAULT_TENANT_TYPES = [
         },
         behavior: {
             openGymDropIns: true,
-            classDropIns: true,
-            classesAndSchedule: true,
+            sessionDropIns: true,
+            sessionsAndSchedule: true,
         },
         prices: [
             { periodMonths: 3, amount: 19500, currency: "EGP", isActive: true },
@@ -161,8 +161,8 @@ const DEFAULT_TENANT_TYPES = [
         },
         behavior: {
             openGymDropIns: true,
-            classDropIns: false,
-            classesAndSchedule: false,
+            sessionDropIns: false,
+            sessionsAndSchedule: false,
         },
         prices: [
             { periodMonths: 3, amount: 10500, currency: "EGP", isActive: true },
@@ -205,7 +205,7 @@ async function seedTenantTypes(options = {}) {
         console.log(`  Features (${typeDef.features.length}): ${typeDef.features.slice(0, 8).join(", ")}...`);
         console.log(`  Roles: ${typeDef.allowedRoles.join(", ")}`);
         console.log(
-            `  Behavior: openGym=${typeDef.behavior.openGymDropIns} classDropIns=${typeDef.behavior.classDropIns} classes=${typeDef.behavior.classesAndSchedule}`
+            `  Behavior: openGym=${typeDef.behavior.openGymDropIns} sessionDropIns=${typeDef.behavior.sessionDropIns} sessions=${typeDef.behavior.sessionsAndSchedule}`
         );
         console.log(
             `  Prices: ${typeDef.prices.map((p) => `${p.periodMonths}m=${p.amount}`).join(", ")}`

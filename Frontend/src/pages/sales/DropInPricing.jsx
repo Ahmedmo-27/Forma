@@ -8,20 +8,20 @@ import {
   PageHeader, Card, CardHeader, Btn, Spinner, Input, Table,
 } from '../../components/ui';
 import {
-  getDropInPricing, updateDropInDefaults, updateBranchOpenGymPrice, updateClass,
+  getDropInPricing, updateDropInDefaults, updateBranchOpenGymPrice, updateSession,
 } from '../../api/endpoints';
 import { useTenant } from '../../context/TenantContext';
 import { useI18n } from '../../i18n/useI18n';
 
 export default function DropInPricing() {
   const { t } = useI18n();
-  const { isGymClassesMode, currency, refreshTenant } = useTenant();
+  const { isGymSessionsMode, currency, refreshTenant } = useTenant();
   usePageTitle(t('Drop-in pricing'));
 
   const [loading, setLoading] = useState(true);
-  const [defaults, setDefaults] = useState({ defaultClassDropInPrice: 0, defaultOpenGymDropInPrice: 0 });
+  const [defaults, setDefaults] = useState({ defaultSessionDropInPrice: 0, defaultOpenGymDropInPrice: 0 });
   const [openGym, setOpenGym] = useState([]);
-  const [classes, setClasses] = useState([]);
+  const [sessions, setSessions] = useState([]);
   const [savingDefaults, setSavingDefaults] = useState(false);
   const [busyKey, setBusyKey] = useState('');
 
@@ -29,9 +29,9 @@ export default function DropInPricing() {
     setLoading(true);
     try {
       const res = await getDropInPricing();
-      setDefaults(res.data?.defaults || { defaultClassDropInPrice: 0, defaultOpenGymDropInPrice: 0 });
+      setDefaults(res.data?.defaults || { defaultSessionDropInPrice: 0, defaultOpenGymDropInPrice: 0 });
       setOpenGym(res.data?.openGym || []);
-      setClasses(res.data?.classes || []);
+      setSessions(res.data?.sessions || []);
     } catch {
       toast.error(t('Failed to load drop-in pricing'));
     } finally {
@@ -41,13 +41,13 @@ export default function DropInPricing() {
 
   useLocationEffect(() => { load(); }, [load]);
 
-  if (!isGymClassesMode) return <Navigate to="/management" replace />;
+  if (!isGymSessionsMode) return <Navigate to="/management" replace />;
 
   const saveDefaults = async () => {
     setSavingDefaults(true);
     try {
       await updateDropInDefaults({
-        defaultClassDropInPrice: Number(defaults.defaultClassDropInPrice) || 0,
+        defaultSessionDropInPrice: Number(defaults.defaultSessionDropInPrice) || 0,
         defaultOpenGymDropInPrice: Number(defaults.defaultOpenGymDropInPrice) || 0,
       });
       toast.success(t('Defaults saved'));
@@ -76,18 +76,18 @@ export default function DropInPricing() {
     }
   };
 
-  const saveClassPrice = async (row, { dropInPrice, allowDropIn }) => {
-    const key = `class-${row.classId}`;
+  const saveSessionPrice = async (row, { dropInPrice, allowDropIn }) => {
+    const key = `session-${row.sessionId}`;
     setBusyKey(key);
     try {
-      await updateClass(row.classId, {
+      await updateSession(row.sessionId, {
         dropInPrice: dropInPrice === '' || dropInPrice == null ? null : Number(dropInPrice),
         allowDropIn,
       });
-      toast.success(t('Class drop-in updated'));
+      toast.success(t('Session drop-in updated'));
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || t('Failed to update class price'));
+      toast.error(err.response?.data?.message || t('Failed to update session price'));
     } finally {
       setBusyKey('');
     }
@@ -105,7 +105,7 @@ export default function DropInPricing() {
         <Card>
           <CardHeader
             title={t('Defaults')}
-            sub={t('Used when a class or branch does not set its own drop-in / day-use price')}
+            sub={t('Used when a session or branch does not set its own drop-in / day-use price')}
           />
           {loading ? (
             <div style={{ padding: 20 }}><Spinner /></div>
@@ -119,11 +119,11 @@ export default function DropInPricing() {
                 onChange={(e) => setDefaults({ ...defaults, defaultOpenGymDropInPrice: e.target.value })}
               />
               <Input
-                label={t('Default class drop-in ({currency})', { currency })}
+                label={t('Default session drop-in ({currency})', { currency })}
                 type="number"
                 min="0"
-                value={defaults.defaultClassDropInPrice}
-                onChange={(e) => setDefaults({ ...defaults, defaultClassDropInPrice: e.target.value })}
+                value={defaults.defaultSessionDropInPrice}
+                onChange={(e) => setDefaults({ ...defaults, defaultSessionDropInPrice: e.target.value })}
               />
               <div style={{ display: 'flex', alignItems: 'flex-end' }}>
                 <Btn variant="blue" size="sm" onClick={saveDefaults} disabled={savingDefaults}>
@@ -151,15 +151,15 @@ export default function DropInPricing() {
         </Card>
 
         <Card noPad>
-          <CardHeader title={t('Class drop-ins')} sub={t('Per-class price, or leave blank for the default')} />
-          <Table headers={[t('Class'), t('Allow drop-in'), t('Override'), t('Resolved'), '']} loading={loading} skeletonRows={3}>
-            {classes.map((row) => (
-              <ClassPriceRow
-                key={`${row.classId}-${row.dropInPrice ?? 'd'}-${row.allowDropIn}-${row.resolvedPrice}`}
+          <CardHeader title={t('Session drop-ins')} sub={t('Per-session price, or leave blank for the default')} />
+          <Table headers={[t('Session'), t('Allow drop-in'), t('Override'), t('Resolved'), '']} loading={loading} skeletonRows={3}>
+            {sessions.map((row) => (
+              <SessionPriceRow
+                key={`${row.sessionId}-${row.dropInPrice ?? 'd'}-${row.allowDropIn}-${row.resolvedPrice}`}
                 row={row}
                 currency={currency}
-                busy={busyKey === `class-${row.classId}`}
-                onSave={saveClassPrice}
+                busy={busyKey === `session-${row.sessionId}`}
+                onSave={saveSessionPrice}
                 t={t}
               />
             ))}
@@ -194,7 +194,7 @@ function BranchPriceRow({ row, currency, busy, onSave, t }) {
   );
 }
 
-function ClassPriceRow({ row, currency, busy, onSave, t }) {
+function SessionPriceRow({ row, currency, busy, onSave, t }) {
   const [value, setValue] = useState(row.dropInPrice == null ? '' : String(row.dropInPrice));
   const [allow, setAllow] = useState(row.allowDropIn !== false);
   return (

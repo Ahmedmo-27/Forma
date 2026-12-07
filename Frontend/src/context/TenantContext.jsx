@@ -7,7 +7,7 @@ import { subscribeSessionResume } from '../lib/sessionResume';
 
 import { TenantContext } from './contextObjects';
 
-const DEFAULT_ACTIVITIES = ['gym', 'classes'];
+const DEFAULT_ACTIVITIES = ['gym', 'sessions'];
 const EMPTY_OBJECT = {};
 const EMPTY_LIST = [];
 
@@ -137,25 +137,25 @@ export function TenantProvider({ children }) {
     const raw = tenant?.settings?.enabledActivities?.length > 0
       ? tenant.settings.enabledActivities
       : DEFAULT_ACTIVITIES;
-    const known = raw.filter((a) => a === 'gym' || a === 'classes');
-    const hadSpecialty = raw.some((a) => a !== 'gym' && a !== 'classes');
-    if (hadSpecialty && !known.includes('classes')) known.push('classes');
+    const known = raw.filter((a) => a === 'gym' || a === 'sessions');
+    const hadSpecialty = raw.some((a) => a !== 'gym' && a !== 'sessions');
+    if (hadSpecialty && !known.includes('sessions')) known.push('sessions');
     return known.length ? known : DEFAULT_ACTIVITIES;
   })();
 
   const typeBehavior = tenant?.tenantType?.behavior
     || tenant?.tenantTypeId?.behavior
     || null;
-  const gymMode = typeBehavior?.classesAndSchedule || typeBehavior?.classDropIns
-    ? 'gym_classes'
-    : (tenant?.settings?.gymMode === 'gym_classes' ? 'gym_classes' : 'gym');
-  const isGymClassesMode = gymMode === 'gym_classes';
+  const gymMode = typeBehavior?.sessionsAndSchedule || typeBehavior?.sessionDropIns
+    ? 'gym_sessions'
+    : (tenant?.settings?.gymMode === 'gym_sessions' ? 'gym_sessions' : 'gym');
+  const isGymSessionsMode = gymMode === 'gym_sessions';
   const allowsOpenGymDropIns = typeBehavior
     ? Boolean(typeBehavior.openGymDropIns)
-    : isGymClassesMode || tenant?.settings?.gymMode === 'gym' || tenant?.tenantType?.key === 'academy';
-  const allowsClassDropIns = typeBehavior
-    ? Boolean(typeBehavior.classDropIns)
-    : isGymClassesMode;
+    : isGymSessionsMode || tenant?.settings?.gymMode === 'gym' || tenant?.tenantType?.key === 'academy';
+  const allowsSessionDropIns = typeBehavior
+    ? Boolean(typeBehavior.sessionDropIns)
+    : isGymSessionsMode;
 
   const currency = tenant?.settings?.locale?.currency || 'EGP';
   const countryCode = tenant?.settings?.locale?.countryCode || '20';
@@ -175,9 +175,9 @@ export function TenantProvider({ children }) {
     hasFeature,
     enabledActivities,
     gymMode,
-    isGymClassesMode,
+    isGymSessionsMode,
     allowsOpenGymDropIns,
-    allowsClassDropIns,
+    allowsSessionDropIns,
     tenantType: tenant?.tenantType || tenant?.tenantTypeId || null,
     currency,
     countryCode,

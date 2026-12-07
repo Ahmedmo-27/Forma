@@ -42,8 +42,8 @@ function thirtyDaysAgo() {
 const TODAY = toLocalDateString();
 
 function dropInName(c, t) {
-  if (c.dropIn?.kind === 'class') {
-    return t('Drop-in · {name}', { name: c.dropIn.className || t('Class') });
+  if (c.dropIn?.kind === 'session') {
+    return t('Drop-in · {name}', { name: c.dropIn.sessionName || t('Session') });
   }
   return t('Drop-in · Open gym');
 }
@@ -93,14 +93,14 @@ export default function ContractHistory() {
     }
   }, [page, dateFrom, dateTo, typeFilter, t]);
 
-  // Drop-ins have no subscription detail; open the person's class activity instead.
+  // Drop-ins have no subscription detail; open the person's session activity instead.
   const openRow = (c) => {
     if (c.type !== 'drop_in') {
       setSelected(c);
       return;
     }
     const personId = c.member?.systemId ?? c.member?._id;
-    if (personId) navigate(`/members/${personId}?tab=classActivity`);
+    if (personId) navigate(`/members/${personId}?tab=sessionActivity`);
   };
 
   useLocationEffect(() => { fetchContracts(); }, [fetchContracts]);

@@ -203,8 +203,8 @@ export const ERROR_CODES = {
     category: "front_desk",
     retryable: true,
   },
-  CLASS_ID_REQUIRED: {
-    code: "CLASS_ID_REQUIRED",
+  SESSION_ID_REQUIRED: {
+    code: "SESSION_ID_REQUIRED",
     status: 409,
     category: "front_desk",
     retryable: true,

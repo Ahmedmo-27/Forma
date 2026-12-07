@@ -65,7 +65,7 @@ const TABLE_TEMPLATES = {
             ["Package Name (Required)", "REQUIRED", "Text (e.g. 3 Months VIP)", "Catalog package title; matched by name in Contracts."],
             ["Duration (Required)", "REQUIRED", "N month(s) or 1 year", "e.g. 1 month, 3 months, 6 months, 12 months."],
             ["Price (Required)", "REQUIRED", "Number (e.g. 3200 or 3,200 EGP)", "Standard catalog price."],
-            ["Activity Type (Optional)", "Optional", "gym | classes", "Defaults to gym."],
+            ["Activity Type (Optional)", "Optional", "gym | sessions", "Defaults to gym."],
             ["Access Type (Optional)", "Optional", "unlimited | sessions", "Defaults to unlimited (or sessions if Sessions > 0)."],
             ["Sessions (Optional)", "Optional", "Integer >= 0", "Max check-ins when Access Type is sessions."],
             ["Branch (Optional)", "Optional", "All branches | Branch1 | Branch1, Branch2, Branch6", "Leave blank or 'All branches' for all locations, or comma-separated branch names."],
@@ -75,7 +75,7 @@ const TABLE_TEMPLATES = {
             ["Free PT Sessions (Optional)", "Optional", "Integer >= 0", "Complimentary PT sessions credited on assignment (default 0)."],
             ["Shared (Optional)", "Optional", "true | false", "Shared membership with pooled usage budget (default false)."],
             ["Shared Count (Optional)", "Optional", "Integer 2–10", "Total holders including primary when Shared is true (default 2)."],
-            ["Promotions (Optional)", "Optional", "type:qty or type:name:qty separated by |", "Gift lines: freeze_days:7 | invitations:2 | pt_sessions:3 | class_credits:5 | product:Whey Protein Shake:1 | package:1 Month Open Gym:1"],
+            ["Promotions (Optional)", "Optional", "type:qty or type:name:qty separated by |", "Gift lines: freeze_days:7 | invitations:2 | pt_sessions:3 | session_credits:5 | product:Whey Protein Shake:1 | package:1 Month Open Gym:1"],
             ["Description (Optional)", "Optional", "Text", "Package description shown in catalog."],
         ],
         sampleRows: [
@@ -85,10 +85,10 @@ const TABLE_TEMPLATES = {
             ["Couples 3 Months", "3 months", 5500, "gym", "unlimited", 0, "All branches", 14, 4, 10, 0, "true", 2, "", "Shared membership for 2 members"],
         ],
     },
-    classes: {
-        sheetName: "Classes",
+    sessions: {
+        sheetName: "Sessions",
         headers: [
-            "Class Name (Required)",
+            "Session Name (Required)",
             "Category (Optional)",
             "Duration (Optional)",
             "Capacity (Optional)",
@@ -96,12 +96,12 @@ const TABLE_TEMPLATES = {
             "Description (Optional)",
         ],
         columnSpecs: [
-            ["Class Name (Required)", "REQUIRED", "Text (e.g. HIIT Burn)", "Unique class name."],
-            ["Category (Optional)", "Optional", "Text (e.g. Cardio)", "Auto-creates ClassCategory if not found."],
-            ["Duration (Optional)", "Optional", "Minutes (default 60)", "Default class duration in minutes."],
+            ["Session Name (Required)", "REQUIRED", "Text (e.g. HIIT Burn)", "Unique session name."],
+            ["Category (Optional)", "Optional", "Text (e.g. Cardio)", "Auto-creates SessionCategory if not found."],
+            ["Duration (Optional)", "Optional", "Minutes (default 60)", "Default session duration in minutes."],
             ["Capacity (Optional)", "Optional", "Integer (default 20)", "Default max roster capacity."],
-            ["Drop-in Price (Optional)", "Optional", "Number >= 0", "Per-class drop-in price (uses tenant default if blank)."],
-            ["Description (Optional)", "Optional", "Text", "Class description."],
+            ["Drop-in Price (Optional)", "Optional", "Number >= 0", "Per-session drop-in price (uses tenant default if blank)."],
+            ["Description (Optional)", "Optional", "Text", "Session description."],
         ],
         sampleRows: [
             ["HIIT Burn", "Cardio", 45, 20, 150, "High intensity interval training"],
@@ -299,7 +299,7 @@ async function buildTemplateWorkbookBuffer(entityType) {
 
 async function buildMasterGuideWorkbookBuffer() {
     const order = [
-        "locations", "staff", "packages", "classes", "products",
+        "locations", "staff", "packages", "sessions", "products",
         "members", "contracts", "dropins", "retail_sales",
     ];
     const headers = [

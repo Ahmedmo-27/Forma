@@ -152,7 +152,7 @@ function patchSectionRows(section, rowPatches) {
                         : section.entityType === "members" ? "guest"
                             : section.entityType === "staff" ? "staff"
                                 : section.entityType === "locations" ? "location"
-                                    : section.entityType === "classes" ? "class"
+                                    : section.entityType === "sessions" ? "session"
                                         : section.entityType === "products" ? "product"
                                             : section.entityType === "dropins" ? "dropin"
                                                 : "unknown",
@@ -196,7 +196,7 @@ function patchSectionRows(section, rowPatches) {
         if (patch.discountPercent !== undefined) current.discountPercent = Number(patch.discountPercent) || 0;
         if (patch.promotions != null) current.promotions = String(patch.promotions).trim();
         if (patch.description != null) current.description = String(patch.description).trim();
-        if (patch.activityType != null) current.activityType = String(patch.activityType).trim().toLowerCase() === "classes" ? "classes" : "gym";
+        if (patch.activityType != null) current.activityType = String(patch.activityType).trim().toLowerCase() === "sessions" ? "sessions" : "gym";
         if (patch.accessType != null) current.accessType = String(patch.accessType).trim().toLowerCase() === "sessions" ? "sessions" : "unlimited";
         if (patch.isShared !== undefined) current.isShared = Boolean(patch.isShared);
         if (patch.sharedMemberCount !== undefined) current.sharedMemberCount = Math.min(10, Math.max(2, Number(patch.sharedMemberCount) || 2));
@@ -248,8 +248,8 @@ function patchSectionRows(section, rowPatches) {
                 if (current.amount == null || !Number.isFinite(Number(current.amount))) issues.push("Missing price");
             } else if (section.entityType === "locations") {
                 if (!current.name) issues.push("Missing location name");
-            } else if (section.entityType === "classes") {
-                if (!current.name) issues.push("Missing class name");
+            } else if (section.entityType === "sessions") {
+                if (!current.name) issues.push("Missing session name");
             } else if (section.entityType === "products") {
                 if (!current.name) issues.push("Missing product name");
                 if (current.amount == null || !Number.isFinite(Number(current.amount))) issues.push("Missing price");

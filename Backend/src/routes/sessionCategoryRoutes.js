@@ -11,7 +11,7 @@ const {
     getAllCategories,
     updateCategory,
     deleteCategory,
-} = require("../controllers/classCategoryController");
+} = require("../controllers/sessionCategoryController");
 
 router.use(protect);
 router.use(enforceSubscriptionStatus);
@@ -28,7 +28,7 @@ router.get(
         "General Manager",
         "Receptionist"
     ),
-    cacheResponse({ ttlSeconds: 120, tags: ["class-categories", "classes"] }),
+    cacheResponse({ ttlSeconds: 120, tags: ["session-categories", "sessions"] }),
     getAllCategories
 );
 
@@ -36,19 +36,19 @@ router.use(requireAccess("packages"));
 router.post(
     "/",
     allowRoles("packages", "Owner", "Sales Manager", "General Manager"),
-    autoInvalidate(["class-categories", "classes", "packages"]),
+    autoInvalidate(["session-categories", "sessions", "packages"]),
     createCategory
 );
 router.patch(
     "/:id",
     allowRoles("packages", "Owner", "Sales Manager", "General Manager"),
-    autoInvalidate(["class-categories", "classes", "packages"]),
+    autoInvalidate(["session-categories", "sessions", "packages"]),
     updateCategory
 );
 router.delete(
     "/:id",
     allowRoles("packages", "Owner", "Sales Manager", "General Manager"),
-    autoInvalidate(["class-categories", "classes", "packages"]),
+    autoInvalidate(["session-categories", "sessions", "packages"]),
     deleteCategory
 );
 

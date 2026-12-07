@@ -180,7 +180,7 @@ describe("createPackageSchema", () => {
         expect(ok.success).toBe(true);
     });
 
-    it("requires class credits when opening classes or categories", () => {
+    it("requires session credits when opening sessions or categories", () => {
         const missing = createPackageSchema.safeParse({
             name: "Studio",
             activityType: "gym",
@@ -198,33 +198,33 @@ describe("createPackageSchema", () => {
             price: 900,
             includesOpenGym: false,
             opensCategoryIds: ["507f1f77bcf86cd799439011"],
-            classCredits: 8,
+            sessionCredits: 8,
         });
         expect(ok.success).toBe(true);
     });
 
-    it("accepts all-access Ultimate packages without class credits or category picks", () => {
+    it("accepts all-access Ultimate packages without session credits or category picks", () => {
         const result = createPackageSchema.safeParse({
             name: "Ultimate",
             activityType: "gym",
             duration: "1 month",
             price: 5000,
-            opensAllClasses: true,
+            opensAllSessions: true,
             includesOpenGym: false,
-            opensClassIds: [],
+            opensSessionIds: [],
             opensCategoryIds: [],
         });
         expect(result.success).toBe(true);
     });
 
-    it("rejects packages with neither open gym nor class access", () => {
+    it("rejects packages with neither open gym nor session access", () => {
         const result = createPackageSchema.safeParse({
             name: "Empty",
             activityType: "gym",
             duration: "1 month",
             price: 100,
             includesOpenGym: false,
-            opensClassIds: [],
+            opensSessionIds: [],
             opensCategoryIds: [],
         });
         expect(result.success).toBe(false);

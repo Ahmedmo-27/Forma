@@ -125,10 +125,10 @@ function SubscriptionCard({ sub }) {
             value={t('{left} of {total}', { left: fmtNumber(sub.sessionsLeft), total: fmtNumber(sub.sessionLimit) })}
           />
         )}
-        {sub.classCredits > 0 && (
+        {sub.sessionCredits > 0 && (
           <Stat
-            label={t('Class credits left')}
-            value={fmtNumber(Math.max(0, sub.classCredits - sub.classCreditsUsed))}
+            label={t('Session credits left')}
+            value={fmtNumber(Math.max(0, sub.sessionCredits - sub.sessionCreditsUsed))}
           />
         )}
       </div>
@@ -232,7 +232,7 @@ function AttendanceTab({ onAuthError }) {
 
   useEffect(() => { load(1); }, [load]);
 
-  const kindLabel = { gym: t('Gym visit'), class: t('Class'), pt: t('PT session') };
+  const kindLabel = { gym: t('Gym visit'), session: t('Session'), pt: t('PT session') };
 
   return (
     <Card>
@@ -254,7 +254,7 @@ function AttendanceTab({ onAuthError }) {
           }}>
             <div>
               <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--t1)' }}>
-                {v.className || kindLabel[v.kind] || kindLabel.gym}
+                {v.sessionName || kindLabel[v.kind] || kindLabel.gym}
               </div>
               {v.branch && <div style={{ fontSize: 12, color: 'var(--t4)' }}>{v.branch}</div>}
             </div>

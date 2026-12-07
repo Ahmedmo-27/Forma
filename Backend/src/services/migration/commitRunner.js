@@ -9,8 +9,8 @@ const Product = require("../../models/Product");
 const ProductCategory = require("../../models/ProductCategory");
 const Vendor = require("../../models/Vendor");
 const Sale = require("../../models/Sale");
-const ClassModel = require("../../models/Class");
-const ClassCategory = require("../../models/ClassCategory");
+const SessionModel = require("../../models/Session");
+const SessionCategory = require("../../models/SessionCategory");
 const MigrationDraft = require("../../models/MigrationDraft");
 const MigrationJob = require("../../models/MigrationJob");
 const MigrationAppliedRow = require("../../models/MigrationAppliedRow");
@@ -64,7 +64,7 @@ function presentMigrationJob(job) {
             staff: job.createdStaff || 0,
             products: job.createdProducts || 0,
             sales: job.createdSales || 0,
-            classes: job.createdClasses || 0,
+            sessions: job.createdSessions || 0,
             skipped: job.skippedCount || 0,
             errors: job.errorCount || 0,
             created: (job.createdMembers || 0)
@@ -73,7 +73,7 @@ function presentMigrationJob(job) {
                 + (job.createdStaff || 0)
                 + (job.createdProducts || 0)
                 + (job.createdSales || 0)
-                + (job.createdClasses || 0),
+                + (job.createdSessions || 0),
         },
         errors: job.rowErrors || [],
         errorMessage: job.errorMessage || null,
@@ -154,7 +154,7 @@ async function ensureLocations(branchMap, counters, jobFields, tenantId) {
 }
 
 const VALID_PROMO_TYPES = new Set([
-    "package", "product", "freeze_days", "invitations", "pt_sessions", "class_credits",
+    "package", "product", "freeze_days", "invitations", "pt_sessions", "session_credits",
 ]);
 
 async function resolvePromotionsList(raw) {
@@ -232,7 +232,7 @@ async function ensurePackages(packageMap, userId, counters, locationByKey = new 
             const { locationScope, eligibleLocationIds } = await resolvePackageEligibleLocationIds(parsed, locationByKey);
             const doc = await Package.create({
                 name: entry.label || "Imported package",
-                activityType: parsed.activityType === "classes" ? "classes" : "gym",
+                activityType: parsed.activityType === "sessions" ? "sessions" : "gym",
                 duration,
                 price: Number(parsed.price) || 0,
                 freezeLimitDays: Number(parsed.freezeDays) || 0,
@@ -797,7 +797,7 @@ async function processSection(section, ctx) {
         return;
     }
 
-    if (section.entityType === "classes") {
+    if (section.entityType === "sessions") {
         for (let i = startRowIndex; i < rows.length; i += 1) {
             const row = rows[i];
             if (await wasRowApplied(jobId, sectionId, row.line)) {
@@ -808,11 +808,11 @@ async function processSection(section, ctx) {
             try {
                 let categoryId = null;
                 if (row.category) {
-                    let cat = await ClassCategory.findOne({
+                    let cat = await SessionCategory.findOne({
                         name: new RegExp(`^${row.category.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
                     });
                     if (!cat) {
-                        cat = await ClassCategory.create({
+                        cat = await SessionCategory.create({
                             name: row.category,
                             createdBy: userId,
                             isActive: true,
@@ -820,13 +820,13 @@ async function processSection(section, ctx) {
                     }
                     categoryId = cat._id;
                 }
-                const exists = await ClassModel.findOne({
+                const exists = await SessionModel.findOne({
                     name: new RegExp(`^${String(row.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
                 }).select("_id").lean();
                 if (exists) {
                     jobFields.skippedCount += 1;
                 } else {
-                    await ClassModel.create({
+                    await SessionModel.create({
                         name: row.name,
                         categoryId,
                         description: row.description || null,
@@ -836,11 +836,11 @@ async function processSection(section, ctx) {
                         isActive: true,
                         createdBy: userId,
                     });
-                    counters.createdClasses += 1;
+                    counters.createdSessions += 1;
                 }
             } catch (err) {
                 rememberError(jobFields, {
-                    line: row.line, name: row.name, sectionId, reason: err.message || "Class create failed",
+                    line: row.line, name: row.name, sectionId, reason: err.message || "Session create failed",
                 });
             }
             await markRowApplied(jobId, sectionId, row.line);
@@ -1093,7 +1093,7 @@ async function runMigrationJob(jobId, draftId, tenantId, { resume = false } = {}
             createdStaff: job.createdStaff || 0,
             createdProducts: job.createdProducts || 0,
             createdSales: job.createdSales || 0,
-            createdClasses: job.createdClasses || 0,
+            createdSessions: job.createdSessions || 0,
         };
         const jobFields = {
             errorCount: job.errorCount || 0,
@@ -1188,7 +1188,7 @@ async function runMigrationJob(jobId, draftId, tenantId, { resume = false } = {}
                     createdStaff: counters.createdStaff,
                     createdProducts: counters.createdProducts,
                     createdSales: counters.createdSales,
-                    createdClasses: counters.createdClasses,
+                    createdSessions: counters.createdSessions,
                     skippedCount: jobFields.skippedCount,
                     errorCount: jobFields.errorCount,
                     rowErrors: jobFields.rowErrors,

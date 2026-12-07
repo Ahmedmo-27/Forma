@@ -28,7 +28,7 @@ const ROLES = [
     "receipt",
     "paymentMethod",
     "items",
-    "className",
+    "sessionName",
     "capacity",
     "promotions",
     "freePt",
@@ -74,7 +74,7 @@ const HEADER_ALIASES = {
     receipt: ["receipt", "invoice", "bill", "فاتورة", "ايصال"],
     paymentMethod: ["payment", "method", "pay type", "طريقة الدفع"],
     items: ["items", "lines", "اصناف"],
-    className: ["class", "class name", "حصة", "كلاس"],
+    sessionName: ["session name", "class", "class name", "حصة", "كلاس"],
     capacity: ["capacity", "seats", "سعه", "سعة"],
     promotions: ["promotions", "promotion", "promo", "gifts", "additions", "عروض", "هدايا", "اضافات"],
     freePt: ["free pt", "pt sessions", "free pt sessions", "جلسات pt"],
@@ -113,7 +113,7 @@ function headerScore(header, role) {
         // Header contains the alias (e.g. "member name" contains "name")
         if (h.includes(a)) best = Math.max(best, 0.85);
         // Alias contains header only when header is specific enough
-        // (avoid "name" matching "package name" / "class name")
+        // (avoid "name" matching "package name" / "session name")
         else if (a.includes(h) && h.length >= 5) best = Math.max(best, 0.7);
     }
     return best;
@@ -246,7 +246,7 @@ function scoreColumn(values, header, knownBranches = []) {
     if (
         headerScore(header, "packageName") > 0.5
         || headerScore(header, "name") > 0.5
-        || headerScore(header, "className") > 0.5
+        || headerScore(header, "sessionName") > 0.5
         || headerScore(header, "productName") > 0.5
     ) {
         scores.branch = Math.min(scores.branch, 0.25);
@@ -276,7 +276,7 @@ function scoreColumn(values, header, knownBranches = []) {
     scores.paymentMethod = headerScore(header, "paymentMethod")
         + ratio(values, (v) => /cash|card|visa|wallet|instapay/i.test(String(v))) * 0.5;
     scores.items = headerScore(header, "items");
-    scores.className = headerScore(header, "className");
+    scores.sessionName = headerScore(header, "sessionName");
     scores.capacity = headerScore(header, "capacity");
     scores.promotions = headerScore(header, "promotions");
     scores.freePt = headerScore(header, "freePt");
@@ -292,10 +292,10 @@ function scoreColumn(values, header, knownBranches = []) {
     scores.mapsUrl = headerScore(header, "mapsUrl");
     scores.dropInPrice = headerScore(header, "dropInPrice");
 
-    // Disambiguate name vs packageName/productName/className when header-driven
+    // Disambiguate name vs packageName/productName/sessionName when header-driven
     if (headerScore(header, "packageName") > 0.5) scores.name = Math.min(scores.name, 0.3);
     if (headerScore(header, "productName") > 0.5) scores.name = Math.min(scores.name, 0.3);
-    if (headerScore(header, "className") > 0.5) scores.name = Math.min(scores.name, 0.3);
+    if (headerScore(header, "sessionName") > 0.5) scores.name = Math.min(scores.name, 0.3);
 
     return scores;
 }

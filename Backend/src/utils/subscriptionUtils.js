@@ -94,7 +94,7 @@ function subscriptionActivityType(sub) {
     return "gym";
 }
 
-/** Product-line category id (ClassCategory) for classes packages; null for gym. */
+/** Product-line category id (SessionCategory) for sessions packages; null for gym. */
 function subscriptionCategoryId(sub) {
     if (!sub) return null;
     const fromSnapshot = sub.packageSnapshot?.categoryId;
@@ -116,15 +116,15 @@ function normalizeCategoryId(categoryId) {
 /**
  * Match a subscription to a product line (activityType + categoryId).
  * When activityType is null/empty, all lines match. categoryId is only compared when
- * the target activityType is "classes" (or when both sides have a category).
+ * the target activityType is "sessions" (or when both sides have a category).
  */
 function matchesActivityLine(sub, activityType = null, categoryId = null) {
     if (activityType == null || activityType === "") return true;
     if (subscriptionActivityType(sub) !== activityType) return false;
-    if (activityType === "classes") {
+    if (activityType === "sessions") {
         const want = normalizeCategoryId(categoryId);
         const have = subscriptionCategoryId(sub);
-        if (want == null) return true; // filter by classes broadly
+        if (want == null) return true; // filter by sessions broadly
         return have === want;
     }
     return true;

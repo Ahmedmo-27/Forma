@@ -10,7 +10,7 @@ const {
     updateDropInDefaults,
     updateBranchOpenGymPrice,
     recordOpenGymDropIn,
-    recordClassDropIn,
+    recordSessionDropIn,
     listDropIns,
 } = require("../controllers/dropInController");
 const { locationScopeOptional } = require("../middleware/locationScope");
@@ -40,17 +40,17 @@ router.post(
 );
 
 router.post(
-    "/class",
+    "/session",
     allowAnyFeature(["check_in", "packages"], "Receptionist", "Owner", "Sales Manager", "Sales", "General Manager"),
     autoInvalidate(["dropins", "checkins", "members", "schedule", "contracts", "revenue"]),
-    recordClassDropIn
+    recordSessionDropIn
 );
 
 router.use(requireAccess("packages"));
 router.patch(
     "/defaults",
     allowRoles("packages", "Owner", "General Manager"),
-    autoInvalidate(["dropins", "classes"]),
+    autoInvalidate(["dropins", "sessions"]),
     updateDropInDefaults
 );
 router.patch(

@@ -36,8 +36,8 @@ function normalizePrices(prices) {
 function normalizeBehavior(behavior = {}) {
     return {
         openGymDropIns: Boolean(behavior.openGymDropIns),
-        classDropIns: Boolean(behavior.classDropIns),
-        classesAndSchedule: Boolean(behavior.classesAndSchedule),
+        sessionDropIns: Boolean(behavior.sessionDropIns),
+        sessionsAndSchedule: Boolean(behavior.sessionsAndSchedule),
     };
 }
 

@@ -299,7 +299,7 @@ const AR = {
   'Location Name, Location ID': 'اسم الفرع، كود الفرع',
   'Name, Email, Role, Phone, Branch': 'الاسم، البريد الإلكتروني، الدور، الهاتف، الفرع',
   'Package Name, Duration, Price, Freeze Days, Sessions': 'اسم الباقة، المدة، السعر، أيام التجميد، الجلسات',
-  'Class Name, Category, Duration, Capacity': 'اسم الحصة، الفئة، المدة، السعة',
+  'Session Name, Category, Duration, Capacity': 'اسم الحصة، الفئة، المدة، السعة',
   'Product Name, Category, Price, SKU, Stock, Branch': 'اسم المنتج، الفئة، السعر، الكود، المخزون، الفرع',
   'Name, Phone, Gender, Source, Branch, Assigned Sales, Assigned Coach': 'الاسم، الهاتف، النوع، المصدر، الفرع، مندوب المبيعات، المدرب',
   'Name, Phone, Package, Amount, Start/End Date, Payment, Branch, Assigned Sales, Assigned Coach': 'الاسم، الهاتف، الباقة، المبلغ، تاريخ البداية/النهاية، الدفع، الفرع، مندوب المبيعات، المدرب',
@@ -324,7 +324,7 @@ const AR = {
   'Freeze Days': 'أيام التجميد',
   'Free PT': 'جلسات PT مجانية',
   'Invitations': 'الدعوات',
-  'Class Name': 'اسم الحصة',
+  'Session Name': 'اسم الحصة',
   'Product Name': 'اسم المنتج',
   'SKU': 'كود SKU',
   'Google Maps': 'خرائط جوجل',
@@ -397,7 +397,7 @@ const AR = {
   'guest': 'زائر',
   'staff': 'موظف',
   'product': 'منتج',
-  'class': 'حصة',
+  'session': 'حصة',
   'unknown': 'غير معروف',
 };
 

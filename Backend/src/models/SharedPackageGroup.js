@@ -9,7 +9,7 @@ const groupPackageSnapshotSchema = new mongoose.Schema(
         activityType: { type: String, default: "gym" },
         categoryId: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "ClassCategory",
+            ref: "SessionCategory",
             default: null,
         },
         duration: {
@@ -33,10 +33,10 @@ const groupPackageSnapshotSchema = new mongoose.Schema(
         sharedMemberCount: { type: Number, default: 2, min: 2, max: 10 },
         free_pt_sessions: { type: Number, default: 0 },
         includesOpenGym: { type: Boolean, default: true },
-        opensAllClasses: { type: Boolean, default: false },
-        opensClassIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Class" }],
-        opensCategoryIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "ClassCategory" }],
-        classCredits: { type: Number, default: 0, min: 0 },
+        opensAllSessions: { type: Boolean, default: false },
+        opensSessionIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Session" }],
+        opensCategoryIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "SessionCategory" }],
+        sessionCredits: { type: Number, default: 0, min: 0 },
         locationScope: { type: String, enum: ["all", "branches"], default: "all" },
         eligibleLocationIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Location" }],
         promotions: {
@@ -86,7 +86,7 @@ const sharedPackageGroupSchema = new mongoose.Schema(
             default: "active",
         },
         sessionsUsed: { type: Number, default: 0, min: 0 },
-        classCreditsUsed: { type: Number, default: 0, min: 0 },
+        sessionCreditsUsed: { type: Number, default: 0, min: 0 },
         freezeDaysUsed: { type: Number, default: 0, min: 0 },
         invitationsUsed: { type: Number, default: 0, min: 0 },
         sharedMemberCount: { type: Number, default: 2, min: 2, max: 10 },

@@ -175,12 +175,12 @@ const tenantSettingsSchema = new mongoose.Schema(
         locale: { type: localeSchema, default: () => ({}) },
         enabledActivities: {
             type: [String],
-            default: ["gym", "classes"],
+            default: ["gym", "sessions"],
         },
         // Legacy facility mode. Prefer TenantType.behavior; kept for read-compat during rollout.
         gymMode: {
             type: String,
-            enum: ["gym", "gym_classes", "academy", "academies"],
+            enum: ["gym", "gym_sessions", "academy", "academies"],
             default: "gym",
         },
         whatsapp: { type: whatsappSettingsSchema, default: () => ({}) },
@@ -189,8 +189,8 @@ const tenantSettingsSchema = new mongoose.Schema(
         // featureOverrides, which super admin controls (see config/featureRegistry).
         featureConfig: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
         packageTransferFee: { type: Number, default: 0, min: 0 },
-        // Default walk-in prices for Gym + Classes (overrides live on Class / Location).
-        defaultClassDropInPrice: { type: Number, default: 0, min: 0 },
+        // Default walk-in prices for Gym + Sessions (overrides live on Session / Location).
+        defaultSessionDropInPrice: { type: Number, default: 0, min: 0 },
         defaultOpenGymDropInPrice: { type: Number, default: 0, min: 0 },
         // Membership terms members sign; frozen onto each ContractSignature.
         contractTerms: { type: String, default: "", maxlength: 20000 },

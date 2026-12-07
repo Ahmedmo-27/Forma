@@ -1,21 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, Spinner } from './ui';
-import { getClasses } from '../api/endpoints';
+import { getSessions } from '../api/endpoints';
 import { useI18n } from '../i18n/useI18n';
 
 /**
- * Desk picks which catalog class to attend after choosing check-in type "class".
- * `allowedClassIds` (optional) limits choices to what the member's packages open.
+ * Desk picks which catalog session to attend after choosing check-in type "session".
+ * `allowedSessionIds` (optional) limits choices to what the member's packages open.
  */
-export default function ClassPickerModal({
+export default function SessionPickerModal({
   open,
   busy = false,
-  allowedClassIds = null,
+  allowedSessionIds = null,
   onChoose,
   onClose,
 }) {
   const { t } = useI18n();
-  const [classes, setClasses] = useState([]);
+  const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -24,14 +24,14 @@ export default function ClassPickerModal({
     let cancelled = false;
     setLoading(true);
     setError('');
-    getClasses({ limit: 200 })
+    getSessions({ limit: 200 })
       .then((res) => {
-        if (!cancelled) setClasses(res.data?.classes || []);
+        if (!cancelled) setSessions(res.data?.sessions || []);
       })
       .catch(() => {
         if (!cancelled) {
-          setClasses([]);
-          setError(t('Failed to load classes'));
+          setSessions([]);
+          setError(t('Failed to load sessions'));
         }
       })
       .finally(() => {
@@ -41,16 +41,16 @@ export default function ClassPickerModal({
   }, [open, t]);
 
   const visible = useMemo(() => {
-    if (!Array.isArray(allowedClassIds) || !allowedClassIds.length) return classes;
-    const allow = new Set(allowedClassIds.map(String));
-    return classes.filter((cls) => allow.has(String(cls._id)));
-  }, [classes, allowedClassIds]);
+    if (!Array.isArray(allowedSessionIds) || !allowedSessionIds.length) return sessions;
+    const allow = new Set(allowedSessionIds.map(String));
+    return sessions.filter((cls) => allow.has(String(cls._id)));
+  }, [sessions, allowedSessionIds]);
 
   return (
     <Modal
       open={open}
       onClose={busy ? undefined : onClose}
-      title={t('Select class')}
+      title={t('Select session')}
       maxWidth={480}
       footer={(
         <button
@@ -67,7 +67,7 @@ export default function ClassPickerModal({
       )}
     >
       <p style={{ fontSize: 13, color: 'var(--t2)', margin: '0 0 14px', lineHeight: 1.5 }}>
-        {t('Which class is this member attending?')}
+        {t('Which session is this member attending?')}
       </p>
       {loading && (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 20 }}><Spinner size="sm" /></div>
@@ -77,7 +77,7 @@ export default function ClassPickerModal({
       )}
       {!loading && !error && visible.length === 0 && (
         <p style={{ fontSize: 13, color: 'var(--t3)', margin: 0 }}>
-          {t('No classes available for this member.')}
+          {t('No sessions available for this member.')}
         </p>
       )}
       {!loading && !error && (

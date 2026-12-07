@@ -6,7 +6,7 @@ const PROMOTION_TYPES = [
     "freeze_days",
     "invitations",
     "pt_sessions",
-    "class_credits",
+    "session_credits",
 ];
 
 const REF_REQUIRED_TYPES = new Set(["package", "product"]);

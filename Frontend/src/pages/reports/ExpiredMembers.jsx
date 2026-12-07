@@ -28,7 +28,7 @@ const PAGE_SIZE_OPTIONS = [10, 20, 30, 50];
 const HEADERS = ['#', tr('Name'), tr('Phone'), tr('Package'), tr('Expired'), tr('Sales Rep'), tr('Trainer'), tr('Renewal'), tr('Gender')];
 const ACTIVITY_LABELS = {
   gym: tr('Gym'),
-  classes: tr('Classes'),
+  sessions: tr('Sessions'),
 };
 const GENDER_LABELS = { male: tr('Male'), female: tr('Female') };
 
@@ -157,7 +157,7 @@ export default function ExpiredMembers() {
     }
   }, [fromDate, toDate, salesMan, trainerName, packageId, type, status, gender, categories]);
 
-  const ACTIVITY_TYPES = ['gym', 'classes'];
+  const ACTIVITY_TYPES = ['gym', 'sessions'];
   const headers = HEADERS.map(h => t(h));
 
   return (

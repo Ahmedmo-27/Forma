@@ -82,7 +82,7 @@ const buildExceptionPackage = async (
     return Package.create({
         name: request.name,
         activityType: request.activityType,
-        categoryId: request.activityType === "classes" ? (request.categoryId || null) : null,
+        categoryId: request.activityType === "sessions" ? (request.categoryId || null) : null,
         duration: request.duration,
         accessType,
         sessionLimit: accessType === "sessions" ? Math.max(0, Number(request.sessionLimit) || 0) : 0,
@@ -145,10 +145,10 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
             ...(typeof exceptionPkg.toObject === "function" ? exceptionPkg.toObject() : exceptionPkg),
             promotions: resolvedPromotions,
             includesOpenGym: basePkg?.includesOpenGym,
-            opensAllClasses: basePkg?.opensAllClasses,
-            opensClassIds: basePkg?.opensClassIds,
+            opensAllSessions: basePkg?.opensAllSessions,
+            opensSessionIds: basePkg?.opensSessionIds,
             opensCategoryIds: basePkg?.opensCategoryIds,
-            classCredits: basePkg?.classCredits,
+            sessionCredits: basePkg?.sessionCredits,
             locationScope: basePkg?.locationScope,
             eligibleLocationIds: basePkg?.eligibleLocationIds,
         };
@@ -163,7 +163,7 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
         snapshotSource = {
             name: request.name,
             activityType: snapActivityType,
-            categoryId: snapActivityType === "classes"
+            categoryId: snapActivityType === "sessions"
                 ? (request.categoryId || basePkg?.categoryId || null)
                 : null,
             duration: request.duration,
@@ -181,10 +181,10 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
             sharedMemberCount: wantsShared ? sharedMemberCount : 2,
             free_pt_sessions: freePtSessions,
             includesOpenGym: basePkg?.includesOpenGym,
-            opensAllClasses: basePkg?.opensAllClasses,
-            opensClassIds: basePkg?.opensClassIds,
+            opensAllSessions: basePkg?.opensAllSessions,
+            opensSessionIds: basePkg?.opensSessionIds,
             opensCategoryIds: basePkg?.opensCategoryIds,
-            classCredits: basePkg?.classCredits,
+            sessionCredits: basePkg?.sessionCredits,
             locationScope: basePkg?.locationScope,
             eligibleLocationIds: basePkg?.eligibleLocationIds,
             promotions: resolvedPromotions,
@@ -194,7 +194,7 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
     const upgrading = Boolean(request.isUpgrade);
     const now = new Date();
     const assignActivityType = request.activityType || basePkg?.activityType || "gym";
-    const assignCategoryId = assignActivityType === "classes"
+    const assignCategoryId = assignActivityType === "sessions"
         ? (request.categoryId || basePkg?.categoryId || null)
         : null;
     const resolvedStart = resolveNextPackageStart({
@@ -590,11 +590,11 @@ const createException = async (req, res) => {
         const now = new Date();
         const upgrading = Boolean(upgrade);
         const assignActivityType = activityType ?? basePkg.activityType ?? "gym";
-        const assignCategoryId = assignActivityType === "classes"
+        const assignCategoryId = assignActivityType === "sessions"
             ? (categoryId ?? basePkg.categoryId ?? null)
             : null;
-        if (assignActivityType === "classes" && !assignCategoryId) {
-            return res.status(400).json({ message: "Category is required when activity type is classes" });
+        if (assignActivityType === "sessions" && !assignCategoryId) {
+            return res.status(400).json({ message: "Category is required when activity type is sessions" });
         }
         const resolvedStart = resolveNextPackageStart({
             subscriptions: member.subscriptions,

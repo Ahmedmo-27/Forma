@@ -9,14 +9,14 @@ import {
   Table, EmptyState, Input, Textarea, Pagination,
 } from '../../components/ui';
 import {
-  getClassCategories, createClassCategory, updateClassCategory, deleteClassCategory, getClasses,
+  getSessionCategories, createSessionCategory, updateSessionCategory, deleteSessionCategory, getSessions,
 } from '../../api/endpoints';
 import { useTenant } from '../../context/TenantContext';
 import { Tags } from 'lucide-react';
 import { useI18n } from '../../i18n/useI18n';
 
 const PAGE_SIZE = 20;
-const EMPTY_FORM = { name: '', description: '', classIds: [] };
+const EMPTY_FORM = { name: '', description: '', sessionIds: [] };
 
 function validate(form, t) {
   const e = {};
@@ -28,12 +28,12 @@ function validate(form, t) {
   return e;
 }
 
-function CategoryFormFields({ form, onChange, errors, classes, t }) {
-  const toggleClass = (id, checked) => {
-    const setIds = new Set(form.classIds || []);
+function CategoryFormFields({ form, onChange, errors, sessions, t }) {
+  const toggleSession = (id, checked) => {
+    const setIds = new Set(form.sessionIds || []);
     if (checked) setIds.add(id);
     else setIds.delete(id);
-    onChange({ ...form, classIds: [...setIds] });
+    onChange({ ...form, sessionIds: [...setIds] });
   };
 
   return (
@@ -53,20 +53,20 @@ function CategoryFormFields({ form, onChange, errors, classes, t }) {
         rows={3}
       />
       <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t2)', marginTop: 4 }}>
-        {t('Classes in this category')}
+        {t('Sessions in this category')}
       </div>
       <p style={{ fontSize: 12, color: 'var(--t4)', margin: 0 }}>
-        {t('Select existing classes to include. A class can only belong to one category.')}
+        {t('Select existing sessions to include. A session can only belong to one category.')}
       </p>
-      {classes.length === 0 ? (
+      {sessions.length === 0 ? (
         <p style={{ fontSize: 12, color: 'var(--t3)', margin: 0 }}>
-          {t('No classes yet. Add classes under Management → Classes.')}
+          {t('No sessions yet. Add sessions under Management → Sessions.')}
         </p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 260, overflowY: 'auto' }}>
-          {classes.map((cls) => {
+          {sessions.map((cls) => {
             const id = String(cls._id);
-            const checked = (form.classIds || []).includes(id);
+            const checked = (form.sessionIds || []).includes(id);
             const otherCategory = cls.categoryId && !checked
               ? (cls.categoryId?.name || null)
               : null;
@@ -83,7 +83,7 @@ function CategoryFormFields({ form, onChange, errors, classes, t }) {
                 <input
                   type="checkbox"
                   checked={checked}
-                  onChange={(e) => toggleClass(id, e.target.checked)}
+                  onChange={(e) => toggleSession(id, e.target.checked)}
                 />
                 <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{cls.name}</span>
                 {otherCategory && (
@@ -100,13 +100,13 @@ function CategoryFormFields({ form, onChange, errors, classes, t }) {
   );
 }
 
-export default function ManageClassCategories() {
+export default function ManageSessionCategories() {
   const { t } = useI18n();
-  const { isGymClassesMode } = useTenant();
-  usePageTitle(t('Class categories'));
+  const { isGymSessionsMode } = useTenant();
+  usePageTitle(t('Session categories'));
 
   const [categories, setCategories] = useState([]);
-  const [classes, setClasses] = useState([]);
+  const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0, limit: PAGE_SIZE });
@@ -128,7 +128,7 @@ export default function ManageClassCategories() {
     const pageNum = override.page ?? page;
     setLoading(true);
     try {
-      const res = await getClassCategories({ page: pageNum, limit: PAGE_SIZE });
+      const res = await getSessionCategories({ page: pageNum, limit: PAGE_SIZE });
       setCategories(res.data.categories ?? []);
       setPagination(res.data.pagination ?? { page: 1, totalPages: 1, total: 0, limit: PAGE_SIZE });
     } catch {
@@ -141,29 +141,29 @@ export default function ManageClassCategories() {
   useLocationEffect(() => { load(); }, [load]);
 
   useEffect(() => {
-    getClasses({ limit: 200 })
-      .then((res) => setClasses(res.data?.classes || []))
-      .catch(() => setClasses([]));
+    getSessions({ limit: 200 })
+      .then((res) => setSessions(res.data?.sessions || []))
+      .catch(() => setSessions([]));
   }, []);
 
-  if (!isGymClassesMode) return <Navigate to="/management" replace />;
+  if (!isGymSessionsMode) return <Navigate to="/management" replace />;
 
   const handleCreate = async () => {
     const errs = validate(createForm, t);
     if (Object.keys(errs).length) { setCreateErrors(errs); return; }
     setCreating(true);
     try {
-      await createClassCategory({
+      await createSessionCategory({
         name: createForm.name.trim(),
         description: createForm.description.trim() || null,
-        classIds: createForm.classIds || [],
+        sessionIds: createForm.sessionIds || [],
       });
       toast.success(t('Category created'));
       setShowCreate(false);
       setCreateForm(EMPTY_FORM);
       setCreateErrors({});
-      const clsRes = await getClasses({ limit: 200 }).catch(() => null);
-      if (clsRes) setClasses(clsRes.data?.classes || []);
+      const clsRes = await getSessions({ limit: 200 }).catch(() => null);
+      if (clsRes) setSessions(clsRes.data?.sessions || []);
       load();
     } catch (err) {
       toast.error(err.response?.data?.message || t('Failed to create category'));
@@ -177,7 +177,7 @@ export default function ManageClassCategories() {
     setEditForm({
       name: cat.name || '',
       description: cat.description || '',
-      classIds: (cat.classIds || (cat.classes || []).map((c) => c._id)).map(String),
+      sessionIds: (cat.sessionIds || (cat.sessions || []).map((c) => c._id)).map(String),
     });
     setEditErrors({});
   };
@@ -187,15 +187,15 @@ export default function ManageClassCategories() {
     if (Object.keys(errs).length) { setEditErrors(errs); return; }
     setEditing(true);
     try {
-      await updateClassCategory(editTarget._id, {
+      await updateSessionCategory(editTarget._id, {
         name: editForm.name.trim(),
         description: editForm.description.trim() || null,
-        classIds: editForm.classIds || [],
+        sessionIds: editForm.sessionIds || [],
       });
       toast.success(t('Category updated'));
       setEditTarget(null);
-      const clsRes = await getClasses({ limit: 200 }).catch(() => null);
-      if (clsRes) setClasses(clsRes.data?.classes || []);
+      const clsRes = await getSessions({ limit: 200 }).catch(() => null);
+      if (clsRes) setSessions(clsRes.data?.sessions || []);
       load();
     } catch (err) {
       toast.error(err.response?.data?.message || t('Failed to update category'));
@@ -207,11 +207,11 @@ export default function ManageClassCategories() {
   const handleDelete = async () => {
     setDeleting(true);
     try {
-      await deleteClassCategory(deleteTarget._id);
+      await deleteSessionCategory(deleteTarget._id);
       toast.success(t('Category deactivated'));
       setDeleteTarget(null);
-      const clsRes = await getClasses({ limit: 200 }).catch(() => null);
-      if (clsRes) setClasses(clsRes.data?.classes || []);
+      const clsRes = await getSessions({ limit: 200 }).catch(() => null);
+      if (clsRes) setSessions(clsRes.data?.sessions || []);
       load();
     } catch (err) {
       toast.error(err.response?.data?.message || t('Failed to delete category'));
@@ -223,12 +223,12 @@ export default function ManageClassCategories() {
   return (
     <Layout>
       <PageHeader
-        walkthrough="class-categories-header"
-        title={t('Class categories')}
+        walkthrough="session-categories-header"
+        title={t('Session categories')}
         backTo="/management"
         backLabel={t('Management')}
       >
-        <span data-walkthrough="class-categories-new">
+        <span data-walkthrough="session-categories-new">
           <Btn
             variant="blue"
             size="sm"
@@ -239,20 +239,20 @@ export default function ManageClassCategories() {
         </span>
       </PageHeader>
 
-      <div className="page-wrap" data-walkthrough="class-categories-board" style={{ paddingTop: 20, paddingBottom: 32 }}>
+      <div className="page-wrap" data-walkthrough="session-categories-board" style={{ paddingTop: 20, paddingBottom: 32 }}>
         <Card noPad>
           <CardHeader
             title={t('Categories ({count})', { count: pagination.total })}
-            sub={t('Group classes so packages can open a whole category at once')}
+            sub={t('Group sessions so packages can open a whole category at once')}
           />
-          <Table headers={[t('Name'), t('Description'), t('Classes'), '']} loading={loading} skeletonRows={4}>
+          <Table headers={[t('Name'), t('Description'), t('Sessions'), '']} loading={loading} skeletonRows={4}>
             {!loading && categories.length === 0 && (
               <tr>
                 <td colSpan={4}>
                   <EmptyState
                     icon={Tags}
                     message={t('No categories yet')}
-                    sub={t('Create Studio, Functional, Cycling, then assign classes to them')}
+                    sub={t('Create Studio, Functional, Cycling, then assign sessions to them')}
                   />
                 </td>
               </tr>
@@ -266,8 +266,8 @@ export default function ManageClassCategories() {
                     : <span style={{ color: 'var(--t4)' }}>—</span>}
                 </td>
                 <td style={{ padding: '11px 14px', fontSize: 12, color: 'var(--t2)', maxWidth: 240 }}>
-                  {(cat.classes || []).length
-                    ? (cat.classes || []).map((c) => c.name).join(', ')
+                  {(cat.sessions || []).length
+                    ? (cat.sessions || []).map((c) => c.name).join(', ')
                     : <span style={{ color: 'var(--t4)' }}>{t('None')}</span>}
                 </td>
                 <td style={{ padding: '11px 14px' }}>
@@ -307,7 +307,7 @@ export default function ManageClassCategories() {
           form={createForm}
           onChange={setCreateForm}
           errors={createErrors}
-          classes={classes}
+          sessions={sessions}
           t={t}
         />
       </Modal>
@@ -330,7 +330,7 @@ export default function ManageClassCategories() {
           form={editForm}
           onChange={setEditForm}
           errors={editErrors}
-          classes={classes}
+          sessions={sessions}
           t={t}
         />
       </Modal>
@@ -341,7 +341,7 @@ export default function ManageClassCategories() {
         onConfirm={handleDelete}
         loading={deleting}
         title={t('Deactivate category?')}
-        message={t('“{name}” will be hidden. Classes in it become uncategorized. Existing sold packages keep their snapshot.', {
+        message={t('“{name}” will be hidden. Sessions in it become uncategorized. Existing sold packages keep their snapshot.', {
           name: deleteTarget?.name || '',
         })}
       />

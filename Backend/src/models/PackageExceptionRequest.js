@@ -36,7 +36,7 @@ const packageExceptionRequestSchema = new mongoose.Schema({
     },
     categoryId: {
         type: mongoose.Schema.Types.ObjectId,
-        ref: "ClassCategory",
+        ref: "SessionCategory",
         default: null,
     },
     duration: {

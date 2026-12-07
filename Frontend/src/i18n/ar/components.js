@@ -306,7 +306,7 @@ const AR = {
   'Retail product': 'منتج بيع',
   'Freeze days': 'أيام تجميد',
   'Guest invitations': 'دعوات ضيوف',
-  'Class credits': 'رصيد حصص',
+  'Session credits': 'رصيد حصص',
   'Gifts included with this package. Fulfilled automatically when assigned.': 'هدايا مشمولة مع هذه الباقة. تُنفَّذ تلقائيًا عند الإسناد.',
   'No promotional gifts yet.': 'لا توجد هدايا ترويجية بعد.',
   'Select product…': 'اختر منتجًا…',

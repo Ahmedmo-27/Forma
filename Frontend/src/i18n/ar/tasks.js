@@ -124,7 +124,7 @@ const AR = {
   'Edit existing membership packages. Managers only by default; grant on the access page for others.': 'تعديل باقات العضوية الحالية. للمديرين فقط افتراضياً؛ امنحها من صفحة الصلاحيات للآخرين.',
   'Delete packages': 'حذف الباقات',
   'Deactivate membership packages. Managers only by default; grant on the access page for others.': 'إيقاف باقات العضوية. للمديرين فقط افتراضياً؛ امنحها من صفحة الصلاحيات للآخرين.',
-  'Open the packages catalog and related class tools': 'فتح كتالوج الباقات وأدوات الحصص المرتبطة',
+  'Open the packages catalog and related session tools': 'فتح كتالوج الباقات وأدوات الحصص المرتبطة',
   'Created Tasks History': 'سجل المهام المُنشأة',
   'All task batches created and assigned to staff members.': 'كل دفعات المهام التي أُنشئت وأُسندت إلى الموظفين.',
   'Task': 'المهمة',

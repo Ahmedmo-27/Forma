@@ -216,7 +216,7 @@ class CacheService {
     }
 }
 
-// Export singleton instance + class
+// Export singleton instance + session
 const parsedMaxKeys = Number(process.env.API_CACHE_MAX_KEYS);
 const defaultCacheService = new CacheService({
     maxSize: Number.isFinite(parsedMaxKeys) && parsedMaxKeys > 0 ? Math.floor(parsedMaxKeys) : 5000,

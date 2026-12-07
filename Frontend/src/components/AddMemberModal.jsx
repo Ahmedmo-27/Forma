@@ -250,8 +250,8 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
       return;
     }
     const discount = Math.min(100, Math.max(0, Number(pkgForm.discountPercent) || 0));
-    const activityType = pkg.activityType === 'classes' ? 'classes' : 'gym';
-    const categoryId = activityType === 'classes'
+    const activityType = pkg.activityType === 'sessions' ? 'sessions' : 'gym';
+    const categoryId = activityType === 'sessions'
       ? String(pkg.categoryId?._id || pkg.categoryId || '')
       : '';
     const accessType = pkg.accessType === 'sessions' ? 'sessions' : 'unlimited';
@@ -292,10 +292,10 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
       return;
     }
 
-    const activityType = pkgForm.activityType === 'classes' ? 'classes' : 'gym';
-    const categoryId = activityType === 'classes' ? (pkgForm.categoryId || null) : null;
-    if (activityType === 'classes' && !categoryId) {
-      toast.error(t('Category is required when activity type is classes'));
+    const activityType = pkgForm.activityType === 'sessions' ? 'sessions' : 'gym';
+    const categoryId = activityType === 'sessions' ? (pkgForm.categoryId || null) : null;
+    if (activityType === 'sessions' && !categoryId) {
+      toast.error(t('Category is required when activity type is sessions'));
       return;
     }
     const accessType = pkgForm.accessType === 'sessions' ? 'sessions' : 'unlimited';

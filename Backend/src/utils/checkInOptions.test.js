@@ -164,8 +164,8 @@ describe("checkInOptions", () => {
         expect(ptSessionsLeft({})).toBe(0);
     });
 
-    it("hides class choices when classesEnabled is false (gym-only tenant)", () => {
-        const withClasses = member({
+    it("hides session choices when sessionsEnabled is false (gym-only tenant)", () => {
+        const withSessions = member({
             subscriptions: [sub(new Date(2026, 9, 1), new Date(2026, 11, 1), {
                 packageSnapshot: {
                     activityType: "gym",
@@ -174,23 +174,23 @@ describe("checkInOptions", () => {
                     price: 900,
                     includesOpenGym: false,
                     opensCategoryIds: ["studio"],
-                    classCredits: 8,
+                    sessionCredits: 8,
                 },
-                classCreditsUsed: 0,
+                sessionCreditsUsed: 0,
             })],
         });
-        const disabled = checkInOptions(withClasses, {
+        const disabled = checkInOptions(withSessions, {
             now: NOW,
             dayStart: DAY_START,
-            classesEnabled: false,
+            sessionsEnabled: false,
         });
-        expect(disabled.class).toBe(false);
-        expect(disabled.classPackages).toEqual([]);
+        expect(disabled.session).toBe(false);
+        expect(disabled.sessionPackages).toEqual([]);
         expect(checkInChoiceKeys(disabled)).toEqual([]);
     });
 
-    it("offers class check-in for category packages when Gym + Classes is on", () => {
-        const withClasses = member({
+    it("offers session check-in for category packages when Gym + Sessions is on", () => {
+        const withSessions = member({
             subscriptions: [sub(new Date(2026, 9, 1), new Date(2026, 11, 1), {
                 packageSnapshot: {
                     activityType: "gym",
@@ -199,28 +199,28 @@ describe("checkInOptions", () => {
                     price: 900,
                     includesOpenGym: false,
                     opensCategoryIds: ["studio"],
-                    classCredits: 8,
+                    sessionCredits: 8,
                 },
-                classCreditsUsed: 2,
+                sessionCreditsUsed: 2,
             })],
         });
-        const options = checkInOptions(withClasses, {
+        const options = checkInOptions(withSessions, {
             now: NOW,
             dayStart: DAY_START,
-            classesEnabled: true,
+            sessionsEnabled: true,
         });
-        expect(options.class).toBe(true);
+        expect(options.session).toBe(true);
         expect(options.gym).toBe(false);
-        expect(options.classPackages[0]).toMatchObject({
+        expect(options.sessionPackages[0]).toMatchObject({
             packageName: "Studio 8",
             opensCategoryIds: ["studio"],
-            classCredits: 8,
-            classCreditsLeft: 6,
+            sessionCredits: 8,
+            sessionCreditsLeft: 6,
         });
-        expect(checkInChoiceKeys(options)).toEqual(["class"]);
+        expect(checkInChoiceKeys(options)).toEqual(["session"]);
     });
 
-    it("offers class check-in for all-access Ultimate packages without burning a finite pool", () => {
+    it("offers session check-in for all-access Ultimate packages without burning a finite pool", () => {
         const ultimate = member({
             subscriptions: [sub(new Date(2026, 9, 1), new Date(2026, 11, 1), {
                 packageSnapshot: {
@@ -229,28 +229,28 @@ describe("checkInOptions", () => {
                     duration: "1 month",
                     price: 5000,
                     includesOpenGym: true,
-                    opensAllClasses: true,
-                    classCredits: 10000,
+                    opensAllSessions: true,
+                    sessionCredits: 10000,
                 },
-                classCreditsUsed: 40,
+                sessionCreditsUsed: 40,
             })],
         });
         const options = checkInOptions(ultimate, {
             now: NOW,
             dayStart: DAY_START,
-            classesEnabled: true,
+            sessionsEnabled: true,
         });
-        expect(options).toMatchObject({ gym: true, class: true });
-        expect(options.classPackages[0]).toMatchObject({
-            opensAllClasses: true,
-            unlimitedClasses: true,
-            classCredits: null,
-            classCreditsLeft: null,
+        expect(options).toMatchObject({ gym: true, session: true });
+        expect(options.sessionPackages[0]).toMatchObject({
+            opensAllSessions: true,
+            unlimitedSessions: true,
+            sessionCredits: null,
+            sessionCreditsLeft: null,
         });
-        expect(checkInChoiceKeys(options)).toEqual(["gym", "class"]);
+        expect(checkInChoiceKeys(options)).toEqual(["gym", "session"]);
     });
 
-    it("does not offer class when credits are exhausted on a finite pool", () => {
+    it("does not offer session when credits are exhausted on a finite pool", () => {
         const exhausted = member({
             subscriptions: [sub(new Date(2026, 9, 1), new Date(2026, 11, 1), {
                 packageSnapshot: {
@@ -259,19 +259,19 @@ describe("checkInOptions", () => {
                     duration: "1 month",
                     price: 900,
                     includesOpenGym: true,
-                    opensClassIds: ["c1"],
-                    classCredits: 2,
+                    opensSessionIds: ["c1"],
+                    sessionCredits: 2,
                 },
-                classCreditsUsed: 2,
+                sessionCreditsUsed: 2,
             })],
         });
         const options = checkInOptions(exhausted, {
             now: NOW,
             dayStart: DAY_START,
-            classesEnabled: true,
+            sessionsEnabled: true,
         });
         expect(options.gym).toBe(true);
-        expect(options.class).toBe(false);
-        expect(options.classPackages).toEqual([]);
+        expect(options.session).toBe(false);
+        expect(options.sessionPackages).toEqual([]);
     });
 });

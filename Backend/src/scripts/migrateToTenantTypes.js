@@ -2,7 +2,7 @@
  * Migrate tenants from Plan + gymMode → TenantType + periodMonths + priceOverride.
  *
  * Mapping:
- *   settings.gymMode === "gym_classes" → type key "gym"
+ *   settings.gymMode === "gym_sessions" → type key "gym"
  *   else → type key "academy"
  *
  * Billing:
@@ -87,7 +87,7 @@ async function migrateToTenantTypes(options = {}) {
 
     for (const tenant of tenants) {
         const gymMode = String(tenant.settings?.gymMode || "").toLowerCase();
-        const typeKey = gymMode === "gym_classes" ? "gym" : "academy";
+        const typeKey = gymMode === "gym_sessions" ? "gym" : "academy";
         const tenantType = typeKey === "gym" ? gymType : academyType;
 
         if (!tenantType && !isDryRun) {
@@ -157,7 +157,7 @@ async function migrateToTenantTypes(options = {}) {
 
         // Stop writing new meaning into gymMode; mirror for temporary read-compat.
         if (!tenant.settings) tenant.settings = {};
-        tenant.settings.gymMode = typeKey === "gym" ? "gym_classes" : "gym";
+        tenant.settings.gymMode = typeKey === "gym" ? "gym_sessions" : "gym";
         tenant.markModified("settings");
 
         await tenant.save();

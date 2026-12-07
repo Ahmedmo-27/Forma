@@ -320,7 +320,7 @@ async function seedShowcase() {
             locationId: main._id,
             assignedSales: null,
             createdBy: manager._id,
-            notes: [{ text: "Called about evening classes. Not subscribed yet.", createdBy: sales._id }],
+            notes: [{ text: "Called about evening sessions. Not subscribed yet.", createdBy: sales._id }],
             tenantId: tenant._id,
         });
 

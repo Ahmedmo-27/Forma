@@ -34,7 +34,7 @@ const migrationJobSchema = new mongoose.Schema({
     createdStaff: { type: Number, default: 0 },
     createdProducts: { type: Number, default: 0 },
     createdSales: { type: Number, default: 0 },
-    createdClasses: { type: Number, default: 0 },
+    createdSessions: { type: Number, default: 0 },
     skippedCount: { type: Number, default: 0 },
     errorCount: { type: Number, default: 0 },
     rowErrors: { type: [importErrorSchema], default: [] },

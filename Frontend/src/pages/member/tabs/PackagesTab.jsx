@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { Card, CardHeader, Badge, Table, EmptyState, Btn, Modal, Input, Textarea, Select, Spinner, ConfirmDialog, Switch, Alert, toLocalDateString } from '../../../components/ui';
-import { getPackages, getClassCategories, getSalesUsers, getMemberPendingException, createPackageException, updatePackageExceptionStatus, assignPackage, updateMemberSubscription, createPackage, addPTSessions, refundMember, refundPTSessions, cancelMemberPackage, transferMemberPackage } from '../../../api/endpoints';
+import { getPackages, getSessionCategories, getSalesUsers, getMemberPendingException, createPackageException, updatePackageExceptionStatus, assignPackage, updateMemberSubscription, createPackage, addPTSessions, refundMember, refundPTSessions, cancelMemberPackage, transferMemberPackage } from '../../../api/endpoints';
 import CatalogPackageForm, { EMPTY_PACKAGE_FORM, validatePackageForm, packageFormToPayload } from '../../../components/PackageForm';
 import PackagePromotionsEditor, {
   promotionsToForm,
@@ -34,7 +34,7 @@ import {
 } from '../../../lib/packageDuration';
 
 // Raw values are sent to the API; only the displayed label is translated (`t(value)`).
-const ACTIVITY_TYPES = ['gym', 'classes'];
+const ACTIVITY_TYPES = ['gym', 'sessions'];
 const PLAN_STATUS_LABEL = {
   active: tr('active'),
   overdue: tr('overdue'),
@@ -380,9 +380,9 @@ function sameCategoryId(a, b) {
 function packageActivityLabel(t, pkg) {
   if (!pkg) return '—';
   const type = pkg.activityType || 'gym';
-  if (type !== 'classes') return t(type);
+  if (type !== 'sessions') return t(type);
   const catName = pkg.categoryId?.name || pkg.categoryName;
-  return catName ? `${t('classes')} · ${catName}` : t('classes');
+  return catName ? `${t('sessions')} · ${catName}` : t('sessions');
 }
 
 /** Next start defaults from the open package in the same activity line only. */
@@ -390,7 +390,7 @@ function defaultPackageStart(member, activityType = 'gym', categoryId = null) {
   const open = [...(member.subscriptions || [])].reverse().find((sub) => {
     if (isClosedSubscription(sub)) return false;
     if (subscriptionActivityType(sub) !== activityType) return false;
-    if (activityType === 'classes') {
+    if (activityType === 'sessions') {
       return sameCategoryId(subscriptionCategoryId(sub), categoryId);
     }
     return true;
@@ -1543,8 +1543,8 @@ function requestToForm(request) {
     ...EMPTY_FORM,
     basePackageId: request.basePackage?._id ?? '',
     name: request.name ?? '',
-    activityType: request.activityType === 'classes' ? 'classes' : 'gym',
-    categoryId: request.activityType === 'classes'
+    activityType: request.activityType === 'sessions' ? 'sessions' : 'gym',
+    categoryId: request.activityType === 'sessions'
       ? String(request.categoryId?._id || request.categoryId || '')
       : '',
     duration: request.duration ?? '1 month',
@@ -1591,7 +1591,7 @@ function PackageFormFields({ form, set, readOnly, makeException, allEditable, lo
 
   useEffect(() => {
     let cancelled = false;
-    getClassCategories({ limit: 200 })
+    getSessionCategories({ limit: 200 })
       .then((res) => {
         if (!cancelled) setCategories(res.data?.categories || []);
       })
@@ -1608,16 +1608,16 @@ function PackageFormFields({ form, set, readOnly, makeException, allEditable, lo
         label={t('Activity')}
         value={form.activityType}
         onChange={(e) => {
-          const activityType = e.target.value === 'classes' ? 'classes' : 'gym';
+          const activityType = e.target.value === 'sessions' ? 'sessions' : 'gym';
           set?.('activityType', activityType);
-          if (activityType !== 'classes') set?.('categoryId', '');
+          if (activityType !== 'sessions') set?.('categoryId', '');
         }}
         disabled={fieldDisabled('activityType')}
         readOnly={readOnly}
       >
         {ACTIVITY_TYPES.map(a => <option key={a} value={a}>{t(a)}</option>)}
       </Select>
-      {form.activityType === 'classes' && (
+      {form.activityType === 'sessions' && (
         <Select
           label={t('Category')}
           value={form.categoryId || ''}
@@ -1872,8 +1872,8 @@ function subscriptionToEditForm(subscription) {
   return {
     ...EMPTY_FORM,
     name: pkg.name ?? '',
-    activityType: pkg.activityType === 'classes' ? 'classes' : 'gym',
-    categoryId: pkg.activityType === 'classes'
+    activityType: pkg.activityType === 'sessions' ? 'sessions' : 'gym',
+    categoryId: pkg.activityType === 'sessions'
       ? String(pkg.categoryId?._id || pkg.categoryId || '')
       : '',
     duration: pkg.duration ?? '1 month',
@@ -1953,15 +1953,15 @@ function EditPackageModal({ open, onClose, member, subscription, onSuccess }) {
           return;
         }
       }
-      const activityType = form.activityType === 'classes' ? 'classes' : 'gym';
-      if (activityType === 'classes' && !form.categoryId) {
-        toast.error(t('Category is required when activity type is classes'));
+      const activityType = form.activityType === 'sessions' ? 'sessions' : 'gym';
+      if (activityType === 'sessions' && !form.categoryId) {
+        toast.error(t('Category is required when activity type is sessions'));
         return;
       }
       await updateMemberSubscription(member.systemId ?? member._id, subscriptionKey, {
         name: form.name.trim(),
         activityType,
-        categoryId: activityType === 'classes' ? form.categoryId : null,
+        categoryId: activityType === 'sessions' ? form.categoryId : null,
         duration: formatPackageDuration(durationToMonths(form.duration)),
         accessType,
         sessionLimit: accessType === 'sessions' ? Number(form.sessionLimit) : 0,
@@ -2081,12 +2081,12 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
     }
     if (!upgrade && (k === 'activityType' || k === 'categoryId')) {
       const activityType = k === 'activityType'
-        ? (v === 'classes' ? 'classes' : 'gym')
-        : (updated.activityType === 'classes' ? 'classes' : 'gym');
-      const categoryId = activityType === 'classes'
+        ? (v === 'sessions' ? 'sessions' : 'gym')
+        : (updated.activityType === 'sessions' ? 'sessions' : 'gym');
+      const categoryId = activityType === 'sessions'
         ? (k === 'categoryId' ? v : updated.categoryId)
         : null;
-      if (k === 'activityType' && activityType !== 'classes') updated.categoryId = '';
+      if (k === 'activityType' && activityType !== 'sessions') updated.categoryId = '';
       updated.startDate = defaultPackageStart(member, activityType, categoryId) || '';
     }
     return updated;
@@ -2097,8 +2097,8 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
     if (!pkg) { set('basePackageId', id); return; }
     const discount = Math.min(100, Math.max(0, Number(form.discountPercent) || 0));
     const computedPricePaid = String(Math.round(pkg.price * (1 - discount / 100)));
-    const activityType = pkg.activityType === 'classes' ? 'classes' : 'gym';
-    const categoryId = activityType === 'classes'
+    const activityType = pkg.activityType === 'sessions' ? 'sessions' : 'gym';
+    const categoryId = activityType === 'sessions'
       ? String(pkg.categoryId?._id || pkg.categoryId || '')
       : '';
     const categoryStart = upgrade
@@ -2145,8 +2145,8 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       setCreateErrors({});
       await loadPackages();
       if (pkg?._id) {
-        const activityType = pkg.activityType === 'classes' ? 'classes' : 'gym';
-        const categoryId = activityType === 'classes'
+        const activityType = pkg.activityType === 'sessions' ? 'sessions' : 'gym';
+        const categoryId = activityType === 'sessions'
           ? String(pkg.categoryId?._id || pkg.categoryId || '')
           : '';
         const categoryStart = upgrade
@@ -2254,9 +2254,9 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         return;
       }
     }
-    const activityType = form.activityType === 'classes' ? 'classes' : 'gym';
-    if (activityType === 'classes' && !form.categoryId) {
-      toast.error(t('Category is required when activity type is classes'));
+    const activityType = form.activityType === 'sessions' ? 'sessions' : 'gym';
+    if (activityType === 'sessions' && !form.categoryId) {
+      toast.error(t('Category is required when activity type is sessions'));
       return;
     }
     if (form.endDate) {
@@ -2287,7 +2287,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         hasException: effectiveMakeException,
         name: form.name.trim(),
         activityType,
-        categoryId: activityType === 'classes' ? form.categoryId : null,
+        categoryId: activityType === 'sessions' ? form.categoryId : null,
         duration: formatPackageDuration(durationToMonths(form.duration)),
         accessType,
         sessionLimit: accessType === 'sessions' ? Number(form.sessionLimit) : 0,
@@ -2366,9 +2366,9 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         return;
       }
     }
-    const activityType = form.activityType === 'classes' ? 'classes' : 'gym';
-    if (activityType === 'classes' && !form.categoryId) {
-      toast.error(t('Category is required when activity type is classes'));
+    const activityType = form.activityType === 'sessions' ? 'sessions' : 'gym';
+    if (activityType === 'sessions' && !form.categoryId) {
+      toast.error(t('Category is required when activity type is sessions'));
       return;
     }
     if (form.endDate) {
@@ -2397,7 +2397,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         packageId: form.basePackageId,
         name: form.name.trim(),
         activityType,
-        categoryId: activityType === 'classes' ? form.categoryId : null,
+        categoryId: activityType === 'sessions' ? form.categoryId : null,
         duration: formatPackageDuration(durationToMonths(form.duration)),
         accessType,
         sessionLimit: accessType === 'sessions' ? Number(form.sessionLimit) : 0,

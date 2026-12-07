@@ -10,7 +10,7 @@ export const PROMOTION_TYPES = [
   { value: 'freeze_days', label: tr('Freeze days') },
   { value: 'invitations', label: tr('Guest invitations') },
   { value: 'pt_sessions', label: tr('PT sessions') },
-  { value: 'class_credits', label: tr('Class credits') },
+  { value: 'session_credits', label: tr('Session credits') },
 ];
 
 const REF_TYPES = new Set(['package', 'product']);

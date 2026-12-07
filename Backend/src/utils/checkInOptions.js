@@ -8,15 +8,15 @@ const {
 const { isMemberRestricted } = require("./memberRestriction");
 const {
     includesOpenGym,
-    opensAllClasses,
-    hasClassPool,
-    hasClassCreditQuota,
-    classCreditsLeft,
-    classCreditLimit,
-    opensClassIds,
+    opensAllSessions,
+    hasSessionPool,
+    hasSessionCreditQuota,
+    sessionCreditsLeft,
+    sessionCreditLimit,
+    opensSessionIds,
     opensCategoryIds,
-    UNLIMITED_CLASS_CREDITS,
-} = require("./classPackageUtils");
+    UNLIMITED_SESSION_CREDITS,
+} = require("./sessionPackageUtils");
 
 const MEMBERSHIP_ACTIVITY_TYPES = [
     "gym",
@@ -26,10 +26,10 @@ const MEMBERSHIP_ACTIVITY_TYPES = [
     "kickboxing",
     "calisthenics",
 ];
-const CHECK_IN_TYPES = [...MEMBERSHIP_ACTIVITY_TYPES, "pt", "class"];
+const CHECK_IN_TYPES = [...MEMBERSHIP_ACTIVITY_TYPES, "pt", "session"];
 const COACH_ROLES = ["Coach", "Head Coach"];
 
-/** Activity type, "pt", or "class". Anything else (including missing) returns null. */
+/** Activity type, "pt", or "session". Anything else (including missing) returns null. */
 function normalizeCheckInType(value) {
     const key = String(value ?? "").trim().toLowerCase();
     return CHECK_IN_TYPES.includes(key) ? key : null;
@@ -49,21 +49,21 @@ function defaultDayStart(now) {
     return day;
 }
 
-function classOptionFromSub(sub) {
-    if (!hasClassPool(sub) || !hasClassCreditQuota(sub)) return null;
-    const limit = classCreditLimit(sub);
-    const left = classCreditsLeft(sub);
+function sessionOptionFromSub(sub) {
+    if (!hasSessionPool(sub) || !hasSessionCreditQuota(sub)) return null;
+    const limit = sessionCreditLimit(sub);
+    const left = sessionCreditsLeft(sub);
     return {
         packageName: sub.packageSnapshot?.name
             || (sub.package && typeof sub.package === "object" ? sub.package.name : null)
             || null,
         endsAt: sub.endDate || null,
-        opensAllClasses: opensAllClasses(sub),
-        opensClassIds: opensClassIds(sub),
+        opensAllSessions: opensAllSessions(sub),
+        opensSessionIds: opensSessionIds(sub),
         opensCategoryIds: opensCategoryIds(sub),
-        classCredits: limit >= UNLIMITED_CLASS_CREDITS ? null : limit,
-        classCreditsLeft: limit >= UNLIMITED_CLASS_CREDITS ? null : left,
-        unlimitedClasses: limit >= UNLIMITED_CLASS_CREDITS,
+        sessionCredits: limit >= UNLIMITED_SESSION_CREDITS ? null : limit,
+        sessionCreditsLeft: limit >= UNLIMITED_SESSION_CREDITS ? null : left,
+        unlimitedSessions: limit >= UNLIMITED_SESSION_CREDITS,
     };
 }
 
@@ -88,51 +88,51 @@ function activePackageOptions(member, now = new Date()) {
             sessionsUsed,
             sessionsLeft,
             includesOpenGym: true,
-            hasClasses: hasClassPool(sub),
+            hasSessions: hasSessionPool(sub),
         });
     }
     return [...byType.values()];
 }
 
-/** Active class-capable packages (may or may not also include open gym). */
-function activeClassPackageOptions(member, now = new Date()) {
+/** Active session-capable packages (may or may not also include open gym). */
+function activeSessionPackageOptions(member, now = new Date()) {
     if (!member?.isMember) return [];
     const out = [];
     for (const sub of findActiveSubscriptions(member.subscriptions, now)) {
-        const option = classOptionFromSub(sub);
+        const option = sessionOptionFromSub(sub);
         if (option) out.push(option);
     }
     return out;
 }
 
-/** Ordered check-in keys the desk may pick: membership activity types, class, then pt. */
+/** Ordered check-in keys the desk may pick: membership activity types, session, then pt. */
 function checkInChoiceKeys(options) {
     const keys = (options?.packages || []).map((pkg) => pkg.activityType);
-    if (options?.class) keys.push("class");
+    if (options?.session) keys.push("session");
     if (options?.pt) keys.push("pt");
     return keys;
 }
 
 /**
  * What a member can be checked in for right now.
- * packages = open-gym membership categories. class = any package with class credits.
+ * packages = open-gym membership categories. session = any package with session credits.
  * pt = an active PT pack with sessions left.
  */
-function checkInOptions(member, { now = new Date(), dayStart, ptEnabled = true, classesEnabled = false } = {}) {
+function checkInOptions(member, { now = new Date(), dayStart, ptEnabled = true, sessionsEnabled = false } = {}) {
     if (!member || isMemberRestricted(member)) {
         return {
             gym: false,
             pt: false,
-            class: false,
+            session: false,
             packages: [],
-            classPackages: [],
+            sessionPackages: [],
             ptSessionsLeft: ptSessionsLeft(member),
         };
     }
     const packages = activePackageOptions(member, now);
-    const classPackages = classesEnabled ? activeClassPackageOptions(member, now) : [];
+    const sessionPackages = sessionsEnabled ? activeSessionPackageOptions(member, now) : [];
     const gym = packages.length > 0;
-    const classChoice = classPackages.length > 0;
+    const sessionChoice = sessionPackages.length > 0;
     const exp = member.PT_sessions_expDate ? new Date(member.PT_sessions_expDate) : null;
     const ptExpired = Boolean(exp && !Number.isNaN(exp.getTime()) && exp < (dayStart || defaultDayStart(now)));
     const pt = Boolean(
@@ -144,9 +144,9 @@ function checkInOptions(member, { now = new Date(), dayStart, ptEnabled = true, 
     return {
         gym,
         pt,
-        class: classChoice,
+        session: sessionChoice,
         packages,
-        classPackages,
+        sessionPackages,
         ptSessionsLeft: ptSessionsLeft(member),
         ptExpired,
     };
@@ -160,7 +160,7 @@ module.exports = {
     isMembershipCheckInType,
     ptSessionsLeft,
     activePackageOptions,
-    activeClassPackageOptions,
+    activeSessionPackageOptions,
     checkInChoiceKeys,
     checkInOptions,
 };

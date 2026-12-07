@@ -1,13 +1,13 @@
 const mongoose = require("mongoose");
-const ClassSession = require("../models/ClassSession");
+const SessionSlot = require("../models/SessionSlot");
 const Member = require("../models/Member");
 const { cairoDayBounds, dayKey, CAIRO_ZONE } = require("./revenueUtils");
 
 const OVERLAP_BEFORE_MS = 2 * 60 * 60 * 1000;
 const OVERLAP_AFTER_MS = 3 * 60 * 60 * 1000;
 
-function isPackageClassLog(log) {
-    if (!log || log.type !== "check-in" || !log.classId) return false;
+function isPackageSessionLog(log) {
+    if (!log || log.type !== "check-in" || !log.sessionId) return false;
     if (String(log.text || "").toLowerCase().includes("drop-in")) return false;
     return true;
 }
@@ -16,16 +16,16 @@ function absDiffMs(a, b) {
     return Math.abs(new Date(a).getTime() - new Date(b).getTime());
 }
 
-/** Pick the session whose start is closest to `at`. */
-function nearestSession(sessions, at) {
-    if (!sessions?.length) return null;
+/** Pick the slot whose start is closest to `at`. */
+function nearestSlot(slots, at) {
+    if (!slots?.length) return null;
     const target = new Date(at).getTime();
     let best = null;
     let bestDiff = Infinity;
-    for (const session of sessions) {
-        const diff = Math.abs(new Date(session.startAt).getTime() - target);
+    for (const slot of slots) {
+        const diff = Math.abs(new Date(slot.startAt).getTime() - target);
         if (diff < bestDiff) {
-            best = session;
+            best = slot;
             bestDiff = diff;
         }
     }
@@ -33,21 +33,21 @@ function nearestSession(sessions, at) {
 }
 
 /**
- * Resolve which scheduled session a package check-in belongs to.
- * Prefer explicit sessionId → overlapping "now" window → same calendar day
+ * Resolve which scheduled slot a package check-in belongs to.
+ * Prefer explicit slotId → overlapping "now" window → same calendar day
  * (location match preferred, then nearest startAt).
  */
-async function findSessionForPackageCheckIn({
-    classId,
+async function findSlotForPackageCheckIn({
+    sessionId,
     locationId = null,
-    sessionId = null,
+    slotId = null,
     now = new Date(),
     timeZone = CAIRO_ZONE,
 }) {
-    if (sessionId && mongoose.Types.ObjectId.isValid(String(sessionId))) {
-        const explicit = await ClassSession.findOne({
-            _id: sessionId,
-            classId,
+    if (slotId && mongoose.Types.ObjectId.isValid(String(slotId))) {
+        const explicit = await SessionSlot.findOne({
+            _id: slotId,
+            sessionId,
             status: "scheduled",
         });
         if (explicit) return explicit;
@@ -56,79 +56,79 @@ async function findSessionForPackageCheckIn({
     const windowStart = new Date(now.getTime() - OVERLAP_BEFORE_MS);
     const windowEnd = new Date(now.getTime() + OVERLAP_AFTER_MS);
     const overlapFilter = {
-        classId,
+        sessionId,
         status: "scheduled",
         startAt: { $lte: windowEnd },
         endAt: { $gte: windowStart },
     };
 
     async function firstMatch(filter) {
-        const rows = await ClassSession.find(filter).sort({ startAt: 1 }).limit(1).lean();
+        const rows = await SessionSlot.find(filter).sort({ startAt: 1 }).limit(1).lean();
         return rows[0] || null;
     }
 
-    let session = null;
+    let slot = null;
     if (locationId) {
-        session = await firstMatch({ ...overlapFilter, locationId });
+        slot = await firstMatch({ ...overlapFilter, locationId });
     }
-    if (!session) {
-        session = await firstMatch(overlapFilter);
+    if (!slot) {
+        slot = await firstMatch(overlapFilter);
     }
-    if (session) {
+    if (slot) {
         // Re-load as a document when callers need to push attendees + save.
-        return ClassSession.findById(session._id);
+        return SessionSlot.findById(slot._id);
     }
 
     // Same calendar day in the gym timezone — covers early desk check-ins
-    // for an evening class (e.g. 14:46 → 18:00 Hyrox).
+    // for an evening session (e.g. 14:46 → 18:00 Hyrox).
     const day = dayKey(now, timeZone);
     const { start: dayStart, end: dayEnd } = cairoDayBounds(day, day, timeZone);
     const dayFilter = {
-        classId,
+        sessionId,
         status: "scheduled",
         startAt: { $gte: dayStart, $lte: dayEnd },
     };
 
-    let daySessions = [];
+    let daySlots = [];
     if (locationId) {
-        daySessions = await ClassSession.find({ ...dayFilter, locationId }).sort({ startAt: 1 }).lean();
+        daySlots = await SessionSlot.find({ ...dayFilter, locationId }).sort({ startAt: 1 }).lean();
     }
-    if (!daySessions.length) {
-        daySessions = await ClassSession.find(dayFilter).sort({ startAt: 1 }).lean();
+    if (!daySlots.length) {
+        daySlots = await SessionSlot.find(dayFilter).sort({ startAt: 1 }).lean();
     }
-    const nearest = nearestSession(daySessions, now);
+    const nearest = nearestSlot(daySlots, now);
     if (!nearest) return null;
-    return ClassSession.findById(nearest._id);
+    return SessionSlot.findById(nearest._id);
 }
 
 /**
- * Append a package attendee to the session roster when not already present.
+ * Append a package attendee to the slot roster when not already present.
  */
-async function attachPackageCheckInToSession({
-    classId,
+async function attachPackageCheckInToSlot({
+    sessionId,
     locationId,
     member,
     packageName,
     subscriptionId,
-    sessionId,
+    slotId,
     now,
     timeZone = CAIRO_ZONE,
 }) {
-    const session = await findSessionForPackageCheckIn({
-        classId,
-        locationId,
+    const slot = await findSlotForPackageCheckIn({
         sessionId,
+        locationId,
+        slotId,
         now,
         timeZone,
     });
-    if (!session) return null;
+    if (!slot) return null;
 
-    const already = (session.attendees || []).some(
+    const already = (slot.attendees || []).some(
         (a) => a.memberId && String(a.memberId) === String(member._id)
     );
     if (already) {
         // Enrich blank package snapshots on older roster rows.
-        const row = (session.attendees || []).find(
+        const row = (slot.attendees || []).find(
             (a) => a.memberId && String(a.memberId) === String(member._id)
         );
         let dirty = false;
@@ -140,11 +140,11 @@ async function attachPackageCheckInToSession({
             row.subscriptionId = subscriptionId;
             dirty = true;
         }
-        if (dirty) await session.save();
-        return session;
+        if (dirty) await slot.save();
+        return slot;
     }
 
-    session.attendees.push({
+    slot.attendees.push({
         memberId: member._id,
         memberName: member.name || "",
         method: "package",
@@ -153,15 +153,15 @@ async function attachPackageCheckInToSession({
         dropInId: null,
         checkedInAt: now,
     });
-    await session.save();
-    return session;
+    await slot.save();
+    return slot;
 }
 
 /**
- * Best-effort package label for a historical class check-in when the log
+ * Best-effort package label for a historical session check-in when the log
  * did not store packageName (pre-fix rows).
  */
-function packageNameFromSubscriptions(subscriptions, at, classId = null) {
+function packageNameFromSubscriptions(subscriptions, at, sessionId = null) {
     const when = at ? new Date(at) : null;
     if (!when || Number.isNaN(when.getTime())) return "";
     const list = subscriptions || [];
@@ -177,41 +177,41 @@ function packageNameFromSubscriptions(subscriptions, at, classId = null) {
             || "";
         if (!name) continue;
         if (!fallback) fallback = name;
-        // Prefer a subscription that looks class-related when we know the class.
+        // Prefer a subscription that looks session-related when we know the session.
         const snap = sub.packageSnapshot || {};
-        if (classId && snap.opensAllClasses) return name;
-        if (classId && Array.isArray(snap.opensClassIds)) {
-            const allowed = snap.opensClassIds.map(String);
-            if (allowed.includes(String(classId))) return name;
+        if (sessionId && snap.opensAllSessions) return name;
+        if (sessionId && Array.isArray(snap.opensSessionIds)) {
+            const allowed = snap.opensSessionIds.map(String);
+            if (allowed.includes(String(sessionId))) return name;
         }
         if (snap.activityType && snap.activityType !== "gym") {
             return name;
         }
-        if (Number(snap.classCredits) > 0) {
+        if (Number(snap.sessionCredits) > 0) {
             return name;
         }
     }
     return fallback;
 }
 
-function logMatchesSessionDay(log, session, timeZone = CAIRO_ZONE) {
-    if (!isPackageClassLog(log)) return false;
-    if (String(log.classId) !== String(session.classId)) return false;
-    if (log.sessionId && String(log.sessionId) === String(session._id)) return true;
+function logMatchesSlotDay(log, slot, timeZone = CAIRO_ZONE) {
+    if (!isPackageSessionLog(log)) return false;
+    if (String(log.sessionId) !== String(slot.sessionId)) return false;
+    if (log.slotId && String(log.slotId) === String(slot._id)) return true;
     const logDay = dayKey(log.createdAt, timeZone);
-    const sessionDay = dayKey(session.startAt, timeZone);
-    if (!logDay || logDay !== sessionDay) return false;
-    if (log.locationId && session.locationId
-        && String(log.locationId) !== String(session.locationId)) {
+    const slotDay = dayKey(slot.startAt, timeZone);
+    if (!logDay || logDay !== slotDay) return false;
+    if (log.locationId && slot.locationId
+        && String(log.locationId) !== String(slot.locationId)) {
         return false;
     }
     return true;
 }
 
 /**
- * Merge package class check-in logs onto a session's attendance list when
+ * Merge package session check-in logs onto a slot's attendance list when
  * the roster is missing historical package check-ins. Optionally persists
- * new rows onto ClassSession.attendees.
+ * new rows onto SessionSlot.attendees.
  */
 function asObjectId(value) {
     if (!value) return null;
@@ -221,28 +221,28 @@ function asObjectId(value) {
     return mongoose.Types.ObjectId.isValid(text) ? new mongoose.Types.ObjectId(text) : null;
 }
 
-async function mergePackageLogsIntoSessionAttendance(session, {
+async function mergePackageLogsIntoSlotAttendance(slot, {
     timeZone = CAIRO_ZONE,
     persist = true,
 } = {}) {
-    if (!session?._id || !session.classId) {
-        return { attendance: session?.attendees || [], added: 0 };
+    if (!slot?._id || !slot.sessionId) {
+        return { attendance: slot?.attendees || [], added: 0 };
     }
 
-    const classId = asObjectId(session.classId);
-    const locationId = asObjectId(session.locationId);
-    if (!classId) {
-        return { attendance: session?.attendees || [], added: 0 };
+    const sessionId = asObjectId(slot.sessionId);
+    const locationId = asObjectId(slot.locationId);
+    if (!sessionId) {
+        return { attendance: slot?.attendees || [], added: 0 };
     }
 
-    const day = dayKey(session.startAt, timeZone);
+    const day = dayKey(slot.startAt, timeZone);
     const { start: dayStart, end: dayEnd } = cairoDayBounds(day, day, timeZone);
 
     const members = await Member.find({
         userlog: {
             $elemMatch: {
                 type: "check-in",
-                classId,
+                sessionId,
                 createdAt: { $gte: dayStart, $lte: dayEnd },
             },
         },
@@ -250,9 +250,9 @@ async function mergePackageLogsIntoSessionAttendance(session, {
         .select("_id name userlog subscriptions")
         .lean();
 
-    // Same-day sessions for nearest-session attribution when multiple occur.
-    const daySessions = await ClassSession.find({
-        classId,
+    // Same-day slots for nearest-slot attribution when multiple occur.
+    const daySlots = await SessionSlot.find({
+        sessionId,
         status: { $ne: "cancelled" },
         startAt: { $gte: dayStart, $lte: dayEnd },
         ...(locationId ? { locationId } : {}),
@@ -261,7 +261,7 @@ async function mergePackageLogsIntoSessionAttendance(session, {
         .lean();
 
     const existingIds = new Set(
-        (session.attendees || [])
+        (slot.attendees || [])
             .filter((a) => a.memberId)
             .map((a) => String(a.memberId))
     );
@@ -269,25 +269,25 @@ async function mergePackageLogsIntoSessionAttendance(session, {
     const additions = [];
     for (const member of members) {
         if (existingIds.has(String(member._id))) continue;
-        const sessionForMatch = {
-            ...session,
-            classId,
-            locationId: locationId || session.locationId,
+        const slotForMatch = {
+            ...slot,
+            sessionId,
+            locationId: locationId || slot.locationId,
         };
         const logs = (member.userlog || [])
-            .filter((log) => logMatchesSessionDay(log, sessionForMatch, timeZone))
-            .sort((a, b) => absDiffMs(a.createdAt, session.startAt) - absDiffMs(b.createdAt, session.startAt));
+            .filter((log) => logMatchesSlotDay(log, slotForMatch, timeZone))
+            .sort((a, b) => absDiffMs(a.createdAt, slot.startAt) - absDiffMs(b.createdAt, slot.startAt));
         if (!logs.length) continue;
 
         const log = logs[0];
-        // Attribute to the nearest same-day session so a morning check-in
-        // for an evening class still lands on the right roster when only one
-        // session exists; with multiple, nearest startAt wins.
-        const nearest = nearestSession(daySessions.length ? daySessions : [session], log.createdAt);
-        if (nearest && String(nearest._id) !== String(session._id)) continue;
+        // Attribute to the nearest same-day slot so a morning check-in
+        // for an evening session still lands on the right roster when only one
+        // slot exists; with multiple, nearest startAt wins.
+        const nearest = nearestSlot(daySlots.length ? daySlots : [slot], log.createdAt);
+        if (nearest && String(nearest._id) !== String(slot._id)) continue;
 
         const packageName = log.packageName
-            || packageNameFromSubscriptions(member.subscriptions, log.createdAt, classId)
+            || packageNameFromSubscriptions(member.subscriptions, log.createdAt, sessionId)
             || "";
         additions.push({
             memberId: member._id,
@@ -304,11 +304,11 @@ async function mergePackageLogsIntoSessionAttendance(session, {
     }
 
     if (!additions.length) {
-        return { attendance: session.attendees || [], added: 0 };
+        return { attendance: slot.attendees || [], added: 0 };
     }
 
     if (persist) {
-        const doc = await ClassSession.findById(session._id);
+        const doc = await SessionSlot.findById(slot._id);
         if (doc) {
             for (const row of additions) {
                 const already = (doc.attendees || []).some(
@@ -326,21 +326,21 @@ async function mergePackageLogsIntoSessionAttendance(session, {
                 });
             }
             await doc.save();
-            return { attendance: doc.attendees, added: additions.length, session: doc };
+            return { attendance: doc.attendees, added: additions.length, slot: doc };
         }
     }
 
     return {
-        attendance: [...(session.attendees || []), ...additions],
+        attendance: [...(slot.attendees || []), ...additions],
         added: additions.length,
     };
 }
 
 module.exports = {
-    findSessionForPackageCheckIn,
-    attachPackageCheckInToSession,
+    findSlotForPackageCheckIn,
+    attachPackageCheckInToSlot,
     packageNameFromSubscriptions,
-    mergePackageLogsIntoSessionAttendance,
-    isPackageClassLog,
-    nearestSession,
+    mergePackageLogsIntoSlotAttendance,
+    isPackageSessionLog,
+    nearestSlot,
 };

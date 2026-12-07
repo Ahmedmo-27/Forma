@@ -21,16 +21,16 @@ import {
 } from 'lucide-react';
 
 const ROLE_ENTITY_ALLOW = {
-  'General Manager': ['locations', 'staff', 'packages', 'classes', 'products', 'members', 'contracts', 'dropins', 'retail_sales', 'sales_ledger'],
-  Accountant: ['locations', 'staff', 'packages', 'classes', 'products', 'members', 'contracts', 'dropins', 'retail_sales', 'sales_ledger'],
-  Owner: ['locations', 'staff', 'packages', 'classes', 'products', 'members', 'contracts', 'dropins', 'retail_sales', 'sales_ledger'],
+  'General Manager': ['locations', 'staff', 'packages', 'sessions', 'products', 'members', 'contracts', 'dropins', 'retail_sales', 'sales_ledger'],
+  Accountant: ['locations', 'staff', 'packages', 'sessions', 'products', 'members', 'contracts', 'dropins', 'retail_sales', 'sales_ledger'],
+  Owner: ['locations', 'staff', 'packages', 'sessions', 'products', 'members', 'contracts', 'dropins', 'retail_sales', 'sales_ledger'],
 };
 
 const TABLE_SLOTS = [
   { key: 'locations', title: tr('Locations'), hint: tr('Location Name, Location ID') },
   { key: 'staff', title: tr('Staff'), hint: tr('Name, Email, Role, Phone, Branch') },
   { key: 'packages', title: tr('Packages'), hint: tr('Package Name, Duration, Price, Freeze Days, Sessions') },
-  { key: 'classes', title: tr('Classes'), hint: tr('Class Name, Category, Duration, Capacity') },
+  { key: 'sessions', title: tr('Sessions'), hint: tr('Session Name, Category, Duration, Capacity') },
   { key: 'products', title: tr('Products'), hint: tr('Product Name, Category, Price, SKU, Stock, Branch') },
   { key: 'members', title: tr('Members'), hint: tr('Name, Phone, Gender, Source, Branch, Assigned Sales, Assigned Coach') },
   { key: 'contracts', title: tr('Contracts'), hint: tr('Name, Phone, Package, Amount, Start/End Date, Payment, Branch, Assigned Sales, Assigned Coach') },

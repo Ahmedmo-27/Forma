@@ -2,15 +2,15 @@ const mongoose = require("mongoose");
 const tenantPlugin = require("../plugins/tenantPlugin");
 
 /**
- * Recurring weekly class rule.
+ * Recurring weekly session rule.
  * Example: every Tuesday 18:00 with coach X at branch Y.
- * Concrete ClassSession rows are materialized from this rule.
+ * Concrete SessionSlot rows are materialized from this rule.
  */
-const classSeriesSchema = new mongoose.Schema(
+const sessionSeriesSchema = new mongoose.Schema(
     {
-        classId: {
+        sessionId: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "Class",
+            ref: "Session",
             required: true,
         },
         locationId: {
@@ -79,8 +79,8 @@ const classSeriesSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
-classSeriesSchema.plugin(tenantPlugin);
-classSeriesSchema.index({ tenantId: 1, isActive: 1, dayOfWeek: 1 });
-classSeriesSchema.index({ tenantId: 1, classId: 1, locationId: 1 });
+sessionSeriesSchema.plugin(tenantPlugin);
+sessionSeriesSchema.index({ tenantId: 1, isActive: 1, dayOfWeek: 1 });
+sessionSeriesSchema.index({ tenantId: 1, sessionId: 1, locationId: 1 });
 
-module.exports = mongoose.models.ClassSeries || mongoose.model("ClassSeries", classSeriesSchema);
+module.exports = mongoose.models.SessionSeries || mongoose.model("SessionSeries", sessionSeriesSchema, "classseries"); // keeps the existing collection

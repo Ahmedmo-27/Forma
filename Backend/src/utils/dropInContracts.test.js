@@ -25,14 +25,14 @@ const otherRep = user("Sales", "Other");
 function dropIn(overrides = {}) {
     return {
         _id: id(),
-        kind: "class",
+        kind: "session",
         amount: 150,
         listPrice: 150,
         paymentMethod: "cash",
         createdAt: new Date("2026-12-07T10:00:00Z"),
-        classId: { _id: id(), name: "Yoga Flow" },
+        sessionId: { _id: id(), name: "Yoga Flow" },
         locationId: { _id: id(), name: "Main" },
-        sessionId: { _id: id(), startAt: new Date("2026-12-08T06:00:00Z") },
+        slotId: { _id: id(), startAt: new Date("2026-12-08T06:00:00Z") },
         createdBy: reception,
         soldBy: null,
         memberId: { _id: id(), name: "Nour", systemId: 9007, status: "guest", assignedSales: rep },

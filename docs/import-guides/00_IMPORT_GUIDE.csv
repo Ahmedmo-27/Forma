@@ -12,7 +12,7 @@
 3,03_packages.csv,Packages,Package Name (Required),REQUIRED,Text (e.g. 3 Months VIP),Catalog package title; matched by name in Contracts.
 3,03_packages.csv,Packages,Duration (Required),REQUIRED,N month(s) or 1 year,"e.g. 1 month, 3 months, 6 months, 12 months."
 3,03_packages.csv,Packages,Price (Required),REQUIRED,"Number (e.g. 3200 or 3,200 EGP)",Standard catalog price.
-3,03_packages.csv,Packages,Activity Type (Optional),Optional,gym | classes,Defaults to gym.
+3,03_packages.csv,Packages,Activity Type (Optional),Optional,gym | sessions,Defaults to gym.
 3,03_packages.csv,Packages,Access Type (Optional),Optional,unlimited | sessions,Defaults to unlimited (or sessions if Sessions > 0).
 3,03_packages.csv,Packages,Sessions (Optional),Optional,Integer >= 0,Max check-ins when Access Type is sessions.
 3,03_packages.csv,Packages,Branch (Optional),Optional,"All branches | Branch1 | Branch1, Branch2, Branch6","Leave blank or 'All branches' for all locations, or comma-separated branch names."
@@ -22,14 +22,14 @@
 3,03_packages.csv,Packages,Free PT Sessions (Optional),Optional,Integer >= 0,Complimentary PT sessions credited on assignment (default 0).
 3,03_packages.csv,Packages,Shared (Optional),Optional,true | false,Shared membership with pooled usage budget (default false).
 3,03_packages.csv,Packages,Shared Count (Optional),Optional,Integer 2–10,Total holders including primary when Shared is true (default 2).
-3,03_packages.csv,Packages,Promotions (Optional),Optional,type:qty or type:name:qty separated by |,Gift lines: freeze_days:7 | invitations:2 | pt_sessions:3 | class_credits:5 | product:Whey Protein Shake:1 | package:1 Month Open Gym:1
+3,03_packages.csv,Packages,Promotions (Optional),Optional,type:qty or type:name:qty separated by |,Gift lines: freeze_days:7 | invitations:2 | pt_sessions:3 | session_credits:5 | product:Whey Protein Shake:1 | package:1 Month Open Gym:1
 3,03_packages.csv,Packages,Description (Optional),Optional,Text,Package description shown in catalog.
-4,04_classes.csv,Classes,Class Name (Required),REQUIRED,Text (e.g. HIIT Burn),Unique class name.
-4,04_classes.csv,Classes,Category (Optional),Optional,Text (e.g. Cardio),Auto-creates ClassCategory if not found.
-4,04_classes.csv,Classes,Duration (Optional),Optional,Minutes (default 60),Default class duration in minutes.
-4,04_classes.csv,Classes,Capacity (Optional),Optional,Integer (default 20),Default max roster capacity.
-4,04_classes.csv,Classes,Drop-in Price (Optional),Optional,Number >= 0,Per-class drop-in price (uses tenant default if blank).
-4,04_classes.csv,Classes,Description (Optional),Optional,Text,Class description.
+4,04_sessions.csv,Sessions,Session Name (Required),REQUIRED,Text (e.g. HIIT Burn),Unique session name.
+4,04_sessions.csv,Sessions,Category (Optional),Optional,Text (e.g. Cardio),Auto-creates SessionCategory if not found.
+4,04_sessions.csv,Sessions,Duration (Optional),Optional,Minutes (default 60),Default session duration in minutes.
+4,04_sessions.csv,Sessions,Capacity (Optional),Optional,Integer (default 20),Default max roster capacity.
+4,04_sessions.csv,Sessions,Drop-in Price (Optional),Optional,Number >= 0,Per-session drop-in price (uses tenant default if blank).
+4,04_sessions.csv,Sessions,Description (Optional),Optional,Text,Session description.
 5,05_products.csv,Products,Product Name (Required),REQUIRED,Text,Product display name.
 5,05_products.csv,Products,Price (Required),REQUIRED,Number >= 0,Unit selling price.
 5,05_products.csv,Products,Branch (Required),REQUIRED,Location Name,Branch where this product is stocked (falls back to 1st branch if omitted).

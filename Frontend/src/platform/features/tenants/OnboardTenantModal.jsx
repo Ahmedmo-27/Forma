@@ -342,7 +342,7 @@ export function OnboardTenantModal({ isOpen, onClose, onSuccess }) {
                     { value: "academy", label: "Academy" },
                   ]
             }
-            helperText="Gym includes classes; Academy is open-gym drop-ins with Owner/GM/Sales."
+            helperText="Gym includes sessions; Academy is open-gym drop-ins with Owner/GM/Sales."
           />
 
           <Select

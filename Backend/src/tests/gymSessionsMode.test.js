@@ -1,31 +1,31 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import mongoose from "mongoose";
 import Tenant from "../models/Tenant";
-import Class from "../models/Class";
-import ClassCategory from "../models/ClassCategory";
-import ClassSeries from "../models/ClassSeries";
-import ClassSession from "../models/ClassSession";
+import Session from "../models/Session";
+import SessionCategory from "../models/SessionCategory";
+import SessionSeries from "../models/SessionSeries";
+import SessionSlot from "../models/SessionSlot";
 import Location from "../models/Location";
 import Package from "../models/Package";
 import Member from "../models/Member";
 import {
-    getAllClasses,
-    createClass,
-} from "../controllers/classController";
+    getAllSessions,
+    createSession,
+} from "../controllers/sessionController";
 import {
     getAllCategories,
     createCategory,
-} from "../controllers/classCategoryController";
+} from "../controllers/sessionCategoryController";
 import {
     getSchedule,
     createSeries,
-    createSession,
-    updateSession,
+    createSlot,
+    updateSlot,
 } from "../controllers/scheduleController";
 import {
     getDropInPricing,
     recordOpenGymDropIn,
-    recordClassDropIn,
+    recordSessionDropIn,
     listDropIns,
 } from "../controllers/dropInController";
 import { createPackage } from "../controllers/packageController";
@@ -68,43 +68,43 @@ function tenantLean(gymMode, tenantTypeId = null) {
 
 const ACADEMY_TYPE = {
     key: "academy",
-    behavior: { openGymDropIns: true, classDropIns: false, classesAndSchedule: false },
+    behavior: { openGymDropIns: true, sessionDropIns: false, sessionsAndSchedule: false },
 };
 const GYM_TYPE = {
     key: "gym",
-    behavior: { openGymDropIns: true, classDropIns: true, classesAndSchedule: true },
+    behavior: { openGymDropIns: true, sessionDropIns: true, sessionsAndSchedule: true },
 };
 
-describe("Gym vs Gym + Classes separation", () => {
+describe("Gym vs Gym + Sessions separation", () => {
     beforeEach(() => {
         vi.restoreAllMocks();
         vi.spyOn(liveEvents, "publishLive").mockImplementation(() => {});
     });
 
-    describe("gym-only tenants are blocked from class features", () => {
+    describe("gym-only tenants are blocked from session features", () => {
         beforeEach(() => {
             vi.spyOn(Tenant, "findById").mockReturnValue(tenantLean("gym"));
         });
 
-        it("blocks class catalog list/create", async () => {
+        it("blocks session catalog list/create", async () => {
             const list = makeReqRes();
-            await getAllClasses(list.req, list.res);
+            await getAllSessions(list.req, list.res);
             expect(list.res.status).toHaveBeenCalledWith(403);
             expect(list.res.json).toHaveBeenCalledWith(expect.objectContaining({
-                code: "GYM_CLASSES_DISABLED",
+                code: "GYM_SESSIONS_DISABLED",
             }));
 
             const create = makeReqRes({ body: { name: "HIIT" } });
-            await createClass(create.req, create.res);
+            await createSession(create.req, create.res);
             expect(create.res.status).toHaveBeenCalledWith(403);
             expect(create.res.json).toHaveBeenCalledWith(expect.objectContaining({
-                code: "GYM_CLASSES_DISABLED",
+                code: "GYM_SESSIONS_DISABLED",
             }));
         });
 
-        it("allows reading class categories for package pickers while blocking category creation", async () => {
-            vi.spyOn(ClassCategory, "countDocuments").mockResolvedValue(0);
-            vi.spyOn(ClassCategory, "find").mockReturnValue({
+        it("allows reading session categories for package pickers while blocking category creation", async () => {
+            vi.spyOn(SessionCategory, "countDocuments").mockResolvedValue(0);
+            vi.spyOn(SessionCategory, "find").mockReturnValue({
                 sort: vi.fn().mockReturnValue({
                     skip: vi.fn().mockReturnValue({
                         limit: vi.fn().mockReturnValue({
@@ -122,7 +122,7 @@ describe("Gym vs Gym + Classes separation", () => {
             await createCategory(create.req, create.res);
             expect(create.res.status).toHaveBeenCalledWith(403);
             expect(create.res.json).toHaveBeenCalledWith(expect.objectContaining({
-                code: "GYM_CLASSES_DISABLED",
+                code: "GYM_SESSIONS_DISABLED",
             }));
         });
 
@@ -131,12 +131,12 @@ describe("Gym vs Gym + Classes separation", () => {
             await getSchedule(list.req, list.res);
             expect(list.res.status).toHaveBeenCalledWith(403);
             expect(list.res.json).toHaveBeenCalledWith(expect.objectContaining({
-                code: "GYM_CLASSES_DISABLED",
+                code: "GYM_SESSIONS_DISABLED",
             }));
 
             const create = makeReqRes({
                 body: {
-                    classId: new mongoose.Types.ObjectId().toString(),
+                    sessionId: new mongoose.Types.ObjectId().toString(),
                     locationId: new mongoose.Types.ObjectId().toString(),
                     coachIds: [new mongoose.Types.ObjectId().toString()],
                     dayOfWeek: 2,
@@ -148,25 +148,25 @@ describe("Gym vs Gym + Classes separation", () => {
 
             const oneOff = makeReqRes({
                 body: {
-                    classId: new mongoose.Types.ObjectId().toString(),
+                    sessionId: new mongoose.Types.ObjectId().toString(),
                     locationId: new mongoose.Types.ObjectId().toString(),
                     guestCoachName: "Guest",
-                    sessionDate: "2026-11-27",
+                    slotDate: "2026-11-27",
                     startTimeLocal: "18:00",
                 },
             });
-            await createSession(oneOff.req, oneOff.res);
+            await createSlot(oneOff.req, oneOff.res);
             expect(oneOff.res.status).toHaveBeenCalledWith(403);
         });
 
-        it("allows open-gym drop-ins but rejects class drop-ins for floor-only tenants", async () => {
-            const classDrop = makeReqRes({
-                body: { sessionId: new mongoose.Types.ObjectId().toString(), guestName: "Walk-in" },
+        it("allows open-gym drop-ins but rejects session drop-ins for floor-only tenants", async () => {
+            const sessionDrop = makeReqRes({
+                body: { slotId: new mongoose.Types.ObjectId().toString(), guestName: "Walk-in" },
             });
-            await recordClassDropIn(classDrop.req, classDrop.res);
-            expect(classDrop.res.status).toHaveBeenCalledWith(403);
-            expect(classDrop.res.json).toHaveBeenCalledWith(expect.objectContaining({
-                code: "CLASS_DROPINS_DISABLED",
+            await recordSessionDropIn(sessionDrop.req, sessionDrop.res);
+            expect(sessionDrop.res.status).toHaveBeenCalledWith(403);
+            expect(sessionDrop.res.json).toHaveBeenCalledWith(expect.objectContaining({
+                code: "SESSION_DROPINS_DISABLED",
             }));
 
             // Open-gym gate must not return DROPINS/OPEN_GYM disabled.
@@ -181,19 +181,19 @@ describe("Gym vs Gym + Classes separation", () => {
             const openPayload = record.res.json.mock.calls[0]?.[0] || {};
             expect(openPayload.code).not.toBe("OPEN_GYM_DROPINS_DISABLED");
             expect(openPayload.code).not.toBe("DROPINS_DISABLED");
-            expect(openPayload.code).not.toBe("CLASS_DROPINS_DISABLED");
+            expect(openPayload.code).not.toBe("SESSION_DROPINS_DISABLED");
         });
 
-        it("academy type behavior allows open-gym and rejects class drop-ins", async () => {
+        it("academy type behavior allows open-gym and rejects session drop-ins", async () => {
             vi.spyOn(Tenant, "findById").mockReturnValue(tenantLean("gym", ACADEMY_TYPE));
 
-            const classDrop = makeReqRes({
-                body: { sessionId: new mongoose.Types.ObjectId().toString(), guestName: "Walk-in" },
+            const sessionDrop = makeReqRes({
+                body: { slotId: new mongoose.Types.ObjectId().toString(), guestName: "Walk-in" },
             });
-            await recordClassDropIn(classDrop.req, classDrop.res);
-            expect(classDrop.res.status).toHaveBeenCalledWith(403);
-            expect(classDrop.res.json).toHaveBeenCalledWith(expect.objectContaining({
-                code: "CLASS_DROPINS_DISABLED",
+            await recordSessionDropIn(sessionDrop.req, sessionDrop.res);
+            expect(sessionDrop.res.status).toHaveBeenCalledWith(403);
+            expect(sessionDrop.res.json).toHaveBeenCalledWith(expect.objectContaining({
+                code: "SESSION_DROPINS_DISABLED",
             }));
 
             const open = makeReqRes({
@@ -205,23 +205,23 @@ describe("Gym vs Gym + Classes separation", () => {
             await recordOpenGymDropIn(open.req, open.res);
             const openPayload = open.res.json.mock.calls[0]?.[0] || {};
             expect(openPayload.code).not.toBe("OPEN_GYM_DROPINS_DISABLED");
-            expect(openPayload.code).not.toBe("CLASS_DROPINS_DISABLED");
+            expect(openPayload.code).not.toBe("SESSION_DROPINS_DISABLED");
         });
 
-        it("blocks explicit class check-in type", async () => {
+        it("blocks explicit session check-in type", async () => {
             const { req, res } = makeReqRes({
                 params: { memberId: "S100" },
-                body: { type: "class", classId: new mongoose.Types.ObjectId().toString() },
+                body: { type: "session", sessionId: new mongoose.Types.ObjectId().toString() },
                 role: "Receptionist",
             });
             await checkInMember(req, res);
             expect(res.status).toHaveBeenCalledWith(403);
             expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
-                code: "GYM_CLASSES_DISABLED",
+                code: "GYM_SESSIONS_DISABLED",
             }));
         });
 
-        it("strips class inclusions when creating packages in gym-only mode", async () => {
+        it("strips session inclusions when creating packages in gym-only mode", async () => {
             const createSpy = vi.spyOn(Package, "create").mockResolvedValue({
                 _id: new mongoose.Types.ObjectId(),
                 name: "Gold",
@@ -232,31 +232,31 @@ describe("Gym vs Gym + Classes separation", () => {
                     duration: "1 month",
                     price: 1000,
                     includesOpenGym: false,
-                    opensAllClasses: true,
+                    opensAllSessions: true,
                     opensCategoryIds: [new mongoose.Types.ObjectId().toString()],
-                    classCredits: 8,
+                    sessionCredits: 8,
                 },
             });
             await createPackage(req, res);
             expect(res.status).toHaveBeenCalledWith(201);
             expect(createSpy).toHaveBeenCalledWith(expect.objectContaining({
                 includesOpenGym: true,
-                opensAllClasses: false,
-                opensClassIds: [],
+                opensAllSessions: false,
+                opensSessionIds: [],
                 opensCategoryIds: [],
-                classCredits: 0,
+                sessionCredits: 0,
             }));
         });
     });
 
-    describe("Gym + Classes tenants can use class features", () => {
+    describe("Gym + Sessions tenants can use session features", () => {
         beforeEach(() => {
-            vi.spyOn(Tenant, "findById").mockReturnValue(tenantLean("gym_classes"));
+            vi.spyOn(Tenant, "findById").mockReturnValue(tenantLean("gym_sessions"));
         });
 
-        it("lists classes when mode is gym_classes", async () => {
-            vi.spyOn(Class, "countDocuments").mockResolvedValue(1);
-            vi.spyOn(Class, "find").mockReturnValue({
+        it("lists sessions when mode is gym_sessions", async () => {
+            vi.spyOn(Session, "countDocuments").mockResolvedValue(1);
+            vi.spyOn(Session, "find").mockReturnValue({
                 populate: vi.fn().mockReturnValue({
                     populate: vi.fn().mockReturnValue({
                         sort: vi.fn().mockReturnValue({
@@ -268,21 +268,21 @@ describe("Gym vs Gym + Classes separation", () => {
                 }),
             });
             const { req, res } = makeReqRes();
-            await getAllClasses(req, res);
+            await getAllSessions(req, res);
             expect(res.status).toHaveBeenCalledWith(200);
             expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
                 count: 1,
-                classes: [expect.objectContaining({ name: "HIIT" })],
+                sessions: [expect.objectContaining({ name: "HIIT" })],
             }));
         });
 
-        it("creates a category when mode is gym_classes", async () => {
-            vi.spyOn(ClassCategory, "create").mockResolvedValue({
+        it("creates a category when mode is gym_sessions", async () => {
+            vi.spyOn(SessionCategory, "create").mockResolvedValue({
                 _id: new mongoose.Types.ObjectId(),
                 name: "Studio",
                 toObject() { return { _id: this._id, name: this.name }; },
             });
-            vi.spyOn(Class, "find").mockReturnValue({
+            vi.spyOn(Session, "find").mockReturnValue({
                 select: vi.fn().mockReturnValue({
                     lean: vi.fn().mockResolvedValue([]),
                     sort: vi.fn().mockReturnValue({
@@ -290,7 +290,7 @@ describe("Gym vs Gym + Classes separation", () => {
                     }),
                 }),
             });
-            vi.spyOn(Class, "updateMany").mockResolvedValue({ acknowledged: true });
+            vi.spyOn(Session, "updateMany").mockResolvedValue({ acknowledged: true });
             const { req, res } = makeReqRes({ body: { name: "Studio" } });
             await createCategory(req, res);
             expect(res.status).toHaveBeenCalledWith(201);
@@ -299,14 +299,14 @@ describe("Gym vs Gym + Classes separation", () => {
             }));
         });
 
-        it("assigns existing classes when creating a category", async () => {
+        it("assigns existing sessions when creating a category", async () => {
             const categoryId = new mongoose.Types.ObjectId();
-            const classId = new mongoose.Types.ObjectId();
-            vi.spyOn(Class, "find").mockImplementation((filter) => {
+            const sessionId = new mongoose.Types.ObjectId();
+            vi.spyOn(Session, "find").mockImplementation((filter) => {
                 if (filter?._id?.$in) {
                     return {
                         select: vi.fn().mockReturnValue({
-                            lean: vi.fn().mockResolvedValue([{ _id: classId }]),
+                            lean: vi.fn().mockResolvedValue([{ _id: sessionId }]),
                         }),
                     };
                 }
@@ -314,7 +314,7 @@ describe("Gym vs Gym + Classes separation", () => {
                     select: vi.fn().mockReturnValue({
                         sort: vi.fn().mockReturnValue({
                             lean: vi.fn().mockResolvedValue([{
-                                _id: classId,
+                                _id: sessionId,
                                 name: "Yoga",
                                 categoryId,
                             }]),
@@ -322,15 +322,15 @@ describe("Gym vs Gym + Classes separation", () => {
                     }),
                 };
             });
-            const updateMany = vi.spyOn(Class, "updateMany").mockResolvedValue({ acknowledged: true });
-            vi.spyOn(ClassCategory, "create").mockResolvedValue({
+            const updateMany = vi.spyOn(Session, "updateMany").mockResolvedValue({ acknowledged: true });
+            vi.spyOn(SessionCategory, "create").mockResolvedValue({
                 _id: categoryId,
                 name: "Studio",
                 toObject() { return { _id: categoryId, name: "Studio" }; },
             });
 
             const { req, res } = makeReqRes({
-                body: { name: "Studio", classIds: [String(classId)] },
+                body: { name: "Studio", sessionIds: [String(sessionId)] },
             });
             await createCategory(req, res);
 
@@ -338,21 +338,21 @@ describe("Gym vs Gym + Classes separation", () => {
             expect(updateMany).toHaveBeenCalled();
             expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
                 category: expect.objectContaining({
-                    classIds: [String(classId)],
-                    classCount: 1,
+                    sessionIds: [String(sessionId)],
+                    sessionCount: 1,
                 }),
             }));
         });
 
-        it("persists class/category/all-access inclusions on package create", async () => {
+        it("persists session/category/all-access inclusions on package create", async () => {
             const catId = new mongoose.Types.ObjectId().toString();
-            const classId = new mongoose.Types.ObjectId().toString();
-            vi.spyOn(Class, "find").mockReturnValue({
+            const sessionId = new mongoose.Types.ObjectId().toString();
+            vi.spyOn(Session, "find").mockReturnValue({
                 select: vi.fn().mockReturnValue({
-                    lean: vi.fn().mockResolvedValue([{ _id: classId }]),
+                    lean: vi.fn().mockResolvedValue([{ _id: sessionId }]),
                 }),
             });
-            vi.spyOn(ClassCategory, "find").mockReturnValue({
+            vi.spyOn(SessionCategory, "find").mockReturnValue({
                 select: vi.fn().mockReturnValue({
                     lean: vi.fn().mockResolvedValue([{ _id: catId }]),
                 }),
@@ -368,23 +368,23 @@ describe("Gym vs Gym + Classes separation", () => {
                     duration: "1 month",
                     price: 1200,
                     includesOpenGym: true,
-                    opensClassIds: [classId],
+                    opensSessionIds: [sessionId],
                     opensCategoryIds: [catId],
-                    classCredits: 10,
+                    sessionCredits: 10,
                 },
             });
             await createPackage(req, res);
             expect(res.status).toHaveBeenCalledWith(201);
             expect(createSpy).toHaveBeenCalledWith(expect.objectContaining({
                 includesOpenGym: true,
-                opensAllClasses: false,
-                opensClassIds: [classId],
+                opensAllSessions: false,
+                opensSessionIds: [sessionId],
                 opensCategoryIds: [catId],
-                classCredits: 10,
+                sessionCredits: 10,
             }));
         });
 
-        it("persists Ultimate all-access packages without requiring class picks", async () => {
+        it("persists Ultimate all-access packages without requiring session picks", async () => {
             const createSpy = vi.spyOn(Package, "create").mockResolvedValue({
                 _id: new mongoose.Types.ObjectId(),
                 name: "Ultimate",
@@ -394,22 +394,22 @@ describe("Gym vs Gym + Classes separation", () => {
                     name: "Ultimate",
                     duration: "1 month",
                     price: 5000,
-                    opensAllClasses: true,
+                    opensAllSessions: true,
                 },
             });
             await createPackage(req, res);
             expect(res.status).toHaveBeenCalledWith(201);
             expect(createSpy).toHaveBeenCalledWith(expect.objectContaining({
                 includesOpenGym: true,
-                opensAllClasses: true,
-                opensClassIds: [],
+                opensAllSessions: true,
+                opensSessionIds: [],
                 opensCategoryIds: [],
-                classCredits: 10000,
+                sessionCredits: 10000,
             }));
         });
 
-        it("records package class attendance when classId is allowed", async () => {
-            const classId = new mongoose.Types.ObjectId();
+        it("records package session attendance when sessionId is allowed", async () => {
+            const sessionId = new mongoose.Types.ObjectId();
             const categoryId = new mongoose.Types.ObjectId();
             const memberDoc = {
                 _id: new mongoose.Types.ObjectId(),
@@ -422,12 +422,12 @@ describe("Gym vs Gym + Classes separation", () => {
                     startDate: new Date(Date.now() - 86400000),
                     endDate: new Date(Date.now() + 30 * 86400000),
                     pricePaid: 1000,
-                    classCreditsUsed: 0,
+                    sessionCreditsUsed: 0,
                     packageSnapshot: {
                         name: "Studio",
                         includesOpenGym: false,
                         opensCategoryIds: [String(categoryId)],
-                        classCredits: 8,
+                        sessionCredits: 8,
                     },
                 }],
                 userlog: [],
@@ -439,10 +439,10 @@ describe("Gym vs Gym + Classes separation", () => {
             vi.spyOn(Member, "findOne").mockReturnValue({
                 populate: vi.fn().mockResolvedValue(memberDoc),
             });
-            vi.spyOn(Class, "findOne").mockReturnValue({
+            vi.spyOn(Session, "findOne").mockReturnValue({
                 select: vi.fn().mockReturnValue({
                     lean: vi.fn().mockResolvedValue({
-                        _id: classId,
+                        _id: sessionId,
                         name: "Yoga",
                         categoryId,
                         isActive: true,
@@ -452,22 +452,22 @@ describe("Gym vs Gym + Classes separation", () => {
 
             const { req, res } = makeReqRes({
                 params: { memberId: "S100" },
-                body: { type: "class", classId: String(classId) },
+                body: { type: "session", sessionId: String(sessionId) },
                 role: "Receptionist",
             });
             await checkInMember(req, res);
 
             expect(res.status).toHaveBeenCalledWith(201);
             expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
-                checkInType: "class",
-                className: "Yoga",
+                checkInType: "session",
+                sessionName: "Yoga",
             }));
-            expect(memberDoc.subscriptions[0].classCreditsUsed).toBe(1);
+            expect(memberDoc.subscriptions[0].sessionCreditsUsed).toBe(1);
             expect(memberDoc.save).toHaveBeenCalled();
         });
 
-        it("rejects class attendance when the package does not open that class/category", async () => {
-            const classId = new mongoose.Types.ObjectId();
+        it("rejects session attendance when the package does not open that session/category", async () => {
+            const sessionId = new mongoose.Types.ObjectId();
             const memberDoc = {
                 _id: new mongoose.Types.ObjectId(),
                 systemId: 101,
@@ -479,12 +479,12 @@ describe("Gym vs Gym + Classes separation", () => {
                     startDate: new Date(Date.now() - 86400000),
                     endDate: new Date(Date.now() + 30 * 86400000),
                     pricePaid: 1000,
-                    classCreditsUsed: 0,
+                    sessionCreditsUsed: 0,
                     packageSnapshot: {
                         name: "Cycling only",
                         includesOpenGym: false,
                         opensCategoryIds: [new mongoose.Types.ObjectId().toString()],
-                        classCredits: 8,
+                        sessionCredits: 8,
                     },
                 }],
                 userlog: [],
@@ -496,10 +496,10 @@ describe("Gym vs Gym + Classes separation", () => {
             vi.spyOn(Member, "findOne").mockReturnValue({
                 populate: vi.fn().mockResolvedValue(memberDoc),
             });
-            vi.spyOn(Class, "findOne").mockReturnValue({
+            vi.spyOn(Session, "findOne").mockReturnValue({
                 select: vi.fn().mockReturnValue({
                     lean: vi.fn().mockResolvedValue({
-                        _id: classId,
+                        _id: sessionId,
                         name: "Yoga",
                         categoryId: new mongoose.Types.ObjectId(),
                         isActive: true,
@@ -509,27 +509,27 @@ describe("Gym vs Gym + Classes separation", () => {
 
             const { req, res } = makeReqRes({
                 params: { memberId: "S101" },
-                body: { type: "class", classId: String(classId) },
+                body: { type: "session", sessionId: String(sessionId) },
                 role: "Receptionist",
             });
             await checkInMember(req, res);
 
             expect(res.status).toHaveBeenCalledWith(400);
             expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
-                message: expect.stringMatching(/no active package that opens this class/i),
+                message: expect.stringMatching(/no active package that opens this session/i),
             }));
             expect(memberDoc.save).not.toHaveBeenCalled();
         });
 
-        it("updates a scheduled session date, time, and coaches", async () => {
+        it("updates a scheduled slot date, time, and coaches", async () => {
+            const slotId = new mongoose.Types.ObjectId();
             const sessionId = new mongoose.Types.ObjectId();
-            const classId = new mongoose.Types.ObjectId();
             const locationId = new mongoose.Types.ObjectId();
             const startAt = new Date("2026-11-27T16:00:00.000Z");
             const endAt = new Date("2026-11-27T17:00:00.000Z");
-            const sessionDoc = {
-                _id: sessionId,
-                classId,
+            const slotDoc = {
+                _id: slotId,
+                sessionId,
                 locationId,
                 coachIds: [],
                 guestCoachName: "Old Guest",
@@ -541,22 +541,22 @@ describe("Gym vs Gym + Classes separation", () => {
                 seriesId: null,
                 save: vi.fn().mockResolvedValue(true),
             };
-            vi.spyOn(ClassSession, "findById")
-                .mockResolvedValueOnce(sessionDoc)
+            vi.spyOn(SessionSlot, "findById")
+                .mockResolvedValueOnce(slotDoc)
                 .mockReturnValueOnce({
                     populate: vi.fn().mockReturnValue({
                         populate: vi.fn().mockReturnValue({
                             populate: vi.fn().mockReturnValue({
                                 populate: vi.fn().mockResolvedValue({
-                                    _id: sessionId,
+                                    _id: slotId,
                                     guestCoachName: "New Guest",
                                 }),
                             }),
                         }),
                     }),
                 });
-            vi.spyOn(Class, "findOne").mockResolvedValue({
-                _id: classId,
+            vi.spyOn(Session, "findOne").mockResolvedValue({
+                _id: sessionId,
                 isActive: true,
                 defaultDurationMinutes: 60,
                 defaultCapacity: 20,
@@ -568,36 +568,36 @@ describe("Gym vs Gym + Classes separation", () => {
             });
 
             const { req, res } = makeReqRes({
-                params: { id: String(sessionId) },
+                params: { id: String(slotId) },
                 body: {
-                    classId: String(classId),
+                    sessionId: String(sessionId),
                     locationId: String(locationId),
                     coachIds: [],
                     guestCoachName: "New Guest",
-                    sessionDate: "2026-11-28",
+                    slotDate: "2026-11-28",
                     startTimeLocal: "19:00",
                     durationMinutes: 45,
                     capacity: 18,
                 },
             });
-            await updateSession(req, res);
+            await updateSlot(req, res);
 
-            expect(sessionDoc.save).toHaveBeenCalled();
-            expect(sessionDoc.guestCoachName).toBe("New Guest");
-            expect(sessionDoc.capacity).toBe(18);
-            expect(sessionDoc.seriesLocked).toBe(true);
+            expect(slotDoc.save).toHaveBeenCalled();
+            expect(slotDoc.guestCoachName).toBe("New Guest");
+            expect(slotDoc.capacity).toBe(18);
+            expect(slotDoc.seriesLocked).toBe(true);
             expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
-                message: "Session updated",
+                message: "Slot updated",
             }));
         });
 
-        it("creates a one-off session on a chosen date", async () => {
-            const classId = new mongoose.Types.ObjectId();
-            const locationId = new mongoose.Types.ObjectId();
+        it("creates a one-off slot on a chosen date", async () => {
             const sessionId = new mongoose.Types.ObjectId();
+            const locationId = new mongoose.Types.ObjectId();
+            const slotId = new mongoose.Types.ObjectId();
 
-            vi.spyOn(Class, "findOne").mockResolvedValue({
-                _id: classId,
+            vi.spyOn(Session, "findOne").mockResolvedValue({
+                _id: sessionId,
                 name: "Yoga",
                 defaultDurationMinutes: 60,
                 defaultCapacity: 20,
@@ -608,18 +608,18 @@ describe("Gym vs Gym + Classes separation", () => {
                     lean: vi.fn().mockResolvedValue({ _id: locationId }),
                 }),
             });
-            const createSpy = vi.spyOn(ClassSession, "create").mockResolvedValue({
-                _id: sessionId,
+            const createSpy = vi.spyOn(SessionSlot, "create").mockResolvedValue({
+                _id: slotId,
                 seriesId: null,
-                classId,
+                sessionId,
                 locationId,
                 seriesLocked: true,
             });
-            vi.spyOn(ClassSession, "findById").mockReturnValue({
+            vi.spyOn(SessionSlot, "findById").mockReturnValue({
                 populate: vi.fn().mockReturnValue({
                     populate: vi.fn().mockReturnValue({
                         populate: vi.fn().mockResolvedValue({
-                            _id: sessionId,
+                            _id: slotId,
                             seriesId: null,
                             guestCoachName: "Alex Guest",
                         }),
@@ -629,38 +629,38 @@ describe("Gym vs Gym + Classes separation", () => {
 
             const { req, res } = makeReqRes({
                 body: {
-                    classId: String(classId),
+                    sessionId: String(sessionId),
                     locationId: String(locationId),
                     coachIds: [],
                     guestCoachName: "Alex Guest",
-                    sessionDate: "2026-11-27",
+                    slotDate: "2026-11-27",
                     startTimeLocal: "18:00",
                     durationMinutes: 60,
                     capacity: 20,
                 },
             });
-            await createSession(req, res);
+            await createSlot(req, res);
 
             expect(res.status).toHaveBeenCalledWith(201);
             expect(createSpy).toHaveBeenCalledWith(expect.objectContaining({
                 seriesId: null,
                 seriesLocked: true,
                 guestCoachName: "Alex Guest",
-                classId: String(classId),
+                sessionId: String(sessionId),
                 locationId: String(locationId),
             }));
             expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
-                message: "Session created",
+                message: "Slot created",
             }));
         });
 
         it("creates a series with only a guest coach name", async () => {
-            const classId = new mongoose.Types.ObjectId();
+            const sessionId = new mongoose.Types.ObjectId();
             const locationId = new mongoose.Types.ObjectId();
             const seriesId = new mongoose.Types.ObjectId();
 
-            vi.spyOn(Class, "findOne").mockResolvedValue({
-                _id: classId,
+            vi.spyOn(Session, "findOne").mockResolvedValue({
+                _id: sessionId,
                 name: "Yoga",
                 defaultDurationMinutes: 60,
                 defaultCapacity: 20,
@@ -671,9 +671,9 @@ describe("Gym vs Gym + Classes separation", () => {
                     lean: vi.fn().mockResolvedValue({ _id: locationId }),
                 }),
             });
-            const createSpy = vi.spyOn(ClassSeries, "create").mockResolvedValue({
+            const createSpy = vi.spyOn(SessionSeries, "create").mockResolvedValue({
                 _id: seriesId,
-                classId,
+                sessionId,
                 locationId,
                 coachIds: [],
                 guestCoachName: "Alex Guest",
@@ -685,12 +685,12 @@ describe("Gym vs Gym + Classes separation", () => {
                 effectiveUntil: null,
                 isActive: true,
             });
-            vi.spyOn(ClassSession, "deleteMany").mockResolvedValue({ deletedCount: 0 });
-            vi.spyOn(ClassSession, "findOne").mockReturnValue({
+            vi.spyOn(SessionSlot, "deleteMany").mockResolvedValue({ deletedCount: 0 });
+            vi.spyOn(SessionSlot, "findOne").mockReturnValue({
                 select: vi.fn().mockResolvedValue(null),
             });
-            vi.spyOn(ClassSession, "create").mockResolvedValue({ _id: new mongoose.Types.ObjectId() });
-            vi.spyOn(ClassSeries, "findById").mockReturnValue({
+            vi.spyOn(SessionSlot, "create").mockResolvedValue({ _id: new mongoose.Types.ObjectId() });
+            vi.spyOn(SessionSeries, "findById").mockReturnValue({
                 populate: vi.fn().mockReturnValue({
                     populate: vi.fn().mockReturnValue({
                         populate: vi.fn().mockResolvedValue({
@@ -704,7 +704,7 @@ describe("Gym vs Gym + Classes separation", () => {
 
             const { req, res } = makeReqRes({
                 body: {
-                    classId: String(classId),
+                    sessionId: String(sessionId),
                     locationId: String(locationId),
                     coachIds: [],
                     guestCoachName: "Alex Guest",
@@ -723,10 +723,10 @@ describe("Gym vs Gym + Classes separation", () => {
         });
 
         it("rejects a series with neither coaches nor guest coach name", async () => {
-            const classId = new mongoose.Types.ObjectId();
+            const sessionId = new mongoose.Types.ObjectId();
             const locationId = new mongoose.Types.ObjectId();
-            vi.spyOn(Class, "findOne").mockResolvedValue({
-                _id: classId,
+            vi.spyOn(Session, "findOne").mockResolvedValue({
+                _id: sessionId,
                 defaultDurationMinutes: 60,
                 defaultCapacity: 20,
                 isActive: true,
@@ -736,11 +736,11 @@ describe("Gym vs Gym + Classes separation", () => {
                     lean: vi.fn().mockResolvedValue({ _id: locationId }),
                 }),
             });
-            const createSpy = vi.spyOn(ClassSeries, "create");
+            const createSpy = vi.spyOn(SessionSeries, "create");
 
             const { req, res } = makeReqRes({
                 body: {
-                    classId: String(classId),
+                    sessionId: String(sessionId),
                     locationId: String(locationId),
                     coachIds: [],
                     guestCoachName: "  ",
@@ -757,14 +757,14 @@ describe("Gym vs Gym + Classes separation", () => {
             expect(createSpy).not.toHaveBeenCalled();
         });
 
-        it("copies guestCoachName onto materialized sessions", async () => {
+        it("copies guestCoachName onto materialized slots", async () => {
             const seriesId = new mongoose.Types.ObjectId();
-            const classId = new mongoose.Types.ObjectId();
+            const sessionId = new mongoose.Types.ObjectId();
             const locationId = new mongoose.Types.ObjectId();
             const series = {
                 _id: seriesId,
                 isActive: true,
-                classId,
+                sessionId,
                 locationId,
                 coachIds: [],
                 guestCoachName: "Sam Guest",
@@ -776,10 +776,10 @@ describe("Gym vs Gym + Classes separation", () => {
                 effectiveUntil: null,
             };
 
-            vi.spyOn(ClassSession, "findOne").mockReturnValue({
+            vi.spyOn(SessionSlot, "findOne").mockReturnValue({
                 select: vi.fn().mockResolvedValue(null),
             });
-            const createSpy = vi.spyOn(ClassSession, "create").mockResolvedValue({ _id: new mongoose.Types.ObjectId() });
+            const createSpy = vi.spyOn(SessionSlot, "create").mockResolvedValue({ _id: new mongoose.Types.ObjectId() });
 
             await materializeSeries(series, {
                 fromKey: "2026-11-03",
@@ -793,7 +793,7 @@ describe("Gym vs Gym + Classes separation", () => {
                 coachIds: [],
                 guestCoachName: "Sam Guest",
                 seriesId,
-                classId,
+                sessionId,
                 locationId,
             }));
         });

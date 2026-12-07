@@ -8,7 +8,7 @@ import {
   Spinner, Modal, ConfirmDialog, Table, EmptyState, Input, Textarea, Select, Pagination,
 } from '../../components/ui';
 import {
-  getClasses, createClass, updateClass, deleteClass, listLocations, getClassCategories,
+  getSessions, createSession, updateSession, deleteSession, listLocations, getSessionCategories,
 } from '../../api/endpoints';
 import { useTenant } from '../../context/TenantContext';
 import { Navigate } from 'react-router-dom';
@@ -29,7 +29,7 @@ const EMPTY_FORM = {
   dropInPrice: '',
 };
 
-function validateClassForm(form, t) {
+function validateSessionForm(form, t) {
   const e = {};
   if (!form.name?.trim()) e.name = t('Name is required');
   else if (form.name.trim().length > 120) e.name = t('Name must not exceed 120 characters');
@@ -42,7 +42,7 @@ function validateClassForm(form, t) {
   return e;
 }
 
-function classToForm(cls) {
+function sessionToForm(cls) {
   return {
     name: cls.name || '',
     description: cls.description || '',
@@ -56,7 +56,7 @@ function classToForm(cls) {
   };
 }
 
-function classFormToPayload(form) {
+function sessionFormToPayload(form) {
   const locationScope = form.locationScope === 'branches' ? 'branches' : 'all';
   return {
     name: form.name.trim(),
@@ -71,7 +71,7 @@ function classFormToPayload(form) {
   };
 }
 
-function ClassForm({ form, onChange, errors, locations, categories, currency }) {
+function SessionForm({ form, onChange, errors, locations, categories, currency }) {
   const { t } = useI18n();
   const set = (k, v) => onChange({ ...form, [k]: v });
   const err = (key) => errors?.[key];
@@ -90,7 +90,7 @@ function ClassForm({ form, onChange, errors, locations, categories, currency }) 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <Input
-        label={t('Class name *')}
+        label={t('Session name *')}
         value={form.name}
         error={err('name')}
         onChange={(e) => set('name', e.target.value)}
@@ -108,7 +108,7 @@ function ClassForm({ form, onChange, errors, locations, categories, currency }) 
         label={t('Category')}
         value={form.categoryId || ''}
         onChange={(e) => set('categoryId', e.target.value)}
-        hint={t('Packages that open this category cover this class')}
+        hint={t('Packages that open this category cover this session')}
       >
         <option value="">{t('Uncategorized')}</option>
         {(categories || []).map((cat) => (
@@ -137,7 +137,7 @@ function ClassForm({ form, onChange, errors, locations, categories, currency }) 
           checked={form.allowDropIn !== false}
           onChange={(e) => set('allowDropIn', e.target.checked)}
         />
-        {t('Allow drop-in for this class')}
+        {t('Allow drop-in for this session')}
       </label>
       <Input
         label={t('Drop-in price override ({currency})', { currency })}
@@ -194,12 +194,12 @@ function ClassForm({ form, onChange, errors, locations, categories, currency }) 
   );
 }
 
-export default function ManageClasses() {
+export default function ManageSessions() {
   const { t } = useI18n();
-  const { isGymClassesMode, currency } = useTenant();
-  usePageTitle(t('Classes'));
+  const { isGymSessionsMode, currency } = useTenant();
+  usePageTitle(t('Sessions'));
 
-  const [classes, setClasses] = useState([]);
+  const [sessions, setSessions] = useState([]);
   const [locations, setLocations] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -223,11 +223,11 @@ export default function ManageClasses() {
     const pageNum = override.page ?? page;
     setLoading(true);
     try {
-      const res = await getClasses({ page: pageNum, limit: PAGE_SIZE });
-      setClasses(res.data.classes ?? []);
+      const res = await getSessions({ page: pageNum, limit: PAGE_SIZE });
+      setSessions(res.data.sessions ?? []);
       setPagination(res.data.pagination ?? { page: 1, totalPages: 1, total: 0, limit: PAGE_SIZE });
     } catch {
-      toast.error(t('Failed to load classes'));
+      toast.error(t('Failed to load sessions'));
     } finally {
       setLoading(false);
     }
@@ -239,28 +239,28 @@ export default function ManageClasses() {
     listLocations()
       .then((res) => setLocations(res.data?.locations || []))
       .catch(() => setLocations([]));
-    getClassCategories({ limit: 200 })
+    getSessionCategories({ limit: 200 })
       .then((res) => setCategories(res.data?.categories || []))
       .catch(() => setCategories([]));
   }, []);
 
-  if (!isGymClassesMode) {
+  if (!isGymSessionsMode) {
     return <Navigate to="/management" replace />;
   }
 
   const handleCreate = async () => {
-    const errs = validateClassForm(createForm, t);
+    const errs = validateSessionForm(createForm, t);
     if (Object.keys(errs).length) { setCreateErrors(errs); return; }
     setCreating(true);
     try {
-      await createClass(classFormToPayload(createForm));
-      toast.success(t('Class created'));
+      await createSession(sessionFormToPayload(createForm));
+      toast.success(t('Session created'));
       setShowCreate(false);
       setCreateForm(EMPTY_FORM);
       setCreateErrors({});
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || t('Failed to create class'));
+      toast.error(err.response?.data?.message || t('Failed to create session'));
     } finally {
       setCreating(false);
     }
@@ -268,21 +268,21 @@ export default function ManageClasses() {
 
   const openEdit = (cls) => {
     setEditTarget(cls);
-    setEditForm(classToForm(cls));
+    setEditForm(sessionToForm(cls));
     setEditErrors({});
   };
 
   const handleEdit = async () => {
-    const errs = validateClassForm(editForm, t);
+    const errs = validateSessionForm(editForm, t);
     if (Object.keys(errs).length) { setEditErrors(errs); return; }
     setEditing(true);
     try {
-      await updateClass(editTarget._id, classFormToPayload(editForm));
-      toast.success(t('Class updated'));
+      await updateSession(editTarget._id, sessionFormToPayload(editForm));
+      toast.success(t('Session updated'));
       setEditTarget(null);
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || t('Failed to update class'));
+      toast.error(err.response?.data?.message || t('Failed to update session'));
     } finally {
       setEditing(false);
     }
@@ -291,12 +291,12 @@ export default function ManageClasses() {
   const handleDelete = async () => {
     setDeleting(true);
     try {
-      await deleteClass(deleteTarget._id);
-      toast.success(t('Class deactivated'));
+      await deleteSession(deleteTarget._id);
+      toast.success(t('Session deactivated'));
       setDeleteTarget(null);
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || t('Failed to delete class'));
+      toast.error(err.response?.data?.message || t('Failed to delete session'));
     } finally {
       setDeleting(false);
     }
@@ -305,42 +305,42 @@ export default function ManageClasses() {
   return (
     <Layout>
       <PageHeader
-        walkthrough="classes-header"
-        title={t('Classes')}
+        walkthrough="sessions-header"
+        title={t('Sessions')}
         backTo="/management"
         backLabel={t('Management')}
       >
-        <span data-walkthrough="classes-new">
+        <span data-walkthrough="sessions-new">
           <Btn
             variant="blue"
             size="sm"
             onClick={() => { setCreateForm(EMPTY_FORM); setCreateErrors({}); setShowCreate(true); }}
           >
-            {t('New Class')}
+            {t('New Session')}
           </Btn>
         </span>
       </PageHeader>
 
-      <div className="page-wrap" data-walkthrough="classes-board" style={{ paddingTop: 16, paddingBottom: 32 }}>
+      <div className="page-wrap" data-walkthrough="sessions-board" style={{ paddingTop: 16, paddingBottom: 32 }}>
         <Card noPad>
-          <CardHeader title={t('Class catalog ({count})', { count: pagination.total })} />
+          <CardHeader title={t('Session catalog ({count})', { count: pagination.total })} />
           <Table
             headers={[t('Name'), t('Category'), t('Description'), t('Drop-in'), t('Branches'), '']}
             loading={loading}
             skeletonRows={4}
           >
-            {!loading && classes.length === 0 && (
+            {!loading && sessions.length === 0 && (
               <tr>
                 <td colSpan={6}>
                   <EmptyState
                     icon={CalendarDays}
-                    message={t('No classes yet')}
-                    sub={t('Create classes, then include them on packages')}
+                    message={t('No sessions yet')}
+                    sub={t('Create sessions, then include them on packages')}
                   />
                 </td>
               </tr>
             )}
-            {classes.map((cls) => (
+            {sessions.map((cls) => (
               <tr key={cls._id} style={{ borderBottom: '1px solid var(--border)' }}>
                 <td style={{ padding: '12px 18px', fontWeight: 600, fontSize: 13 }}>{cls.name}</td>
                 <td style={{ padding: '12px 18px', color: 'var(--t2)', fontSize: 12 }}>
@@ -385,18 +385,18 @@ export default function ManageClasses() {
       <Modal
         open={showCreate}
         onClose={() => setShowCreate(false)}
-        title={t('New Class')}
+        title={t('New Session')}
         size="md"
         footer={(
           <>
             <Btn variant="ghost" size="sm" onClick={() => setShowCreate(false)} disabled={creating}>{t('Cancel')}</Btn>
             <Btn variant="blue" size="sm" onClick={handleCreate} disabled={creating}>
-              {creating ? <Spinner size="sm" /> : t('Create Class')}
+              {creating ? <Spinner size="sm" /> : t('Create Session')}
             </Btn>
           </>
         )}
       >
-        <ClassForm form={createForm} onChange={setCreateForm} errors={createErrors} locations={locations} categories={categories} currency={currency} />
+        <SessionForm form={createForm} onChange={setCreateForm} errors={createErrors} locations={locations} categories={categories} currency={currency} />
       </Modal>
 
       <Modal
@@ -413,7 +413,7 @@ export default function ManageClasses() {
           </>
         )}
       >
-        <ClassForm form={editForm} onChange={setEditForm} errors={editErrors} locations={locations} categories={categories} currency={currency} />
+        <SessionForm form={editForm} onChange={setEditForm} errors={editErrors} locations={locations} categories={categories} currency={currency} />
       </Modal>
 
       <ConfirmDialog
@@ -421,7 +421,7 @@ export default function ManageClasses() {
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
         loading={deleting}
-        title={t('Deactivate class?')}
+        title={t('Deactivate session?')}
         message={t('“{name}” will be hidden from new packages. Existing package inclusions are unchanged.', {
           name: deleteTarget?.name || '',
         })}

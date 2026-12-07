@@ -284,7 +284,7 @@ function buildPackagesSection(ctx) {
         const promotions = String(cellAt(rawRow, columnMap, "promotions") || "").trim();
         const description = String(cellAt(rawRow, columnMap, "notes") || "").trim();
         const activityRaw = String(cellAt(rawRow, columnMap, "activityType") || "").trim().toLowerCase();
-        const activityType = activityRaw === "classes" ? "classes" : "gym";
+        const activityType = activityRaw === "sessions" ? "sessions" : "gym";
         const accessRaw = String(cellAt(rawRow, columnMap, "accessType") || "").trim().toLowerCase();
         const accessType = accessRaw === "sessions" || sessions > 0 ? "sessions" : "unlimited";
         const sharedRaw = String(cellAt(rawRow, columnMap, "shared") || "").trim().toLowerCase();
@@ -586,12 +586,12 @@ function buildRetailSalesSection(ctx) {
     };
 }
 
-function buildClassesSection(ctx) {
+function buildSessionsSection(ctx) {
     const { columnMap, dataRows } = ctx;
     const rows = [];
     dataRows.forEach((rawRow, index) => {
         const name = String(
-            cellAt(rawRow, columnMap, "className")
+            cellAt(rawRow, columnMap, "sessionName")
             || cellAt(rawRow, columnMap, "name")
             || ""
         ).trim();
@@ -602,7 +602,7 @@ function buildClassesSection(ctx) {
         const dropInPrice = parseAmountValue(cellAt(rawRow, columnMap, "dropInPrice"));
         if (!name) return;
         const issues = [];
-        if (!name) issues.push("Missing class name");
+        if (!name) issues.push("Missing session name");
         const st = baseRowStatus(issues);
         rows.push({
             line: index + 1,
@@ -614,7 +614,7 @@ function buildClassesSection(ctx) {
             category,
             description,
             dropInPrice,
-            offerKind: "class",
+            offerKind: "session",
         });
     });
     return {
@@ -669,7 +669,7 @@ const BUILDERS = {
     dropins: buildDropinsSection,
     products: buildProductsSection,
     retail_sales: buildRetailSalesSection,
-    classes: buildClassesSection,
+    sessions: buildSessionsSection,
     unknown: buildUnknownSection,
 };
 

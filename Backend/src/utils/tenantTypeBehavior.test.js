@@ -1,28 +1,28 @@
 const {
     resolveTenantBehavior,
     allowsOpenGymDropIns,
-    allowsClassDropIns,
-    allowsClassesAndSchedule,
-    isGymClassesMode,
+    allowsSessionDropIns,
+    allowsSessionsAndSchedule,
+    isGymSessionsMode,
     legacyGymModeFromBehavior,
 } = require("./tenantTypeBehavior");
 
 describe("tenantTypeBehavior", () => {
-    test("gym type enables classes and both drop-in kinds", () => {
+    test("gym type enables sessions and both drop-in kinds", () => {
         const tenant = {
             tenantTypeId: {
                 key: "gym",
                 behavior: {
                     openGymDropIns: true,
-                    classDropIns: true,
-                    classesAndSchedule: true,
+                    sessionDropIns: true,
+                    sessionsAndSchedule: true,
                 },
             },
         };
         expect(allowsOpenGymDropIns(tenant)).toBe(true);
-        expect(allowsClassDropIns(tenant)).toBe(true);
-        expect(allowsClassesAndSchedule(tenant)).toBe(true);
-        expect(legacyGymModeFromBehavior(tenant.tenantTypeId.behavior)).toBe("gym_classes");
+        expect(allowsSessionDropIns(tenant)).toBe(true);
+        expect(allowsSessionsAndSchedule(tenant)).toBe(true);
+        expect(legacyGymModeFromBehavior(tenant.tenantTypeId.behavior)).toBe("gym_sessions");
     });
 
     test("academy type allows open-gym only", () => {
@@ -31,28 +31,28 @@ describe("tenantTypeBehavior", () => {
                 key: "academy",
                 behavior: {
                     openGymDropIns: true,
-                    classDropIns: false,
-                    classesAndSchedule: false,
+                    sessionDropIns: false,
+                    sessionsAndSchedule: false,
                 },
             },
         };
         expect(allowsOpenGymDropIns(tenant)).toBe(true);
-        expect(allowsClassDropIns(tenant)).toBe(false);
-        expect(allowsClassesAndSchedule(tenant)).toBe(false);
+        expect(allowsSessionDropIns(tenant)).toBe(false);
+        expect(allowsSessionsAndSchedule(tenant)).toBe(false);
         expect(legacyGymModeFromBehavior(tenant.tenantTypeId.behavior)).toBe("gym");
     });
 
-    test("legacy gym_classes gymMode still maps via isGymClassesMode", () => {
-        expect(isGymClassesMode({ settings: { gymMode: "gym_classes" } })).toBe(true);
-        expect(isGymClassesMode({ settings: { gymMode: "gym" } })).toBe(false);
+    test("legacy gym_sessions gymMode still maps via isGymSessionsMode", () => {
+        expect(isGymSessionsMode({ settings: { gymMode: "gym_sessions" } })).toBe(true);
+        expect(isGymSessionsMode({ settings: { gymMode: "gym" } })).toBe(false);
     });
 
     test("legacy floor-only gymMode yields open-gym behavior", () => {
         const behavior = resolveTenantBehavior({ settings: { gymMode: "gym" } });
         expect(behavior).toEqual({
             openGymDropIns: true,
-            classDropIns: false,
-            classesAndSchedule: false,
+            sessionDropIns: false,
+            sessionsAndSchedule: false,
         });
     });
 });

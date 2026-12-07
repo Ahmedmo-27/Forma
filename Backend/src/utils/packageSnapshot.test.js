@@ -34,10 +34,10 @@ describe("packageSnapshot", () => {
             sharedMemberCount: 2,
             free_pt_sessions: 1,
             includesOpenGym: true,
-            opensAllClasses: false,
-            opensClassIds: [],
+            opensAllSessions: false,
+            opensSessionIds: [],
             opensCategoryIds: [],
-            classCredits: 0,
+            sessionCredits: 0,
             locationScope: "all",
             eligibleLocationIds: [],
             promotions: [],
@@ -64,38 +64,38 @@ describe("packageSnapshot", () => {
         ]);
     });
 
-    it("freezes Gym + Classes inclusions including all-access", () => {
+    it("freezes Gym + Sessions inclusions including all-access", () => {
         const snap = buildPackageSnapshot({
             ...catalogPkg,
             includesOpenGym: true,
-            opensAllClasses: true,
-            opensClassIds: ["ignored"],
+            opensAllSessions: true,
+            opensSessionIds: ["ignored"],
             opensCategoryIds: ["ignored"],
-            classCredits: 8,
+            sessionCredits: 8,
         });
         expect(snap).toMatchObject({
             includesOpenGym: true,
-            opensAllClasses: true,
-            opensClassIds: [],
+            opensAllSessions: true,
+            opensSessionIds: [],
             opensCategoryIds: [],
-            classCredits: 10000,
+            sessionCredits: 10000,
         });
     });
 
-    it("freezes category and class openings with credits", () => {
+    it("freezes category and session openings with credits", () => {
         const snap = buildPackageSnapshot({
             ...catalogPkg,
             includesOpenGym: false,
-            opensClassIds: ["c1"],
+            opensSessionIds: ["c1"],
             opensCategoryIds: ["cat1"],
-            classCredits: 12,
+            sessionCredits: 12,
         });
         expect(snap).toMatchObject({
             includesOpenGym: false,
-            opensAllClasses: false,
-            opensClassIds: ["c1"],
+            opensAllSessions: false,
+            opensSessionIds: ["c1"],
             opensCategoryIds: ["cat1"],
-            classCredits: 12,
+            sessionCredits: 12,
         });
     });
 

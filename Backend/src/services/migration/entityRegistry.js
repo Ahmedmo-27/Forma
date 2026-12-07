@@ -12,14 +12,14 @@ const ENTITY_TYPES = [
     "dropins",
     "products",
     "retail_sales",
-    "classes",
+    "sessions",
     "unknown",
 ];
 
 const COMMIT_ORDER = [
     "locations",
     "packages",
-    "classes",
+    "sessions",
     "staff",
     "products",
     "members",
@@ -40,7 +40,7 @@ const ENTITY_ROLE_WEIGHTS = {
     dropins: { amount: 2, date: 1.5, branch: 1.5, name: 0.5, offer: 1 },
     products: { productName: 2.5, amount: 1.5, sku: 2, stock: 1, category: 1 },
     retail_sales: { receipt: 3, amount: 2, date: 1.5, paymentMethod: 1, items: 1.5 },
-    classes: { className: 2.5, duration: 1.5, capacity: 1.5, category: 1 },
+    sessions: { sessionName: 2.5, duration: 1.5, capacity: 1.5, category: 1 },
 };
 
 const SHEET_NAME_CUES = {
@@ -53,7 +53,7 @@ const SHEET_NAME_CUES = {
     dropins: [/drop[\s-]?in/i, /walk[\s-]?in/i],
     products: [/product/i, /inventory/i, /stock/i, /منتج/i],
     retail_sales: [/retail/i, /pos/i, /receipt/i, /فاتورة/i],
-    classes: [/class/i, /schedule/i, /حصة/i, /كلاس/i],
+    sessions: [/^s*sessions?s*$/i, /class/i, /schedule/i, /حصة/i, /كلاس/i],
 };
 
 const ENTITY_THRESHOLD = 0.35;

@@ -122,50 +122,50 @@ describe('tutorial guide plan gating', () => {
   });
 });
 
-const CLASS_GUIDE_IDS = [
-  'manage-classes',
-  'class-categories',
-  'class-schedule',
+const SESSION_GUIDE_IDS = [
+  'manage-sessions',
+  'session-categories',
+  'session-schedule',
   'drop-in-pricing',
   'drop-ins',
 ];
 
-describe('tutorial gym_classes mode gating', () => {
-  it('hides class guides when the gym is floor-only even with all plan features', () => {
+describe('tutorial gym_sessions mode gating', () => {
+  it('hides session guides when the gym is floor-only even with all plan features', () => {
     const user = { role: 'Owner', access: EXPECTED_KEYS.Owner };
     const ids = scenarioIds(sectionsForUser(user, () => true, false));
-    for (const id of CLASS_GUIDE_IDS) {
+    for (const id of SESSION_GUIDE_IDS) {
       expect(ids.includes(id), id).toBe(false);
     }
     expect(ids).toEqual(expect.arrayContaining(['packages', 'check-in']));
   });
 
-  it('shows class guides when gym_classes mode is on for allowed roles', () => {
+  it('shows session guides when gym_sessions mode is on for allowed roles', () => {
     const user = { role: 'Owner', access: EXPECTED_KEYS.Owner };
     const ids = scenarioIds(sectionsForUser(user, () => true, true));
-    expect(ids).toEqual(expect.arrayContaining(CLASS_GUIDE_IDS));
+    expect(ids).toEqual(expect.arrayContaining(SESSION_GUIDE_IDS));
   });
 
-  it('shows drop-ins for Receptionist under gym_classes but not manage-classes', () => {
+  it('shows drop-ins for Receptionist under gym_sessions but not manage-sessions', () => {
     const user = { role: 'Receptionist', access: EXPECTED_KEYS.Receptionist };
     const ids = scenarioIds(sectionsForUser(user, () => true, true));
     expect(ids).toContain('drop-ins');
-    expect(ids.includes('manage-classes')).toBe(false);
+    expect(ids.includes('manage-sessions')).toBe(false);
   });
 
-  it('keeps packages and check-in for gym-only but omits class-only steps', () => {
+  it('keeps packages and check-in for gym-only but omits session-only steps', () => {
     const user = { role: 'Owner', access: EXPECTED_KEYS.Owner };
     const packages = findTutorialScenario('packages');
     const checkIn = findTutorialScenario('check-in');
     const packageSteps = visibleSteps(packages, user, () => true, false).map((s) => s.title);
     const checkInSteps = visibleSteps(checkIn, user, () => true, false).map((s) => s.title);
-    expect(packageSteps).not.toContain('Open gym and classes');
-    expect(checkInSteps).not.toContain('Classes and drop-ins');
+    expect(packageSteps).not.toContain('Open gym and sessions');
+    expect(checkInSteps).not.toContain('Sessions and drop-ins');
 
     const packageStepsOn = visibleSteps(packages, user, () => true, true).map((s) => s.title);
     const checkInStepsOn = visibleSteps(checkIn, user, () => true, true).map((s) => s.title);
-    expect(packageStepsOn).toContain('Open gym and classes');
-    expect(checkInStepsOn).toContain('Classes and drop-ins');
+    expect(packageStepsOn).toContain('Open gym and sessions');
+    expect(checkInStepsOn).toContain('Sessions and drop-ins');
   });
 });
 

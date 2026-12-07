@@ -10,7 +10,7 @@ import {
   PageHeader, Card, CardHeader, Btn, Spinner, Input, Select, Table, EmptyState,
 } from '../../components/ui';
 import {
-  getDropInPricing, recordOpenGymDropIn, recordClassDropIn, listDropIns,
+  getDropInPricing, recordOpenGymDropIn, recordSessionDropIn, listDropIns,
   getSchedule, searchMembersQuick, listLocations,
 } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
@@ -25,7 +25,7 @@ const EMPTY_GUEST = { guestName: '', guestPhone: '', paymentMethod: 'cash', note
 export default function DropIns() {
   const { t } = useI18n();
   const { user } = useAuth();
-  const { isGymClassesMode, currency } = useTenant();
+  const { isGymSessionsMode, currency } = useTenant();
   const { selectedLocationId, selectedLocation } = useLocationScope();
   usePageTitle(t('Drop-ins'));
   const showManagementBack = hasAccess(user, 'management');
@@ -35,13 +35,13 @@ export default function DropIns() {
   const [tab, setTab] = useState('open_gym');
   const [pricing, setPricing] = useState(null);
   const [locations, setLocations] = useState([]);
-  const [sessions, setSessions] = useState([]);
+  const [slots, setSlots] = useState([]);
   const [recent, setRecent] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
   const [branchId, setBranchId] = useState('');
-  const [sessionId, setSessionId] = useState('');
+  const [slotId, setSlotId] = useState('');
   const [mode, setMode] = useState('guest'); // guest | member
   const [guestForm, setGuestForm] = useState(EMPTY_GUEST);
   const [memberQuery, setMemberQuery] = useState('');
@@ -63,7 +63,7 @@ export default function DropIns() {
       ]);
       setPricing(priceRes.data || null);
       setLocations(locRes.data?.locations || []);
-      setSessions((schedRes.data?.sessions || []).filter((s) => s.status !== 'cancelled'));
+      setSlots((schedRes.data?.slots || []).filter((s) => s.status !== 'cancelled'));
       setRecent(listRes.data?.dropIns || []);
     } catch {
       toast.error(t('Failed to load drop-ins'));
@@ -107,24 +107,24 @@ export default function DropIns() {
     };
   }, [pricing, branchId]);
 
-  const selectedSession = useMemo(
-    () => sessions.find((s) => String(s._id) === String(sessionId)) || null,
-    [sessions, sessionId],
+  const selectedSlot = useMemo(
+    () => slots.find((s) => String(s._id) === String(slotId)) || null,
+    [slots, slotId],
   );
 
-  const classResolved = useMemo(() => {
-    if (!pricing || !selectedSession) return null;
-    const classId = selectedSession.classId?._id || selectedSession.classId;
-    const row = (pricing.classes || []).find((r) => String(r.classId) === String(classId));
+  const sessionResolved = useMemo(() => {
+    if (!pricing || !selectedSlot) return null;
+    const sessionId = selectedSlot.sessionId?._id || selectedSlot.sessionId;
+    const row = (pricing.sessions || []).find((r) => String(r.sessionId) === String(sessionId));
     if (row) return row;
     return {
-      resolvedPrice: pricing.defaults?.defaultClassDropInPrice || 0,
+      resolvedPrice: pricing.defaults?.defaultSessionDropInPrice || 0,
       source: 'default',
       allowDropIn: true,
     };
-  }, [pricing, selectedSession]);
+  }, [pricing, selectedSlot]);
 
-  if (!isGymClassesMode) return <Navigate to="/management" replace />;
+  if (!isGymSessionsMode) return <Navigate to="/management" replace />;
 
   const resetPerson = () => {
     setGuestForm(EMPTY_GUEST);
@@ -185,13 +185,13 @@ export default function DropIns() {
     }
   };
 
-  const submitClass = async () => {
-    if (!sessionId) {
-      toast.error(t('Select a class session'));
+  const submitSession = async () => {
+    if (!slotId) {
+      toast.error(t('Select a session slot'));
       return;
     }
-    if (classResolved?.allowDropIn === false) {
-      toast.error(t('Drop-in is disabled for this class'));
+    if (sessionResolved?.allowDropIn === false) {
+      toast.error(t('Drop-in is disabled for this session'));
       return;
     }
     if (mode === 'guest' && !member && !guestForm.guestName.trim()) {
@@ -209,7 +209,7 @@ export default function DropIns() {
     setBusy(true);
     try {
       const payload = {
-        sessionId,
+        slotId,
         paymentMethod: guestForm.paymentMethod,
         note: guestForm.note,
       };
@@ -220,8 +220,8 @@ export default function DropIns() {
         payload.guestPhone = guestForm.guestPhone.trim();
       }
 
-      const res = await recordClassDropIn(payload);
-      toast.success(t('Class drop-in recorded'));
+      const res = await recordSessionDropIn(payload);
+      toast.success(t('Session drop-in recorded'));
       announceGuest(res.data);
       resetPerson();
       load();
@@ -234,7 +234,7 @@ export default function DropIns() {
 
   const listPrice = tab === 'open_gym'
     ? (openGymResolved?.resolvedPrice ?? 0)
-    : (classResolved?.resolvedPrice ?? 0);
+    : (sessionResolved?.resolvedPrice ?? 0);
 
   return (
     <Layout>
@@ -249,16 +249,16 @@ export default function DropIns() {
           <Btn variant={tab === 'open_gym' ? 'blue' : 'outline'} size="sm" onClick={() => setTab('open_gym')}>
             {t('Open gym / day-use')}
           </Btn>
-          <Btn variant={tab === 'class' ? 'blue' : 'outline'} size="sm" onClick={() => setTab('class')}>
-            {t('Class drop-in')}
+          <Btn variant={tab === 'session' ? 'blue' : 'outline'} size="sm" onClick={() => setTab('session')}>
+            {t('Session drop-in')}
           </Btn>
         </div>
 
         <div data-walkthrough="dropins-form">
         <Card>
           <CardHeader
-            title={tab === 'open_gym' ? t('Record open gym drop-in') : t('Record class drop-in')}
-            sub={t('Guest or member. Price uses class/branch override or the gym default.')}
+            title={tab === 'open_gym' ? t('Record open gym drop-in') : t('Record session drop-in')}
+            sub={t('Guest or member. Price uses session/branch override or the gym default.')}
           />
           {loading ? (
             <div style={{ padding: 20 }}><Spinner /></div>
@@ -270,11 +270,11 @@ export default function DropIns() {
                   {locations.map((l) => <option key={l._id} value={l._id}>{l.name}</option>)}
                 </Select>
               ) : (
-                <Select label={t('Session *')} value={sessionId} onChange={(e) => setSessionId(e.target.value)}>
-                  <option value="">{t('Select today / tomorrow session')}</option>
-                  {sessions.map((s) => (
+                <Select label={t('Slot *')} value={slotId} onChange={(e) => setSlotId(e.target.value)}>
+                  <option value="">{t('Select today / tomorrow slot')}</option>
+                  {slots.map((s) => (
                     <option key={s._id} value={s._id}>
-                      {format(new Date(s.startAt), 'EEE HH:mm')} · {s.classId?.name || t('Class')} · {s.locationId?.name || ''}
+                      {format(new Date(s.startAt), 'EEE HH:mm')} · {s.sessionId?.name || t('Session')} · {s.locationId?.name || ''}
                     </option>
                   ))}
                 </Select>
@@ -286,7 +286,7 @@ export default function DropIns() {
               }}>
                 {t('Price')}: {listPrice} {currency}
                 <span style={{ color: 'var(--t4)', fontWeight: 500, marginInlineStart: 8 }}>
-                  ({t(tab === 'open_gym' ? (openGymResolved?.source || 'default') : (classResolved?.source || 'default'))})
+                  ({t(tab === 'open_gym' ? (openGymResolved?.source || 'default') : (sessionResolved?.source || 'default'))})
                 </span>
               </div>
 
@@ -420,8 +420,8 @@ export default function DropIns() {
                 <Btn
                   variant="blue"
                   size="sm"
-                  disabled={busy || (tab === 'class' && classResolved?.allowDropIn === false)}
-                  onClick={tab === 'open_gym' ? submitOpenGym : submitClass}
+                  disabled={busy || (tab === 'session' && sessionResolved?.allowDropIn === false)}
+                  onClick={tab === 'open_gym' ? submitOpenGym : submitSession}
                 >
                   {busy ? <Spinner size="sm" /> : t('Record drop-in')}
                 </Btn>
@@ -434,11 +434,11 @@ export default function DropIns() {
         <div data-walkthrough="dropins-board">
         <Card noPad>
           <CardHeader title={t('Recent drop-ins')} />
-          <Table headers={[t('When'), t('Type'), t('Person'), t('Branch / Class'), t('Amount'), t('Pay')]} loading={loading} skeletonRows={4}>
+          <Table headers={[t('When'), t('Type'), t('Person'), t('Branch / Session'), t('Amount'), t('Pay')]} loading={loading} skeletonRows={4}>
             {!loading && recent.length === 0 && (
               <tr>
                 <td colSpan={6}>
-                  <EmptyState icon={Ticket} message={t('No drop-ins yet')} sub={t('Record an open gym or class drop-in above')} />
+                  <EmptyState icon={Ticket} message={t('No drop-ins yet')} sub={t('Record an open gym or session drop-in above')} />
                 </td>
               </tr>
             )}
@@ -448,7 +448,7 @@ export default function DropIns() {
                   {row.createdAt ? format(new Date(row.createdAt), 'd MMM HH:mm') : '—'}
                 </td>
                 <td style={{ padding: '10px 14px', fontSize: 12 }}>
-                  {row.kind === 'class' ? t('Class') : t('Open gym')}
+                  {row.kind === 'session' ? t('Session') : t('Open gym')}
                 </td>
                 <td style={{ padding: '10px 14px', fontWeight: 600, fontSize: 13 }}>
                   {row.memberId ? (
@@ -458,8 +458,8 @@ export default function DropIns() {
                   ) : (row.memberName || row.guestName || '—')}
                 </td>
                 <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t3)' }}>
-                  {row.kind === 'class'
-                    ? (row.classId?.name || '—')
+                  {row.kind === 'session'
+                    ? (row.sessionId?.name || '—')
                     : (row.locationId?.name || '—')}
                 </td>
                 <td style={{ padding: '10px 14px', fontSize: 13 }}>{row.amount} {currency}</td>

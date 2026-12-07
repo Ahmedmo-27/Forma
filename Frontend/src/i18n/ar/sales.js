@@ -107,7 +107,7 @@ const AR = {
   'All branches': 'كل الفروع',
   'Selected branches': 'فروع محددة',
   'gym': 'جيم',
-  'classes': 'حصص',
+  'sessions': 'حصص',
   'crossfit': 'كروس فيت',
   'box': 'ملاكمة',
   'mma': 'فنون قتالية مختلطة',

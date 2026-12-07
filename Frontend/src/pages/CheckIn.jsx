@@ -12,7 +12,7 @@ import { checkInByBarcode, checkInMember, getMemberProfile, getTodayCheckIns, se
 import { subscribeLiveEvents } from '../api/live';
 import QrCheckInCamera from '../components/QrCheckInCamera';
 import CheckInTypeModal from '../components/CheckInTypeModal';
-import ClassPickerModal from '../components/ClassPickerModal';
+import SessionPickerModal from '../components/SessionPickerModal';
 import MemberDetailColumnsModal from '../components/MemberDetailColumnsModal';
 import MemberVisitsTable from '../components/MemberVisitsTable';
 import { isCheckInTypeRequired } from '../lib/checkInType';
@@ -102,7 +102,7 @@ const PAGE_SIZE_OPTIONS = [10, 20, 50];
 export default function CheckIn() {
   const { t } = useI18n();
   const { user } = useAuth();
-  const { isGymClassesMode } = useTenant();
+  const { isGymSessionsMode } = useTenant();
   const { fmtDate: formatDateIn, fmtTime: formatTimeIn } = useFormat();
   const fmtDate = (d) => (d ? formatDateIn(d, { timeZone: 'Africa/Cairo', day: '2-digit', month: 'short', year: 'numeric' }) : '—');
   const fmtTime = (d) => (d ? formatTimeIn(d, { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit', hour12: true }, 'en-US') : '—');
@@ -139,7 +139,7 @@ export default function CheckIn() {
   const [lastScannedResult, setLastScannedResult] = useState(null);
   // Set when a member has more than one active choice (packages / PT) and the desk must ask which.
   const [typePrompt, setTypePrompt] = useState(null);
-  const [classPrompt, setClassPrompt] = useState(null);
+  const [sessionPrompt, setSessionPrompt] = useState(null);
   const [deskLocationId, setDeskLocationId] = useState(() => {
     try {
       return localStorage.getItem(CHECKIN_DESK_KEY) || '';
@@ -297,9 +297,12 @@ export default function CheckIn() {
       });
       if (arrived.length) {
         setFreshIds(new Set(arrived));
-        setTimeout(() => setFreshIds(new Set()), 6000);
+        setTimeout(() => setFreshIds((cur) => (cur.size ? new Set() : cur)), 6000);
       }
     }
+    // Live events and the fallback poll refetch the board often. Keep the old
+    // array when nothing changed so the whole page does not re-render.
+    if (prev !== next && JSON.stringify(prev) === JSON.stringify(next)) return;
     historyRef.current = next;
     setHistory(next);
   }, [announce, t]);
@@ -307,11 +310,15 @@ export default function CheckIn() {
   const refreshBoard = useCallback(async ({ notify = false, memberId = null } = {}) => {
     let next = null;
     const prev = historyRef.current;
+    const rangeKey = (current) => `${format(current.from, DATE_KEY)}|${format(current.to || current.from, DATE_KEY)}`;
     try {
       const current = rangeRef.current;
+      const requested = rangeKey(current);
       const from = format(current.from, DATE_KEY);
       const to = format(current.to || current.from, DATE_KEY);
       const r = await getTodayCheckIns({ from, to });
+      // This endpoint can take seconds: drop the answer if the range moved on.
+      if (rangeKey(rangeRef.current) !== requested) return;
       next = r.data.checkIns ?? [];
       applyHistory(next, { notify });
     } catch { /* keep the list already on screen */ }
@@ -334,12 +341,17 @@ export default function CheckIn() {
     } catch { /* the card stays as it was */ }
   }, [applyHistory]);
 
+  const loadSeqRef = useRef(0);
   const loadHistory = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setHistLoad(true);
     try { await refreshBoard({ notify: false }); }
     finally {
-      readyRef.current = true;
-      setHistLoad(false);
+      // Only the latest range load clears the spinner.
+      if (seq === loadSeqRef.current) {
+        readyRef.current = true;
+        setHistLoad(false);
+      }
     }
   }, [refreshBoard, fromKey, toKey]);
 
@@ -430,10 +442,10 @@ export default function CheckIn() {
         setTypePrompt({ source: 'scan', identifier, data: err.response.data });
         return;
       }
-      if (err.response?.data?.code === 'CLASS_ID_REQUIRED') {
-        const classPackages = err.response.data?.classPackages || [];
-        const allowedClassIds = [...new Set(classPackages.flatMap((pkg) => pkg.opensClassIds || []).map(String))];
-        setClassPrompt({ source: 'scan', identifier, allowedClassIds, data: err.response.data });
+      if (err.response?.data?.code === 'SESSION_ID_REQUIRED') {
+        const sessionPackages = err.response.data?.sessionPackages || [];
+        const allowedSessionIds = [...new Set(sessionPackages.flatMap((pkg) => pkg.opensSessionIds || []).map(String))];
+        setSessionPrompt({ source: 'scan', identifier, allowedSessionIds, data: err.response.data });
         return;
       }
       const msg = err.normalized?.message || err.response?.data?.message || t('Check-in failed.');
@@ -565,17 +577,17 @@ export default function CheckIn() {
     const terms = sub?.packageSnapshot ?? sub?.package;
     return terms?.includesOpenGym !== false;
   });
-  const classEligible = Boolean(
+  const sessionEligible = Boolean(
     member && !member.isBlocked && !isGuest
     && coveringSubs.some((sub) => {
       const terms = sub?.packageSnapshot ?? sub?.package;
-      if (terms?.opensAllClasses) return true;
-      const opens = terms?.opensClassIds || [];
+      if (terms?.opensAllSessions) return true;
+      const opens = terms?.opensSessionIds || [];
       const categories = terms?.opensCategoryIds || [];
       if (!opens.length && !categories.length) return false;
-      const limit = Math.max(0, Number(terms.classCredits) || 0);
+      const limit = Math.max(0, Number(terms.sessionCredits) || 0);
       if (!limit) return true;
-      const used = Math.max(0, Number(sub.classCreditsUsed) || 0);
+      const used = Math.max(0, Number(sub.sessionCreditsUsed) || 0);
       return used < limit;
     }),
   );
@@ -584,8 +596,8 @@ export default function CheckIn() {
   const ptExpiry    = member?.PT_sessions_expDate ? new Date(member.PT_sessions_expDate) : null;
   const ptExpired   = Boolean(ptExpiry && ptExpiry < new Date(new Date().setHours(0, 0, 0, 0)));
   const ptEligible  = Boolean(member && !member.isBlocked && member.couch_subscription_status === 'active' && ptLeft > 0 && !ptExpired);
-  // Open gym, class credits, PT — or a mix (desk is asked which).
-  const canCheckIn  = gymEligible || ptEligible || classEligible;
+  // Open gym, session credits, PT — or a mix (desk is asked which).
+  const canCheckIn  = gymEligible || ptEligible || sessionEligible;
   const todayLabel  = formatDateIn(new Date(), { timeZone: 'Africa/Cairo', weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
   const rangeLabel  = viewingToday
     ? todayLabel
@@ -595,7 +607,7 @@ export default function CheckIn() {
   const todayCount  = history.length;
   const activeToday = history.filter(e => String(e.member?.status).toLowerCase() === 'active' && !e.member?.isBlocked).length;
 
-  // `type` is an activity (gym, crossfit, …), 'pt', or 'class' once chosen. Otherwise the server decides or asks.
+  // `type` is an activity (gym, crossfit, …), 'pt', or 'session' once chosen. Otherwise the server decides or asks.
   const handleCheckIn = async (type, extra = {}) => {
     if (!member || !canCheckIn) return;
     if (needsDeskPicker && !checkInPayload().locationId) {
@@ -618,8 +630,8 @@ export default function CheckIn() {
         setTypePrompt({ source: 'manual', data: err.response.data });
         return;
       }
-      if (err.response?.data?.code === 'CLASS_ID_REQUIRED') {
-        setClassPrompt({ source: 'manual', data: err.response.data });
+      if (err.response?.data?.code === 'SESSION_ID_REQUIRED') {
+        setSessionPrompt({ source: 'manual', data: err.response.data });
         return;
       }
       const msg = err.normalized?.message || err.response?.data?.message || t('Check-in failed.');
@@ -631,22 +643,22 @@ export default function CheckIn() {
     const prompt = typePrompt;
     setTypePrompt(null);
     if (!prompt) return;
-    if (type === 'class') {
-      const classPackages = prompt.data?.classPackages || prompt.data?.member?.classPackages || [];
-      const allowedClassIds = [...new Set(classPackages.flatMap((pkg) => pkg.opensClassIds || []).map(String))];
-      setClassPrompt({ ...prompt, allowedClassIds });
+    if (type === 'session') {
+      const sessionPackages = prompt.data?.sessionPackages || prompt.data?.member?.sessionPackages || [];
+      const allowedSessionIds = [...new Set(sessionPackages.flatMap((pkg) => pkg.opensSessionIds || []).map(String))];
+      setSessionPrompt({ ...prompt, allowedSessionIds });
       return;
     }
     if (prompt.source === 'scan') submitScan(prompt.identifier, type);
     else handleCheckIn(type);
   };
 
-  const chooseClass = (classId) => {
-    const prompt = classPrompt;
-    setClassPrompt(null);
+  const chooseSession = (sessionId) => {
+    const prompt = sessionPrompt;
+    setSessionPrompt(null);
     if (!prompt) return;
-    if (prompt.source === 'scan') submitScan(prompt.identifier, 'class', { classId });
-    else handleCheckIn('class', { classId });
+    if (prompt.source === 'scan') submitScan(prompt.identifier, 'session', { sessionId });
+    else handleCheckIn('session', { sessionId });
   };
 
   return (
@@ -684,9 +696,9 @@ export default function CheckIn() {
                     </div>
                   </div>
 
-                  {(isGymClassesMode || needsDeskPicker) && (
+                  {(isGymSessionsMode || needsDeskPicker) && (
                     <div
-                      data-walkthrough="checkin-class-options"
+                      data-walkthrough="checkin-session-options"
                       style={{
                       display: 'flex',
                       flexDirection: 'column',
@@ -727,11 +739,11 @@ export default function CheckIn() {
                         </div>
                       )}
 
-                      {isGymClassesMode && needsDeskPicker && (
+                      {isGymSessionsMode && needsDeskPicker && (
                         <div style={{ height: 1, background: 'var(--border)' }} />
                       )}
 
-                      {isGymClassesMode && (
+                      {isGymSessionsMode && (
                         <Btn
                           variant="outline"
                           size="sm"
@@ -1253,12 +1265,12 @@ export default function CheckIn() {
         onClose={() => setTypePrompt(null)}
       />
 
-      <ClassPickerModal
-        open={Boolean(classPrompt)}
-        allowedClassIds={classPrompt?.allowedClassIds}
+      <SessionPickerModal
+        open={Boolean(sessionPrompt)}
+        allowedSessionIds={sessionPrompt?.allowedSessionIds}
         busy={checking || searching}
-        onChoose={chooseClass}
-        onClose={() => setClassPrompt(null)}
+        onChoose={chooseSession}
+        onClose={() => setSessionPrompt(null)}
       />
 
       {canCustomizeColumns && (

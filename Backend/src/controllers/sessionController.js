@@ -1,10 +1,10 @@
-const Class = require("../models/Class");
-const ClassCategory = require("../models/ClassCategory");
+const Session = require("../models/Session");
+const SessionCategory = require("../models/SessionCategory");
 const Location = require("../models/Location");
 const Tenant = require("../models/Tenant");
 const { parsePagination, buildPagination } = require("../utils/pagination");
 const { publishLive } = require("../utils/liveEvents");
-const { isGymClassesMode } = require("../utils/gymMode");
+const { isGymSessionsMode } = require("../utils/gymMode");
 const {
     normalizeLocationEligibility,
     packageListLocationFilter,
@@ -24,26 +24,26 @@ async function resolveCategoryId(raw) {
     if (raw === undefined) return {};
     const id = String(raw).trim();
     if (!id) return { categoryId: null };
-    const found = await ClassCategory.findOne({ _id: id, isActive: true }).select("_id").lean();
-    if (!found) return { error: "Class category not found" };
+    const found = await SessionCategory.findOne({ _id: id, isActive: true }).select("_id").lean();
+    if (!found) return { error: "Session category not found" };
     return { categoryId: found._id };
 }
 
-async function assertGymClassesTenant(req) {
+async function assertGymSessionsTenant(req) {
     const tenant = await Tenant.findById(req.user.tenantId).select("settings.gymMode").lean();
-    if (!isGymClassesMode(tenant)) {
+    if (!isGymSessionsMode(tenant)) {
         return {
             status: 403,
-            code: "GYM_CLASSES_DISABLED",
-            message: "Classes are only available when this gym is set to Gym + Classes mode",
+            code: "GYM_SESSIONS_DISABLED",
+            message: "Sessions are only available when this gym is set to Gym + Sessions mode",
         };
     }
     return null;
 }
 
-const createClass = async (req, res) => {
+const createSession = async (req, res) => {
     try {
-        const blocked = await assertGymClassesTenant(req);
+        const blocked = await assertGymSessionsTenant(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const {
@@ -71,7 +71,7 @@ const createClass = async (req, res) => {
         const category = await resolveCategoryId(categoryId);
         if (category.error) return res.status(400).json({ message: category.error });
 
-        const cls = await Class.create({
+        const cls = await Session.create({
             name: name.trim(),
             description: description?.trim() || null,
             categoryId: category.categoryId !== undefined ? category.categoryId : null,
@@ -86,15 +86,15 @@ const createClass = async (req, res) => {
             isActive: true,
             createdBy: req.user.id,
         });
-        res.status(201).json({ message: "Class created", class: cls });
+        res.status(201).json({ message: "Session created", session: cls });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
 };
 
-const getAllClasses = async (req, res) => {
+const getAllSessions = async (req, res) => {
     try {
-        const blocked = await assertGymClassesTenant(req);
+        const blocked = await assertGymSessionsTenant(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 100 });
@@ -105,9 +105,9 @@ const getAllClasses = async (req, res) => {
             ...locationFrag,
         };
 
-        const [total, classes] = await Promise.all([
-            Class.countDocuments(filter),
-            Class.find(filter)
+        const [total, sessions] = await Promise.all([
+            Session.countDocuments(filter),
+            Session.find(filter)
                 .populate("eligibleLocationIds", "name locationId")
                 .populate("categoryId", "name")
                 .sort({ name: 1 })
@@ -117,7 +117,7 @@ const getAllClasses = async (req, res) => {
 
         res.status(200).json({
             count: total,
-            classes,
+            sessions,
             pagination: buildPagination(page, limit, total),
         });
     } catch (error) {
@@ -125,7 +125,7 @@ const getAllClasses = async (req, res) => {
     }
 };
 
-const CLASS_UPDATE_FIELDS = [
+const SESSION_UPDATE_FIELDS = [
     "name",
     "description",
     "isActive",
@@ -134,13 +134,13 @@ const CLASS_UPDATE_FIELDS = [
     "allowDropIn",
 ];
 
-const updateClass = async (req, res) => {
+const updateSession = async (req, res) => {
     try {
-        const blocked = await assertGymClassesTenant(req);
+        const blocked = await assertGymSessionsTenant(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const update = {};
-        for (const key of CLASS_UPDATE_FIELDS) {
+        for (const key of SESSION_UPDATE_FIELDS) {
             if (req.body[key] !== undefined) update[key] = req.body[key];
         }
         if (update.name !== undefined) {
@@ -190,42 +190,42 @@ const updateClass = async (req, res) => {
             return res.status(400).json({ message: "No changes to save" });
         }
 
-        const cls = await Class.findByIdAndUpdate(
+        const cls = await Session.findByIdAndUpdate(
             req.params.id,
             { $set: update },
             { returnDocument: "after", runValidators: true }
         )
             .populate("eligibleLocationIds", "name locationId")
             .populate("categoryId", "name");
-        if (!cls) return res.status(404).json({ message: "Class not found" });
+        if (!cls) return res.status(404).json({ message: "Session not found" });
 
         publishLive(req.user.tenantId, {
-            type: "class",
-            message: `Class ${cls.name} was updated`,
-            classId: cls._id,
-            className: cls.name,
+            type: "session",
+            message: `Session ${cls.name} was updated`,
+            sessionId: cls._id,
+            sessionName: cls.name,
         });
-        res.status(200).json({ message: "Class updated", class: cls });
+        res.status(200).json({ message: "Session updated", session: cls });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
 };
 
-const deleteClass = async (req, res) => {
+const deleteSession = async (req, res) => {
     try {
-        const blocked = await assertGymClassesTenant(req);
+        const blocked = await assertGymSessionsTenant(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
-        const cls = await Class.findByIdAndUpdate(
+        const cls = await Session.findByIdAndUpdate(
             req.params.id,
             { isActive: false },
             { new: true }
         );
-        if (!cls) return res.status(404).json({ message: "Class not found" });
-        res.status(200).json({ message: "Class deactivated" });
+        if (!cls) return res.status(404).json({ message: "Session not found" });
+        res.status(200).json({ message: "Session deactivated" });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
 };
 
-module.exports = { createClass, getAllClasses, updateClass, deleteClass };
+module.exports = { createSession, getAllSessions, updateSession, deleteSession };

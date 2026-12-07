@@ -24,17 +24,17 @@ function dropInFindChain(dropIns) {
     return chain;
 }
 
-function classDropIn(soldById, amount, createdAt = new Date("2026-11-02")) {
+function sessionDropIn(soldById, amount, createdAt = new Date("2026-11-02")) {
     return {
         _id: new mongoose.Types.ObjectId(),
-        kind: "class",
+        kind: "session",
         amount,
         listPrice: amount,
         paymentMethod: "cash",
         createdAt,
-        classId: { name: "Yoga" },
+        sessionId: { name: "Yoga" },
         locationId: { name: "Main" },
-        sessionId: null,
+        slotId: null,
         createdBy: { _id: accountant, name: "Desk", role: "Receptionist" },
         soldBy: { _id: soldById, name: "Seller", role: "Sales" },
         memberId: { _id: new mongoose.Types.ObjectId(), name: "Guest", systemId: 9, status: "guest" },
@@ -179,8 +179,8 @@ describe("contracts sales scope", () => {
             select: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue([]) }),
         });
 
-        const ownDropIn = classDropIn(salesA, 150);
-        vi.spyOn(DropIn, "find").mockReturnValue(dropInFindChain([ownDropIn, classDropIn(salesB, 200)]));
+        const ownDropIn = sessionDropIn(salesA, 150);
+        vi.spyOn(DropIn, "find").mockReturnValue(dropInFindChain([ownDropIn, sessionDropIn(salesB, 200)]));
 
         const res = mockRes();
         await getContracts({
@@ -260,7 +260,7 @@ describe("contracts sales scope", () => {
             select: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue([]) }),
         });
 
-        vi.spyOn(DropIn, "find").mockReturnValue(dropInFindChain([classDropIn(salesA, 150), classDropIn(salesB, 200)]));
+        vi.spyOn(DropIn, "find").mockReturnValue(dropInFindChain([sessionDropIn(salesA, 150), sessionDropIn(salesB, 200)]));
 
         const res = mockRes();
         await getContracts({
@@ -283,7 +283,7 @@ describe("contracts sales scope", () => {
         vi.spyOn(ContractSignature, "find").mockReturnValue({
             select: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue([]) }),
         });
-        const dropInFind = vi.spyOn(DropIn, "find").mockReturnValue(dropInFindChain([classDropIn(salesA, 150)]));
+        const dropInFind = vi.spyOn(DropIn, "find").mockReturnValue(dropInFindChain([sessionDropIn(salesA, 150)]));
         vi.spyOn(Member, "find").mockReturnValue(memberFindChain([]));
 
         const onlyDropIns = mockRes();

@@ -1,12 +1,12 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import Tenant from "../models/Tenant";
 import Location from "../models/Location";
-import Class from "../models/Class";
+import Session from "../models/Session";
 import {
     asMoney,
     getTenantDropInDefaults,
     resolveOpenGymDropInPrice,
-    resolveClassDropInPrice,
+    resolveSessionDropInPrice,
 } from "./dropInPricing";
 
 const selectLean = (value) => ({
@@ -28,17 +28,17 @@ describe("dropInPricing", () => {
 
     it("reads tenant defaults", async () => {
         vi.spyOn(Tenant, "findById").mockReturnValue(selectLean({
-            settings: { defaultClassDropInPrice: 150, defaultOpenGymDropInPrice: 200 },
+            settings: { defaultSessionDropInPrice: 150, defaultOpenGymDropInPrice: 200 },
         }));
         await expect(getTenantDropInDefaults("t1")).resolves.toEqual({
-            defaultClassDropInPrice: 150,
+            defaultSessionDropInPrice: 150,
             defaultOpenGymDropInPrice: 200,
         });
     });
 
     it("uses branch open-gym override when set, else tenant default", async () => {
         vi.spyOn(Tenant, "findById").mockReturnValue(selectLean({
-            settings: { defaultOpenGymDropInPrice: 100, defaultClassDropInPrice: 80 },
+            settings: { defaultOpenGymDropInPrice: 100, defaultSessionDropInPrice: 80 },
         }));
         vi.spyOn(Location, "findById").mockReturnValue(selectLean({
             name: "Main",
@@ -62,30 +62,30 @@ describe("dropInPricing", () => {
         });
     });
 
-    it("uses class drop-in override when set and rejects disabled classes", async () => {
+    it("uses session drop-in override when set and rejects disabled sessions", async () => {
         vi.spyOn(Tenant, "findById").mockReturnValue(selectLean({
-            settings: { defaultClassDropInPrice: 120, defaultOpenGymDropInPrice: 100 },
+            settings: { defaultSessionDropInPrice: 120, defaultOpenGymDropInPrice: 100 },
         }));
-        vi.spyOn(Class, "findById").mockReturnValue(selectLean({
+        vi.spyOn(Session, "findById").mockReturnValue(selectLean({
             name: "HIIT",
             isActive: true,
             allowDropIn: true,
             dropInPrice: 180,
         }));
-        await expect(resolveClassDropInPrice("t1", "c1")).resolves.toMatchObject({
+        await expect(resolveSessionDropInPrice("t1", "c1")).resolves.toMatchObject({
             price: 180,
-            source: "class",
+            source: "session",
         });
 
-        Class.findById.mockReturnValue(selectLean({
+        Session.findById.mockReturnValue(selectLean({
             name: "Private",
             isActive: true,
             allowDropIn: false,
             dropInPrice: null,
         }));
-        await expect(resolveClassDropInPrice("t1", "c2")).resolves.toMatchObject({
+        await expect(resolveSessionDropInPrice("t1", "c2")).resolves.toMatchObject({
             code: "DROP_IN_DISABLED",
-            error: "Drop-ins are disabled for this class",
+            error: "Drop-ins are disabled for this session",
         });
     });
 });

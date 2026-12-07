@@ -29,7 +29,7 @@ import { Check, LayoutDashboard, Package, Plus, RefreshCw, Users } from 'lucide-
 import { tr } from '../../i18n/translate';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
-const KNOWN_ACTIVITIES = ['gym', 'classes'];
+const KNOWN_ACTIVITIES = ['gym', 'sessions'];
 
 const DEFAULT_PALETTE = {
   navbar: '#142843',
@@ -59,7 +59,7 @@ const SETTINGS_TABS = ['branding', 'locale', 'whatsapp', 'locations', 'billing',
 
 const ACTIVITY_LABELS = {
   gym: tr('Gym'),
-  classes: tr('Classes'),
+  sessions: tr('Sessions'),
 };
 
 const TENANT_STATUS_LABELS = {
@@ -114,9 +114,9 @@ export default function TenantSettings() {
     applyBranding,
     hasFeature,
     loading: tenantLoading,
-    isGymClassesMode,
+    isGymSessionsMode,
     allowsOpenGymDropIns,
-    allowsClassDropIns,
+    allowsSessionDropIns,
     tenantType,
   } = useTenant();
   const { user } = useAuth();
@@ -146,7 +146,7 @@ export default function TenantSettings() {
   const [language, setLanguage] = useState('en');
   const [packageTransferFee, setPackageTransferFee] = useState('0');
   const [activities, setActivities] = useState(KNOWN_ACTIVITIES);
-  const [defaultClassDropInPrice, setDefaultClassDropInPrice] = useState('0');
+  const [defaultSessionDropInPrice, setDefaultSessionDropInPrice] = useState('0');
   const [defaultOpenGymDropInPrice, setDefaultOpenGymDropInPrice] = useState('0');
 
   // WhatsApp connection states
@@ -183,10 +183,10 @@ export default function TenantSettings() {
         const hadSpecialty = tenant.settings.enabledActivities.some(
           (a) => !KNOWN_ACTIVITIES.includes(a) && a !== 'gym'
         );
-        if (hadSpecialty && !next.includes('classes')) next.push('classes');
+        if (hadSpecialty && !next.includes('sessions')) next.push('sessions');
         setActivities(next.length ? next : KNOWN_ACTIVITIES);
       }
-      setDefaultClassDropInPrice(String(tenant.settings.defaultClassDropInPrice ?? 0));
+      setDefaultSessionDropInPrice(String(tenant.settings.defaultSessionDropInPrice ?? 0));
       setDefaultOpenGymDropInPrice(String(tenant.settings.defaultOpenGymDropInPrice ?? 0));
     }
   }, [tenant]);
@@ -389,7 +389,7 @@ export default function TenantSettings() {
         },
         packageTransferFee: transferFee,
         enabledActivities: activities,
-        defaultClassDropInPrice: Number(defaultClassDropInPrice) || 0,
+        defaultSessionDropInPrice: Number(defaultSessionDropInPrice) || 0,
         defaultOpenGymDropInPrice: Number(defaultOpenGymDropInPrice) || 0,
         settings: {
           branding: {
@@ -404,7 +404,7 @@ export default function TenantSettings() {
           },
           packageTransferFee: transferFee,
           enabledActivities: activities,
-          defaultClassDropInPrice: Number(defaultClassDropInPrice) || 0,
+          defaultSessionDropInPrice: Number(defaultSessionDropInPrice) || 0,
           defaultOpenGymDropInPrice: Number(defaultOpenGymDropInPrice) || 0,
         },
       };
@@ -984,12 +984,12 @@ export default function TenantSettings() {
               </div>
             </Card>
 
-            {(allowsOpenGymDropIns || allowsClassDropIns || isGymClassesMode) && (
+            {(allowsOpenGymDropIns || allowsSessionDropIns || isGymSessionsMode) && (
               <Card>
                 <CardHeader
                   title={t('Drop-in defaults')}
                   sub={t('Default day-use prices for your facility type ({type}). Contact platform support to change type.', {
-                    type: tenantType?.name || (isGymClassesMode ? t('Gym') : t('Academy')),
+                    type: tenantType?.name || (isGymSessionsMode ? t('Gym') : t('Academy')),
                   })}
                 />
                 <div style={{ marginTop: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, maxWidth: 560 }}>
@@ -1003,14 +1003,14 @@ export default function TenantSettings() {
                       hint={t('Used when a branch has no override')}
                     />
                   )}
-                  {allowsClassDropIns && (
+                  {allowsSessionDropIns && (
                     <Input
-                      label={t('Default class drop-in ({currency})', { currency })}
+                      label={t('Default session drop-in ({currency})', { currency })}
                       type="number"
                       min="0"
-                      value={defaultClassDropInPrice}
-                      onChange={(e) => setDefaultClassDropInPrice(e.target.value)}
-                      hint={t('Used when a class has no override')}
+                      value={defaultSessionDropInPrice}
+                      onChange={(e) => setDefaultSessionDropInPrice(e.target.value)}
+                      hint={t('Used when a session has no override')}
                     />
                   )}
                 </div>
@@ -1020,7 +1020,7 @@ export default function TenantSettings() {
             <Card>
               <CardHeader
                 title={t('Enabled Activity Offerings')}
-                sub={t('Choose gym and/or classes packages. Class categories are managed under Manage Class Categories.')}
+                sub={t('Choose gym and/or sessions packages. Session categories are managed under Manage Session Categories.')}
               />
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 16 }}>
                 {KNOWN_ACTIVITIES.map(act => {

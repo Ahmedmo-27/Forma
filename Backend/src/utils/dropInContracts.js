@@ -35,9 +35,9 @@ function sellerUser(dropIn) {
 }
 
 function dropInLabel(dropIn) {
-    if (dropIn.kind === "class") {
-        const className = dropIn.classId?.name || "Class";
-        return `Drop-in · ${className}`;
+    if (dropIn.kind === "session") {
+        const sessionName = dropIn.sessionId?.name || "Session";
+        return `Drop-in · ${sessionName}`;
     }
     return "Drop-in · Open gym";
 }
@@ -45,7 +45,7 @@ function dropInLabel(dropIn) {
 function toContractRow(dropIn) {
     const member = dropIn.memberId && typeof dropIn.memberId === "object" ? dropIn.memberId : null;
     const amount = Math.max(0, Number(dropIn.amount) || 0);
-    const sessionStart = dropIn.sessionId?.startAt || null;
+    const slotStart = dropIn.slotId?.startAt || null;
     return {
         _id: dropIn._id,
         type: "drop_in",
@@ -61,8 +61,8 @@ function toContractRow(dropIn) {
             : { _id: null, name: dropIn.memberName || dropIn.guestName || "Guest" },
         package: { name: dropInLabel(dropIn) },
         packageSnapshot: null,
-        startDate: sessionStart || dropIn.createdAt,
-        endDate: sessionStart || dropIn.createdAt,
+        startDate: slotStart || dropIn.createdAt,
+        endDate: slotStart || dropIn.createdAt,
         pricePaid: amount,
         refundAmount: 0,
         refunded: false,
@@ -92,9 +92,9 @@ function toContractRow(dropIn) {
         signerName: null,
         dropIn: {
             kind: dropIn.kind,
-            className: dropIn.classId?.name || null,
+            sessionName: dropIn.sessionId?.name || null,
             locationName: dropIn.locationId?.name || null,
-            sessionStartAt: sessionStart,
+            slotStartAt: slotStart,
             listPrice: dropIn.listPrice,
             note: dropIn.note || "",
         },
@@ -125,9 +125,9 @@ async function loadDropInContracts({
             select: "name systemId memberId status assignedSales",
             populate: { path: "assignedSales", select: USER_FIELDS },
         })
-        .populate("classId", "name")
+        .populate("sessionId", "name")
         .populate("locationId", "name")
-        .populate("sessionId", "startAt")
+        .populate("slotId", "startAt")
         .sort({ createdAt: -1 })
         .lean();
 

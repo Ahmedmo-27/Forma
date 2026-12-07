@@ -22,11 +22,11 @@ import modals from './ar/modals.js';
 import sales2 from './ar/sales2.js';
 import lib from './ar/lib.js';
 import tutorials from './ar/tutorials.js';
-import gymClasses from './ar/gymClasses.js';
+import gymSessions from './ar/gymSessions.js';
 import memberPortal from './ar/memberPortal.js';
 
 export const AR_MODULES = {
-  common, components, core, member, sales, coach, owner, accounting, retail, reports, tasks, misc, modals, sales2, lib, tutorials, gymClasses, memberPortal,
+  common, components, core, member, sales, coach, owner, accounting, retail, reports, tasks, misc, modals, sales2, lib, tutorials, gymSessions, memberPortal,
 };
 
 const AR = Object.assign({}, ...Object.values(AR_MODULES));

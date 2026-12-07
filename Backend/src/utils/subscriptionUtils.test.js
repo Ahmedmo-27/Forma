@@ -59,7 +59,7 @@ describe("subscriptionUtils", () => {
             [gym],
             new Date("2026-07-14"),
             now,
-            "classes",
+            "sessions",
             "cat-crossfit"
         );
         expect(message).toBeNull();
@@ -78,24 +78,24 @@ describe("subscriptionUtils", () => {
 
     it("lists every currently covering subscription across activity lines", () => {
         const gym = sub();
-        const classes = sub({
+        const sessions = sub({
             packageSnapshot: {
-                activityType: "classes",
+                activityType: "sessions",
                 categoryId: "cat-crossfit",
                 name: "CF",
                 duration: "1 month",
                 price: 800,
             },
         });
-        const active = findActiveSubscriptions([gym, classes], now);
+        const active = findActiveSubscriptions([gym, sessions], now);
         expect(active).toHaveLength(2);
-        expect(findActiveSubscription([gym, classes], now, "classes", "cat-crossfit")).toBe(classes);
+        expect(findActiveSubscription([gym, sessions], now, "sessions", "cat-crossfit")).toBe(sessions);
     });
 
-    it("allows concurrent classes packages in different categories", () => {
+    it("allows concurrent sessions packages in different categories", () => {
         const crossfit = sub({
             packageSnapshot: {
-                activityType: "classes",
+                activityType: "sessions",
                 categoryId: "cat-crossfit",
                 name: "CF",
                 duration: "1 month",
@@ -106,7 +106,7 @@ describe("subscriptionUtils", () => {
             [crossfit],
             new Date("2026-07-14"),
             now,
-            "classes",
+            "sessions",
             "cat-box"
         );
         expect(message).toBeNull();
@@ -129,11 +129,11 @@ describe("subscriptionUtils", () => {
 
     it("defaults next start from the same activity line only", () => {
         const gym = sub({ endDate: new Date("2026-08-01"), pricePaid: 1000 });
-        const classes = sub({
+        const sessions = sub({
             endDate: new Date("2026-09-01"),
             pricePaid: 800,
             packageSnapshot: {
-                activityType: "classes",
+                activityType: "sessions",
                 categoryId: "cat-crossfit",
                 name: "CF",
                 duration: "1 month",
@@ -141,7 +141,7 @@ describe("subscriptionUtils", () => {
             },
         });
         const result = resolveNextPackageStart({
-            subscriptions: [gym, classes],
+            subscriptions: [gym, sessions],
             now,
             activityType: "gym",
         });
@@ -156,7 +156,7 @@ describe("subscriptionUtils", () => {
             subscriptions: [gym],
             startDate: "2026-07-13",
             now,
-            activityType: "classes",
+            activityType: "sessions",
             categoryId: "cat-crossfit",
         });
 

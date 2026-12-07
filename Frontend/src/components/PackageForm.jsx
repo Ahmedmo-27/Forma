@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Input, Select, Textarea, Switch } from './ui';
 import { useTenant } from '../context/TenantContext';
 import { useLocationScope, ALL_LOCATIONS } from '../context/LocationContext';
-import { listLocations, getClasses, getClassCategories } from '../api/endpoints';
+import { listLocations, getSessions, getSessionCategories } from '../api/endpoints';
 import { useI18n } from '../i18n/useI18n';
 import { tr } from '../i18n/translate';
 import {
@@ -17,7 +17,7 @@ import PackagePromotionsEditor, {
   promotionsFormToPayload,
 } from './PackagePromotionsEditor';
 
-export const ACTIVITY_TYPES = ['gym', 'classes'];
+export const ACTIVITY_TYPES = ['gym', 'sessions'];
 /** @deprecated Prefer free-form months via formatPackageDuration — kept for older imports. */
 export const DURATIONS = ['1 month', '3 months', '6 months', '1 year'];
 export const ACCESS_TYPES = ['unlimited', 'sessions'];
@@ -25,7 +25,7 @@ export const ACCESS_TYPES = ['unlimited', 'sessions'];
 // Display labels for the option values above (the values themselves are sent to the API).
 const ACTIVITY_LABELS = {
   gym: tr('gym'),
-  classes: tr('classes'),
+  sessions: tr('sessions'),
 };
 const ACCESS_TYPE_LABELS = {
   unlimited: tr('Unlimited check-ins'),
@@ -47,40 +47,40 @@ export const EMPTY_PACKAGE_FORM = {
   isShared: false,
   sharedMemberCount: '2',
   includesOpenGym: true,
-  opensAllClasses: false,
-  opensClassIds: [],
+  opensAllSessions: false,
+  opensSessionIds: [],
   opensCategoryIds: [],
-  classCredits: '',
+  sessionCredits: '',
   locationScope: 'all',
   eligibleLocationIds: [],
   promotions: [],
 };
 
-/** True when the package opens a limited class/category pool (not all-access). */
-export function packageFormHasClassPool(form) {
-  if (!form || form.opensAllClasses) return false;
-  const opens = form.opensClassIds || [];
+/** True when the package opens a limited session/category pool (not all-access). */
+export function packageFormHasSessionPool(form) {
+  if (!form || form.opensAllSessions) return false;
+  const opens = form.opensSessionIds || [];
   const categories = form.opensCategoryIds || [];
   return opens.length > 0 || categories.length > 0;
 }
 
 export function packageToForm(pkg) {
   const ids = (pkg?.eligibleLocationIds || []).map((loc) => String(loc?._id || loc));
-  const opensAllClasses = Boolean(pkg?.opensAllClasses);
-  const classIds = opensAllClasses ? [] : (pkg?.opensClassIds || []).map((cls) => String(cls?._id || cls));
-  const categoryIds = opensAllClasses ? [] : (pkg?.opensCategoryIds || []).map((cat) => String(cat?._id || cat));
+  const opensAllSessions = Boolean(pkg?.opensAllSessions);
+  const sessionIds = opensAllSessions ? [] : (pkg?.opensSessionIds || []).map((cls) => String(cls?._id || cls));
+  const categoryIds = opensAllSessions ? [] : (pkg?.opensCategoryIds || []).map((cat) => String(cat?._id || cat));
   const accessType = pkg.accessType === 'sessions' ? 'sessions' : 'unlimited';
-  const hasPool = classIds.length > 0 || categoryIds.length > 0;
-  const includesOpenGym = opensAllClasses ? true : pkg.includesOpenGym !== false;
-  const activityType = pkg.activityType === 'classes' ? 'classes' : 'gym';
-  // When classes are included, Session Limit is the single count (also stored as classCredits).
+  const hasPool = sessionIds.length > 0 || categoryIds.length > 0;
+  const includesOpenGym = opensAllSessions ? true : pkg.includesOpenGym !== false;
+  const activityType = pkg.activityType === 'sessions' ? 'sessions' : 'gym';
+  // When sessions are included, Session Limit is the single count (also stored as sessionCredits).
   const sessionLimitValue = hasPool
-    ? String(pkg.classCredits || pkg.sessionLimit || '')
+    ? String(pkg.sessionCredits || pkg.sessionLimit || '')
     : (accessType === 'sessions' ? String(pkg.sessionLimit ?? '') : '');
   return {
     name: pkg.name || '',
     activityType,
-    categoryId: activityType === 'classes'
+    categoryId: activityType === 'sessions'
       ? String(pkg.categoryId?._id || pkg.categoryId || '')
       : '',
     duration: pkg.duration || '1 month',
@@ -94,10 +94,10 @@ export function packageToForm(pkg) {
     isShared: Boolean(pkg.isShared),
     sharedMemberCount: String(Math.min(10, Math.max(2, Number(pkg.sharedMemberCount) || 2))),
     includesOpenGym,
-    opensAllClasses,
-    opensClassIds: classIds,
+    opensAllSessions,
+    opensSessionIds: sessionIds,
     opensCategoryIds: categoryIds,
-    classCredits: '',
+    sessionCredits: '',
     locationScope: pkg.locationScope === 'branches' ? 'branches' : 'all',
     eligibleLocationIds: ids,
     promotions: promotionsToForm(pkg.promotions),
@@ -166,27 +166,27 @@ export function validatePackageForm(form) {
     e.duration = tr('Enter a valid duration in months');
   }
 
-  if (form.activityType === 'classes' && !form.categoryId) {
-    e.categoryId = tr('Category is required when activity type is classes');
+  if (form.activityType === 'sessions' && !form.categoryId) {
+    e.categoryId = tr('Category is required when activity type is sessions');
   }
 
-  const hasPool = packageFormHasClassPool(form);
+  const hasPool = packageFormHasSessionPool(form);
 
   if (form.accessType === 'sessions' || hasPool) {
     const sessions = Number(form.sessionLimit);
     if (form.sessionLimit === '' || form.sessionLimit == null || isNaN(sessions) || !Number.isInteger(sessions) || sessions < 1) {
       e.sessionLimit = hasPool
-        ? tr('Class credits must be at least 1')
+        ? tr('Session credits must be at least 1')
         : tr('Session limit must be at least 1');
     }
   }
 
-  if (!form.opensAllClasses) {
-    const opens = form.opensClassIds || [];
+  if (!form.opensAllSessions) {
+    const opens = form.opensSessionIds || [];
     const categories = form.opensCategoryIds || [];
     const poolSelected = opens.length > 0 || categories.length > 0;
     if (form.includesOpenGym === false && !poolSelected) {
-      e.includesOpenGym = tr('Package must include open gym and/or at least one class or category');
+      e.includesOpenGym = tr('Package must include open gym and/or at least one session or category');
     }
   }
 
@@ -209,19 +209,19 @@ export function validatePackageForm(form) {
 
 export function packageFormToPayload(form) {
   const locationScope = form.locationScope === 'branches' ? 'branches' : 'all';
-  const opensAllClasses = Boolean(form.opensAllClasses);
-  const opensClassIds = opensAllClasses ? [] : (form.opensClassIds || []);
-  const opensCategoryIds = opensAllClasses ? [] : (form.opensCategoryIds || []);
-  const hasPool = opensClassIds.length > 0 || opensCategoryIds.length > 0;
-  const includesOpenGym = opensAllClasses ? true : form.includesOpenGym !== false;
+  const opensAllSessions = Boolean(form.opensAllSessions);
+  const opensSessionIds = opensAllSessions ? [] : (form.opensSessionIds || []);
+  const opensCategoryIds = opensAllSessions ? [] : (form.opensCategoryIds || []);
+  const hasPool = opensSessionIds.length > 0 || opensCategoryIds.length > 0;
+  const includesOpenGym = opensAllSessions ? true : form.includesOpenGym !== false;
   const accessType = form.accessType === 'sessions' ? 'sessions' : 'unlimited';
-  const activityType = form.activityType === 'classes' ? 'classes' : 'gym';
-  // One Session Limit field drives class credits when a class pool is selected.
+  const activityType = form.activityType === 'sessions' ? 'sessions' : 'gym';
+  // One Session Limit field drives session credits when a session pool is selected.
   const limitCount = Number(form.sessionLimit) || 0;
   return {
     name: form.name.trim(),
     activityType,
-    categoryId: activityType === 'classes' ? (form.categoryId || null) : null,
+    categoryId: activityType === 'sessions' ? (form.categoryId || null) : null,
     duration: formatPackageDuration(durationToMonths(form.duration)) || form.duration,
     accessType,
     sessionLimit: accessType === 'sessions' ? limitCount : 0,
@@ -235,10 +235,10 @@ export function packageFormToPayload(form) {
       ? Math.min(10, Math.max(2, Number(form.sharedMemberCount) || 2))
       : 2,
     includesOpenGym,
-    opensAllClasses,
-    opensClassIds,
+    opensAllSessions,
+    opensSessionIds,
     opensCategoryIds,
-    classCredits: opensAllClasses ? 0 : (hasPool ? limitCount : 0),
+    sessionCredits: opensAllSessions ? 0 : (hasPool ? limitCount : 0),
     locationScope,
     eligibleLocationIds: locationScope === 'branches' ? (form.eligibleLocationIds || []) : [],
     promotions: promotionsFormToPayload(form.promotions),
@@ -267,11 +267,11 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
   // Validation messages arrive as English source strings; server messages pass through untouched.
   const err = (key) => (errors?.[key] ? t(errors[key]) : errors?.[key]);
   const [locations, setLocations] = useState([]);
-  const [classes, setClasses] = useState([]);
+  const [sessions, setSessions] = useState([]);
   const [categories, setCategories] = useState([]);
   let activities = ACTIVITY_TYPES;
   let currency = 'EGP';
-  let isGymClassesMode = false;
+  let isGymSessionsMode = false;
   let canSharePackages = false;
   try {
     const tenantCtx = useTenant();
@@ -280,7 +280,7 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
       if (!activities.length) activities = ACTIVITY_TYPES;
     }
     if (tenantCtx?.currency) currency = tenantCtx.currency;
-    if (tenantCtx?.isGymClassesMode) isGymClassesMode = true;
+    if (tenantCtx?.isGymSessionsMode) isGymSessionsMode = true;
     if (tenantCtx?.hasFeature?.('shared_packages')) canSharePackages = true;
   } catch {
     // fallback if outside TenantProvider
@@ -300,7 +300,7 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
 
   useEffect(() => {
     let cancelled = false;
-    getClassCategories({ limit: 200 })
+    getSessionCategories({ limit: 200 })
       .then((catRes) => {
         if (!cancelled) setCategories(catRes.data?.categories || []);
       })
@@ -311,20 +311,20 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
   }, []);
 
   useEffect(() => {
-    if (!isGymClassesMode) {
-      setClasses([]);
+    if (!isGymSessionsMode) {
+      setSessions([]);
       return undefined;
     }
     let cancelled = false;
-    getClasses({ limit: 200 })
+    getSessions({ limit: 200 })
       .then((clsRes) => {
-        if (!cancelled) setClasses(clsRes.data?.classes || []);
+        if (!cancelled) setSessions(clsRes.data?.sessions || []);
       })
       .catch(() => {
-        if (!cancelled) setClasses([]);
+        if (!cancelled) setSessions([]);
       });
     return () => { cancelled = true; };
-  }, [isGymClassesMode]);
+  }, [isGymSessionsMode]);
 
   const toggleLocation = (id, checked) => {
     const setIds = new Set(form.eligibleLocationIds || []);
@@ -337,26 +337,26 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
     });
   };
 
-  const hasClassPool = packageFormHasClassPool(form);
-  const showSessionLimit = form.accessType === 'sessions' || hasClassPool;
+  const hasSessionPool = packageFormHasSessionPool(form);
+  const showSessionLimit = form.accessType === 'sessions' || hasSessionPool;
 
-  const syncSessionLimitForPool = (opensClassIds, opensCategoryIds) => {
-    const hasPool = opensClassIds.length > 0 || opensCategoryIds.length > 0;
-    if (hasPool) return form.sessionLimit || form.classCredits || '';
+  const syncSessionLimitForPool = (opensSessionIds, opensCategoryIds) => {
+    const hasPool = opensSessionIds.length > 0 || opensCategoryIds.length > 0;
+    if (hasPool) return form.sessionLimit || form.sessionCredits || '';
     return form.accessType === 'sessions' ? (form.sessionLimit || '') : '';
   };
 
-  const toggleClass = (id, checked) => {
-    const setIds = new Set(form.opensClassIds || []);
+  const toggleSession = (id, checked) => {
+    const setIds = new Set(form.opensSessionIds || []);
     if (checked) setIds.add(id);
     else setIds.delete(id);
-    const opensClassIds = [...setIds];
+    const opensSessionIds = [...setIds];
     const opensCategoryIds = form.opensCategoryIds || [];
     onChange({
       ...form,
-      opensClassIds,
-      classCredits: '',
-      sessionLimit: syncSessionLimitForPool(opensClassIds, opensCategoryIds),
+      opensSessionIds,
+      sessionCredits: '',
+      sessionLimit: syncSessionLimitForPool(opensSessionIds, opensCategoryIds),
     });
   };
 
@@ -365,12 +365,12 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
     if (checked) setIds.add(id);
     else setIds.delete(id);
     const opensCategoryIds = [...setIds];
-    const opensClassIds = form.opensClassIds || [];
+    const opensSessionIds = form.opensSessionIds || [];
     onChange({
       ...form,
       opensCategoryIds,
-      classCredits: '',
-      sessionLimit: syncSessionLimitForPool(opensClassIds, opensCategoryIds),
+      sessionCredits: '',
+      sessionLimit: syncSessionLimitForPool(opensSessionIds, opensCategoryIds),
     });
   };
 
@@ -385,11 +385,11 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
           label={t('Activity Type')}
           value={form.activityType}
           onChange={(e) => {
-            const activityType = e.target.value === 'classes' ? 'classes' : 'gym';
+            const activityType = e.target.value === 'sessions' ? 'sessions' : 'gym';
             onChange({
               ...form,
               activityType,
-              categoryId: activityType === 'classes' ? (form.categoryId || '') : '',
+              categoryId: activityType === 'sessions' ? (form.categoryId || '') : '',
             });
           }}
         >
@@ -416,7 +416,7 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
           hint={t('Any whole number of months (e.g. 1, 2, 5, 12)')}
         />
       </div>
-      {form.activityType === 'classes' && (
+      {form.activityType === 'sessions' && (
         <Select
           label={t('Category *')}
           value={form.categoryId || ''}
@@ -431,12 +431,12 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
       )}
       <div className="grid-2">
         <Select
-          label={isGymClassesMode ? t('Open gym access type') : t('Access Type')}
+          label={isGymSessionsMode ? t('Open gym access type') : t('Access Type')}
           value={form.accessType || 'unlimited'}
           onChange={(e) => {
             const accessType = e.target.value === 'sessions' ? 'sessions' : 'unlimited';
-            // Class-pool packages keep Session Limit as the credit count even on "unlimited".
-            const keepLimit = accessType === 'sessions' || hasClassPool;
+            // Session-pool packages keep Session Limit as the credit count even on "unlimited".
+            const keepLimit = accessType === 'sessions' || hasSessionPool;
             onChange({
               ...form,
               accessType,
@@ -457,11 +457,11 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
             error={err('sessionLimit')}
             onChange={(e) => set('sessionLimit', e.target.value)}
             placeholder="10"
-            hint={hasClassPool
+            hint={hasSessionPool
               ? (form.accessType === 'sessions' && form.includesOpenGym !== false
-                ? t('Shared limit for open-gym check-ins and class attendances')
-                : t('Number of class attendances included'))
-              : (isGymClassesMode
+                ? t('Shared limit for open-gym check-ins and session attendances')
+                : t('Number of session attendances included'))
+              : (isGymSessionsMode
                 ? t('Max open-gym check-ins before floor access is used up')
                 : t('Max check-ins before the package is completed'))}
           />
@@ -547,8 +547,8 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
         )}
       </div>
 
-      {isGymClassesMode && (
-        <div data-walkthrough="package-class-access" style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+      {isGymSessionsMode && (
+        <div data-walkthrough="package-session-access" style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t2)', marginBottom: 8 }}>
             {t('What this package includes')}
           </div>
@@ -557,21 +557,21 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
               display: 'flex', alignItems: 'flex-start', gap: 10,
               padding: '10px 12px', borderRadius: 8, marginBottom: 8,
               border: '1px solid var(--border)', cursor: 'pointer',
-              background: form.opensAllClasses
+              background: form.opensAllSessions
                 ? 'color-mix(in srgb, var(--navy) 8%, var(--card))'
                 : 'var(--card)',
             }}
           >
             <input
               type="checkbox"
-              checked={Boolean(form.opensAllClasses)}
+              checked={Boolean(form.opensAllSessions)}
               onChange={(e) => onChange({
                 ...form,
-                opensAllClasses: e.target.checked,
+                opensAllSessions: e.target.checked,
                 includesOpenGym: e.target.checked ? true : form.includesOpenGym,
-                opensClassIds: e.target.checked ? [] : (form.opensClassIds || []),
+                opensSessionIds: e.target.checked ? [] : (form.opensSessionIds || []),
                 opensCategoryIds: e.target.checked ? [] : (form.opensCategoryIds || []),
-                classCredits: '',
+                sessionCredits: '',
                 sessionLimit: e.target.checked
                   ? (form.accessType === 'sessions' ? (form.sessionLimit || '') : '')
                   : form.sessionLimit,
@@ -581,12 +581,12 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
             <span style={{ flex: 1 }}>
               <span style={{ display: 'block', fontSize: 13, fontWeight: 700 }}>{t('All-access (Ultimate)')}</span>
               <span style={{ display: 'block', fontSize: 12, color: 'var(--t3)', marginTop: 2, lineHeight: 1.4 }}>
-                {t('Open gym plus every class for the full package period. No credit limits.')}
+                {t('Open gym plus every session for the full package period. No credit limits.')}
               </span>
             </span>
           </label>
 
-          {!form.opensAllClasses && (
+          {!form.opensAllSessions && (
             <>
               <label
                 style={{
@@ -612,11 +612,11 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
                 {t('Opens categories')}
               </div>
               <p style={{ fontSize: 12, color: 'var(--t4)', margin: '0 0 8px' }}>
-                {t('Credits apply to every class in the selected categories.')}
+                {t('Credits apply to every session in the selected categories.')}
               </p>
               {categories.length === 0 ? (
                 <p style={{ fontSize: 12, color: 'var(--t3)', margin: '0 0 8px' }}>
-                  {t('No categories yet. Add them under Management → Class categories.')}
+                  {t('No categories yet. Add them under Management → Session categories.')}
                 </p>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
@@ -640,7 +640,7 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
                         />
                         <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{cat.name}</span>
                         <span style={{ fontSize: 11, color: 'var(--t4)' }}>
-                          {t('{count} classes', { count: cat.classCount ?? 0 })}
+                          {t('{count} sessions', { count: cat.sessionCount ?? 0 })}
                         </span>
                       </label>
                     );
@@ -649,17 +649,17 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
               )}
 
               <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--t3)', marginBottom: 8 }}>
-                {t('Opens specific classes (optional)')}
+                {t('Opens specific sessions (optional)')}
               </div>
-              {classes.length === 0 ? (
+              {sessions.length === 0 ? (
                 <p style={{ fontSize: 12, color: 'var(--t3)', margin: '0 0 8px' }}>
-                  {t('No classes yet. Add classes under Management → Classes.')}
+                  {t('No sessions yet. Add sessions under Management → Sessions.')}
                 </p>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 8 }}>
-                  {classes.map((cls) => {
+                  {sessions.map((cls) => {
                     const id = String(cls._id);
-                    const checked = (form.opensClassIds || []).includes(id);
+                    const checked = (form.opensSessionIds || []).includes(id);
                     const categoryName = cls.categoryId?.name || null;
                     return (
                       <label
@@ -674,7 +674,7 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
                         <input
                           type="checkbox"
                           checked={checked}
-                          onChange={(e) => toggleClass(id, e.target.checked)}
+                          onChange={(e) => toggleSession(id, e.target.checked)}
                         />
                         <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{cls.name}</span>
                         {categoryName && (

@@ -11,8 +11,8 @@ const Product = require("../../models/Product");
 const ProductCategory = require("../../models/ProductCategory");
 const Vendor = require("../../models/Vendor");
 const Sale = require("../../models/Sale");
-const ClassModel = require("../../models/Class");
-const ClassCategory = require("../../models/ClassCategory");
+const SessionModel = require("../../models/Session");
+const SessionCategory = require("../../models/SessionCategory");
 const MigrationDraft = require("../../models/MigrationDraft");
 const MigrationJob = require("../../models/MigrationJob");
 const MigrationAppliedRow = require("../../models/MigrationAppliedRow");
@@ -166,9 +166,9 @@ describe("migration commit & storage gap behaviors", () => {
         }));
     });
 
-    test("runMigrationJob: classes createdBy, phone mismatch guard, branch-aware products/retail, maxBranches limit, and applied-row resume", async () => {
-        const appliedKeys = new Set(["sec-classes:1"]); // line 1 already applied before crash
-        const createdClasses = [];
+    test("runMigrationJob: sessions createdBy, phone mismatch guard, branch-aware products/retail, maxBranches limit, and applied-row resume", async () => {
+        const appliedKeys = new Set(["sec-sessions:1"]); // line 1 already applied before crash
+        const createdSessions = [];
         const createdProducts = [];
         const createdSales = [];
         const jobUpdates = [];
@@ -228,11 +228,11 @@ describe("migration commit & storage gap behaviors", () => {
                     ],
                 },
                 {
-                    id: "sec-classes",
+                    id: "sec-sessions",
                     include: true,
                     status: "ready",
-                    entityType: "classes",
-                    sheetName: "Classes",
+                    entityType: "sessions",
+                    sheetName: "Sessions",
                     rows: [
                         { line: 1, include: true, name: "Already Imported Yoga", duration: 60, capacity: 15 },
                         { line: 2, include: true, name: "HIIT", duration: 45, capacity: 20 },
@@ -287,12 +287,12 @@ describe("migration commit & storage gap behaviors", () => {
             return chainLean({ _id: LOC_DEFAULT_ID, name: "Main" });
         });
 
-        vi.spyOn(ClassModel, "findOne").mockImplementation(() => chainLean(null));
-        vi.spyOn(ClassModel, "create").mockImplementation(async (doc) => {
-            createdClasses.push(doc);
+        vi.spyOn(SessionModel, "findOne").mockImplementation(() => chainLean(null));
+        vi.spyOn(SessionModel, "create").mockImplementation(async (doc) => {
+            createdSessions.push(doc);
             return { _id: "cls-1", ...doc };
         });
-        vi.spyOn(ClassCategory, "findOne").mockImplementation(() => chainLean(null));
+        vi.spyOn(SessionCategory, "findOne").mockImplementation(() => chainLean(null));
 
         vi.spyOn(ProductCategory, "findOne").mockImplementation(() => chainLean({ _id: "pcat-1", name: "Imported" }));
         vi.spyOn(Vendor, "findOne").mockImplementation(() => chainLean({ _id: "vend-1", name: "Imported" }));
@@ -316,10 +316,10 @@ describe("migration commit & storage gap behaviors", () => {
 
         await runMigrationJob(JOB_1_ID, DRAFT_1_ID, TENANT_ID, { resume: true });
 
-        // 1. Class line 1 was skipped by applied-row ledger; line 2 was created with createdBy
-        expect(createdClasses).toHaveLength(1);
-        expect(createdClasses[0].name).toBe("HIIT");
-        expect(createdClasses[0].createdBy).toBe(OWNER_ID);
+        // 1. Session line 1 was skipped by applied-row ledger; line 2 was created with createdBy
+        expect(createdSessions).toHaveLength(1);
+        expect(createdSessions[0].name).toBe("HIIT");
+        expect(createdSessions[0].createdBy).toBe(OWNER_ID);
 
         // 2. Retail used branch location & item name & receipt number
         expect(createdProducts).toHaveLength(1);

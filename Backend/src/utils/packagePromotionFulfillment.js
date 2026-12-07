@@ -47,9 +47,9 @@ function applyEntitlementPromotions(snapshot, promotions) {
             case "invitations":
                 snapshot.invitationLimit = (Number(snapshot.invitationLimit) || 0) + qty;
                 break;
-            case "class_credits":
-                if (!snapshot.opensAllClasses) {
-                    snapshot.classCredits = (Number(snapshot.classCredits) || 0) + qty;
+            case "session_credits":
+                if (!snapshot.opensAllSessions) {
+                    snapshot.sessionCredits = (Number(snapshot.sessionCredits) || 0) + qty;
                 }
                 break;
             case "pt_sessions":
@@ -321,7 +321,7 @@ async function fulfillPackagePromotions({
                 $set: {
                     "packageSnapshot.freezeLimitDays": snap.freezeLimitDays,
                     "packageSnapshot.invitationLimit": snap.invitationLimit,
-                    "packageSnapshot.classCredits": snap.classCredits,
+                    "packageSnapshot.sessionCredits": snap.sessionCredits,
                     "packageSnapshot.promotions": promotions,
                 },
             }
@@ -356,7 +356,7 @@ async function enrichPromotionNames(promotions) {
         freeze_days: "Freeze days",
         invitations: "Guest invitations",
         pt_sessions: "PT sessions",
-        class_credits: "Class credits",
+        session_credits: "Session credits",
     };
 
     return list.map((line) => {

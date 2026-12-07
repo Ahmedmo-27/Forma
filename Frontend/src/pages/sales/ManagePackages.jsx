@@ -28,13 +28,13 @@ const PAGE_SIZE = 15;
 
 const ACTIVITY_COLOR = {
   gym:     { bg: '#eff6ff', color: '#2563eb', border: '#bfdbfe' },
-  classes: { bg: '#fff7ed', color: '#ea580c', border: '#fed7aa' },
+  sessions: { bg: '#fff7ed', color: '#ea580c', border: '#fed7aa' },
 };
 function ActivityBadge({ type, categoryName }) {
   const { t } = useI18n();
   const c = ACTIVITY_COLOR[type] ?? { bg: 'var(--slate-bg)', color: 'var(--slate)', border: 'var(--slate-bd)' };
-  const label = type === 'classes' && categoryName
-    ? `${t('classes')} · ${categoryName}`
+  const label = type === 'sessions' && categoryName
+    ? `${t('sessions')} · ${categoryName}`
     : t(type);
   return (
     <span style={{
@@ -47,27 +47,27 @@ function ActivityBadge({ type, categoryName }) {
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 function inclusionsLabel(pkg, t) {
-  if (pkg.opensAllClasses) return t('All-access (open gym + every class)');
-  const opens = pkg.opensClassIds || [];
+  if (pkg.opensAllSessions) return t('All-access (open gym + every session)');
+  const opens = pkg.opensSessionIds || [];
   const cats = pkg.opensCategoryIds || [];
   const hasPool = opens.length > 0 || cats.length > 0;
   const openGym = pkg.includesOpenGym !== false;
   const catNames = cats.map((c) => c?.name || c).filter(Boolean);
-  const classBit = hasPool
+  const sessionBit = hasPool
     ? (catNames.length
-      ? t('{credits} credits · {cats}', { credits: pkg.classCredits || 0, cats: catNames.join(', ') })
-      : t('{count} class credits', { count: pkg.classCredits || 0 }))
+      ? t('{credits} credits · {cats}', { credits: pkg.sessionCredits || 0, cats: catNames.join(', ') })
+      : t('{count} session credits', { count: pkg.sessionCredits || 0 }))
     : null;
   if (!hasPool && openGym) return t('Open gym');
-  if (hasPool && !openGym) return classBit;
-  if (hasPool && openGym) return `${t('Open gym')} + ${classBit}`;
+  if (hasPool && !openGym) return sessionBit;
+  if (hasPool && openGym) return `${t('Open gym')} + ${sessionBit}`;
   return '—';
 }
 
 export default function ManagePackages() {
   const { t } = useI18n();
   const { fmtDate, fmtNumber } = useFormat();
-  const { isGymClassesMode } = useTenant();
+  const { isGymSessionsMode } = useTenant();
   const { user } = useAuth();
   usePageTitle(t('Packages'));
   const canCreate = hasAccess(user, 'packages_create');
@@ -196,7 +196,7 @@ export default function ManagePackages() {
               t('Activity'),
               t('Duration'),
               t('Access Type'),
-              ...(isGymClassesMode ? [t('Includes')] : []),
+              ...(isGymSessionsMode ? [t('Includes')] : []),
               t('Price'),
               t('Branches'),
               t('Freeze'),
@@ -208,7 +208,7 @@ export default function ManagePackages() {
             loading={loading} skeletonRows={4}
           >
             {!loading && packages.length === 0 && (
-              <tr><td colSpan={isGymClassesMode ? 12 : 11}><EmptyState icon={Package} message={t('No packages yet')} sub={t('Create your first package above')} /></td></tr>
+              <tr><td colSpan={isGymSessionsMode ? 12 : 11}><EmptyState icon={Package} message={t('No packages yet')} sub={t('Create your first package above')} /></td></tr>
             )}
             {packages.map(pkg => (
               <tr key={pkg._id} style={{ borderBottom: '1px solid var(--border)' }}
@@ -225,7 +225,7 @@ export default function ManagePackages() {
                 </td>
                 <td style={{ padding: '11px 14px' }}>
                   <ActivityBadge
-                    type={pkg.activityType === 'classes' ? 'classes' : 'gym'}
+                    type={pkg.activityType === 'sessions' ? 'sessions' : 'gym'}
                     categoryName={pkg.categoryId?.name}
                   />
                 </td>
@@ -235,7 +235,7 @@ export default function ManagePackages() {
                     ? t('{count} sessions', { count: pkg.sessionLimit || 0 })
                     : t('Unlimited')}
                 </td>
-                {isGymClassesMode && (
+                {isGymSessionsMode && (
                   <td style={{ padding: '11px 14px', color: 'var(--t2)', fontSize: 12 }}>
                     {inclusionsLabel(pkg, t)}
                   </td>

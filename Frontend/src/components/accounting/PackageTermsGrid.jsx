@@ -62,8 +62,8 @@ export default function PackageTermsGrid({ data, title, showEndDate = false }) {
   const activityType = data.activityType ?? pkg?.activityType;
   const categoryId = data.categoryId ?? pkg?.categoryId;
   const categoryName = categoryId?.name || data.categoryName || null;
-  const activityLabel = activityType === 'classes' && categoryName
-    ? `${t('classes')} · ${categoryName}`
+  const activityLabel = activityType === 'sessions' && categoryName
+    ? `${t('sessions')} · ${categoryName}`
     : (activityType ? t(activityType) : activityType);
   const duration = data.duration ?? pkg?.duration;
   const accessType = data.accessType ?? pkg?.accessType;

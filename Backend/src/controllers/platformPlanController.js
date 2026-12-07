@@ -49,7 +49,7 @@ const SYSTEM_ROLES = [
     {
         key: "Head Coach",
         name: "Head Coach / Fitness Manager",
-        description: "Oversees fitness coaches, assigns personal trainers, and manages class schedules.",
+        description: "Oversees fitness coaches, assigns personal trainers, and manages session schedules.",
         defaultTier: "basic",
         category: "Coaching",
     },

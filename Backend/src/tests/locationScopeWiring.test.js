@@ -5,7 +5,7 @@ import path from "path";
 /**
  * Guards against shipping locationScopeOptional on a router while the
  * controller never merges req.locationFilter / req.locationScope — the main
- * multi-branch leak class (application-level scoping, not a plugin).
+ * multi-branch leak session (application-level scoping, not a plugin).
  */
 const ROUTES_DIR = path.resolve(__dirname, "../routes");
 const CONTROLLERS_DIR = path.resolve(__dirname, "../controllers");
@@ -22,9 +22,9 @@ const ROUTE_TO_CONTROLLER = {
     packageExceptionRoutes: "packageExceptionController",
     maintenanceRoutes: "maintenanceController",
     retailRoutes: "retailController",
-    // Packages / class catalog use eligibility fields; location middleware is for list filtering
+    // Packages / session catalog use eligibility fields; location middleware is for list filtering
     packageRoutes: "packageController",
-    classRoutes: "classController",
+    sessionRoutes: "sessionController",
     scheduleRoutes: "scheduleController",
     dropInRoutes: "dropInController",
     exportRoutes: "exportController",

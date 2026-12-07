@@ -269,8 +269,8 @@ function formatSubscription(sub, now) {
         sessionLimit: sessionBased ? subscriptionSessionLimit(sub) : null,
         sessionsUsed: sessionBased ? Number(sub.sessionsUsed) || 0 : null,
         sessionsLeft: sessionBased ? subscriptionSessionsLeft(sub) : null,
-        classCredits: Number(pkg.classCredits) || 0,
-        classCreditsUsed: Number(sub.classCreditsUsed) || 0,
+        sessionCredits: Number(pkg.sessionCredits) || 0,
+        sessionCreditsUsed: Number(sub.sessionCreditsUsed) || 0,
         freezeLimitDays: Number(pkg.freezeLimitDays) || 0,
         invitationLimit: Number(pkg.invitationLimit) || 0,
     };
@@ -293,7 +293,7 @@ const getMe = async (req, res) => {
     try {
         const member = await Member.findById(req.memberAuth.memberId)
             .select("name memberId systemId barcode phones gender birthdate status isMember subscriptions freeze freezeDaysUsed invitationsUsed isBlocked restrictionType suspendedUntil PT_sessions used_PT_sessions PT_sessions_expDate current_couch locationId")
-            .populate("subscriptions.package", "name accessType sessionLimit classCredits freezeLimitDays invitationLimit")
+            .populate("subscriptions.package", "name accessType sessionLimit sessionCredits freezeLimitDays invitationLimit")
             .populate("current_couch", "name")
             .populate("locationId", "name");
         if (!member) return res.status(404).json({ message: "Member not found" });
@@ -350,7 +350,7 @@ const getMe = async (req, res) => {
 };
 
 function checkInKind(entry) {
-    if (entry.classId) return "class";
+    if (entry.sessionId) return "session";
     if (/\bPT\b/.test(String(entry.text || ""))) return "pt";
     return "gym";
 }
@@ -394,7 +394,7 @@ const getAttendance = async (req, res) => {
                 id: String(entry._id),
                 at: entry.createdAt || null,
                 kind: checkInKind(entry),
-                className: entry.className || null,
+                sessionName: entry.sessionName || null,
                 packageName: entry.packageName || null,
                 branch: entry.locationId ? locationName.get(String(entry.locationId)) || null : null,
             })),

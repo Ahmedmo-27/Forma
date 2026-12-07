@@ -7,8 +7,8 @@ const validate = require("../middleware/validate");
 const { requireFeature } = require("../middleware/featureGating");
 const { cacheResponse } = require("../middleware/apiCache");
 const { autoInvalidate } = require("../utils/cacheInvalidator");
-const { createClassSchema, updateClassSchema } = require("../validation/schemas");
-const { createClass, getAllClasses, updateClass, deleteClass } = require("../controllers/classController");
+const { createSessionSchema, updateSessionSchema } = require("../validation/schemas");
+const { createSession, getAllSessions, updateSession, deleteSession } = require("../controllers/sessionController");
 const { locationScopeOptional } = require("../middleware/locationScope");
 
 router.use(protect);
@@ -16,7 +16,7 @@ router.use(enforceSubscriptionStatus);
 router.use(requireFeature("packages"));
 router.use(locationScopeOptional);
 
-// Catalog for package forms and desk class attendance.
+// Catalog for package forms and desk session attendance.
 router.get(
     "/",
     allowAnyFeature(
@@ -28,13 +28,13 @@ router.get(
         "General Manager",
         "Receptionist"
     ),
-    cacheResponse({ ttlSeconds: 120, tags: ["classes"] }),
-    getAllClasses
+    cacheResponse({ ttlSeconds: 120, tags: ["sessions"] }),
+    getAllSessions
 );
 
 router.use(requireAccess("packages"));
-router.post("/", allowRoles("packages", "Owner", "Sales Manager", "General Manager"), validate(createClassSchema), autoInvalidate(["classes", "packages"]), createClass);
-router.patch("/:id", allowRoles("packages", "Owner", "Sales Manager", "General Manager"), validate(updateClassSchema), autoInvalidate(["classes", "packages"]), updateClass);
-router.delete("/:id", allowRoles("packages", "Owner", "Sales Manager", "General Manager"), autoInvalidate(["classes", "packages"]), deleteClass);
+router.post("/", allowRoles("packages", "Owner", "Sales Manager", "General Manager"), validate(createSessionSchema), autoInvalidate(["sessions", "packages"]), createSession);
+router.patch("/:id", allowRoles("packages", "Owner", "Sales Manager", "General Manager"), validate(updateSessionSchema), autoInvalidate(["sessions", "packages"]), updateSession);
+router.delete("/:id", allowRoles("packages", "Owner", "Sales Manager", "General Manager"), autoInvalidate(["sessions", "packages"]), deleteSession);
 
 module.exports = router;

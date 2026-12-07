@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 const tenantPlugin = require("../plugins/tenantPlugin");
 
-const classSchema = new mongoose.Schema(
+const sessionSchema = new mongoose.Schema(
     {
         name: {
             type: String,
@@ -19,10 +19,10 @@ const classSchema = new mongoose.Schema(
             type: Boolean,
             default: true,
         },
-        // Optional group — packages that open this category cover the class
+        // Optional group — packages that open this category cover the session
         categoryId: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "ClassCategory",
+            ref: "SessionCategory",
             default: null,
         },
         defaultDurationMinutes: {
@@ -41,7 +41,7 @@ const classSchema = new mongoose.Schema(
             type: Boolean,
             default: true,
         },
-        // null = use tenant settings.defaultClassDropInPrice
+        // null = use tenant settings.defaultSessionDropInPrice
         dropInPrice: {
             type: Number,
             default: null,
@@ -65,9 +65,9 @@ const classSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
-classSchema.plugin(tenantPlugin);
-classSchema.index({ tenantId: 1, name: 1 });
-classSchema.index({ tenantId: 1, isActive: 1 });
-classSchema.index({ tenantId: 1, categoryId: 1, isActive: 1 });
+sessionSchema.plugin(tenantPlugin);
+sessionSchema.index({ tenantId: 1, name: 1 });
+sessionSchema.index({ tenantId: 1, isActive: 1 });
+sessionSchema.index({ tenantId: 1, categoryId: 1, isActive: 1 });
 
-module.exports = mongoose.models.Class || mongoose.model("Class", classSchema);
+module.exports = mongoose.models.Session || mongoose.model("Session", sessionSchema, "classes"); // keeps the existing collection

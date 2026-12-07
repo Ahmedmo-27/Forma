@@ -52,8 +52,8 @@ const emptyForm = () => ({
   },
   behavior: {
     openGymDropIns: true,
-    classDropIns: false,
-    classesAndSchedule: false,
+    sessionDropIns: false,
+    sessionsAndSchedule: false,
   },
   prices: PERIODS.map((periodMonths) => ({
     periodMonths,
@@ -83,8 +83,8 @@ function formFromType(type) {
     },
     behavior: {
       openGymDropIns: Boolean(type.behavior?.openGymDropIns),
-      classDropIns: Boolean(type.behavior?.classDropIns),
-      classesAndSchedule: Boolean(type.behavior?.classesAndSchedule),
+      sessionDropIns: Boolean(type.behavior?.sessionDropIns),
+      sessionsAndSchedule: Boolean(type.behavior?.sessionsAndSchedule),
     },
     prices: PERIODS.map((periodMonths) => {
       const existing = priceMap.get(periodMonths);
@@ -464,8 +464,8 @@ export default function TenantTypeWizard({
               <div className="space-y-3">
                 {[
                   ["openGymDropIns", "Open-gym drop-ins"],
-                  ["classDropIns", "Class drop-ins"],
-                  ["classesAndSchedule", "Classes & schedule"],
+                  ["sessionDropIns", "Session drop-ins"],
+                  ["sessionsAndSchedule", "Sessions & schedule"],
                 ].map(([key, label]) => (
                   <label key={key} className="flex items-center gap-2 text-sm">
                     <input
@@ -594,8 +594,8 @@ export default function TenantTypeWizard({
                   <strong>Behavior:</strong>{" "}
                   {[
                     form.behavior.openGymDropIns && "open-gym",
-                    form.behavior.classDropIns && "class drop-ins",
-                    form.behavior.classesAndSchedule && "classes",
+                    form.behavior.sessionDropIns && "session drop-ins",
+                    form.behavior.sessionsAndSchedule && "sessions",
                   ]
                     .filter(Boolean)
                     .join(", ") || "none"}

@@ -3,19 +3,19 @@ import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { format, addDays } from 'date-fns';
 import { Modal, Btn, Spinner, Input, Select, EmptyState } from '../../../components/ui';
-import { getDropInPricing, getSchedule, recordClassDropIn } from '../../../api/endpoints';
+import { getDropInPricing, getSchedule, recordSessionDropIn } from '../../../api/endpoints';
 import { useTenant } from '../../../context/TenantContext';
 import { useI18n } from '../../../i18n/useI18n';
 import { useMemberDates } from '../useMemberDates';
 
 const DAYS_AHEAD = 6;
 
-function sessionClassId(session) {
-  return session?.classId?._id || session?.classId || null;
+function slotSessionId(slot) {
+  return slot?.sessionId?._id || slot?.sessionId || null;
 }
 
 /**
- * Record a class drop-in for the member/guest whose profile is open.
+ * Record a session drop-in for the member/guest whose profile is open.
  * Uses the same endpoint as the Drop-ins page, so the DropIn record, roster
  * seat, profile log and sales credit are all created the same way.
  */
@@ -26,9 +26,9 @@ export default function AddDropInModal({ open, onClose, memberId, memberName, on
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [sessions, setSessions] = useState([]);
+  const [slots, setSlots] = useState([]);
   const [pricing, setPricing] = useState(null);
-  const [sessionId, setSessionId] = useState('');
+  const [slotId, setSlotId] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
@@ -36,7 +36,7 @@ export default function AddDropInModal({ open, onClose, memberId, memberName, on
   useEffect(() => {
     if (!open) return undefined;
     let cancelled = false;
-    setSessionId('');
+    setSlotId('');
     setPaymentMethod('cash');
     setAmount('');
     setNote('');
@@ -48,16 +48,16 @@ export default function AddDropInModal({ open, onClose, memberId, memberName, on
         const [schedRes, priceRes] = await Promise.all([getSchedule({ from, to }), getDropInPricing()]);
         if (cancelled) return;
         const now = Date.now();
-        setSessions(
-          (schedRes.data?.sessions || [])
+        setSlots(
+          (schedRes.data?.slots || [])
             .filter((s) => s.status === 'scheduled')
-            // Allow late arrivals for classes still running; drop ones already over.
+            // Allow late arrivals for sessions still running; drop ones already over.
             .filter((s) => !s.endAt || new Date(s.endAt).getTime() >= now)
             .sort((a, b) => new Date(a.startAt) - new Date(b.startAt)),
         );
         setPricing(priceRes.data || null);
       } catch (err) {
-        if (!cancelled) toast.error(err.response?.data?.message || t('Failed to load classes'));
+        if (!cancelled) toast.error(err.response?.data?.message || t('Failed to load sessions'));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -69,35 +69,35 @@ export default function AddDropInModal({ open, onClose, memberId, memberName, on
   const spotsLeft = (s) => Math.max(0, (s.capacity || 0) - (s.attendees || []).length);
 
   const selected = useMemo(
-    () => sessions.find((s) => String(s._id) === String(sessionId)) || null,
-    [sessions, sessionId],
+    () => slots.find((s) => String(s._id) === String(slotId)) || null,
+    [slots, slotId],
   );
 
   const priceRow = useMemo(() => {
     if (!selected || !pricing) return null;
-    const classId = sessionClassId(selected);
-    return (pricing.classes || []).find((r) => String(r.classId) === String(classId)) || {
-      resolvedPrice: pricing.defaults?.defaultClassDropInPrice || 0,
+    const sessionId = slotSessionId(selected);
+    return (pricing.sessions || []).find((r) => String(r.sessionId) === String(sessionId)) || {
+      resolvedPrice: pricing.defaults?.defaultSessionDropInPrice || 0,
       allowDropIn: true,
     };
   }, [selected, pricing]);
 
   const blockedReason = (() => {
     if (!selected) return null;
-    if (priceRow?.allowDropIn === false) return t('Drop-in is disabled for this class');
-    if (alreadyBooked(selected)) return t('Already on this class');
-    if (spotsLeft(selected) <= 0) return t('This session has no remaining spots');
+    if (priceRow?.allowDropIn === false) return t('Drop-in is disabled for this session');
+    if (alreadyBooked(selected)) return t('Already on this session');
+    if (spotsLeft(selected) <= 0) return t('This slot has no remaining spots');
     return null;
   })();
 
-  const sessionLabel = (s) => {
+  const slotLabel = (s) => {
     const parts = [
       `${fmtDate(s.startAt)} · ${fmtTime(s.startAt)}`,
-      s.classId?.name || t('Class'),
+      s.sessionId?.name || t('Session'),
       s.locationId?.name || '',
     ].filter(Boolean);
     let label = parts.join(' · ');
-    if (alreadyBooked(s)) label += ` — ${t('Already on this class')}`;
+    if (alreadyBooked(s)) label += ` — ${t('Already on this session')}`;
     else if (spotsLeft(s) <= 0) label += ` — ${t('Full')}`;
     else label += ` — ${t('{count} spots left', { count: spotsLeft(s) })}`;
     return label;
@@ -105,7 +105,7 @@ export default function AddDropInModal({ open, onClose, memberId, memberName, on
 
   const submit = async () => {
     if (!selected) {
-      toast.error(t('Select a class session'));
+      toast.error(t('Select a session slot'));
       return;
     }
     if (blockedReason) {
@@ -114,10 +114,10 @@ export default function AddDropInModal({ open, onClose, memberId, memberName, on
     }
     setBusy(true);
     try {
-      const payload = { sessionId: selected._id, memberId, paymentMethod, note };
+      const payload = { slotId: selected._id, memberId, paymentMethod, note };
       if (amount !== '') payload.amount = Number(amount);
-      await recordClassDropIn(payload);
-      toast.success(t('Class drop-in recorded'));
+      await recordSessionDropIn(payload);
+      toast.success(t('Session drop-in recorded'));
       onRecorded?.();
       onClose();
     } catch (err) {
@@ -149,17 +149,17 @@ export default function AddDropInModal({ open, onClose, memberId, memberName, on
     >
       {loading ? (
         <div style={{ padding: 30, display: 'flex', justifyContent: 'center' }}><Spinner /></div>
-      ) : !sessions.length ? (
-        <EmptyState message={t('No upcoming class sessions')} sub={t('Add sessions to the class schedule first.')} />
+      ) : !slots.length ? (
+        <EmptyState message={t('No upcoming session slots')} sub={t('Add slots to the session schedule first.')} />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ fontSize: 13, color: 'var(--t2)' }}>
             {t('Which class is {name} attending?', { name: memberName || t('this person') })}
           </div>
-          <Select label={t('Class session *')} value={sessionId} onChange={(e) => setSessionId(e.target.value)}>
-            <option value="">{t('Select a class session')}</option>
-            {sessions.map((s) => (
-              <option key={s._id} value={s._id}>{sessionLabel(s)}</option>
+          <Select label={t('Session slot *')} value={slotId} onChange={(e) => setSlotId(e.target.value)}>
+            <option value="">{t('Select a session slot')}</option>
+            {slots.map((s) => (
+              <option key={s._id} value={s._id}>{slotLabel(s)}</option>
             ))}
           </Select>
 

@@ -1,17 +1,17 @@
 const mongoose = require("mongoose");
 const DropIn = require("../models/DropIn");
-const ClassSession = require("../models/ClassSession");
+const SessionSlot = require("../models/SessionSlot");
 const Member = require("../models/Member");
 const Location = require("../models/Location");
 const Tenant = require("../models/Tenant");
 const {
     allowsOpenGymDropIns,
-    allowsClassDropIns,
+    allowsSessionDropIns,
 } = require("../utils/tenantTypeBehavior");
 const {
     getTenantDropInDefaults,
     resolveOpenGymDropInPrice,
-    resolveClassDropInPrice,
+    resolveSessionDropInPrice,
     asMoney,
 } = require("../utils/dropInPricing");
 const { publishLive } = require("../utils/liveEvents");
@@ -39,22 +39,22 @@ async function assertOpenGymDropIns(req) {
     return null;
 }
 
-async function assertClassDropIns(req) {
+async function assertSessionDropIns(req) {
     const tenant = await loadTenantForDropIns(req.user.tenantId);
-    if (!allowsClassDropIns(tenant)) {
+    if (!allowsSessionDropIns(tenant)) {
         return {
             status: 403,
-            code: "CLASS_DROPINS_DISABLED",
-            message: "Class drop-ins are not available for this gym type",
+            code: "SESSION_DROPINS_DISABLED",
+            message: "Session drop-ins are not available for this gym type",
         };
     }
     return null;
 }
 
-/** Pricing/list endpoints: allow if either open-gym or class drop-ins are enabled. */
+/** Pricing/list endpoints: allow if either open-gym or session drop-ins are enabled. */
 async function assertAnyDropIns(req) {
     const tenant = await loadTenantForDropIns(req.user.tenantId);
-    if (!allowsOpenGymDropIns(tenant) && !allowsClassDropIns(tenant)) {
+    if (!allowsOpenGymDropIns(tenant) && !allowsSessionDropIns(tenant)) {
         return {
             status: 403,
             code: "DROPINS_DISABLED",
@@ -84,8 +84,8 @@ const getDropInPricing = async (req, res) => {
             .select("name locationId openGymDropInPrice")
             .sort({ name: 1 })
             .lean();
-        const Class = require("../models/Class");
-        const classes = await Class.find({ isActive: true })
+        const Session = require("../models/Session");
+        const sessions = await Session.find({ isActive: true })
             .select("name allowDropIn dropInPrice")
             .sort({ name: 1 })
             .lean();
@@ -102,15 +102,15 @@ const getDropInPricing = async (req, res) => {
                     : asMoney(loc.openGymDropInPrice),
                 source: loc.openGymDropInPrice == null ? "default" : "branch",
             })),
-            classes: classes.map((cls) => ({
-                classId: cls._id,
+            sessions: sessions.map((cls) => ({
+                sessionId: cls._id,
                 name: cls.name,
                 allowDropIn: cls.allowDropIn !== false,
                 dropInPrice: cls.dropInPrice,
                 resolvedPrice: cls.dropInPrice == null
-                    ? defaults.defaultClassDropInPrice
+                    ? defaults.defaultSessionDropInPrice
                     : asMoney(cls.dropInPrice),
-                source: cls.dropInPrice == null ? "default" : "class",
+                source: cls.dropInPrice == null ? "default" : "session",
             })),
         });
     } catch (error) {
@@ -127,8 +127,8 @@ const updateDropInDefaults = async (req, res) => {
         if (!tenant) return res.status(404).json({ message: "Tenant not found" });
         if (!tenant.settings) tenant.settings = {};
 
-        if (req.body.defaultClassDropInPrice !== undefined) {
-            tenant.settings.defaultClassDropInPrice = asMoney(req.body.defaultClassDropInPrice, 0);
+        if (req.body.defaultSessionDropInPrice !== undefined) {
+            tenant.settings.defaultSessionDropInPrice = asMoney(req.body.defaultSessionDropInPrice, 0);
         }
         if (req.body.defaultOpenGymDropInPrice !== undefined) {
             tenant.settings.defaultOpenGymDropInPrice = asMoney(req.body.defaultOpenGymDropInPrice, 0);
@@ -139,7 +139,7 @@ const updateDropInDefaults = async (req, res) => {
         res.json({
             message: "Drop-in defaults updated",
             defaults: {
-                defaultClassDropInPrice: tenant.settings.defaultClassDropInPrice,
+                defaultSessionDropInPrice: tenant.settings.defaultSessionDropInPrice,
                 defaultOpenGymDropInPrice: tenant.settings.defaultOpenGymDropInPrice,
             },
         });
@@ -285,20 +285,20 @@ const recordOpenGymDropIn = async (req, res) => {
     }
 };
 
-const recordClassDropIn = async (req, res) => {
+const recordSessionDropIn = async (req, res) => {
     try {
-        const blocked = await assertClassDropIns(req);
+        const blocked = await assertSessionDropIns(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
-        const sessionId = req.body.sessionId;
-        if (!sessionId) return res.status(400).json({ message: "sessionId is required" });
+        const slotId = req.body.slotId;
+        if (!slotId) return res.status(400).json({ message: "slotId is required" });
 
-        const session = await ClassSession.findById(sessionId);
-        if (!session || session.status !== "scheduled") {
-            return res.status(404).json({ message: "Session not found" });
+        const slot = await SessionSlot.findById(slotId);
+        if (!slot || slot.status !== "scheduled") {
+            return res.status(404).json({ message: "Slot not found" });
         }
 
-        const priced = await resolveClassDropInPrice(req.user.tenantId, session.classId);
+        const priced = await resolveSessionDropInPrice(req.user.tenantId, slot.sessionId);
         if (priced.error) {
             return res.status(priced.code === "DROP_IN_DISABLED" ? 409 : 404).json({
                 code: priced.code,
@@ -315,35 +315,35 @@ const recordClassDropIn = async (req, res) => {
         let member = person.member;
 
         if (member) {
-            const already = (session.attendees || []).some(
+            const already = (slot.attendees || []).some(
                 (a) => String(a.memberId) === String(member._id)
             );
             if (already) {
-                return res.status(409).json({ message: "This member is already on the session" });
+                return res.status(409).json({ message: "This member is already on the slot" });
             }
         }
 
-        if ((session.attendees || []).length >= session.capacity) {
+        if ((slot.attendees || []).length >= slot.capacity) {
             return res.status(409).json({
-                code: "SESSION_FULL",
-                message: "This session has no remaining spots",
+                code: "SLOT_FULL",
+                message: "This slot has no remaining spots",
             });
         }
 
         let guestCreated = false;
         if (!member && person.pendingGuest) {
-            member = await createDropInGuest(req, person.pendingGuest, session.locationId);
+            member = await createDropInGuest(req, person.pendingGuest, slot.locationId);
             guestCreated = true;
         }
 
         const dropIn = await DropIn.create({
-            kind: "class",
-            locationId: session.locationId,
+            kind: "session",
+            locationId: slot.locationId,
             memberId: member?._id || null,
             memberName: member?.name || "",
             guestName: "",
-            classId: session.classId,
-            sessionId: session._id,
+            sessionId: slot.sessionId,
+            slotId: slot._id,
             amount,
             listPrice: priced.price,
             paymentMethod: paymentMethodOrDefault(req.body.paymentMethod),
@@ -352,39 +352,39 @@ const recordClassDropIn = async (req, res) => {
             soldBy: resolveDropInSoldBy(req.user, member),
         });
 
-        session.attendees.push({
+        slot.attendees.push({
             memberId: member?._id || null,
             memberName: member?.name || "",
             method: "drop_in",
             dropInId: dropIn._id,
             checkedInAt: new Date(),
         });
-        await session.save();
+        await slot.save();
 
         if (member) {
-            const className = priced.class?.name || "class";
+            const sessionName = priced.session?.name || "session";
             member.userlog.push({
                 type: "check-in",
-                text: `Class drop-in · ${className} · ${amount}`,
+                text: `Session drop-in · ${sessionName} · ${amount}`,
                 createdBy: req.user.id,
-                locationId: session.locationId,
-                classId: session.classId,
-                className,
+                locationId: slot.locationId,
+                sessionId: slot.sessionId,
+                sessionName,
             });
             await member.save();
         }
 
         publishLive(req.user.tenantId, {
             type: "drop-in",
-            message: `${member?.name || "Guest"} class drop-in`,
+            message: `${member?.name || "Guest"} session drop-in`,
             dropInId: dropIn._id,
-            sessionId: session._id,
+            slotId: slot._id,
         });
 
         res.status(201).json({
-            message: "Class drop-in recorded",
+            message: "Session drop-in recorded",
             dropIn,
-            sessionId: session._id,
+            slotId: slot._id,
             member: dropInPersonPayload(member),
             guestCreated,
             linkedExisting: Boolean(person.linkedExisting),
@@ -400,7 +400,7 @@ const listDropIns = async (req, res) => {
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const filter = {};
-        if (req.query.kind === "open_gym" || req.query.kind === "class") {
+        if (req.query.kind === "open_gym" || req.query.kind === "session") {
             filter.kind = req.query.kind;
         }
         if (req.query.locationId) filter.locationId = req.query.locationId;
@@ -410,7 +410,7 @@ const listDropIns = async (req, res) => {
 
         const dropIns = await DropIn.find(filter)
             .populate("locationId", "name locationId")
-            .populate("classId", "name")
+            .populate("sessionId", "name")
             .populate("createdBy", "name")
             .populate("soldBy", "name role")
             .sort({ createdAt: -1 })
@@ -427,6 +427,6 @@ module.exports = {
     updateDropInDefaults,
     updateBranchOpenGymPrice,
     recordOpenGymDropIn,
-    recordClassDropIn,
+    recordSessionDropIn,
     listDropIns,
 };

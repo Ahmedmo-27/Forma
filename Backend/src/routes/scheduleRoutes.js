@@ -7,10 +7,10 @@ const validate = require("../middleware/validate");
 const { requireFeature } = require("../middleware/featureGating");
 const { autoInvalidate } = require("../utils/cacheInvalidator");
 const {
-    createClassSeriesSchema,
-    updateClassSeriesSchema,
-    createClassSessionSchema,
-    updateClassSessionSchema,
+    createSessionSeriesSchema,
+    updateSessionSeriesSchema,
+    createSessionSlotSchema,
+    updateSessionSlotSchema,
 } = require("../validation/schemas");
 const {
     createSeries,
@@ -18,10 +18,10 @@ const {
     updateSeries,
     deleteSeries,
     getSchedule,
-    getSession,
-    createSession,
-    updateSession,
-    cancelSession,
+    getSlot,
+    createSlot,
+    updateSlot,
+    cancelSlot,
 } = require("../controllers/scheduleController");
 const { locationScopeOptional } = require("../middleware/locationScope");
 
@@ -46,7 +46,7 @@ router.get(
 );
 
 router.get(
-    "/sessions/:id",
+    "/slots/:id",
     allowAnyFeature(
         ["packages", "check_in"],
         "Owner",
@@ -57,7 +57,7 @@ router.get(
         "Head Coach",
         "Sales"
     ),
-    getSession
+    getSlot
 );
 
 router.get(
@@ -70,42 +70,42 @@ router.use(requireAccess("packages"));
 router.post(
     "/series",
     allowRoles("packages", "Owner", "Sales Manager", "General Manager"),
-    validate(createClassSeriesSchema),
-    autoInvalidate(["schedule", "classes"]),
+    validate(createSessionSeriesSchema),
+    autoInvalidate(["schedule", "sessions"]),
     createSeries
 );
 router.patch(
     "/series/:id",
     allowRoles("packages", "Owner", "Sales Manager", "General Manager"),
-    validate(updateClassSeriesSchema),
-    autoInvalidate(["schedule", "classes"]),
+    validate(updateSessionSeriesSchema),
+    autoInvalidate(["schedule", "sessions"]),
     updateSeries
 );
 router.delete(
     "/series/:id",
     allowRoles("packages", "Owner", "Sales Manager", "General Manager"),
-    autoInvalidate(["schedule", "classes"]),
+    autoInvalidate(["schedule", "sessions"]),
     deleteSeries
 );
 router.post(
-    "/sessions",
+    "/slots",
     allowRoles("packages", "Owner", "Sales Manager", "General Manager"),
-    validate(createClassSessionSchema),
+    validate(createSessionSlotSchema),
     autoInvalidate(["schedule"]),
-    createSession
+    createSlot
 );
 router.patch(
-    "/sessions/:id",
+    "/slots/:id",
     allowRoles("packages", "Owner", "Sales Manager", "General Manager"),
-    validate(updateClassSessionSchema),
+    validate(updateSessionSlotSchema),
     autoInvalidate(["schedule"]),
-    updateSession
+    updateSlot
 );
 router.delete(
-    "/sessions/:id",
+    "/slots/:id",
     allowRoles("packages", "Owner", "Sales Manager", "General Manager"),
     autoInvalidate(["schedule"]),
-    cancelSession
+    cancelSlot
 );
 
 module.exports = router;

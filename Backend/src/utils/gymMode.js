@@ -4,18 +4,18 @@
  */
 
 const {
-    isGymClassesMode,
-    allowsClassesAndSchedule,
-    allowsClassDropIns,
+    isGymSessionsMode,
+    allowsSessionsAndSchedule,
+    allowsSessionDropIns,
     allowsOpenGymDropIns,
     resolveTenantBehavior,
     legacyGymModeFromBehavior,
     LEGACY_GYM,
-    LEGACY_GYM_CLASSES,
+    LEGACY_GYM_SESSIONS,
 } = require("./tenantTypeBehavior");
 
 /** @deprecated Use type keys gym | academy. Legacy enum values only. */
-const GYM_MODES = ["gym", "gym_classes"];
+const GYM_MODES = ["gym", "gym_sessions"];
 const DEFAULT_GYM_MODE = "gym";
 
 function normalizeGymMode(value) {
@@ -28,13 +28,13 @@ module.exports = {
     GYM_MODES,
     DEFAULT_GYM_MODE,
     normalizeGymMode,
-    isGymClassesMode,
+    isGymSessionsMode,
     // New aliases for gradual migration of callers
-    allowsClassesAndSchedule,
-    allowsClassDropIns,
+    allowsSessionsAndSchedule,
+    allowsSessionDropIns,
     allowsOpenGymDropIns,
     resolveTenantBehavior,
     legacyGymModeFromBehavior,
     LEGACY_GYM,
-    LEGACY_GYM_CLASSES,
+    LEGACY_GYM_SESSIONS,
 };

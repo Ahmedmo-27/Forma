@@ -110,9 +110,9 @@ export const SCENARIO_FIND = {
   'whatsapp-templates': { kind: 'management', card: 'WA Messages', target: 'mgmt-wa-messages', section: 'Operations' },
   'import-members': { kind: 'reports', card: 'Import Members', target: 'report-import-members', section: 'Data' },
 
-  'manage-classes': { kind: 'management', card: 'Classes', target: 'mgmt-classes', section: 'Operations' },
-  'class-categories': { kind: 'management', card: 'Class categories', target: 'mgmt-class-categories', section: 'Operations' },
-  'class-schedule': { kind: 'management', card: 'Schedule', target: 'mgmt-schedule', section: 'Operations' },
+  'manage-sessions': { kind: 'management', card: 'Sessions', target: 'mgmt-sessions', section: 'Operations' },
+  'session-categories': { kind: 'management', card: 'Session categories', target: 'mgmt-session-categories', section: 'Operations' },
+  'session-schedule': { kind: 'management', card: 'Schedule', target: 'mgmt-schedule', section: 'Operations' },
   'drop-in-pricing': { kind: 'management', card: 'Drop-in pricing', target: 'mgmt-drop-in-pricing', section: 'Operations' },
   'drop-ins': {
     kind: 'management',
@@ -123,7 +123,7 @@ export const SCENARIO_FIND = {
       Receptionist: {
         kind: 'tab',
         tab: 'Check In',
-        extraDescription: 'On Check In, use Drop-ins when this gym runs classes.',
+        extraDescription: 'On Check In, use Drop-ins when this gym runs sessions.',
       },
     },
   },

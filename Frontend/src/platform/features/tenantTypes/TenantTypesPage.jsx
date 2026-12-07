@@ -253,8 +253,8 @@ export default function TenantTypesPage() {
                         Behavior:{" "}
                         {[
                           type.behavior?.openGymDropIns && "open-gym",
-                          type.behavior?.classDropIns && "class drop-ins",
-                          type.behavior?.classesAndSchedule && "classes",
+                          type.behavior?.sessionDropIns && "session drop-ins",
+                          type.behavior?.sessionsAndSchedule && "sessions",
                         ]
                           .filter(Boolean)
                           .join(", ") || "none"}

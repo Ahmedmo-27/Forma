@@ -193,7 +193,7 @@ const AR = {
   'Package transfer fee': 'رسوم نقل الباقة',
   'Default fee charged to the original member when their current package is transferred. Staff can change it on each transfer.': 'الرسوم الافتراضية التي يدفعها العضو الأصلي عند نقل باقته الحالية. يمكن للموظفين تغييرها في كل عملية نقل.',
   'Enabled Activity Offerings': 'الأنشطة المفعّلة',
-  'Define which workout and class types are available when configuring packages': 'حدد أنواع التمارين والحصص المتاحة عند إعداد الباقات',
+  'Define which workout and session types are available when configuring packages': 'حدد أنواع التمارين والحصص المتاحة عند إعداد الباقات',
   'Crossfit': 'كروس فت',
   'Box': 'ملاكمة',
   'MMA': 'فنون قتالية مختلطة',
@@ -267,7 +267,7 @@ const AR = {
   'Drop-in defaults': 'أسعار الزيارة الافتراضية',
   'Default day-use prices for your facility type ({type}). Contact platform support to change type.': 'أسعار الاستخدام اليومي الافتراضية لنوع منشأتك ({type}). تواصل مع دعم المنصة لتغيير النوع.',
   '{n} months': '{n} أشهر',
-  'Choose gym and/or classes packages. Class categories are managed under Manage Class Categories.': 'اختر باقات الجيم و/أو الحصص. تتم إدارة فئات الحصص من صفحة إدارة فئات الحصص.',
+  'Choose gym and/or sessions packages. Session categories are managed under Manage Session Categories.': 'اختر باقات الجيم و/أو الحصص. تتم إدارة فئات الحصص من صفحة إدارة فئات الحصص.',
 };
 
 export default AR;

@@ -204,11 +204,11 @@ const AR = {
 
   // Package form
   'gym': 'جيم',
-  'classes': 'حصص',
+  'sessions': 'حصص',
   'Category *': 'الفئة *',
   'Category': 'الفئة',
   'Select category': 'اختر الفئة',
-  'Category is required when activity type is classes': 'الفئة مطلوبة عندما يكون نوع النشاط حصصاً',
+  'Category is required when activity type is sessions': 'الفئة مطلوبة عندما يكون نوع النشاط حصصاً',
   'crossfit': 'كروس فيت',
   'box': 'ملاكمة',
   'mma': 'فنون قتالية مختلطة',

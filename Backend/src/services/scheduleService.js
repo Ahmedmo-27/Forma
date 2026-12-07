@@ -1,6 +1,6 @@
-const ClassSeries = require("../models/ClassSeries");
-const ClassSession = require("../models/ClassSession");
-const Class = require("../models/Class");
+const SessionSeries = require("../models/SessionSeries");
+const SessionSlot = require("../models/SessionSlot");
+const Session = require("../models/Session");
 const {
     matchingDateKeys,
     zonedLocalDateTimeUtc,
@@ -30,7 +30,7 @@ async function materializeSeries(series, { fromKey, toKey, timeZone, createdBy =
         const startAt = zonedLocalDateTimeUtc(dateKey, series.startTimeLocal, timeZone);
         const endAt = new Date(startAt.getTime() + series.durationMinutes * 60 * 1000);
 
-        const existing = await ClassSession.findOne({
+        const existing = await SessionSlot.findOne({
             seriesId: series._id,
             startAt,
         }).select("_id seriesLocked status");
@@ -38,11 +38,11 @@ async function materializeSeries(series, { fromKey, toKey, timeZone, createdBy =
         if (existing) {
             if (existing.seriesLocked || existing.status === "cancelled") continue;
             // Refresh unlocked future template-driven rows from the series
-            await ClassSession.updateOne(
+            await SessionSlot.updateOne(
                 { _id: existing._id, seriesLocked: { $ne: true } },
                 {
                     $set: {
-                        classId: series.classId,
+                        sessionId: series.sessionId,
                         locationId: series.locationId,
                         coachIds: series.coachIds || [],
                         guestCoachName: series.guestCoachName || "",
@@ -56,9 +56,9 @@ async function materializeSeries(series, { fromKey, toKey, timeZone, createdBy =
         }
 
         try {
-            await ClassSession.create({
+            await SessionSlot.create({
                 seriesId: series._id,
-                classId: series.classId,
+                sessionId: series.sessionId,
                 locationId: series.locationId,
                 coachIds: series.coachIds || [],
                 guestCoachName: series.guestCoachName || "",
@@ -71,7 +71,7 @@ async function materializeSeries(series, { fromKey, toKey, timeZone, createdBy =
             });
             created += 1;
         } catch (err) {
-            // Unique collision with a manual session at same class/location/start — skip
+            // Unique collision with a manual slot at same session/location/start — skip
             if (err?.code === 11000) continue;
             throw err;
         }
@@ -81,7 +81,7 @@ async function materializeSeries(series, { fromKey, toKey, timeZone, createdBy =
 }
 
 async function materializeTenantSchedule(tenantId, { fromKey, toKey, timeZone, createdBy = null }) {
-    const seriesList = await ClassSeries.find({
+    const seriesList = await SessionSeries.find({
         tenantId,
         isActive: true,
     });
@@ -103,8 +103,8 @@ async function rematerializeSeriesFuture(series, timeZone, createdBy = null) {
     const today = dateKeyInZone(new Date(), timeZone);
     const toKey = addLocalDays(today, DEFAULT_HORIZON_DAYS);
 
-    // Remove unlocked future scheduled sessions so they rebuild from the new rule
-    await ClassSession.deleteMany({
+    // Remove unlocked future scheduled slots so they rebuild from the new rule
+    await SessionSlot.deleteMany({
         seriesId: series._id,
         seriesLocked: { $ne: true },
         status: "scheduled",
@@ -120,7 +120,7 @@ async function deactivateSeries(series, timeZone) {
     await series.save();
     const today = dateKeyInZone(new Date(), timeZone);
     const start = zonedLocalDateTimeUtc(today, "00:00", timeZone);
-    await ClassSession.updateMany(
+    await SessionSlot.updateMany(
         {
             seriesId: series._id,
             seriesLocked: { $ne: true },
@@ -132,7 +132,7 @@ async function deactivateSeries(series, timeZone) {
     );
 }
 
-async function listSessionsInRange({ fromKey, toKey, timeZone, locationId = null, includeCancelled = false }) {
+async function listSlotsInRange({ fromKey, toKey, timeZone, locationId = null, includeCancelled = false }) {
     const { start, end } = cairoDayBounds(fromKey, toKey, timeZone);
     const filter = {
         startAt: { $gte: start, $lte: end },
@@ -140,18 +140,18 @@ async function listSessionsInRange({ fromKey, toKey, timeZone, locationId = null
     if (!includeCancelled) filter.status = "scheduled";
     if (locationId) filter.locationId = locationId;
 
-    return ClassSession.find(filter)
-        .populate("classId", "name allowDropIn dropInPrice defaultDurationMinutes")
+    return SessionSlot.find(filter)
+        .populate("sessionId", "name allowDropIn dropInPrice defaultDurationMinutes")
         .populate("locationId", "name locationId")
         .populate("coachIds", "name role")
         .populate("seriesId", "dayOfWeek startTimeLocal durationMinutes isActive")
         .sort({ startAt: 1 });
 }
 
-async function assertClassForSchedule(classId) {
-    const cls = await Class.findOne({ _id: classId, isActive: true });
-    if (!cls) return { error: "Class not found" };
-    return { class: cls };
+async function assertSessionForSchedule(sessionId) {
+    const cls = await Session.findOne({ _id: sessionId, isActive: true });
+    if (!cls) return { error: "Session not found" };
+    return { session: cls };
 }
 
 module.exports = {
@@ -161,6 +161,6 @@ module.exports = {
     ensureHorizon,
     rematerializeSeriesFuture,
     deactivateSeries,
-    listSessionsInRange,
-    assertClassForSchedule,
+    listSlotsInRange,
+    assertSessionForSchedule,
 };

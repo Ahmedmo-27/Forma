@@ -1,4 +1,4 @@
-﻿Class Name (Required),Category (Optional),Duration (Optional),Capacity (Optional),Drop-in Price (Optional),Description (Optional)
+﻿Session Name (Required),Category (Optional),Duration (Optional),Capacity (Optional),Drop-in Price (Optional),Description (Optional)
 HIIT Burn,Cardio,45,20,150,High intensity interval training
 Power Yoga,Mobility,60,15,180,Flexibility and core
 Boxing Fundamentals,Combat,60,16,,Beginner boxing technique

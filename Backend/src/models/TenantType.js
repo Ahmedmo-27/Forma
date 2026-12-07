@@ -50,8 +50,8 @@ const typePriceSchema = new mongoose.Schema(
 const behaviorSchema = new mongoose.Schema(
     {
         openGymDropIns: { type: Boolean, default: false },
-        classDropIns: { type: Boolean, default: false },
-        classesAndSchedule: { type: Boolean, default: false },
+        sessionDropIns: { type: Boolean, default: false },
+        sessionsAndSchedule: { type: Boolean, default: false },
     },
     { _id: false }
 );

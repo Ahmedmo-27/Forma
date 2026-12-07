@@ -51,18 +51,18 @@ const logSchema = new mongoose.Schema({
         ref: "Location",
         default: null,
     },
-    // Class catalog attendance (Gym + Classes mode)
-    classId: {
+    // Session catalog attendance (Gym + Sessions mode)
+    sessionId: {
         type: mongoose.Schema.Types.ObjectId,
-        ref: "Class",
+        ref: "Session",
         default: null,
     },
-    className: {
+    sessionName: {
         type: String,
         default: null,
         trim: true,
     },
-    // Snapshot of the membership package used for a class package check-in
+    // Snapshot of the membership package used for a session package check-in
     packageName: {
         type: String,
         default: "",
@@ -73,10 +73,10 @@ const logSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         default: null,
     },
-    // Linked ClassSession when the check-in was attached to a roster
-    sessionId: {
+    // Linked session slot when the check-in was attached to a roster
+    slotId: {
         type: mongoose.Schema.Types.ObjectId,
-        ref: "ClassSession",
+        ref: "SessionSlot",
         default: null,
     },
     // Assigned coach at the time of a PT session check-in (credit stays with this coach if reassigned later)
@@ -151,7 +151,7 @@ const packageSnapshotSchema = new mongoose.Schema({
     },
     categoryId: {
         type: mongoose.Schema.Types.ObjectId,
-        ref: "ClassCategory",
+        ref: "SessionCategory",
         default: null,
     },
     duration: {
@@ -175,10 +175,10 @@ const packageSnapshotSchema = new mongoose.Schema({
     sharedMemberCount: { type: Number, default: 2, min: 2, max: 10 },
     free_pt_sessions: { type: Number, default: 0 },
     includesOpenGym: { type: Boolean, default: true },
-    opensAllClasses: { type: Boolean, default: false },
-    opensClassIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Class" }],
-    opensCategoryIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "ClassCategory" }],
-    classCredits: { type: Number, default: 0, min: 0 },
+    opensAllSessions: { type: Boolean, default: false },
+    opensSessionIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Session" }],
+    opensCategoryIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "SessionCategory" }],
+    sessionCredits: { type: Number, default: 0, min: 0 },
     locationScope: { type: String, enum: ["all", "branches"], default: "all" },
     eligibleLocationIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Location" }],
     promotions: {
@@ -403,8 +403,8 @@ const subscriptionSchema = new mongoose.Schema({
     },
     // Check-ins consumed on session packages (ignored for unlimited)
     sessionsUsed: { type: Number, default: 0, min: 0 },
-    // Class attendances consumed from packageSnapshot.classCredits
-    classCreditsUsed: { type: Number, default: 0, min: 0 },
+    // Session attendances consumed from packageSnapshot.sessionCredits
+    sessionCreditsUsed: { type: Number, default: 0, min: 0 },
     // Dual-holder shared sale (pool lives on SharedPackageGroup)
     sharedGroupId: {
         type: mongoose.Schema.Types.ObjectId,
