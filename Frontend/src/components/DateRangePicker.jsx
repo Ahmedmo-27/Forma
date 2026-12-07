@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   addDays,
   endOfMonth,
@@ -53,11 +54,53 @@ function describeRange(range, fallback) {
   return `${from} – ${format(range.to, DISPLAY_FORMAT)}`;
 }
 
+const EDGE = 12;
+const GAP = 8;
+const MOBILE_QUERY = '(max-width: 720px)';
+
+/**
+ * Fixed-position box for the popover, kept inside the viewport. It used to be
+ * absolutely positioned under the trigger, which on phones pushed most of it
+ * off the left edge of the screen.
+ */
+function computePopoverRect(anchorEl, popoverEl, isRtl) {
+  if (!anchorEl) return null;
+  const rect = anchorEl.getBoundingClientRect();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const mobile = window.matchMedia(MOBILE_QUERY).matches;
+  const height = popoverEl?.scrollHeight || (mobile ? 520 : 340);
+  const spaceBelow = Math.max(0, vh - rect.bottom - GAP - EDGE);
+  const spaceAbove = Math.max(0, rect.top - GAP - EDGE);
+  const openUp = spaceBelow < height && spaceAbove > spaceBelow;
+  const maxHeight = Math.max(200, openUp ? spaceAbove : spaceBelow);
+
+  const vertical = openUp
+    ? { top: 'auto', bottom: vh - rect.top + GAP }
+    : { top: rect.bottom + GAP, bottom: 'auto' };
+
+  if (mobile) {
+    // Full-width sheet: presets wrap above a single month.
+    return { ...vertical, left: EDGE, right: EDGE, width: 'auto', maxHeight };
+  }
+
+  // Desktop: line up with the trigger's end edge, then pull back on screen.
+  const width = Math.min(popoverEl?.offsetWidth || 560, vw - EDGE * 2);
+  let left = isRtl ? rect.left : rect.right - width;
+  left = Math.min(Math.max(EDGE, left), vw - width - EDGE);
+  // eslint-disable-next-line no-restricted-syntax -- physical viewport coordinates; RTL handled above
+  return { ...vertical, left, right: 'auto', width: 'max-content', maxHeight };
+}
+
+function sameRect(a, b) {
+  if (!a || !b) return a === b;
+  return ['top', 'bottom', 'left', 'right', 'width', 'maxHeight'].every((k) => a[k] === b[k]);
+}
+
 function useMonthCount() {
-  const query = '(max-width: 720px)';
-  const [single, setSingle] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
+  const [single, setSingle] = useState(() => typeof window !== 'undefined' && window.matchMedia(MOBILE_QUERY).matches);
   useEffect(() => {
-    const media = window.matchMedia(query);
+    const media = window.matchMedia(MOBILE_QUERY);
     const onChange = (event) => setSingle(event.matches);
     media.addEventListener('change', onChange);
     return () => media.removeEventListener('change', onChange);
@@ -80,15 +123,47 @@ export default function DateRangePicker({
   const formatOptions = lang === 'ar' ? { locale: arLocale } : undefined;
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
+  const [popoverRect, setPopoverRect] = useState(null);
   const rootRef = useRef(null);
+  const triggerRef = useRef(null);
+  const popoverRef = useRef(null);
   const months = useMonthCount();
   const today = startOfDay(new Date());
   const presets = buildPresets(today);
 
+  useLayoutEffect(() => {
+    if (!open) {
+      setPopoverRect(null);
+      return undefined;
+    }
+    // Measure once per frame at most, and skip the re-render when nothing moved.
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const next = computePopoverRect(triggerRef.current, popoverRef.current, isRtl);
+      setPopoverRect((prev) => (sameRect(prev, next) ? prev : next));
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    measure();
+    // Re-measure once the popover has rendered, using its real size.
+    schedule();
+    window.addEventListener('resize', schedule);
+    window.addEventListener('scroll', schedule, true);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('scroll', schedule, true);
+    };
+  }, [open, isRtl, months]);
+
   useEffect(() => {
     if (!open) return undefined;
     const onPointerDown = (event) => {
-      if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false);
+      const inRoot = rootRef.current?.contains(event.target);
+      const inPopover = popoverRef.current?.contains(event.target);
+      if (!inRoot && !inPopover) setOpen(false);
     };
     const onKey = (event) => {
       if (event.key === 'Escape') setOpen(false);
@@ -130,10 +205,13 @@ export default function DateRangePicker({
   return (
     <div className="drp-root" ref={rootRef} data-open={open ? 'true' : undefined}>
       <button
+        ref={triggerRef}
         type="button"
         className="drp-trigger"
         onClick={toggle}
-        disabled={disabled || loading}
+        // Stay clickable while loading: a slow fetch must not swallow clicks.
+        disabled={disabled}
+        aria-busy={loading || undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
         data-empty={value?.from ? undefined : 'true'}
@@ -144,8 +222,26 @@ export default function DateRangePicker({
         <span className="drp-trigger-text">{describeRange(value, placeholder ?? t('Pick a period'), formatOptions)}</span>
       </button>
 
-      {open && (
-        <div className="drp-popover" role="dialog" aria-label={t('Select date range')}>
+      {open && createPortal(
+        <div
+          ref={popoverRef}
+          className="drp-popover drp-popover-floating"
+          role="dialog"
+          aria-label={t('Select date range')}
+          style={{
+            position: 'fixed',
+            zIndex: 1100,
+            // Hidden until measured so it never flashes in the wrong place.
+            visibility: popoverRect ? 'visible' : 'hidden',
+            top: popoverRect?.top ?? 0,
+            bottom: popoverRect?.bottom ?? 'auto',
+            left: popoverRect?.left ?? 0,
+            right: popoverRect?.right ?? 'auto',
+            width: popoverRect?.width ?? 'max-content',
+            maxHeight: popoverRect?.maxHeight,
+            maxWidth: `calc(100vw - ${EDGE * 2}px)`,
+          }}
+        >
           <div className="drp-body">
             <div className="drp-presets">
               <span className="drp-presets-title">{t('Presets')}</span>
@@ -192,7 +288,8 @@ export default function DateRangePicker({
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
