@@ -32,6 +32,11 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: Tenant + branch isolation suite
         run: npm run test:isolation
+      # Platform -> gym (plan add-ons, trials, role add-ons) and gym -> role/user
+      # (feature grants, extra areas, role checklists): whatever the app shows as
+      # given must also pass on the server, route by route.
+      - name: Access grant audit (platform to gym, gym to roles and users)
+        run: npm run test:grants
       - name: Role frontend access audit
         run: npm run test:access
       - name: Full backend unit suite

@@ -74,6 +74,14 @@ function applyRollout(features, tenant) {
     if (!rules.size && !inactive.size) return features;
     const tenantId = tenant?._id || tenant?.id;
     const explicit = new Set(tenant?.featureOverrides?.add || []);
+    // A running trial was approved or granted by the platform for this gym, so a
+    // staged rollout must not cancel it, the same as an explicit add.
+    const now = Date.now();
+    for (const trial of Array.isArray(tenant?.featureTrials) ? tenant.featureTrials : []) {
+        if (trial?.featureKey && trial?.endsAt && new Date(trial.endsAt).getTime() > now) {
+            explicit.add(trial.featureKey);
+        }
+    }
     return features.filter((key) => {
         // A deactivated feature is off for everyone, even where it was added explicitly.
         if (inactive.has(key)) return false;
