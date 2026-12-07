@@ -218,6 +218,23 @@ const AR = {
   'Existing guest? Pick them so the drop-in counts toward the target of their sales rep.': 'ضيف مسجل؟ اختره ليُحتسب الدخول اليومي ضمن هدف مندوب المبيعات الخاص به.',
   'When': 'متى',
   'Which class is this member attending?': 'أي حصة يحضرها هذا العضو؟',
+  'Add drop-in': 'إضافة حضور لمرة واحدة',
+  'Already on this class': 'مسجّل بالفعل في هذا الكلاس',
+  'This session has no remaining spots': 'لا توجد أماكن متبقية في هذه الحصة',
+  'Full': 'مكتمل',
+  '{count} spots left': 'متبقي {count} أماكن',
+  'No upcoming class sessions': 'لا توجد حصص قادمة',
+  'Add sessions to the class schedule first.': 'أضف حصصًا إلى جدول الكلاسات أولًا.',
+  'Which class is {name} attending?': 'ما الكلاس الذي سيحضره {name}؟',
+  'this person': 'هذا الشخص',
+  'Class session *': 'حصة الكلاس *',
+  'Guest record created for {name}': 'تم إنشاء سجل ضيف لـ {name}',
+  'Phone matched {name} — drop-in added to their profile': 'الرقم مطابق لـ {name} — تمت إضافة الحضور إلى ملفه',
+  'Guest phone number is required': 'رقم هاتف الضيف مطلوب',
+  'Phone number *': 'رقم الهاتف *',
+  'Guest phone': 'هاتف الضيف',
+  'A guest record is created so you can open their profile, add packages or more drop-ins later.': 'يتم إنشاء سجل ضيف لتتمكن من فتح ملفه وإضافة باقات أو حضور إضافي لاحقًا.',
+  'Open profile': 'فتح الملف',
 };
 
 export default AR;

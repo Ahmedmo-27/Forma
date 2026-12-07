@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Card, CardHeader, Table, EmptyState, Spinner } from '../../../components/ui';
+import { Card, CardHeader, Table, EmptyState, Spinner, Btn } from '../../../components/ui';
 import { getMemberClassActivity } from '../../../api/endpoints';
 import { useI18n } from '../../../i18n/useI18n';
 import { useMemberDates } from '../useMemberDates';
+import { useAuth } from '../../../context/AuthContext';
+import AddDropInModal from './AddDropInModal';
+
+// Same roles the drop-in endpoints accept.
+const DROP_IN_ROLES = ['Owner', 'General Manager', 'Sales Manager', 'Sales', 'Receptionist'];
 
 function methodLabel(t, method) {
   if (method === 'drop_in') return t('Drop-in');
@@ -29,8 +34,12 @@ function kindLabel(t, kind) {
   return kind || '—';
 }
 
-export default function ClassActivityTab({ memberId }) {
+export default function ClassActivityTab({ memberId, memberName, isBlocked = false }) {
   const { t } = useI18n();
+  const { user } = useAuth();
+  const canAddDropIn = DROP_IN_ROLES.includes(user?.role) && !isBlocked;
+  const [addOpen, setAddOpen] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const { fmtDateTime } = useMemberDates();
   const [tab, setTab] = useState('attendance'); // 'attendance' | 'dropins'
   const [loading, setLoading] = useState(true);
@@ -40,7 +49,7 @@ export default function ClassActivityTab({ memberId }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      setLoading(true);
+      if (!reloadKey) setLoading(true);
       try {
         const res = await getMemberClassActivity(memberId);
         if (cancelled) return;
@@ -57,7 +66,7 @@ export default function ClassActivityTab({ memberId }) {
       }
     })();
     return () => { cancelled = true; };
-  }, [memberId, t]);
+  }, [memberId, t, reloadKey]);
 
   if (loading) {
     return (
@@ -69,7 +78,7 @@ export default function ClassActivityTab({ memberId }) {
 
   return (
     <div data-walkthrough="member-class-activity" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ display: 'flex', borderBottom: '1px solid var(--border)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', borderBottom: '1px solid var(--border)' }}>
         {[
           { id: 'attendance', label: t('Class attendance ({count})', { count: classAttendance.length }) },
           { id: 'dropins', label: t('Drop-ins ({count})', { count: dropIns.length }) },
@@ -90,7 +99,20 @@ export default function ClassActivityTab({ memberId }) {
             {st.label}
           </button>
         ))}
+        {canAddDropIn && (
+          <div style={{ marginInlineStart: 'auto', paddingBottom: 6 }}>
+            <Btn variant="blue" size="sm" onClick={() => setAddOpen(true)}>{t('Add drop-in')}</Btn>
+          </div>
+        )}
       </div>
+
+      <AddDropInModal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        memberId={memberId}
+        memberName={memberName}
+        onRecorded={() => setReloadKey((k) => k + 1)}
+      />
 
       {tab === 'attendance' && (
         <Card noPad>

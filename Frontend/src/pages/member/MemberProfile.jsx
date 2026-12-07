@@ -285,7 +285,7 @@ export default function MemberProfile() {
               {shownTab === 'freeze'      && <FreezeTab      member={member} user={user} onRefresh={fetchProfile} />}
               {shownTab === 'invitations' && <InvitationsTab member={member} user={user} onRefresh={fetchProfile} />}
               {shownTab === 'checkins'    && <CheckInsTab    checkIns={data?.checkIns ?? []} ptSessions={data?.ptSessions ?? []} stats={data?.stats} member={member} />}
-              {shownTab === 'classActivity' && <ClassActivityTab memberId={member._id || id} />}
+              {shownTab === 'classActivity' && <ClassActivityTab memberId={member._id || id} memberName={member.name} isBlocked={Boolean(member.isBlocked)} />}
               {shownTab === 'others'      && <OthersTab      profileViews={data?.profileViews ?? []} member={member} user={user} />}
             </div>
           </>

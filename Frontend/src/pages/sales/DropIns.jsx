@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { format, addDays } from 'date-fns';
 import usePageTitle from '../../hooks/usePageTitle';
@@ -20,7 +20,7 @@ import { hasAccess } from '../../lib/access';
 import { useI18n } from '../../i18n/useI18n';
 import { Ticket } from 'lucide-react';
 
-const EMPTY_GUEST = { guestName: '', paymentMethod: 'cash', note: '', amount: '' };
+const EMPTY_GUEST = { guestName: '', guestPhone: '', paymentMethod: 'cash', note: '', amount: '' };
 
 export default function DropIns() {
   const { t } = useI18n();
@@ -133,6 +133,15 @@ export default function DropIns() {
     setMemberResults([]);
   };
 
+  // New walk-ins get a guest record; tell staff where to find it.
+  const announceGuest = (data) => {
+    if (data?.guestCreated && data.member) {
+      toast.success(t('Guest record created for {name}', { name: data.member.name }));
+    } else if (data?.linkedExisting && data.member) {
+      toast(t('Phone matched {name} — drop-in added to their profile', { name: data.member.name }));
+    }
+  };
+
   const submitOpenGym = async () => {
     if (!branchId) {
       toast.error(t('Select a branch'));
@@ -140,6 +149,10 @@ export default function DropIns() {
     }
     if (mode === 'guest' && !member && !guestForm.guestName.trim()) {
       toast.error(t('Guest name is required'));
+      return;
+    }
+    if (mode === 'guest' && !member && !guestForm.guestPhone.trim()) {
+      toast.error(t('Guest phone number is required'));
       return;
     }
     if (mode === 'member' && !member) {
@@ -155,10 +168,14 @@ export default function DropIns() {
       };
       if (guestForm.amount !== '') payload.amount = Number(guestForm.amount);
       if (member) payload.memberId = member._id;
-      else payload.guestName = guestForm.guestName.trim();
+      else {
+        payload.guestName = guestForm.guestName.trim();
+        payload.guestPhone = guestForm.guestPhone.trim();
+      }
 
-      await recordOpenGymDropIn(payload);
+      const res = await recordOpenGymDropIn(payload);
       toast.success(t('Open gym drop-in recorded'));
+      announceGuest(res.data);
       resetPerson();
       load();
     } catch (err) {
@@ -181,6 +198,10 @@ export default function DropIns() {
       toast.error(t('Guest name is required'));
       return;
     }
+    if (mode === 'guest' && !member && !guestForm.guestPhone.trim()) {
+      toast.error(t('Guest phone number is required'));
+      return;
+    }
     if (mode === 'member' && !member) {
       toast.error(t('Select a member'));
       return;
@@ -194,10 +215,14 @@ export default function DropIns() {
       };
       if (guestForm.amount !== '') payload.amount = Number(guestForm.amount);
       if (member) payload.memberId = member._id;
-      else payload.guestName = guestForm.guestName.trim();
+      else {
+        payload.guestName = guestForm.guestName.trim();
+        payload.guestPhone = guestForm.guestPhone.trim();
+      }
 
-      await recordClassDropIn(payload);
+      const res = await recordClassDropIn(payload);
       toast.success(t('Class drop-in recorded'));
+      announceGuest(res.data);
       resetPerson();
       load();
     } catch (err) {
@@ -286,6 +311,19 @@ export default function DropIns() {
                     }}
                     placeholder={t('Walk-in guest name')}
                   />
+                  {!member && (
+                    <Input
+                      label={t('Phone number *')}
+                      type="tel"
+                      value={guestForm.guestPhone}
+                      onChange={(e) => {
+                        setGuestForm({ ...guestForm, guestPhone: e.target.value });
+                        if (e.target.value.trim().length >= 4) setMemberQuery(e.target.value);
+                      }}
+                      placeholder={t('Guest phone')}
+                      hint={t('A guest record is created so you can open their profile, add packages or more drop-ins later.')}
+                    />
+                  )}
                   {member ? (
                     <div style={{ fontSize: 13, fontWeight: 600 }}>
                       {t('Linked guest')}: {member.name}
@@ -307,7 +345,7 @@ export default function DropIns() {
                         <button
                           key={m._id}
                           type="button"
-                          onClick={() => { setMember(m); setGuestForm({ ...guestForm, guestName: m.name || '' }); setMemberResults([]); }}
+                          onClick={() => { setMember(m); setGuestForm({ ...guestForm, guestName: m.name || '', guestPhone: '' }); setMemberResults([]); }}
                           style={{
                             textAlign: 'start', padding: '8px 10px', borderRadius: 8,
                             border: '1px solid var(--border)', background: 'var(--card)', cursor: 'pointer',
@@ -413,7 +451,11 @@ export default function DropIns() {
                   {row.kind === 'class' ? t('Class') : t('Open gym')}
                 </td>
                 <td style={{ padding: '10px 14px', fontWeight: 600, fontSize: 13 }}>
-                  {row.memberName || row.guestName || '—'}
+                  {row.memberId ? (
+                    <Link to={`/members/${row.memberId}`} style={{ color: 'var(--blue)', textDecoration: 'none' }}>
+                      {row.memberName || row.guestName || t('Open profile')}
+                    </Link>
+                  ) : (row.memberName || row.guestName || '—')}
                 </td>
                 <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t3)' }}>
                   {row.kind === 'class'
