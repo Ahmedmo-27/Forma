@@ -3,8 +3,6 @@ const {
     allowsOpenGymDropIns,
     allowsSessionDropIns,
     allowsSessionsAndSchedule,
-    isGymSessionsMode,
-    legacyGymModeFromBehavior,
 } = require("./tenantTypeBehavior");
 
 describe("tenantTypeBehavior", () => {
@@ -22,7 +20,6 @@ describe("tenantTypeBehavior", () => {
         expect(allowsOpenGymDropIns(tenant)).toBe(true);
         expect(allowsSessionDropIns(tenant)).toBe(true);
         expect(allowsSessionsAndSchedule(tenant)).toBe(true);
-        expect(legacyGymModeFromBehavior(tenant.tenantTypeId.behavior)).toBe("gym_sessions");
     });
 
     test("academy type allows open-gym only", () => {
@@ -39,20 +36,17 @@ describe("tenantTypeBehavior", () => {
         expect(allowsOpenGymDropIns(tenant)).toBe(true);
         expect(allowsSessionDropIns(tenant)).toBe(false);
         expect(allowsSessionsAndSchedule(tenant)).toBe(false);
-        expect(legacyGymModeFromBehavior(tenant.tenantTypeId.behavior)).toBe("gym");
     });
 
-    test("legacy gym_sessions gymMode still maps via isGymSessionsMode", () => {
-        expect(isGymSessionsMode({ settings: { gymMode: "gym_sessions" } })).toBe(true);
-        expect(isGymSessionsMode({ settings: { gymMode: "gym" } })).toBe(false);
+    test("reads a TenantType document directly", () => {
+        expect(resolveTenantBehavior({ key: "gym", behavior: { sessionsAndSchedule: true } }))
+            .toEqual({ openGymDropIns: false, sessionDropIns: false, sessionsAndSchedule: true });
     });
 
-    test("legacy floor-only gymMode yields open-gym behavior", () => {
-        const behavior = resolveTenantBehavior({ settings: { gymMode: "gym" } });
-        expect(behavior).toEqual({
-            openGymDropIns: true,
-            sessionDropIns: false,
-            sessionsAndSchedule: false,
-        });
+    test("a tenant without a loaded type gets nothing", () => {
+        const none = { openGymDropIns: false, sessionDropIns: false, sessionsAndSchedule: false };
+        expect(resolveTenantBehavior(null)).toEqual(none);
+        expect(resolveTenantBehavior({ settings: {} })).toEqual(none);
+        expect(resolveTenantBehavior({ settings: {}, tenantTypeId: "64b000000000000000000000" })).toEqual(none);
     });
 });
