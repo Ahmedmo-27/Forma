@@ -19,6 +19,7 @@ import { hasAccess } from '../lib/access';
 import { useI18n } from '../i18n/useI18n';
 import { tr } from '../i18n/translate';
 import { PAYMENT_METHODS } from '../lib/paymentMethods';
+import { parseManualId } from '../lib/manualId';
 
 // Values are sent to the API as-is; labels are translated at render time.
 const SOURCES = [
@@ -67,6 +68,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
   const [existingConfirm, setExistingConfirm] = useState(null); // soft conflict payload
   const [packages, setPackages] = useState([]);
   const [pkgForm, setPkgForm] = useState(EMPTY_PKG);
+  const [pkgErrors, setPkgErrors] = useState({});
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const setPkg = (k, v) => setPkgForm((f) => {
     const updated = { ...f, [k]: v };
@@ -143,8 +145,9 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
 
   const goToPackageStep = (member) => {
     const systemId = member?.systemId ?? member?._id;
-    setMemberRef({ systemId, name: member?.name || form.name.trim() });
+    setMemberRef({ systemId, name: member?.name || form.name.trim(), memberId: member?.memberId ?? null });
     setPkgForm(EMPTY_PKG);
+    setPkgErrors({});
     if (canOfferPackage) {
       setStep('package');
     } else {
@@ -174,8 +177,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
       e.birthdate = t('Birthdate cannot be in the future');
     }
 
-    const idTrim = String(form.systemId ?? '').trim().replace(/^s/i, '');
-    if (idTrim && !/^[1-9]\d{0,7}$/.test(idTrim)) {
+    if (!parseManualId(form.systemId, 'S').valid) {
       e.systemId = t('System ID must be a whole number');
     }
 
@@ -186,7 +188,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
   const handleSubmit = async () => {
     if (!validate()) return;
     // Blank = next automatic id (S500+); a typed id may be any free number.
-    const manualSystemId = String(form.systemId ?? '').trim().replace(/^s/i, '');
+    const manualSystemId = parseManualId(form.systemId, 'S').value;
     setLoading(true);
     try {
       const res = await createMember({
@@ -198,7 +200,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
         assignedSales: form.assignedSales || defaultSalesRep || null,
         coachId: form.coachId || null,
         locationId: form.locationId || null,
-        ...(manualSystemId ? { systemId: Number(manualSystemId) } : {}),
+        ...(manualSystemId != null ? { systemId: manualSystemId } : {}),
       }, { skipGlobalError: true });
       goToPackageStep(res.data?.member);
     } catch (e) {
@@ -304,6 +306,13 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
         return;
       }
     }
+    const manualMemberIdParsed = parseManualId(pkgForm.manualMemberId, 'M');
+    if (!manualMemberIdParsed.valid) {
+      setPkgErrors({ manualMemberId: t('Member ID must be a whole number') });
+      return;
+    }
+    const manualMemberId = manualMemberIdParsed.value;
+    setPkgErrors({});
 
     setLoading(true);
     try {
@@ -328,6 +337,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
         discountPercent: Number(pkgForm.discountPercent) || 0,
         locationId: form.locationId || undefined,
         paymentPlan,
+        ...(manualMemberId != null ? { manualMemberId } : {}),
       };
 
       if (canAssignDirectly) {
@@ -352,12 +362,18 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
           discountPercent: payload.discountPercent,
           reason: null,
           paymentPlan,
+          ...(manualMemberId != null ? { manualMemberId } : {}),
         });
         toast.success(t('Package request sent for Owner, GM, or Accountant approval.'));
       }
       finishSuccess(memberRef.systemId);
       onClose?.();
     } catch (e) {
+      const pkgCode = e.normalized?.code || e.response?.data?.code;
+      if (pkgCode === 'MEMBER_ID_TAKEN' || pkgCode === 'MEMBER_ID_ALREADY_SET') {
+        setPkgErrors({ manualMemberId: e.response?.data?.message || t('Member ID is already in use') });
+        return;
+      }
       const fieldMsg = getFirstFieldErrorMessage(e.normalized?.fieldErrors);
       toast.error(fieldMsg || e.normalized?.message || e.response?.data?.message || t('Failed.'));
     } finally {
@@ -453,6 +469,18 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
                   <option key={m.value} value={m.value}>{t(m.label)}</option>
                 ))}
               </Select>
+              {memberRef?.memberId == null && (
+                <Input
+                  label={t('Member ID (optional)')}
+                  name="manualMemberId"
+                  inputMode="numeric"
+                  placeholder={t('Automatic')}
+                  value={pkgForm.manualMemberId || ''}
+                  onChange={(e) => setPkg('manualMemberId', e.target.value)}
+                  error={pkgErrors.manualMemberId}
+                  hint={t('Leave blank to assign the next Member ID automatically (from 500)')}
+                />
+              )}
             </div>
           </div>
         ) : (

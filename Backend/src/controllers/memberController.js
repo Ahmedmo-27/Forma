@@ -82,6 +82,11 @@ const { isAssignedToRep, redactMemberForViewer } = require("../utils/memberPriva
 const { assertAllowedUpload, assertAllowedImage } = require("../utils/fileMagic");
 const { writeAudit } = require("../utils/audit");
 const sequence = require("../utils/sequence");
+const {
+    applyManualMemberId,
+    isManualMemberIdError,
+    manualMemberIdErrorPayload,
+} = require("../utils/manualMemberId");
 const { normalizePhone, assertPhoneAvailable, findPhoneConflict, replyIfConflict } = require("../utils/identityUniqueness");
 const {
     applyMemberLocations,
@@ -2760,6 +2765,7 @@ const assignPackage = async (req, res) => {
             sharePartner,
             sharePartners,
             promotions: rawPromotions,
+            manualMemberId,
         } = req.body;
 
         if (!packageId) {
@@ -2785,6 +2791,14 @@ const assignPackage = async (req, res) => {
             return res.status(404).json({ message: "Member not found" });
         }
         const member = memberDoc;
+
+        // A hand-entered Member ID is claimed up front so the automatic one is skipped.
+        try {
+            await applyManualMemberId(member, manualMemberId);
+        } catch (idErr) {
+            if (!isManualMemberIdError(idErr)) throw idErr;
+            return res.status(idErr.statusCode).json(manualMemberIdErrorPayload(idErr));
+        }
 
         // Selling at a desk branch enrolls the member there so check-in/profile
         // under that navbar scope succeeds (guests often start at another home).
@@ -3323,6 +3337,13 @@ const assignPackage = async (req, res) => {
             ...(sharedGroup ? { sharedGroupId: sharedGroup._id } : {}),
         });
     } catch (error) {
+        if (req.body?.manualMemberId != null && sequence.isDuplicateKeyError(error, ["memberId"])) {
+            return res.status(409).json({
+                code: "MEMBER_ID_TAKEN",
+                message: `Member ID ${req.body.manualMemberId} is already in use.`,
+                field: "memberId",
+            });
+        }
         res.status(error.statusCode || 500).json({
             code: error.code,
             message: error.message,

@@ -12,6 +12,7 @@ import PackageAcceptModal from '../../../components/accounting/PackageAcceptModa
 import PaymentPlanSettlementModal from '../../../components/PaymentPlanSettlementModal';
 import DatePicker from '../../../components/DatePicker';
 import { PAYMENT_METHODS, paymentMethodLabel } from '../../../lib/paymentMethods';
+import { parseManualId } from '../../../lib/manualId';
 import { useTenant } from '../../../context/TenantContext';
 import { useLocationScope, ALL_LOCATIONS } from '../../../context/LocationContext';
 import { useTourReveal, useWalkthrough } from '../../../tutorials/walkthrough-context';
@@ -2039,6 +2040,9 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
   const [createForm, setCreateForm] = useState(EMPTY_PACKAGE_FORM);
   const [createErrors, setCreateErrors] = useState({});
   const [creatingPackage, setCreatingPackage] = useState(false);
+  const [memberIdError, setMemberIdError] = useState('');
+  // Only a member's first subscription gets a Member ID, so the field shows only until one exists.
+  const needsMemberId = member?.memberId == null;
   const selectedCatalogPkg = packages.find((p) => p._id === form.basePackageId);
   const effectiveShared = Boolean(
     canSharePackages
@@ -2060,6 +2064,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
     setMakeException(false);
     const defaultStart = upgrade ? toLocalDateString(new Date()) : defaultPackageStart(member, 'gym');
     setForm({ ...EMPTY_FORM, startDate: defaultStart });
+    setMemberIdError('');
     setShowCreatePackage(false);
     setCreateForm(EMPTY_PACKAGE_FORM);
     setCreateErrors({});
@@ -2184,6 +2189,25 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
   const promoIsException = promotionsDiffer(form.promotions, catalogPromotions);
   const effectiveMakeException = makeException || promoIsException;
 
+  // Blank = automatic Member ID (from 500); a typed id may be any free number.
+  const readManualMemberId = () => {
+    if (!needsMemberId || upgrade) return { ok: true, value: null };
+    const parsed = parseManualId(form.manualMemberId, 'M');
+    if (!parsed.valid) {
+      setMemberIdError(t('Member ID must be a whole number'));
+      return { ok: false };
+    }
+    setMemberIdError('');
+    return { ok: true, value: parsed.value };
+  };
+
+  const showMemberIdError = (e) => {
+    const code = e.normalized?.code || e.response?.data?.code;
+    if (code !== 'MEMBER_ID_TAKEN' && code !== 'MEMBER_ID_ALREADY_SET') return false;
+    setMemberIdError(e.response?.data?.message || t('Member ID is already in use'));
+    return true;
+  };
+
   const handleSalesManagerSubmit = async () => {
     if (!form.basePackageId) { toast.error(t('Select a package.')); return; }
     if (!form.name?.trim()) { toast.error(t('Package name is required.')); return; }
@@ -2252,6 +2276,8 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       const shareErr = validateSharePartnersForm(form, t, sharedMemberCount);
       if (shareErr) { toast.error(shareErr); return; }
     }
+    const manualMemberId = readManualMemberId();
+    if (!manualMemberId.ok) return;
 
     setLoading(true);
     try {
@@ -2279,6 +2305,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         upgrade,
         locationId: deskLocationId,
         paymentPlan: buildPaymentPlanPayload(form),
+        ...(manualMemberId.value != null ? { manualMemberId: manualMemberId.value } : {}),
         ...(wantsShared
           ? {
               shareAsShared: true,
@@ -2289,6 +2316,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       toast.success(upgrade ? t('Upgrade request sent for Owner, GM, or Accountant approval.') : t('Package request sent for Owner, GM, or Accountant approval.'));
       onSuccess(res.data?.request ?? null);
     } catch (e) {
+      if (showMemberIdError(e)) return;
       toast.error(e.response?.data?.message ?? t('Failed.'));
     } finally {
       setLoading(false);
@@ -2360,6 +2388,8 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       const shareErr = validateSharePartnersForm(form, t, sharedMemberCount);
       if (shareErr) { toast.error(shareErr); return; }
     }
+    const manualMemberId = readManualMemberId();
+    if (!manualMemberId.ok) return;
 
     setLoading(true);
     try {
@@ -2383,6 +2413,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         upgrade,
         locationId: deskLocationId,
         paymentPlan: buildPaymentPlanPayload(form),
+        ...(manualMemberId.value != null ? { manualMemberId: manualMemberId.value } : {}),
         ...(wantsShared
           ? {
               shareAsShared: true,
@@ -2393,6 +2424,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       toast.success(upgrade ? t('Package upgraded.') : t('Package assigned.'));
       onSuccess();
     } catch (e) {
+      if (showMemberIdError(e)) return;
       toast.error(e.response?.data?.message ?? t('Failed.'));
     } finally {
       setLoading(false);
@@ -2423,6 +2455,11 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
         {pending.reason && (
           <div style={{ marginTop: 12, fontSize: 12, color: 'var(--t2)' }}>
             <strong>{t('Reason:')}</strong> {pending.reason}
+          </div>
+        )}
+        {pending.requestedMemberId != null && (
+          <div style={{ marginTop: 8, fontSize: 12, color: 'var(--t2)' }}>
+            <strong>{t('Requested Member ID:')}</strong> {pending.requestedMemberId}
           </div>
         )}
         <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
@@ -2497,6 +2534,19 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
               </div>
             )}
             <PackageFormFields form={form} set={set} allEditable lockStartDate={upgrade} showEndDate endDateOptional />
+            {needsMemberId && !upgrade && (
+              <Input
+                label={t('Member ID (optional)')}
+                name="manualMemberId"
+                inputMode="numeric"
+                placeholder={t('Automatic')}
+                value={form.manualMemberId || ''}
+                onChange={e => set('manualMemberId', e.target.value)}
+                error={memberIdError}
+                hint={t('Leave blank to assign the next Member ID automatically (from 500)')}
+                fieldStyle={{ maxWidth: 280 }}
+              />
+            )}
             <PackagePromotionsEditor
               value={form.promotions || []}
               onChange={(promotions) => setForm((f) => ({ ...f, promotions }))}
@@ -2611,6 +2661,19 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
             </div>
           )}
           <PackageFormFields form={form} set={set} readOnly={false} makeException={effectiveMakeException} lockStartDate={upgrade} showEndDate endDateOptional />
+          {needsMemberId && !upgrade && (
+            <Input
+              label={t('Member ID (optional)')}
+              name="manualMemberId"
+              inputMode="numeric"
+              placeholder={t('Automatic')}
+              value={form.manualMemberId || ''}
+              onChange={e => set('manualMemberId', e.target.value)}
+              error={memberIdError}
+              hint={t('Leave blank to assign the next Member ID automatically (from 500)')}
+              fieldStyle={{ maxWidth: 280 }}
+            />
+          )}
           <PackagePromotionsEditor
             value={form.promotions || []}
             onChange={(promotions) => setForm((f) => ({ ...f, promotions }))}

@@ -6,6 +6,12 @@ const User = require("../models/User");
 const { findMemberByIdentifier, buildMemberFilter } = require("../utils/memberLookup");
 const { generateBarcode } = require("../utils/barcodeHelper");
 const {
+    applyManualMemberId,
+    assertManualMemberIdAvailable,
+    isManualMemberIdError,
+    manualMemberIdErrorPayload,
+} = require("../utils/manualMemberId");
+const {
     notifyPackageExceptionPending,
     notifyPackageExceptionResolved,
 } = require("../utils/notificationService");
@@ -100,6 +106,10 @@ const buildExceptionPackage = async (
 const applyApprovedException = async (request, reviewerId, { tenant = null, plan = null } = {}) => {
     const member = await Member.findById(request.member);
     if (!member) throw new Error("Member not found");
+    // Requested hand-entered Member ID; re-checked here since it may have been taken since the request.
+    if (request.requestedMemberId != null && member.memberId == null) {
+        await applyManualMemberId(member, request.requestedMemberId);
+    }
 
     const basePkg = await Package.findById(request.basePackage);
     const freePtSessions = basePkg?.free_pt_sessions || 0;
@@ -510,6 +520,7 @@ const createException = async (req, res) => {
             sharePartner,
             sharePartners,
             promotions: rawPromotions,
+            manualMemberId,
         } = req.body;
 
         if (!memberId || !basePackageId) {
@@ -519,6 +530,13 @@ const createException = async (req, res) => {
         const member = await findMemberByIdentifier(memberId);
         if (!member) {
             return res.status(404).json({ message: "Member not found" });
+        }
+
+        try {
+            await assertManualMemberIdAvailable(member, manualMemberId);
+        } catch (idErr) {
+            if (!isManualMemberIdError(idErr)) throw idErr;
+            return res.status(idErr.statusCode).json(manualMemberIdErrorPayload(idErr));
         }
 
         const deskLocationRaw = bodyLocationId || req.locationScope?.locationId || null;
@@ -738,6 +756,7 @@ const createException = async (req, res) => {
             endDate: resolvedEndDate,
             isUpgrade: upgrading,
             reason: reason ?? null,
+            requestedMemberId: manualMemberId ?? null,
             locationId: deskLocationRaw || null,
             notificationMessage,
             shareAsShared: wantsShared,
@@ -853,6 +872,9 @@ const updateExceptionStatus = async (req, res) => {
                 await PackageExceptionRequest.findByIdAndUpdate(request._id, {
                     $set: { status: "pending", reviewedBy: null, reviewNote: null },
                 });
+                if (isManualMemberIdError(applyError)) {
+                    return res.status(applyError.statusCode).json(manualMemberIdErrorPayload(applyError));
+                }
                 if (applyError.statusCode === 400 || applyError.statusCode === 403 || applyError.statusCode === 404) {
                     return res.status(applyError.statusCode).json({
                         code: applyError.code,

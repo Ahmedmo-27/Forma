@@ -105,6 +105,8 @@ const packageExceptionRequestSchema = new mongoose.Schema({
     },
 
     reason: { type: String, default: null },
+    // Hand-entered Member ID to give the member on approval (first subscription only).
+    requestedMemberId: { type: Number, default: null },
 
     /** Desk branch where the package was requested; linked onto the member on approval. */
     locationId: {

@@ -72,6 +72,26 @@ const memberIdInput = z.preprocess(
     z.union([objectId, z.string().trim().min(1).max(40)])
 );
 
+/**
+ * Optional hand-entered numeric id (System ID / Member ID). Blank means "assign automatically"
+ * (500+); a typed value may be any free whole number, including ones below 500.
+ */
+const optionalManualId = (label) => z.preprocess(
+    (v) => {
+        if (v === "" || v === null || v === undefined) return undefined;
+        if (typeof v === "string") {
+            const trimmed = v.trim();
+            return trimmed === "" ? undefined : Number(trimmed);
+        }
+        return v;
+    },
+    z.number({ error: `${label} must be a whole number` })
+        .int(`${label} must be a whole number`)
+        .min(1, `${label} must be at least 1`)
+        .max(99999999, `${label} is too large`)
+        .optional()
+);
+
 const plainText = (maxLen) =>
     z.string()
         .trim()
@@ -165,15 +185,8 @@ const createMemberSchema = z.object({
     assignedSales: nullableObjectId,
     coachId: nullableObjectId,
     locationId: nullableObjectId,
-    // Optional hand-entered member number (S-number). Blank = next automatic id (500+).
-    systemId: z.preprocess(
-        (v) => (v === "" || v === null || v === undefined ? undefined : typeof v === "string" ? Number(v.trim()) : v),
-        z.number({ error: "Member ID must be a whole number" })
-            .int("Member ID must be a whole number")
-            .min(1, "Member ID must be at least 1")
-            .max(99999999, "Member ID is too large")
-            .optional()
-    ),
+    // Optional hand-entered System ID (S-number). Blank = next automatic id (500+).
+    systemId: optionalManualId("System ID"),
 });
 
 const updateMemberSchema = z.object({
@@ -370,6 +383,8 @@ const assignPackageSchema = z.object({
     sharePartner: sharePartnerSchema.optional(),
     sharePartners: z.array(sharePartnerSchema).min(1).max(9).optional(),
     promotions: packagePromotionsSchema,
+    // Hand-entered Member ID for a first subscription. Blank = automatic (500+).
+    manualMemberId: optionalManualId("Member ID"),
 }).superRefine((data, ctx) => {
     refinePackageAccessType(data, ctx);
     if (data.activityType != null) {
@@ -473,6 +488,8 @@ const updateSubscriptionSchema = z.object({
 
 const createExceptionSchema = z.object({
     memberId: memberIdInput,
+    // Hand-entered Member ID applied on approval. Blank = automatic (500+).
+    manualMemberId: optionalManualId("Member ID"),
     basePackageId: objectId,
     hasException: z.preprocess(
         (v) => v === true || v === "true" || v === 1 || v === "1",
