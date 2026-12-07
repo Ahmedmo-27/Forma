@@ -8,6 +8,19 @@
  * - URLs (e.g. ".../members/S105" or "?id=S105" or "?systemId=105")
  * - Mode overrides ('auto', 'systemId', 'memberId')
  */
+/**
+ * True when desk input reads as a phone number rather than a member ID:
+ * "+20 122 900 4551", "01229004551", "122-900-4551". Short bare numbers
+ * ("100", "105") stay member IDs.
+ */
+export function isPhoneLikeInput(raw) {
+  const str = String(raw ?? '').trim();
+  if (!/^\+?[\d\s\-().]+$/.test(str)) return false;
+  const digits = str.replace(/\D/g, '');
+  if (digits.length < 7 || digits.length > 15) return false;
+  return str.startsWith('+') || digits.startsWith('0') || digits.length >= 9;
+}
+
 export function parseScannedIdentifier(raw, mode = 'auto') {
   if (raw == null) return '';
   let str = String(raw).trim();

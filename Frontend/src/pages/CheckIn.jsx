@@ -8,7 +8,7 @@ import { Badge, Avatar, Spinner, Pagination, CardListSkeleton, MenuSelect, Btn }
 import DateRangePicker from '../components/DateRangePicker';
 import { formatSystemId } from '../lib/systemId';
 import { packageDurationLabel } from '../lib/packageDuration';
-import { checkInByBarcode, checkInMember, getMemberProfile, getTodayCheckIns } from '../api/endpoints';
+import { checkInByBarcode, checkInMember, getMemberProfile, getTodayCheckIns, searchMembersQuick } from '../api/endpoints';
 import { subscribeLiveEvents } from '../api/live';
 import QrCheckInCamera from '../components/QrCheckInCamera';
 import CheckInTypeModal from '../components/CheckInTypeModal';
@@ -18,7 +18,7 @@ import MemberVisitsTable from '../components/MemberVisitsTable';
 import { isCheckInTypeRequired } from '../lib/checkInType';
 import CheckInScanner from '../components/CheckInScanner';
 import MemberRestrictionControls from '../components/MemberRestrictionControls';
-import { parseScannedIdentifier } from '../lib/scannerParser';
+import { parseScannedIdentifier, isPhoneLikeInput } from '../lib/scannerParser';
 import useHardwareScanner from '../hooks/useHardwareScanner';
 import useLocationEffect from '../hooks/useLocationEffect';
 import { useLocationScope, ALL_LOCATIONS } from '../context/LocationContext';
@@ -123,6 +123,7 @@ export default function CheckIn() {
 
   const [query,      setQuery]      = useState('');
   const [member,     setMember]     = useState(null);
+  const [phoneMatches, setPhoneMatches] = useState(null); // members found by phone, when more than one
   const [searching,  setSearching]  = useState(false);
   const [checking,   setChecking]   = useState(false);
   const [result,     setResult]     = useState(null); // {ok, msg}
@@ -480,16 +481,46 @@ export default function CheckIn() {
       await recordScan(identifier);
       return;
     }
-    setSearching(true); setMember(null); setResult(null);
+    setSearching(true); setMember(null); setResult(null); setPhoneMatches(null);
     try {
-      const r = await getMemberProfile(identifier);
-      setMember(r.data.member);
-      showMemberAlerts(r.data.member);
+      if (isPhoneLikeInput(raw)) {
+        const r = await searchMembersQuick(raw);
+        const found = r.data?.members || [];
+        if (found.length === 0) {
+          toast.error(t('No member found with this phone number.'));
+          return;
+        }
+        if (found.length > 1) {
+          setPhoneMatches(found);
+          return;
+        }
+        await openMember(`S${found[0].systemId}`);
+        return;
+      }
+      await openMember(identifier);
     } catch (err) {
       const msg = err.normalized?.message || err.response?.data?.message || t('Member not found.');
       toast.error(msg);
     }
     finally { setSearching(false); }
+  };
+
+  const openMember = async (identifier) => {
+    const r = await getMemberProfile(identifier);
+    setMember(r.data.member);
+    showMemberAlerts(r.data.member);
+  };
+
+  const pickPhoneMatch = async (match) => {
+    setPhoneMatches(null);
+    setSearching(true);
+    try {
+      await openMember(`S${match.systemId}`);
+    } catch (err) {
+      toast.error(err.normalized?.message || err.response?.data?.message || t('Member not found.'));
+    } finally {
+      setSearching(false);
+    }
   };
 
   const noteScanKey = (e) => {
@@ -813,7 +844,7 @@ export default function CheckIn() {
                   <div data-walkthrough="checkin-search">
                     <div style={{ padding: '16px 20px 14px', borderBottom: '1px solid var(--border)', background: 'var(--bg)' }}>
                       <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--t1)', marginBottom: 2 }}>{t('Manual Lookup & USB Scanner')}</div>
-                      <div style={{ fontSize: 11, color: 'var(--t4)' }}>{t('Type System ID (S100), Member ID (M100 or number), or scan with a USB scanner')}</div>
+                      <div style={{ fontSize: 11, color: 'var(--t4)' }}>{t('Type System ID (S100), Member ID (M100 or number), phone number, or scan with a USB scanner')}</div>
                     </div>
                     <div style={{ padding: '16px 20px' }}>
                       <form onSubmit={handleSearch}>
@@ -826,9 +857,9 @@ export default function CheckIn() {
                             <input
                               ref={inputRef}
                               value={query}
-                              onChange={e => { queryRef.current = e.target.value; setQuery(e.target.value); setMember(null); setResult(null); }}
+                              onChange={e => { queryRef.current = e.target.value; setQuery(e.target.value); setMember(null); setResult(null); setPhoneMatches(null); }}
                               onKeyDown={noteScanKey}
-                              placeholder={t('Scan QR/barcode or type ID…')}
+                              placeholder={t('Scan QR/barcode or type ID or phone…')}
                               autoFocus
                               style={{
                                 width: '100%', height: 44, paddingBlock: 0, paddingInlineStart: 36, paddingInlineEnd: 12, fontSize: 14,
@@ -861,6 +892,37 @@ export default function CheckIn() {
                           </button>
                         </div>
                       </form>
+                      {phoneMatches?.length > 1 && (
+                        <div style={{ marginTop: 12, border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
+                          <div style={{ padding: '8px 12px', fontSize: 11, fontWeight: 700, color: 'var(--t3)', background: 'var(--bg)', borderBottom: '1px solid var(--border)' }}>
+                            {t('{count} members match this phone number — choose one', { count: phoneMatches.length })}
+                          </div>
+                          {phoneMatches.map((m) => (
+                            <button
+                              key={m._id || m.systemId}
+                              type="button"
+                              onClick={() => pickPhoneMatch(m)}
+                              style={{
+                                width: '100%', display: 'flex', alignItems: 'center', gap: 10,
+                                padding: '10px 12px', border: 'none', borderTop: '1px solid var(--border)',
+                                background: 'var(--card)', cursor: 'pointer', textAlign: 'start', fontFamily: 'inherit',
+                              }}
+                            >
+                              <Avatar name={m.name} size="sm" photo={m.photo} />
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--t1)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.name}</div>
+                                <div style={{ fontSize: 11, color: 'var(--t4)', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                  <span dir="ltr" style={{ unicodeBidi: 'isolate', fontFamily: 'monospace' }}>{formatSystemId(m.systemId)}</span>
+                                  {m.phones && m.phones !== 'hidden' && (
+                                    <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>{m.phones}</span>
+                                  )}
+                                </div>
+                              </div>
+                              <Badge status={memberStatusBadge(m)} />
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

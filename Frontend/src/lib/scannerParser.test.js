@@ -1,5 +1,24 @@
 import { describe, it, expect } from "vitest";
-import { parseScannedIdentifier } from "./scannerParser";
+import { parseScannedIdentifier, isPhoneLikeInput } from "./scannerParser";
+
+describe("isPhoneLikeInput", () => {
+  it("recognizes phone numbers in common formats", () => {
+    expect(isPhoneLikeInput("01229004551")).toBe(true);
+    expect(isPhoneLikeInput("+20 122 900 4551")).toBe(true);
+    expect(isPhoneLikeInput("122-900-4551")).toBe(true);
+    expect(isPhoneLikeInput("0122 900")).toBe(true);
+  });
+
+  it("leaves member IDs, barcodes and names alone", () => {
+    expect(isPhoneLikeInput("100")).toBe(false);
+    expect(isPhoneLikeInput("100003")).toBe(false);
+    expect(isPhoneLikeInput("S100")).toBe(false);
+    expect(isPhoneLikeInput("M100")).toBe(false);
+    expect(isPhoneLikeInput("FF000105")).toBe(false);
+    expect(isPhoneLikeInput("Ahmed")).toBe(false);
+    expect(isPhoneLikeInput("")).toBe(false);
+  });
+});
 
 describe("parseScannedIdentifier", () => {
   it("normalizes system ID with S prefix", () => {
