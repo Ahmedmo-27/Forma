@@ -495,7 +495,7 @@ const validateCoachAssignee = async (CoachId) => {
 // ─── Helper: generate next systemId (everyone, starts at 100) ────────────────
 const generateSystemId = () => sequence.nextSystemId();
 
-// ─── Helper: generate next memberId (subscribers only, starts at 100) ────────
+// ─── Helper: generate next memberId (subscribers only, starts at 500) ────────
 const generateMemberId = () => sequence.nextMemberId();
 
 // ─── Helper: generate next subscriptionId (global counter, starts at 100) ────
@@ -558,7 +558,9 @@ const createMember = async (req, res) => {
             name, phones,
             gender, birthdate, source,
             packageId, assignedSales, coachId, locationId: bodyLocationId,
+            systemId: manualSystemId,
         } = req.body;
+        const hasManualSystemId = Number.isInteger(manualSystemId);
 
         const loc = await resolveMemberLocationId(req, bodyLocationId);
         if (loc.error) {
@@ -590,7 +592,11 @@ const createMember = async (req, res) => {
         }
         const phoneKey = conflict.phoneKey;
 
-        const systemId = await generateSystemId();
+        // A hand-entered id may be any free number (including below the automatic 500 floor).
+        if (hasManualSystemId && await Member.exists({ systemId: manualSystemId })) {
+            return res.status(409).json(systemIdTakenPayload(manualSystemId));
+        }
+        const systemId = hasManualSystemId ? manualSystemId : await generateSystemId();
         // Sales / Sales Manager creating a guest keeps the book (and target credit)
         // on themselves; others fall back to the primary sales manager.
         const salesAssignee = await resolveSalesAssignee(
@@ -658,7 +664,7 @@ const createMember = async (req, res) => {
             personData.isMember = false;
         }
 
-        const member = await createMemberRecord(personData);
+        const member = await createMemberRecord(personData, 5, { fixedSystemId: hasManualSystemId });
 
         if (personData.assignedSales) {
             await notifyMemberAssigned({
@@ -688,6 +694,9 @@ const createMember = async (req, res) => {
         res.status(201).json({ message: packageId ? "Member created" : "Guest added", member });
     } catch (error) {
         if (replyIfConflict(res, error)) return;
+        if (Number.isInteger(req.body?.systemId) && sequence.isDuplicateKeyError(error, ["systemId"])) {
+            return res.status(409).json(systemIdTakenPayload(req.body.systemId));
+        }
         if (sequence.isDuplicateKeyError(error, ["systemId", "memberId"])) {
             return res.status(409).json({ message: "Member ID conflict, please retry" });
         }
@@ -695,11 +704,23 @@ const createMember = async (req, res) => {
     }
 };
 
-async function createMemberRecord(personData, maxAttempts = 5) {
+function systemIdTakenPayload(systemId) {
+    return {
+        code: "SYSTEM_ID_TAKEN",
+        message: `Member ID S${systemId} is already in use.`,
+        field: "systemId",
+    };
+}
+
+/**
+ * Create a member, re-allocating automatic ids on a duplicate-key race.
+ * With fixedSystemId (hand-entered), a systemId clash is thrown instead of replaced.
+ */
+async function createMemberRecord(personData, maxAttempts = 5, { fixedSystemId = false } = {}) {
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
         try {
             if (attempt > 0) {
-                personData.systemId = await generateSystemId();
+                if (!fixedSystemId) personData.systemId = await generateSystemId();
                 if (personData.memberId != null) {
                     personData.memberId = await generateMemberId();
                     personData.barcode = generateBarcode(personData.memberId);
@@ -710,6 +731,9 @@ async function createMemberRecord(personData, maxAttempts = 5) {
             }
             return await Member.create(personData);
         } catch (error) {
+            if (fixedSystemId && sequence.isDuplicateKeyError(error, ["systemId"])) {
+                throw error;
+            }
             if (sequence.isDuplicateKeyError(error, ["systemId", "memberId"]) && attempt < maxAttempts - 1) {
                 continue;
             }

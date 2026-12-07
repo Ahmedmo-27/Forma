@@ -61,12 +61,14 @@ describe("sequence utils & per-tenant counters", () => {
     });
 
     describe("systemIdFloor", () => {
-        it("starts a new gym at 100 and steps past the current max", () => {
-            expect(systemIdFloor(0)).toBe(100);
-            expect(systemIdFloor(null)).toBe(100);
-            expect(systemIdFloor(99)).toBe(100);
-            expect(systemIdFloor(100)).toBe(101);
+        it("starts automatic ids at 500 and steps past the current max", () => {
+            expect(systemIdFloor(0)).toBe(500);
+            expect(systemIdFloor(null)).toBe(500);
+            expect(systemIdFloor(99)).toBe(500);
+            expect(systemIdFloor(150)).toBe(500);
+            expect(systemIdFloor(499)).toBe(500);
             expect(systemIdFloor(500)).toBe(501);
+            expect(systemIdFloor(812)).toBe(813);
         });
     });
 });

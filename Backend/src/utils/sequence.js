@@ -22,7 +22,14 @@ async function withSequenceTenant(tenantId, fn) {
  * @param {string} [tenantIdOverride] - Explicit tenantId if called from migrations/scripts
  * @returns {Promise<number>}
  */
-async function nextSequence(name, startingFloor = 100, tenantIdOverride = null) {
+/**
+ * Automatically allocated member/subscription ids start here.
+ * Lower numbers are only used when someone enters them manually;
+ * the counter never hands them out and never moves backwards.
+ */
+const AUTO_ID_FLOOR = 500;
+
+async function nextSequence(name, startingFloor = AUTO_ID_FLOOR, tenantIdOverride = null) {
     const tenantId = tenantIdOverride || getTenantId();
     if (!tenantId) {
         throw new Error(
@@ -54,14 +61,14 @@ async function nextSequence(name, startingFloor = 100, tenantIdOverride = null) 
 
 /**
  * Floor for the next member system id.
- * New gyms start at 100 (S100). If records already exist, the next id is
- * max(100, highest + 1) so numbers are never reused or moved backwards.
+ * New gyms start at AUTO_ID_FLOOR (S500). If records already exist, the next id is
+ * max(AUTO_ID_FLOOR, highest + 1) so numbers are never reused or moved backwards.
  * nextSequence only raises a counter; a counter already above this floor stays there.
  */
 function systemIdFloor(highest) {
     const max = Number(highest);
     const top = Number.isFinite(max) && max > 0 ? max : 0;
-    return Math.max(100, top + 1);
+    return Math.max(AUTO_ID_FLOOR, top + 1);
 }
 
 /** Next systemId for a guest/member within the tenant. Displayed as S{n}. */
@@ -80,14 +87,14 @@ async function nextSystemId(tenantIdOverride = null) {
     return nextSequence("systemId", systemIdFloor(highest), tenantIdOverride);
 }
 
-/** Next memberId for subscribed members within the tenant (starts from 100) */
+/** Next memberId for subscribed members within the tenant (starts from AUTO_ID_FLOOR) */
 async function nextMemberId(tenantIdOverride = null) {
-    return nextSequence("memberId", 100, tenantIdOverride);
+    return nextSequence("memberId", AUTO_ID_FLOOR, tenantIdOverride);
 }
 
-/** Next subscriptionId for member packages within the tenant (starts from 100) */
+/** Next subscriptionId for member packages within the tenant (starts from AUTO_ID_FLOOR) */
 async function nextSubscriptionId(tenantIdOverride = null) {
-    return nextSequence("subscriptionId", 100, tenantIdOverride);
+    return nextSequence("subscriptionId", AUTO_ID_FLOOR, tenantIdOverride);
 }
 
 /**
@@ -105,7 +112,7 @@ function isDuplicateKeyError(error, fields = []) {
  * The counter moves forward by `count`. If it would land below the floor,
  * the block starts at the floor instead.
  */
-async function reserveSystemIds(count, floor = 100, tenantIdOverride = null) {
+async function reserveSystemIds(count, floor = AUTO_ID_FLOOR, tenantIdOverride = null) {
     const tenantId = tenantIdOverride || getTenantId();
     if (!tenantId) {
         throw new Error(
@@ -139,6 +146,7 @@ async function reserveSystemIds(count, floor = 100, tenantIdOverride = null) {
 }
 
 module.exports = {
+    AUTO_ID_FLOOR,
     nextSequence,
     systemIdFloor,
     nextSystemId,

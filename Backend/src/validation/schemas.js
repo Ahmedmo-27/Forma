@@ -165,6 +165,15 @@ const createMemberSchema = z.object({
     assignedSales: nullableObjectId,
     coachId: nullableObjectId,
     locationId: nullableObjectId,
+    // Optional hand-entered member number (S-number). Blank = next automatic id (500+).
+    systemId: z.preprocess(
+        (v) => (v === "" || v === null || v === undefined ? undefined : typeof v === "string" ? Number(v.trim()) : v),
+        z.number({ error: "Member ID must be a whole number" })
+            .int("Member ID must be a whole number")
+            .min(1, "Member ID must be at least 1")
+            .max(99999999, "Member ID is too large")
+            .optional()
+    ),
 });
 
 const updateMemberSchema = z.object({

@@ -55,7 +55,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
       : (locations[0]?._id || '');
   const init = {
     name: '', phones: initialPhone, gender: '', birthdate: '', source: '',
-    assignedSales: '', coachId: '', locationId: defaultLoc,
+    assignedSales: '', coachId: '', locationId: defaultLoc, systemId: '',
   };
   const [form, setForm] = useState(init);
   const [errors, setErrors] = useState({});
@@ -90,7 +90,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
   const resetAll = useCallback((loc = defaultLoc) => {
     setForm({
       name: '', phones: '', gender: '', birthdate: '', source: '',
-      assignedSales: '', coachId: '', locationId: loc,
+      assignedSales: '', coachId: '', locationId: loc, systemId: '',
     });
     setErrors({});
     setStep('details');
@@ -174,12 +174,19 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
       e.birthdate = t('Birthdate cannot be in the future');
     }
 
+    const idTrim = String(form.systemId ?? '').trim().replace(/^s/i, '');
+    if (idTrim && !/^[1-9]\d{0,7}$/.test(idTrim)) {
+      e.systemId = t('System ID must be a whole number');
+    }
+
     setErrors(e);
     return !Object.keys(e).length;
   };
 
   const handleSubmit = async () => {
     if (!validate()) return;
+    // Blank = next automatic id (S500+); a typed id may be any free number.
+    const manualSystemId = String(form.systemId ?? '').trim().replace(/^s/i, '');
     setLoading(true);
     try {
       const res = await createMember({
@@ -191,12 +198,15 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
         assignedSales: form.assignedSales || defaultSalesRep || null,
         coachId: form.coachId || null,
         locationId: form.locationId || null,
+        ...(manualSystemId ? { systemId: Number(manualSystemId) } : {}),
       }, { skipGlobalError: true });
       goToPackageStep(res.data?.member);
     } catch (e) {
       const code = e.normalized?.code || e.response?.data?.code;
       const data = e.response?.data || {};
-      if (code === 'MEMBER_EXISTS_OTHER_LOCATION' && data.existing) {
+      if (code === 'SYSTEM_ID_TAKEN') {
+        setErrors({ systemId: t('System ID S{id} is already in use', { id: manualSystemId }) });
+      } else if (code === 'MEMBER_EXISTS_OTHER_LOCATION' && data.existing) {
         setExistingConfirm(data.existing);
       } else if (code === 'MEMBER_EXISTS_HERE' && (data.member || data.existing)) {
         const member = data.member || data.existing;
@@ -462,6 +472,16 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
                   <option key={s} value={s}>{t(s)}</option>
                 )}
               </Select>
+              <Input
+                label={t('System ID (optional)')}
+                name="systemId"
+                inputMode="numeric"
+                placeholder={t('Automatic')}
+                value={form.systemId}
+                onChange={e => set('systemId', e.target.value)}
+                error={errors.systemId}
+                hint={t('Leave blank to assign the next ID automatically (from S500)')}
+              />
             </div>
             {multiEnabled && locations.length > 0 && (
               <div style={{ marginTop: 12 }}>
