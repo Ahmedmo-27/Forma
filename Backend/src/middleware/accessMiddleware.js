@@ -1,4 +1,10 @@
-const { isRevoked, hasExplicitGrant, effectiveAreas } = require("../utils/accessControl");
+const {
+    isRevoked,
+    hasExplicitGrant,
+    effectiveAreas,
+    areaGrantKeys,
+    explicitGrantKeys,
+} = require("../utils/accessControl");
 const { featureArea, isLegacyAccess } = require("../config/roleAccess");
 
 function requestContext(req) {
@@ -9,9 +15,13 @@ function requestContext(req) {
 }
 
 /**
- * 'deny'  — the role checklist removed this area
- * 'allow' — the checklist (or a General Manager default) grants the area
+ * 'deny'  — the role checklist removed this area and the user has no grant for the feature
+ * 'allow' — the area is switched on in a way that turns on all its features
+ *           (General Manager, an extra area for this role or user)
  * 'inherit' — keep the historical role allow-list
+ *
+ * This must agree with resolveEffectiveKeys, which builds the access list the
+ * app shows. Otherwise a feature shows as on and the server answers 403.
  */
 function roleAreaDecision(req, featureKey) {
     if (!req.user || req.user.role === "Owner") return "inherit";
@@ -25,10 +35,11 @@ function roleAreaDecision(req, featureKey) {
     });
     if (legacy) return "inherit";
     const areas = effectiveAreas(req.user, context);
-    if (!areas.includes(area)) return "deny";
-    if (req.user.role === "General Manager") return "allow";
-    const { roleDefaults } = require("../utils/accessControl");
-    if (!roleDefaults(req.user.role).includes(area)) return "allow";
+    if (!areas.includes(area)) {
+        // A grant on the access page outlives the role checklist.
+        return hasExplicitGrant(req.user, featureKey) ? "inherit" : "deny";
+    }
+    if (areaGrantKeys(req.user, context).includes(featureKey)) return "allow";
     return "inherit";
 }
 
@@ -75,6 +86,8 @@ function allowAnyFeature(featureKeys, ...roles) {
         if (allowed) return next();
         return res.status(403).json({
             message: "You do not have access to this feature",
+            feature: featureKeys[0],
+            features: featureKeys,
         });
     };
 }
@@ -99,6 +112,9 @@ function requireAccess(area) {
         if (legacy) return next();
         const areas = effectiveAreas(req.user, context);
         if (areas.includes(area)) return next();
+        // A per-user grant inside this area still reaches its routes; each
+        // route keeps its own feature check.
+        if (explicitGrantKeys(req.user).some((key) => featureArea(key) === area)) return next();
         return res.status(403).json({
             message: "You do not have access to this feature",
             area,
@@ -106,4 +122,16 @@ function requireAccess(area) {
     };
 }
 
-module.exports = { allowRoles, allowAnyFeature, requireAccess, roleAreaDecision };
+/**
+ * True when this person was given the feature beyond their role: a per-user
+ * grant or an added area. Controllers that keep their own role list use this
+ * so an extra given on the access page is not refused one layer down.
+ */
+function hasExtraAccess(req, featureKey) {
+    if (!req?.user || isRevoked(req.user, featureKey)) return false;
+    const gate = roleAreaDecision(req, featureKey);
+    if (gate === "deny") return false;
+    return gate === "allow" || hasExplicitGrant(req.user, featureKey);
+}
+
+module.exports = { allowRoles, allowAnyFeature, requireAccess, roleAreaDecision, hasExtraAccess };
