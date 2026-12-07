@@ -8,6 +8,7 @@ const { parsePagination, buildPagination } = require("../utils/pagination");
 const { isSameDay, zonedMidnightUtc, addLocalDays, CAIRO_ZONE, subscriptionSalePrice } = require("../utils/revenueUtils");
 const { resolveSubscriptionPackage } = require("../utils/packageSnapshot");
 const { isForfeitedCancellation, getReviewStatus } = require("../utils/subscriptionUtils");
+const { loadDropInContracts } = require("../utils/dropInContracts");
 
 const FINANCE_ROLES = ["Accountant", "Owner", "General Manager", "Sales Manager"];
 
@@ -133,6 +134,11 @@ const getContracts = async (req, res) => {
         const timeZone = req.tenant?.settings?.locale?.timezone || CAIRO_ZONE;
         const { page, limit, skip } = parsePagination(req.query);
         const { dateFrom, dateTo, reviewStatus: reviewStatusFilter } = req.query;
+        // type: "subscription" | "drop_in" (omit for both)
+        const typeFilter = ["subscription", "drop_in"].includes(req.query.type) ? req.query.type : null;
+        const includeSubscriptions = typeFilter !== "drop_in";
+        // Drop-ins have no review step, so a review filter shows packages only.
+        const includeDropIns = typeFilter !== "subscription" && !reviewStatusFilter;
         const salesScoped = req.user?.role === "Sales";
         const salesUserId = salesScoped
             ? (req.user.id?.toString() || req.user._id?.toString() || null)
@@ -143,8 +149,8 @@ const getContracts = async (req, res) => {
             ...(req.locationFilter || {}),
         };
 
-        const [members, acceptedRequests, financeUsers] = await Promise.all([
-            Member.find(memberFilter)
+        const [members, acceptedRequests, financeUsers, dropInRows] = await Promise.all([
+            (includeSubscriptions ? Member.find(memberFilter) : Member.find({ _id: null }))
                 .populate(`subscriptions.package`, PACKAGE_FIELDS)
                 .populate("subscriptions.createdBy", "name email role")
                 .populate("subscriptions.approvedBy", "name email role")
@@ -154,6 +160,15 @@ const getContracts = async (req, res) => {
                 .populate("proposedBy", "name email role")
                 .populate("reviewedBy", "name email role"),
             User.find({ role: { $in: FINANCE_ROLES } }).select("_id"),
+            includeDropIns
+                ? loadDropInContracts({
+                    dateFrom,
+                    dateTo,
+                    timeZone,
+                    locationFilter: req.locationFilter || {},
+                    salesUserId,
+                })
+                : Promise.resolve([]),
         ]);
 
         const financeUserIds = new Set(financeUsers.map((u) => u._id.toString()));
@@ -193,6 +208,7 @@ const getContracts = async (req, res) => {
                 ) || null;
                 contracts.push({
                     _id: sub._id,
+                    type: "subscription",
                     subscriptionId: sub.subscriptionId,
                     member: {
                         _id: member._id,
@@ -237,18 +253,23 @@ const getContracts = async (req, res) => {
             });
         });
 
+        contracts.push(...dropInRows);
         contracts.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
         const total = contracts.length;
         const totalRevenue = contracts.reduce((sum, c) => sum + (c.netPaid || 0), 0);
+        const dropInRevenue = dropInRows.reduce((sum, c) => sum + (c.netPaid || 0), 0);
         const pageItems = contracts.slice(skip, skip + limit);
         const signatures = pageItems.length
-            ? await ContractSignature.find({ subscription: { $in: pageItems.map((c) => c._id) } })
+            ? await ContractSignature.find({
+                subscription: { $in: pageItems.filter((c) => c.type !== "drop_in").map((c) => c._id) },
+            })
                 .select("subscription signedAt signerName")
                 .lean()
             : [];
         const signedBySub = new Map(signatures.map((s) => [String(s.subscription), s]));
         for (const item of pageItems) {
+            if (item.type === "drop_in") continue;
             const signature = signedBySub.get(String(item._id));
             item.signed = Boolean(signature);
             item.signedAt = signature?.signedAt || null;
@@ -386,6 +407,8 @@ const getContracts = async (req, res) => {
             count: total,
             pendingReviewCount,
             totalRevenue,
+            dropInCount: dropInRows.length,
+            dropInRevenue,
             currency,
             pagination: buildPagination(page, limit, total),
         });

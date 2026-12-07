@@ -9,6 +9,7 @@ const { filterUsersByLocationScope, memberIdsMatchingLocationFilter } = require(
 const { findStaffInTenant, withMembershipContext } = require("../../utils/staffMembership");
 const { formatUserResponse } = require("../../utils/userAbilities");
 const { resolveContractMeta } = require("../../controllers/contractController");
+const { loadDropInContracts } = require("../../utils/dropInContracts");
 const { resolveSubscriptionPackage } = require("../../utils/packageSnapshot");
 const { isForfeitedCancellation } = require("../../utils/subscriptionUtils");
 const {
@@ -217,13 +218,14 @@ async function fetchContracts(req, page = {}) {
     const FINANCE_ROLES = ["Accountant", "Owner", "General Manager", "Sales Manager"];
     const PACKAGE_FIELDS = "name duration activityType categoryId price freezeLimitDays invitationLimit renewalDiscountPercent hasException description";
 
+    const typeFilter = ["subscription", "drop_in"].includes(req.query.type) ? req.query.type : null;
     const memberFilter = {
         "subscriptions.0": { $exists: true },
         ...(req.locationFilter || {}),
     };
 
     const [members, acceptedRequests, financeUsers] = await Promise.all([
-        Member.find(memberFilter)
+        Member.find(typeFilter === "drop_in" ? { _id: null } : memberFilter)
             .populate("subscriptions.package", PACKAGE_FIELDS)
             .populate("subscriptions.createdBy", "name email role")
             .populate("subscriptions.approvedBy", "name email role")
@@ -247,6 +249,7 @@ async function fetchContracts(req, page = {}) {
             const purchasedPkg = resolveSubscriptionPackage(sub);
             const refundAmount = Number(sub.refundAmount) || 0;
             allRows.push({
+                type: "Package",
                 memberName: member.name || "",
                 systemId: systemIdLabel(member.systemId),
                 memberId: member.memberId ?? "",
@@ -266,11 +269,39 @@ async function fetchContracts(req, page = {}) {
         }
     }
 
+    const dropIns = typeFilter === "subscription" ? [] : await loadDropInContracts({
+        dateFrom,
+        dateTo,
+        timeZone,
+        locationFilter: req.locationFilter || {},
+    });
+    for (const row of dropIns) {
+        allRows.push({
+            type: "Drop-in",
+            memberName: row.member?.name || "",
+            systemId: row.member?.systemId != null ? systemIdLabel(row.member.systemId) : "",
+            memberId: row.member?.memberId ?? "",
+            package: row.package?.name || "",
+            startDate: isoDate(row.startDate),
+            endDate: isoDate(row.endDate),
+            pricePaid: row.pricePaid,
+            refundAmount: 0,
+            netPaid: row.netPaid,
+            refunded: "No",
+            cancelled: "No",
+            salesManager: personName(row.salesManager),
+            approvedBy: personName(row.approvedBy),
+            source: "drop_in",
+            createdAt: isoDate(row.createdAt),
+        });
+    }
+
     allRows.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     return pageRows(allRows, page);
 }
 
 const CONTRACT_COLUMNS = [
+    { key: "type", label: "Type", width: 10 },
     { key: "memberName", label: "Member", width: 22 },
     { key: "systemId", label: "System ID", width: 12 },
     { key: "memberId", label: "Member ID", width: 12 },

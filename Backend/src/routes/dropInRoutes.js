@@ -35,14 +35,14 @@ router.get(
 router.post(
     "/open-gym",
     allowAnyFeature(["check_in", "packages"], "Receptionist", "Owner", "Sales Manager", "Sales", "General Manager"),
-    autoInvalidate(["dropins", "checkins", "members"]),
+    autoInvalidate(["dropins", "checkins", "members", "contracts", "revenue"]),
     recordOpenGymDropIn
 );
 
 router.post(
     "/class",
     allowAnyFeature(["check_in", "packages"], "Receptionist", "Owner", "Sales Manager", "Sales", "General Manager"),
-    autoInvalidate(["dropins", "checkins", "members", "schedule"]),
+    autoInvalidate(["dropins", "checkins", "members", "schedule", "contracts", "revenue"]),
     recordClassDropIn
 );
 

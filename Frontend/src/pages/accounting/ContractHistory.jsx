@@ -1,9 +1,10 @@
 import { useState, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
-import { PageHeader, Card, Table, EmptyState, Pagination, toLocalDateString, StatCardSkeleton, CAIRO_ZONE } from '../../components/ui';
+import { PageHeader, Card, Table, EmptyState, Pagination, toLocalDateString, StatCardSkeleton, CAIRO_ZONE, Select } from '../../components/ui';
 import DatePicker from '../../components/DatePicker';
 import { getContracts } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
@@ -40,6 +41,13 @@ function thirtyDaysAgo() {
 
 const TODAY = toLocalDateString();
 
+function dropInName(c, t) {
+  if (c.dropIn?.kind === 'class') {
+    return t('Drop-in · {name}', { name: c.dropIn.className || t('Class') });
+  }
+  return t('Drop-in · Open gym');
+}
+
 export default function ContractHistory() {
   const { t } = useI18n();
   const { user } = useAuth();
@@ -49,10 +57,13 @@ export default function ContractHistory() {
   const { currency = 'EGP' } = useTenant() || {};
   const fmt = (n) => fmtNumber(n ?? 0);
   const showManagementBack = hasAccess(user, 'management');
+  const navigate = useNavigate();
 
   const [contracts, setContracts] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0, limit: PAGE_SIZE });
   const [totalRevenue, setTotalRevenue] = useState(0);
+  const [dropInStats, setDropInStats] = useState({ count: 0, revenue: 0 });
+  const [typeFilter, setTypeFilter] = useState('');
   const [page, setPage] = useState(1);
   const [dateFrom, setDateFrom] = useState(thirtyDaysAgo());
   const [dateTo, setDateTo] = useState(TODAY);
@@ -65,11 +76,13 @@ export default function ContractHistory() {
       const params = { page, limit: PAGE_SIZE };
       if (dateFrom) params.dateFrom = dateFrom;
       if (dateTo) params.dateTo = dateTo;
+      if (typeFilter) params.type = typeFilter;
       const res = await getContracts(params);
       const list = res.data.contracts ?? [];
       setContracts(list);
       setPagination(res.data.pagination ?? { page: 1, totalPages: 1, total: 0, limit: PAGE_SIZE });
       setTotalRevenue(res.data.totalRevenue ?? 0);
+      setDropInStats({ count: res.data.dropInCount ?? 0, revenue: res.data.dropInRevenue ?? 0 });
       setSelected((cur) => (
         cur ? list.find((item) => String(item._id) === String(cur._id)) ?? null : null
       ));
@@ -78,7 +91,17 @@ export default function ContractHistory() {
     } finally {
       setLoading(false);
     }
-  }, [page, dateFrom, dateTo, t]);
+  }, [page, dateFrom, dateTo, typeFilter, t]);
+
+  // Drop-ins have no subscription detail; open the person's class activity instead.
+  const openRow = (c) => {
+    if (c.type !== 'drop_in') {
+      setSelected(c);
+      return;
+    }
+    const personId = c.member?.systemId ?? c.member?._id;
+    if (personId) navigate(`/members/${personId}?tab=classActivity`);
+  };
 
   useLocationEffect(() => { fetchContracts(); }, [fetchContracts]);
 
@@ -101,6 +124,7 @@ export default function ContractHistory() {
           params={{
             dateFrom: dateFrom || undefined,
             dateTo: dateTo || undefined,
+            type: typeFilter || undefined,
           }}
         />
       </PageHeader>
@@ -128,6 +152,18 @@ export default function ContractHistory() {
                 fieldStyle={{ marginBottom: 0 }}
               />
             </div>
+            <div style={{ flex: 1, minWidth: 150 }}>
+              <Select
+                label={t('Type')}
+                value={typeFilter}
+                onChange={(e) => { setPage(1); setTypeFilter(e.target.value); }}
+                fieldStyle={{ marginBottom: 0 }}
+              >
+                <option value="">{t('All types')}</option>
+                <option value="subscription">{t('Packages')}</option>
+                <option value="drop_in">{t('Drop-ins')}</option>
+              </Select>
+            </div>
             <button
               type="button"
               onClick={() => { setPage(1); setDateFrom(''); setDateTo(''); }}
@@ -143,11 +179,18 @@ export default function ContractHistory() {
             <>
               <StatCardSkeleton />
               <StatCardSkeleton />
+              <StatCardSkeleton />
             </>
           ) : (
             [
               { label: t('Contracts'), value: pagination.total, color: 'var(--blue)', accent: 'var(--blue)' },
               { label: t('Total Revenue'), value: `${fmt(totalRevenue)} ${currency}`, color: 'var(--green)', accent: 'var(--green)' },
+              {
+                label: t('Drop-ins'),
+                value: `${fmt(dropInStats.count)} · ${fmt(dropInStats.revenue)} ${currency}`,
+                color: 'var(--t1)',
+                accent: 'var(--amber)',
+              },
             ].map((s) => (
               <div key={s.label} style={{ background: 'var(--card)', border: '1px solid var(--border)', borderInlineStart: `3px solid ${s.accent}`, borderRadius: 8, padding: '12px 14px' }}>
                 <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--t4)', marginBottom: 4 }}>{s.label}</div>
@@ -170,14 +213,26 @@ export default function ContractHistory() {
                     key={c._id}
                     className="tbl-row"
                     style={rowStyle}
-                    onClick={() => setSelected(c)}
+                    onClick={() => openRow(c)}
                     onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--bg)'; }}
                     onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
                   >
-                    <td style={{ padding: '10px 14px', fontSize: 11, color: 'var(--t4)', fontFamily: 'monospace' }}>{c.subscriptionId ?? '—'}</td>
+                    <td style={{ padding: '10px 14px', fontSize: 11, color: 'var(--t4)', fontFamily: 'monospace' }}>
+                      {c.type === 'drop_in' ? (
+                        <span style={{
+                          fontFamily: 'inherit', fontSize: 10, fontWeight: 700, color: 'var(--amber)',
+                          border: '1px solid var(--amber)', borderRadius: 4, padding: '1px 6px', whiteSpace: 'nowrap',
+                        }}>
+                          {t('Drop-in')}
+                        </span>
+                      ) : (c.subscriptionId ?? '—')}
+                    </td>
                     <td style={{ padding: '10px 14px', fontSize: 13, fontWeight: 600, color: 'var(--t1)' }}>{c.member?.name ?? '—'}</td>
                     <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>
-                      {c.package?.name ?? '—'}
+                      {c.type === 'drop_in' ? dropInName(c, t) : (c.package?.name ?? '—')}
+                      {c.type === 'drop_in' && c.dropIn?.locationName && (
+                        <div style={{ fontSize: 10, color: 'var(--t4)', marginTop: 2 }}>{c.dropIn.locationName}</div>
+                      )}
                       {c.hasException && (
                         <div style={{ fontSize: 10, color: 'var(--amber)', fontWeight: 600, marginTop: 2 }}>{t('Exception')}</div>
                       )}
@@ -207,7 +262,9 @@ export default function ContractHistory() {
                     </td>
                     <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--t2)' }}>{fmtDate(c.startDate)}</td>
                     <td style={{ padding: '10px 14px', fontSize: 12 }} title={c.signed ? t('Signed by {name}', { name: c.signerName }) : undefined}>
-                      {c.signed
+                      {c.type === 'drop_in'
+                        ? <span style={{ color: 'var(--t4)' }}>—</span>
+                        : c.signed
                         ? <span style={{ color: 'var(--green)', fontWeight: 600 }}>{fmtDate(c.signedAt)}</span>
                         : <span style={{ color: 'var(--t4)' }}>{t('Not signed')}</span>}
                     </td>

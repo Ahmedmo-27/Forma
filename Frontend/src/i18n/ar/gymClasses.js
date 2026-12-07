@@ -235,6 +235,9 @@ const AR = {
   'Guest phone': 'هاتف الضيف',
   'A guest record is created so you can open their profile, add packages or more drop-ins later.': 'يتم إنشاء سجل ضيف لتتمكن من فتح ملفه وإضافة باقات أو حضور إضافي لاحقًا.',
   'Open profile': 'فتح الملف',
+  'Drop-in · {name}': 'حضور لمرة واحدة · {name}',
+  'Drop-in · Open gym': 'حضور لمرة واحدة · صالة مفتوحة',
+  'All types': 'كل الأنواع',
 };
 
 export default AR;

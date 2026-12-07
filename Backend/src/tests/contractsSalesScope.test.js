@@ -7,6 +7,7 @@ const Member = require("../models/Member");
 const User = require("../models/User");
 const PackageExceptionRequest = require("../models/PackageExceptionRequest");
 const ContractSignature = require("../models/ContractSignature");
+const DropIn = require("../models/DropIn");
 const {
     getContracts,
     isSalesOwnContract,
@@ -15,6 +16,30 @@ const {
 const salesA = new mongoose.Types.ObjectId();
 const salesB = new mongoose.Types.ObjectId();
 const accountant = new mongoose.Types.ObjectId();
+
+function dropInFindChain(dropIns) {
+    const chain = {};
+    for (const m of ["populate", "sort"]) chain[m] = vi.fn().mockReturnValue(chain);
+    chain.lean = vi.fn().mockResolvedValue(dropIns);
+    return chain;
+}
+
+function classDropIn(soldById, amount, createdAt = new Date("2026-11-02")) {
+    return {
+        _id: new mongoose.Types.ObjectId(),
+        kind: "class",
+        amount,
+        listPrice: amount,
+        paymentMethod: "cash",
+        createdAt,
+        classId: { name: "Yoga" },
+        locationId: { name: "Main" },
+        sessionId: null,
+        createdBy: { _id: accountant, name: "Desk", role: "Receptionist" },
+        soldBy: { _id: soldById, name: "Seller", role: "Sales" },
+        memberId: { _id: new mongoose.Types.ObjectId(), name: "Guest", systemId: 9, status: "guest" },
+    };
+}
 
 function mockRes() {
     return { status: vi.fn().mockReturnThis(), json: vi.fn() };
@@ -154,6 +179,9 @@ describe("contracts sales scope", () => {
             select: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue([]) }),
         });
 
+        const ownDropIn = classDropIn(salesA, 150);
+        vi.spyOn(DropIn, "find").mockReturnValue(dropInFindChain([ownDropIn, classDropIn(salesB, 200)]));
+
         const res = mockRes();
         await getContracts({
             query: {},
@@ -162,10 +190,14 @@ describe("contracts sales scope", () => {
         }, res);
 
         const body = res.json.mock.calls[0][0];
-        expect(body.count).toBe(1);
-        expect(body.contracts).toHaveLength(1);
-        expect(String(body.contracts[0]._id)).toBe(String(ownSubId));
-        expect(body.totalRevenue).toBe(1000);
+        // Own package + own drop-in; the other rep's drop-in is hidden.
+        expect(body.count).toBe(2);
+        expect(body.contracts.map((c) => String(c._id))).toEqual([String(ownDropIn._id), String(ownSubId)]);
+        expect(body.contracts[0]).toMatchObject({ type: "drop_in", netPaid: 150, source: "drop_in" });
+        expect(String(body.contracts[0].salesManager._id)).toBe(String(salesA));
+        expect(body.totalRevenue).toBe(1150);
+        expect(body.dropInCount).toBe(1);
+        expect(body.dropInRevenue).toBe(150);
     });
 
     it("returns all contracts for Accountant / Sales Manager", async () => {
@@ -228,6 +260,8 @@ describe("contracts sales scope", () => {
             select: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue([]) }),
         });
 
+        vi.spyOn(DropIn, "find").mockReturnValue(dropInFindChain([classDropIn(salesA, 150), classDropIn(salesB, 200)]));
+
         const res = mockRes();
         await getContracts({
             query: {},
@@ -236,7 +270,44 @@ describe("contracts sales scope", () => {
         }, res);
 
         const body = res.json.mock.calls[0][0];
-        expect(body.count).toBe(2);
-        expect(body.contracts).toHaveLength(2);
+        expect(body.count).toBe(4);
+        expect(body.contracts).toHaveLength(4);
+        expect(body.totalRevenue).toBe(2150);
+    });
+
+    it("filters to drop-ins only, and skips them for review filters", async () => {
+        const reqChain = { populate: vi.fn() };
+        reqChain.populate.mockReturnValueOnce(reqChain).mockResolvedValueOnce([]);
+        vi.spyOn(PackageExceptionRequest, "find").mockReturnValue(reqChain);
+        vi.spyOn(User, "find").mockReturnValue({ select: vi.fn().mockResolvedValue([{ _id: accountant }]) });
+        vi.spyOn(ContractSignature, "find").mockReturnValue({
+            select: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue([]) }),
+        });
+        const dropInFind = vi.spyOn(DropIn, "find").mockReturnValue(dropInFindChain([classDropIn(salesA, 150)]));
+        vi.spyOn(Member, "find").mockReturnValue(memberFindChain([]));
+
+        const onlyDropIns = mockRes();
+        await getContracts({
+            query: { type: "drop_in" },
+            user: { id: String(accountant), role: "Accountant" },
+            tenant: { settings: { locale: { timezone: "Africa/Cairo" } } },
+        }, onlyDropIns);
+        const body = onlyDropIns.json.mock.calls[0][0];
+        expect(body.contracts.every((c) => c.type === "drop_in")).toBe(true);
+        expect(body.count).toBe(1);
+
+        dropInFind.mockClear();
+        vi.spyOn(Member, "find").mockReturnValue(memberFindChain([]));
+        const reqChain2 = { populate: vi.fn() };
+        reqChain2.populate.mockReturnValueOnce(reqChain2).mockResolvedValueOnce([]);
+        vi.spyOn(PackageExceptionRequest, "find").mockReturnValue(reqChain2);
+        const review = mockRes();
+        await getContracts({
+            query: { reviewStatus: "under_review" },
+            user: { id: String(accountant), role: "Accountant" },
+            tenant: { settings: { locale: { timezone: "Africa/Cairo" } } },
+        }, review);
+        expect(dropInFind).not.toHaveBeenCalled();
+        expect(review.json.mock.calls[0][0]).toMatchObject({ count: 0 });
     });
 });

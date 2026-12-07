@@ -246,6 +246,7 @@ module.exports = {
     checkInLocationElemMatch,
     mergeLocationIntoFilter,
     locationFilterIsActive,
+    extractLocationIdsFromFilter,
     memberMatchesLocationFilter,
     forbidIfOutOfLocationScope,
     memberIdsMatchingLocationFilter,
