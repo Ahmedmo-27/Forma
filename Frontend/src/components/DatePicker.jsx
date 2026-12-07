@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { format, isValid, parse, startOfDay } from 'date-fns';
+import { addYears, endOfYear, format, isValid, parse, startOfDay, startOfYear } from 'date-fns';
 import { ar as arLocale } from 'date-fns/locale';
 import { DayPicker } from 'react-day-picker';
 import { ar as dayPickerAr } from 'react-day-picker/locale';
@@ -12,6 +12,10 @@ import './DatePicker.css';
 
 const VALUE_FORMAT = 'yyyy-MM-dd';
 const DISPLAY_FORMAT = 'MMM d, yyyy';
+// Month/year dropdown range when no min/max is given: far enough back for
+// birthdates, far enough ahead for package and contract end dates.
+const YEARS_BACK = 100;
+const YEARS_AHEAD = 10;
 
 function parseValue(value) {
   if (!value) return undefined;
@@ -38,7 +42,7 @@ function computePopoverRect(anchorEl) {
   if (openUp) {
     return {
       bottom: Math.max(gap, vh - rect.top + 4),
-      top: undefined,
+      top: 'auto',
       left,
       width: popoverWidth,
       maxHeight: Math.min(estimatedHeight, Math.max(160, spaceAbove - 4)),
@@ -47,11 +51,19 @@ function computePopoverRect(anchorEl) {
 
   return {
     top: rect.bottom + gap,
-    bottom: undefined,
+    bottom: 'auto',
     left,
     width: popoverWidth,
     maxHeight: Math.min(estimatedHeight, Math.max(160, spaceBelow - 4)),
   };
+}
+
+function sameRect(a, b) {
+  if (!a || !b) return a === b;
+  return a.top === b.top
+    && a.bottom === b.bottom
+    && a.left === b.left
+    && a.maxHeight === b.maxHeight;
 }
 
 /**
@@ -85,22 +97,34 @@ export default function DatePicker({
   const minDate = parseValue(min);
   const maxDate = parseValue(max);
   const locked = disabled || readOnly;
-
-  const updateRect = () => {
-    setPopoverRect(computePopoverRect(triggerRef.current));
-  };
+  const today = startOfDay(new Date());
+  const startMonth = minDate ?? startOfYear(addYears(today, -YEARS_BACK));
+  const endMonth = maxDate ?? endOfYear(addYears(today, YEARS_AHEAD));
 
   useLayoutEffect(() => {
     if (!open) {
       setPopoverRect(null);
       return undefined;
     }
-    updateRect();
-    window.addEventListener('resize', updateRect);
-    window.addEventListener('scroll', updateRect, true);
+    // Scroll fires for every scrollable element on the page (capture), many
+    // times per frame. Measure at most once per frame, and keep the previous
+    // state object when nothing moved so the calendar does not re-render.
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const next = computePopoverRect(triggerRef.current);
+      setPopoverRect((prev) => (sameRect(prev, next) ? prev : next));
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    measure();
+    window.addEventListener('resize', schedule);
+    window.addEventListener('scroll', schedule, true);
     return () => {
-      window.removeEventListener('resize', updateRect);
-      window.removeEventListener('scroll', updateRect, true);
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('scroll', schedule, true);
     };
   }, [open]);
 
@@ -138,7 +162,6 @@ export default function DatePicker({
   };
 
   const goToday = () => {
-    const today = startOfDay(new Date());
     if (minDate && today < minDate) return;
     if (maxDate && today > maxDate) return;
     fireChange(format(today, VALUE_FORMAT));
@@ -179,8 +202,9 @@ export default function DatePicker({
           dir={isRtl ? 'rtl' : 'ltr'}
           locale={lang === 'ar' ? dayPickerAr : undefined}
           disabled={disabledMatchers.length ? disabledMatchers : undefined}
-          startMonth={minDate}
-          endMonth={maxDate}
+          captionLayout="dropdown"
+          startMonth={startMonth}
+          endMonth={endMonth}
         />
         <div className="drp-footer">
           <div className="drp-actions" style={{ width: '100%', justifyContent: 'space-between' }}>

@@ -496,6 +496,61 @@ export default function Layout({ children }) {
     [items],
   );
 
+  // Pages render <Layout> themselves, so every page state change (picking a
+  // date, typing in a filter) re-renders the shell. The nav lists below hold
+  // ~100 links and only depend on the nav items and the current path: keep
+  // their elements stable so React skips them.
+  const pathname = location.pathname;
+  const closeMob = useCallback(() => setMob(false), []);
+
+  const tabNav = useMemo(
+    () => <TabNavBar items={items} pathname={pathname} />,
+    [items, pathname],
+  );
+
+  const drawerNavItems = useMemo(() => items.map(item => (
+    <DrawerItem
+      key={item.to}
+      item={item}
+      active={isNavItemActive(item, pathname, items)}
+      onNavigate={closeMob}
+    />
+  )), [items, pathname, closeMob]);
+
+  const bottomNavLinks = useMemo(() => bottomNavItems.map(item => {
+    const isActive = isNavItemActive(item, pathname, bottomNavItems);
+    const activeColor = 'color-mix(in srgb, var(--accent, var(--navy-2)) 40%, #ffffff)';
+    return (
+      <NavLink
+        key={item.to}
+        to={item.to}
+        style={{ textDecoration: 'none', flex: 1, minWidth: 0 }}
+      >
+        <div
+          data-walkthrough={navWalkthroughId(item.label)}
+          style={{
+          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+          height: 56, gap: 3,
+          color: isActive ? activeColor : 'rgba(255,255,255,0.60)',
+          transition: 'color 0.12s, transform 0.12s',
+          position: 'relative',
+        }}>
+          <NavIcon name={item.icon} size={20} />
+          <span style={{ fontSize: 10, fontWeight: isActive ? 700 : 500, letterSpacing: '0.2px' }}>
+            {t(item.label)}
+          </span>
+          {isActive && (
+            <span style={{
+              position: 'absolute', bottom: 2, width: 14, height: 2.5,
+              borderRadius: 2, background: activeColor,
+              boxShadow: '0 0 8px color-mix(in srgb, var(--accent, var(--navy-2)) 55%, transparent)',
+            }} />
+          )}
+        </div>
+      </NavLink>
+    );
+  }), [bottomNavItems, pathname, t]);
+
   const logoKey = branding?.logoKey;
   const logoFile = logoKey ? String(logoKey).split(/[/\\]/).pop() : null;
   const logoUrl = logoFile ? `${apiOrigin}/uploads/${encodeURIComponent(logoFile)}` : '/forma-favicon.png';
@@ -778,7 +833,7 @@ export default function Layout({ children }) {
       {/* END sticky row 1 */}
 
       {/* ── ROW 2 — tab nav (scrolls away with page on desktop) ── */}
-      <TabNavBar items={items} pathname={location.pathname} />
+      {tabNav}
 
       {/* ── MOBILE DRAWER ──────────────────────────────────────── */}
       {mob && <div onClick={() => setMob(false)} className="modal-backdrop-in" style={{ position: 'fixed', inset: 0, zIndex: 90, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(3px)' }} />}
@@ -807,14 +862,7 @@ export default function Layout({ children }) {
           <GlobalSearch />
         </div>
         <nav style={{ flex: 1, padding: '10px 12px', overflowY: 'auto' }}>
-          {items.map(item => (
-            <DrawerItem
-              key={item.to}
-              item={item}
-              active={isNavItemActive(item, location.pathname, items)}
-              onNavigate={() => setMob(false)}
-            />
-          ))}
+          {drawerNavItems}
         </nav>
         <div style={{ padding: '14px 16px 18px', borderTop: '1px solid rgba(255,255,255,0.07)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
@@ -859,39 +907,7 @@ export default function Layout({ children }) {
         justifyContent: 'space-around',
         boxShadow: '0 -4px 20px rgba(0,0,0,0.35)',
       }}>
-        {bottomNavItems.map(item => {
-          const isActive = isNavItemActive(item, location.pathname, bottomNavItems);
-          const activeColor = 'color-mix(in srgb, var(--accent, var(--navy-2)) 40%, #ffffff)';
-          return (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              style={{ textDecoration: 'none', flex: 1, minWidth: 0 }}
-            >
-              <div
-                data-walkthrough={navWalkthroughId(item.label)}
-                style={{
-                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                height: 56, gap: 3,
-                color: isActive ? activeColor : 'rgba(255,255,255,0.60)',
-                transition: 'color 0.12s, transform 0.12s',
-                position: 'relative',
-              }}>
-                <NavIcon name={item.icon} size={20} />
-                <span style={{ fontSize: 10, fontWeight: isActive ? 700 : 500, letterSpacing: '0.2px' }}>
-                  {t(item.label)}
-                </span>
-                {isActive && (
-                  <span style={{
-                    position: 'absolute', bottom: 2, width: 14, height: 2.5,
-                    borderRadius: 2, background: activeColor,
-                    boxShadow: '0 0 8px color-mix(in srgb, var(--accent, var(--navy-2)) 55%, transparent)',
-                  }} />
-                )}
-              </div>
-            </NavLink>
-          );
-        })}
+        {bottomNavLinks}
 
         {/* Quick Menu Button to open Drawer */}
         <button

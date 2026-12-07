@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
@@ -171,10 +171,6 @@ export default function OwnerDashboard() {
   };
 
   // derived stats
-  const _activeMembers  = members.filter(m => m.status === 'active').length;
-  const _frozenMembers  = members.filter(m => m.status === 'frozen').length;
-  const _expiredMembers = members.filter(m => m.status === 'expired').length;
-  const _guestMembers   = members.filter(m => m.status === 'guest').length;
   const pendingReqs    = requests.filter(r => r.status === 'pending').length;
   const salesReps      = salesTeam.filter(u => u.role === 'Sales');
   const monthKey       = selectedDate.slice(0, 7);
@@ -189,14 +185,17 @@ export default function OwnerDashboard() {
   const checkInsEmpty  = isToday ? t('No check-ins yet today') : t('No check-ins in this period');
 
   // expiring this week (relative to the selected day)
-  const viewDay = new Date(`${selectedDate}T12:00:00`);
-  const weekFromView = new Date(viewDay.getTime() + 7 * 86400000);
-  const expiringSoon = members.filter(m => {
-    const sub = m.subscriptions?.at(-1);
-    if (!sub?.endDate || m.status !== 'active') return false;
-    const end = new Date(sub.endDate);
-    return end >= viewDay && end <= weekFromView;
-  });
+  // Members can number in the thousands: only re-filter when the list or day changes.
+  const expiringSoon = useMemo(() => {
+    const viewDay = new Date(`${selectedDate}T12:00:00`);
+    const weekFromView = new Date(viewDay.getTime() + 7 * 86400000);
+    return members.filter(m => {
+      const sub = m.subscriptions?.at(-1);
+      if (!sub?.endDate || m.status !== 'active') return false;
+      const end = new Date(sub.endDate);
+      return end >= viewDay && end <= weekFromView;
+    });
+  }, [members, selectedDate]);
 
   const firstName = user?.name?.split(' ')[0] ?? t('there');
   const canOpenContracts = canSeeRoute(user, hasFeature, '/accounting/contract-history');
