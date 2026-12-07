@@ -144,7 +144,7 @@ router.post("/:memberId/subscriptions/:subscriptionId/signature", allowRoles("me
 router.post("/:memberId/notes", allowRoles("comments", "Owner", "Sales", "Sales Manager", "Coach", "Head Coach"), validate(addNoteSchema), autoInvalidate(["members"]), addNote);
 router.post("/:memberId/invitations", allowRoles("members", "Receptionist", "Owner", "Sales", "Sales Manager"), uploadLimiter, uploadSingle("idFile"), validate(invitationSchema), autoInvalidate(["members"]), addInvitation);
 router.put("/:memberId/sales-rep", protect, allowRoles("transfer", "Sales Manager", "Owner", "Head Coach", "General Manager"), autoInvalidate(["members", "revenue"]), switchSalesRep);
-router.post("/:memberId/alerts", protect, allowRoles("members", "Receptionist", "Sales", "Sales Manager"), validate(addAlertSchema), autoInvalidate(["members"]), addAlert);
+router.post("/:memberId/alerts", protect, allowRoles("members", "Receptionist", "Sales", "Sales Manager", "Owner", "General Manager"), validate(addAlertSchema), autoInvalidate(["members"]), addAlert);
 router.post("/:memberId/checkin", allowAnyFeature(["check_in"], "Receptionist", "Owner", "Sales Manager", "Sales"), requireFeature("checkin"), autoInvalidate(["checkins", "members", "schedule", "users"]), checkInMember);
 router.patch("/:memberId/alerts/:alertId/deactivate", protect, allowRoles("members", "Receptionist", "Sales", "Sales Manager", "Owner"), autoInvalidate(["members"]), deactivateAlert);
 router.patch("/:memberId/assign-sales", allowRoles("members", "Receptionist", "Owner", "Sales Manager", "Sales"), autoInvalidate(["members", "revenue"]), assignSalesman);
@@ -253,7 +253,8 @@ router.post(
 router.patch("/:memberId/national-id", protect, allowRoles("accounting_dashboard", "Accountant", "Owner"), uploadLimiter, uploadSingle("nationalIdFile"), autoInvalidate(["members"]), uploadNationalId);
 router.patch("/:memberId/photo", protect, allowRoles("members", "Accountant", "Owner", "Receptionist"), uploadLimiter, uploadSinglePhoto("photoFile"), autoInvalidate(["members"]), uploadProfilePhoto);
 router.post("/:memberId/locations", allowRoles("members", "Receptionist", "Owner", "Sales Manager", "Sales", "Accountant", "General Manager"), validate(assignMemberLocationSchema), autoInvalidate(["members"]), assignMemberLocation);
-router.patch("/:memberId", allowAnyFeature(["members", "edit_member_name_gender"], "Receptionist", "Owner", "Sales Manager", "Sales", "Accountant", "General Manager"), validate(updateMemberSchema), autoInvalidate(["members"]), updateMember);
+// Every staff role may fix a name or gender; updateMember limits fields by access key.
+router.patch("/:memberId", allowAnyFeature(["members", "edit_member_name_gender"], "Receptionist", "Owner", "Sales Manager", "Sales", "Accountant", "General Manager", "Coach", "Head Coach"), validate(updateMemberSchema), autoInvalidate(["members"]), updateMember);
 router.delete("/:memberId/photo", protect, allowRoles("members", "Accountant", "Owner", "Receptionist"), uploadLimiter, autoInvalidate(["members"]), deleteProfilePhoto);
 
 router.post("/PTcheckin", protect, allowRoles("coach_checkin", "Coach", "Head Coach"), requireFeature("pt_tracking"), autoInvalidate(["members", "coach-transfers", "users"]), sessionCheckIn_for_couch);

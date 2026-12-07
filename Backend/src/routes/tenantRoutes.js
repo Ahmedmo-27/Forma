@@ -40,7 +40,8 @@ router.get(
 router.use(enforceSubscriptionStatus);
 
 // PUT /api/tenant/access/:role — owner, or a general manager for roles other than their own
-router.put("/access/:role", allowRoles("access_control", "Owner", "General Manager", "Sales Manager"), requireFeature("access_control"), autoInvalidate(["tenant", "users"]), updateRoleAccess);
+// Head Coach edits the Coach checklist only; updateRoleAccess enforces who may edit which role.
+router.put("/access/:role", allowRoles("access_control", "Owner", "General Manager", "Sales Manager", "Head Coach"), requireFeature("access_control"), autoInvalidate(["tenant", "users"]), updateRoleAccess);
 
 // PATCH /api/tenant/me — Owner only
 router.patch("/me", allowRoles("settings", "Owner"), validate(tenantSettingsSchema), autoInvalidate(["tenant"]), updateMyTenantSettings);

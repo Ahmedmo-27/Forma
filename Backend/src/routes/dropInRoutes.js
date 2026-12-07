@@ -49,13 +49,13 @@ router.post(
 router.use(requireAccess("packages"));
 router.patch(
     "/defaults",
-    allowRoles("packages", "Owner", "General Manager"),
+    allowRoles("packages", "Owner", "General Manager", "Sales Manager"),
     autoInvalidate(["dropins", "sessions"]),
     updateDropInDefaults
 );
 router.patch(
     "/branches/:locationId/open-gym-price",
-    allowRoles("packages", "Owner", "General Manager"),
+    allowRoles("packages", "Owner", "General Manager", "Sales Manager"),
     autoInvalidate(["dropins"]),
     updateBranchOpenGymPrice
 );

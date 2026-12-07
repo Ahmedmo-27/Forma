@@ -33,9 +33,12 @@ describe("Feature grants and revokes", () => {
         }
     });
 
-    it("does not let a grant reopen an area the checklist removed", () => {
+    it("lets a per-user grant outlive a role checklist that removed its area", () => {
         const user = staff("Receptionist", { featureAccess: { grants: ["refunds"], revokes: [] } });
-        expect(resolveEffectiveKeys(user).has("refunds")).toBe(true);
-        expectDenied("refunds", ["Receptionist", "Owner", "Accountant"], user, checklist("Receptionist", []));
+        const options = checklist("Receptionist", []);
+        expect(resolveEffectiveKeys(user, { roleAccess: options.tenant.roleAccess }).has("refunds")).toBe(true);
+        expectAllowed("refunds", ["Owner", "Accountant"], user, options);
+        // Without the grant the removed area still blocks the feature.
+        expectDenied("comments", ["Receptionist", "Owner"], staff("Receptionist"), options);
     });
 });
