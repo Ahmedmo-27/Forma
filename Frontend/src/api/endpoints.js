@@ -183,6 +183,8 @@ export const uploadNationalId = (id, formData) =>
   });
 export const addNote           = (id, text) =>
   api.post(`/members/${id}/notes`, { text });
+export const addMemberComment  = (id, text) =>
+  api.post(`/members/${id}/comments`, { text });
 export const addAlert          = (id, text) =>
   api.post(`/members/${id}/alerts`, { text });
 export const deactivateAlert   = (id, alertId) =>

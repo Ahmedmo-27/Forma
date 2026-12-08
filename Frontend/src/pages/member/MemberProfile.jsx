@@ -23,6 +23,7 @@ import { useMemberDates } from './useMemberDates';
 import PersonalTab    from './tabs/PersonalTab';
 import PackagesTab    from './tabs/PackagesTab';
 import CallCenterTab  from './tabs/CallCenterTab';
+import CommentsTab    from './tabs/CommentsTab';
 import FreezeTab      from './tabs/FreezeTab';
 import InvitationsTab from './tabs/InvitationsTab';
 import CheckInsTab    from './tabs/CheckInsTab';
@@ -69,6 +70,7 @@ const TABS = [
   { id: 'packages',    label: tr('Packages'), feature: 'packages' },
   { id: 'files',       label: tr('Files') },
   { id: 'alerts',      label: tr('Alerts') },
+  { id: 'comments',    label: tr('Comments') },
   { id: 'callcenter',  label: tr('Call Center'), feature: 'sales_crm' },
   { id: 'freeze',      label: tr('Freeze') },
   { id: 'invitations', label: tr('Invitations') },
@@ -284,6 +286,7 @@ export default function MemberProfile() {
               {shownTab === 'packages'    && <PackagesTab    member={member} user={user} onRefresh={fetchProfile} />}
               {shownTab === 'files'       && <FilesTab       member={member} user={user} onRefresh={fetchProfile} />}
               {shownTab === 'alerts'      && <AlertsTab      member={member} user={user} onRefresh={fetchProfile} />}
+              {shownTab === 'comments'    && <CommentsTab    member={member} user={user} onRefresh={fetchProfile} />}
               {shownTab === 'callcenter'  && <CallCenterTab  member={member} user={user} onRefresh={fetchProfile} />}
               {shownTab === 'freeze'      && <FreezeTab      member={member} user={user} onRefresh={fetchProfile} />}
               {shownTab === 'invitations' && <InvitationsTab member={member} user={user} onRefresh={fetchProfile} />}

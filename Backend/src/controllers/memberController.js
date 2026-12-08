@@ -429,6 +429,7 @@ const hydrateMemberRefs = async (member, { userlogLimit = null, summary = false 
         }
         for (const note of member.notes || []) addUser(note.createdBy);
         for (const note of member.couch_notes || []) addUser(note.createdBy);
+        for (const comment of member.comments || []) addUser(comment.createdBy);
         for (const alert of member.alert || []) addUser(alert.createdBy);
         for (const freeze of member.freeze || []) {
             addUser(freeze.createdBy);
@@ -472,6 +473,7 @@ const hydrateMemberRefs = async (member, { userlogLimit = null, summary = false 
     }
     for (const note of member.notes || []) note.createdBy = fillUser(note.createdBy);
     for (const note of member.couch_notes || []) note.createdBy = fillUser(note.createdBy);
+    for (const comment of member.comments || []) comment.createdBy = fillUser(comment.createdBy);
     for (const alert of member.alert || []) alert.createdBy = fillUser(alert.createdBy);
     for (const freeze of member.freeze || []) {
         freeze.createdBy = fillUser(freeze.createdBy);
@@ -1998,6 +2000,28 @@ const addNote = async (req, res) => {
         member.notes.push({ text: sanitizePlainText(text), createdBy: req.user.id });
         await member.save();
         res.status(201).json({ message: "Note added successfully", member });
+    } catch (error) {
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
+////////////// add staff comment /////////////////////////
+const addComment = async (req, res) => {
+    try {
+        const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+        if (!text) {
+            return res.status(400).json({ message: "Comment text is required" });
+        }
+
+        const identifier = req.params.memberId || req.params.id;
+        const scoped = await findScopedMember(req, identifier);
+        if (scoped.error) return sendMemberScopeError(res, scoped.error);
+        const member = scoped.member;
+
+        if (!Array.isArray(member.comments)) member.comments = [];
+        member.comments.push({ text: sanitizePlainText(text), createdBy: req.user.id });
+        await member.save();
+        res.status(201).json({ message: "Comment added successfully" });
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
     }
@@ -5612,6 +5636,7 @@ module.exports = {
     getMembers,
     getMemberById,
     addNote,
+    addComment,
     addAlert,
     deactivateAlert,
     switchSalesRep,

@@ -13,7 +13,7 @@ const desk = () => staff("Receptionist");
 
 describe("Receptionist", () => {
     it("defaults to check-in, the member directory, profiles, and phone numbers", () => {
-        expectKeys("Receptionist", ["check_in", "members", "member_profile", "maintenance_checklist", "retail_pos", "view_phones", "packages_create", "edit_member_name_gender"]);
+        expectKeys("Receptionist", ["check_in", "members", "member_profile", "maintenance_checklist", "retail_pos", "view_phones", "packages_create", "edit_member_name_gender", "member_comments"]);
         expectDenied(
             "edit_member_profile",
             ["Sales Manager", "Owner", "General Manager"],
@@ -33,6 +33,20 @@ describe("Receptionist", () => {
         expectAllowed("check_in", ["Receptionist", "Owner", "Sales Manager", "Sales"], user);
         expectAllowed("members", ["Receptionist", "Owner", "Sales Manager", "Sales"], user);
         expectAllowed("member_profile", ["Receptionist", "Owner", "Sales", "Sales Manager", "Coach", "Head Coach", "Accountant"], user);
+    });
+
+    it("can comment on member profiles unless the owner revokes it", () => {
+        const roles = ["Owner", "Receptionist"];
+        expectAllowed("member_comments", roles, desk());
+        expectAllowed("member_comments", roles, staff("Owner"));
+        expectAllowed("member_comments", roles, staff("General Manager"));
+        expectDenied("member_comments", roles, staff("Sales"));
+        expectDenied("member_comments", roles, staff("Coach"));
+        expectDenied(
+            "member_comments",
+            roles,
+            staff("Receptionist", { featureAccess: { grants: [], revokes: ["member_comments"] } })
+        );
     });
 
     it("cannot transfer coaches, refund, or open settings", () => {

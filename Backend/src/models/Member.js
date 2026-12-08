@@ -654,6 +654,8 @@ const memberSchema = new mongoose.Schema({
     },
 
     notes:       [noteSchema],
+    // Staff comments (Owner, Receptionist): separate from the sales call-center notes.
+    comments:    [noteSchema],
     alert:       [alertSchema],
     couch_notes: [noteSchema],
     freeze:      [freezeSchema],

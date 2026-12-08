@@ -107,6 +107,16 @@ const AR = {
   'View Package Details': 'عرض تفاصيل الباقة',
   'No notes yet': 'لا توجد ملاحظات بعد',
 
+  // Comments tab
+  'Comments': 'التعليقات',
+  'Add Comment': 'إضافة تعليق',
+  'Write a comment… (Ctrl+Enter to save)': 'اكتب تعليقًا… (Ctrl+Enter للحفظ)',
+  'Comments are permanent — no editing or deletion': 'التعليقات دائمة — لا يمكن تعديلها أو حذفها',
+  'No comments yet': 'لا توجد تعليقات بعد',
+  'Comment cannot be empty.': 'لا يمكن أن يكون التعليق فارغًا.',
+  'Comment cannot exceed 2000 characters.': 'لا يمكن أن يتجاوز التعليق 2000 حرف.',
+  'Comment added.': 'تمت إضافة التعليق.',
+
   // Personal tab
   'Personal Information': 'البيانات الشخصية',
   'Full Name': 'الاسم الكامل',

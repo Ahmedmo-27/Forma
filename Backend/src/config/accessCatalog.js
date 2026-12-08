@@ -317,6 +317,16 @@ const ACCESS_CATALOG = [
         // Ability-only — unlocks the name/gender edit on the member profile (no separate page).
     },
     {
+        key: "member_comments",
+        label: "Comment on member profiles",
+        description: "Add staff comments on a member’s profile (Comments tab). Separate from sales call-center notes.",
+        icon: "MessageSquare",
+        group: "Receptionist",
+        domain: "owner",
+        defaultRoles: ["Owner", "Receptionist"],
+        // Ability-only — unlocks adding comments on the member profile (no separate page).
+    },
+    {
         key: "manager_call_center",
         label: "Call Center",
         description: "Manager call center across the sales team",

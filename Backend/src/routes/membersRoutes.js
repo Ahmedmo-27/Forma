@@ -43,6 +43,7 @@ const {
     getMembers,
     getMemberById,
     addNote,
+    addComment,
     switchSalesRep,
     bulkTransferSalesReps,
     bulkTransferCoach,
@@ -142,6 +143,7 @@ router.get(
 router.get("/:memberId/subscriptions/:subscriptionId/signature", allowRoles("member_profile", "Receptionist", "Owner", "Sales", "Sales Manager", "Accountant", "General Manager"), getContractSignature);
 router.post("/:memberId/subscriptions/:subscriptionId/signature", allowRoles("member_profile", "Receptionist", "Owner", "Sales", "Sales Manager", "Accountant", "General Manager"), autoInvalidate(["members", "contracts"]), signContract);
 router.post("/:memberId/notes", allowRoles("comments", "Owner", "Sales", "Sales Manager", "Coach", "Head Coach"), validate(addNoteSchema), autoInvalidate(["members"]), addNote);
+router.post("/:memberId/comments", allowRoles("member_comments", "Owner", "Receptionist"), validate(addNoteSchema), autoInvalidate(["members"]), addComment);
 router.post("/:memberId/invitations", allowRoles("members", "Receptionist", "Owner", "Sales", "Sales Manager"), uploadLimiter, uploadSingle("idFile"), validate(invitationSchema), autoInvalidate(["members"]), addInvitation);
 router.put("/:memberId/sales-rep", protect, allowRoles("transfer", "Sales Manager", "Owner", "Head Coach", "General Manager"), autoInvalidate(["members", "revenue"]), switchSalesRep);
 router.post("/:memberId/alerts", protect, allowRoles("members", "Receptionist", "Sales", "Sales Manager", "Owner", "General Manager"), validate(addAlertSchema), autoInvalidate(["members"]), addAlert);
