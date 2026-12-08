@@ -29,7 +29,33 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Dependency audit (production, high severity)
-        run: npm audit --omit=dev --audit-level=high
+        # Allowlist GHSA-2756-j7rr-9464 (unzipper <=0.12.3 via exceljs@4.4.0): no
+        # non-breaking upstream fix exists, and exceljs is only used in-memory.
+        run: |
+          node -e '
+            const { execSync } = require("child_process");
+            let out;
+            try {
+              out = execSync("npm audit --omit=dev --audit-level=high --json", { encoding: "utf8" });
+            } catch (e) {
+              out = e.stdout;
+            }
+            const report = JSON.parse(out);
+            const allow = new Set(["https://github.com/advisories/GHSA-2756-j7rr-9464"]);
+            const blocking = [];
+            for (const vuln of Object.values(report.vulnerabilities || {})) {
+              for (const v of vuln.via || []) {
+                if (typeof v === "object" && (v.severity === "high" || v.severity === "critical") && !allow.has(v.url)) {
+                  blocking.push(`${v.name}: ${v.title} (${v.url})`);
+                }
+              }
+            }
+            if (blocking.length) {
+              console.error("Blocking production vulnerabilities:\n" + blocking.join("\n"));
+              process.exit(1);
+            }
+            console.log("Production dependency audit passed (1 allowlisted: GHSA-2756-j7rr-9464).");
+          '
       - name: Tenant + branch isolation suite
         run: npm run test:isolation
       # Platform -> gym (plan add-ons, trials, role add-ons) and gym -> role/user
