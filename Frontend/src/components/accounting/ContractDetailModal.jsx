@@ -12,6 +12,7 @@ import { CONTRACT_REVIEW_ROLES as REVIEW_ROLES } from '../../lib/roles';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { formatPaymentMethods, isOpenPaymentPlan, paymentMethodLabel } from '../../lib/paymentMethods';
+import { memberLookupId } from '../../lib/memberLookupId';
 import {
   MAX_DURATION_MONTHS,
   durationToMonths,
@@ -118,7 +119,7 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
 
   if (!open || !contract) return null;
 
-  const memberId = contract.member?.systemId ?? contract.member?._id;
+  const memberId = memberLookupId(contract.member);
   const subscriptionRef = contract._id ?? contract.subscriptionId;
   const sharedMembers = Array.isArray(contract.sharedMembers) ? contract.sharedMembers : [];
   const isDirect = contract.source === 'direct_assignment';
@@ -177,7 +178,7 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
       }
     }
 
-    const memberKey = contract.member?.systemId ?? contract.member?._id;
+    const memberKey = memberLookupId(contract.member);
     const subscriptionKey = contract._id ?? contract.subscriptionId;
     if (!memberKey || !subscriptionKey) {
       toast.error(t('Failed to update package.'));

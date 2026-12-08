@@ -5,6 +5,7 @@ import { blockMember, unblockMember, suspendMember } from '../api/endpoints';
 import { hasAccess } from '../lib/access';
 import { isMemberSuspended } from '../lib/memberRestriction';
 import { useI18n } from '../i18n/useI18n';
+import { memberLookupId } from '../lib/memberLookupId';
 
 export function canManageMemberRestrictions(user) {
   return hasAccess(user, 'management')
@@ -39,7 +40,7 @@ export default function MemberRestrictionControls({
   const handleBlock = async () => {
     setBlocking(true);
     try {
-      const res = await blockMember(member.systemId, blockReason.trim() || undefined);
+      const res = await blockMember(memberLookupId(member), blockReason.trim() || undefined);
       toast.success(t('Member locked'));
       setShowBlockModal(false);
       setBlockReason('');
@@ -58,7 +59,7 @@ export default function MemberRestrictionControls({
     }
     setBlocking(true);
     try {
-      const res = await suspendMember(member.systemId, {
+      const res = await suspendMember(memberLookupId(member), {
         suspendedUntil: suspendUntil,
         reason: suspendReason.trim() || undefined,
       });
@@ -77,7 +78,7 @@ export default function MemberRestrictionControls({
   const handleUnblock = async () => {
     setBlocking(true);
     try {
-      const res = await unblockMember(member.systemId);
+      const res = await unblockMember(memberLookupId(member));
       toast.success(isMemberSuspended(member) ? t('Member unsuspended') : t('Member unlocked'));
       applyMember(res);
     } catch (e) {

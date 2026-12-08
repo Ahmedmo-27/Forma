@@ -5,6 +5,7 @@ import { addAlert, deactivateAlert } from '../../../api/endpoints';
 import { AlertTriangle, Bell, X } from 'lucide-react';
 import { useI18n } from '../../../i18n/useI18n';
 import { useMemberDates } from '../useMemberDates';
+import { memberLookupId } from '../../../lib/memberLookupId';
 
 export default function AlertsTab({ member, user, onRefresh }) {
   const { t } = useI18n();
@@ -24,7 +25,7 @@ export default function AlertsTab({ member, user, onRefresh }) {
     if (trimmed.length > 2000) { toast.error(t('Alert text must not exceed 2000 characters')); return; }
     setAdding(true);
     try {
-      await addAlert(member.systemId, trimmed);
+      await addAlert(memberLookupId(member), trimmed);
       toast.success(t('Alert added'));
       setText('');
       onRefresh();
@@ -36,7 +37,7 @@ export default function AlertsTab({ member, user, onRefresh }) {
   const handleDismiss = async (alertId) => {
     setDismissing(alertId);
     try {
-      await deactivateAlert(member.systemId, alertId);
+      await deactivateAlert(memberLookupId(member), alertId);
       toast.success(t('Alert dismissed'));
       onRefresh();
     } catch (err) {

@@ -13,6 +13,7 @@ import { Camera, Check, Dumbbell, XCircle } from 'lucide-react';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { tr } from '../../i18n/translate';
+import { memberLookupId } from '../../lib/memberLookupId';
 
 const STATUS_LABELS = {
   active: tr('active'),
@@ -118,7 +119,7 @@ export default function CoachCheckin() {
         msg: res.data.message,
         time: new Date(),
       });
-      const updated = await getMemberProfile(foundMember.systemId);
+      const updated = await getMemberProfile(memberLookupId(foundMember));
       setMember(updated.data.member);
       loadHistory();
     } catch (err) {

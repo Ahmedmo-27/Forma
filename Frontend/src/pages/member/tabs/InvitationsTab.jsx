@@ -6,6 +6,7 @@ import { fetchProtectedUploadBlobUrl } from '../../../api/axios';
 import { isValidPhone, validateFile, DOCUMENT_EXTENSIONS, DOCUMENT_ACCEPT, UPLOAD_INTAKE_MB } from '../../../lib/validation';
 import { useI18n } from '../../../i18n/useI18n';
 import { useMemberDates } from '../useMemberDates';
+import { memberLookupId } from '../../../lib/memberLookupId';
 
 /** Open an authenticated upload in a new tab (Bearer required — public /uploads is disabled). */
 async function openProtectedUpload(filename) {
@@ -55,7 +56,7 @@ export default function InvitationsTab({ member, user, onRefresh }) {
       fd.append('invitedName', trimmedName);
       fd.append('invitedPhone', trimmedPhone);
       if (file) fd.append('idFile', file);
-      await addInvitation(member.systemId, fd);
+      await addInvitation(memberLookupId(member), fd);
       toast.success(t('Invitation recorded.')); setName(''); setPhone(''); setFile(null); onRefresh();
     } catch (e) { toast.error(e.response?.data?.message ?? t('Failed.')); }
     finally { setLoading(false); }

@@ -8,6 +8,7 @@ import { getAllMembers, getCoachTeam, switchCoach, assignCoach, bulkTransferCoac
 import { RefreshCw } from 'lucide-react';
 import { useI18n } from '../../i18n/useI18n';
 import { tr } from '../../i18n/translate';
+import { memberLookupId } from '../../lib/memberLookupId';
 
 const PAGE_SIZE = 25;
 
@@ -153,9 +154,9 @@ export default function CoachTransfer() {
     try {
       const currentCoach = selectedMember.current_couch?._id || selectedMember.current_couch;
       if (currentCoach) {
-        await switchCoach(selectedMember.systemId, targetCoach);
+        await switchCoach(memberLookupId(selectedMember), targetCoach);
       } else {
-        await assignCoach(selectedMember.systemId, targetCoach);
+        await assignCoach(memberLookupId(selectedMember), targetCoach);
       }
       toast.success(t('Coach updated'));
       setShowModal(false);

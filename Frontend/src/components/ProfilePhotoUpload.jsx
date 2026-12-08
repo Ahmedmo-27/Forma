@@ -6,6 +6,7 @@ import { deleteMemberPhoto, uploadMemberPhoto } from '../api/endpoints';
 import { validateFile, PHOTO_EXTENSIONS, PHOTO_ACCEPT, UPLOAD_INTAKE_MB } from '../lib/validation';
 import { useI18n } from '../i18n/useI18n';
 import { tr } from '../i18n/translate';
+import { memberLookupId } from '../lib/memberLookupId';
 
 const CAN_UPLOAD = ['Accountant'];
 
@@ -109,7 +110,7 @@ export default function ProfilePhotoUpload({ member, user, onUploaded }) {
     formData.append('photoFile', blob, filename);
     setUploading(true);
     try {
-      await uploadMemberPhoto(member.systemId, formData);
+      await uploadMemberPhoto(memberLookupId(member), formData);
       toast.success(t('Profile photo updated'));
       closeModal();
       onUploaded?.();
@@ -142,7 +143,7 @@ export default function ProfilePhotoUpload({ member, user, onUploaded }) {
     if (!window.confirm(t('Delete this profile picture?'))) return;
     setDeleting(true);
     try {
-      await deleteMemberPhoto(member.systemId);
+      await deleteMemberPhoto(memberLookupId(member));
       toast.success(t('Profile photo deleted'));
       onUploaded?.();
     } catch (err) {

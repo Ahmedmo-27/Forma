@@ -31,6 +31,7 @@ import OthersTab      from './tabs/OthersTab';
 import FilesTab       from './tabs/FilesTab';
 import AlertsTab      from './tabs/AlertsTab';
 import DashboardTab   from './tabs/DashboardTab';
+import { memberLookupId } from '../../lib/memberLookupId';
 import {
   AlertTriangle,
   Ban,
@@ -72,7 +73,7 @@ const TABS = [
   { id: 'freeze',      label: tr('Freeze') },
   { id: 'invitations', label: tr('Invitations') },
   { id: 'checkins',    label: tr('Check-In History'), feature: 'checkin' },
-  { id: 'sessionActivity', label: tr('Sessions & Drop-ins'), feature: 'packages', gymSessionsOnly: true },
+  { id: 'sessionActivity', label: tr('Sessions & Drop-ins'), feature: 'packages', sessionsOnly: true },
   { id: 'others',      label: tr('Others') },
 ];
 
@@ -81,7 +82,7 @@ export default function MemberProfile() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
-  const { hasFeature, isGymSessionsMode } = useTenant();
+  const { hasFeature, hasSessions } = useTenant();
   const { multiEnabled, selectedLocationId, locations } = useLocationScope();
   const navigate = useNavigate();
   const [data, setData]         = useState(null);
@@ -102,7 +103,7 @@ export default function MemberProfile() {
   const fetchProfile = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await getMemberProfile(id);
+      const res = await getMemberProfile(memberLookupId(id));
       if (!res.data?.member) {
         toast.error(t('Member not found.'));
         navigate(-1);
@@ -153,7 +154,7 @@ export default function MemberProfile() {
         if (desk) payload.locationId = String(desk);
       }
       if (typeof type === 'string') payload.type = type;
-      const res = await checkInMember(id, payload);
+      const res = await checkInMember(memberLookupId(id), payload);
       toast.success(res.data.message);
       fetchProfile();
     }
@@ -188,7 +189,7 @@ export default function MemberProfile() {
   const tabAllowed = (tabId) => {
     const tab = TABS.find((tb) => tb.id === tabId);
     if (!tab) return false;
-    if (tab.gymSessionsOnly && !isGymSessionsMode) return false;
+    if (tab.sessionsOnly && !hasSessions) return false;
     return featureAllowed(hasFeature, tab.feature);
   };
   const visibleTabs = TABS.filter((tb) => tabAllowed(tb.id));

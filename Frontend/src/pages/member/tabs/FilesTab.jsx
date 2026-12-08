@@ -6,6 +6,7 @@ import { uploadNationalId } from '../../../api/endpoints';
 import { fetchProtectedUploadBlobUrl } from '../../../api/axios';
 import { validateFile, DOCUMENT_EXTENSIONS, DOCUMENT_ACCEPT, UPLOAD_INTAKE_MB } from '../../../lib/validation';
 import { useI18n } from '../../../i18n/useI18n';
+import { memberLookupId } from '../../../lib/memberLookupId';
 
 export default function FilesTab({ member, user, onRefresh }) {
   const { t } = useI18n();
@@ -60,7 +61,7 @@ export default function FilesTab({ member, user, onRefresh }) {
 
     setUploading(true);
     try {
-      await uploadNationalId(member.systemId, formData);
+      await uploadNationalId(memberLookupId(member), formData);
       toast.success(t('National ID uploaded'));
       onRefresh();
     } catch (err) {

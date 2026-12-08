@@ -5,6 +5,7 @@ import { addNote } from '../../../api/endpoints';
 import api from '../../../api/axios';
 import { useI18n } from '../../../i18n/useI18n';
 import { useMemberDates } from '../useMemberDates';
+import { memberLookupId } from '../../../lib/memberLookupId';
 
 export default function CallCenterTab({ member, user, onRefresh }) {
   const { t } = useI18n();
@@ -32,7 +33,7 @@ export default function CallCenterTab({ member, user, onRefresh }) {
       if (isCoachRole) {
         await api.post(`/members/${member.systemId}/couch-notes`, { text: trimmed });
       } else {
-        await addNote(member.systemId, trimmed);
+        await addNote(memberLookupId(member), trimmed);
       }
       toast.success(t('Note added.'));
       setText('');

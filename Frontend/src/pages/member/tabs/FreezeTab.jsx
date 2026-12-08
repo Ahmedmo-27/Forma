@@ -6,6 +6,7 @@ import { useI18n } from '../../../i18n/useI18n';
 import { tr } from '../../../i18n/translate';
 import { useMemberDates } from '../useMemberDates';
 import { rich } from '../richText';
+import { memberLookupId } from '../../../lib/memberLookupId';
 
 // Raw member statuses (lower-case, as the API sends them) shown inside sentences.
 const STATUS_WORDS = {
@@ -46,7 +47,7 @@ export default function FreezeTab({ member, user, onRefresh }) {
     if (new Date(endDate) <= new Date(startDate)) { toast.error(t('End must be after start.')); return; }
     if (reqDays > remaining) { toast.error(t('Only {count} days remaining.', { count: remaining })); return; }
     setLoading(true);
-    try { await freezeMember(member.systemId, { startDate, endDate }); toast.success(t('Member frozen.')); setStart(''); setEnd(''); onRefresh(); }
+    try { await freezeMember(memberLookupId(member), { startDate, endDate }); toast.success(t('Member frozen.')); setStart(''); setEnd(''); onRefresh(); }
     catch (e) { toast.error(e.response?.data?.message ?? t('Failed.')); }
     finally { setLoading(false); }
   };

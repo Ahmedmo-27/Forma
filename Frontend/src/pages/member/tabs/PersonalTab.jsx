@@ -12,6 +12,7 @@ import { hasAccess } from '../../../lib/access';
 import { useI18n } from '../../../i18n/useI18n';
 import { tr } from '../../../i18n/translate';
 import { useMemberDates } from '../useMemberDates';
+import { memberLookupId } from '../../../lib/memberLookupId';
 
 // Raw values are sent to the API as-is; only the displayed label is translated.
 const SOURCES = [tr('Social media'), tr('Walk in'), tr('Word of mouth'), tr('referral'), tr('sales call'), tr('data entry'), tr('others')];
@@ -106,7 +107,7 @@ export default function PersonalTab({ member, user, onRefresh }) {
     if (!selectedCoach) { toast.error(t('Select a coach')); return; }
     setCoachLoading(true);
     try {
-      const memberKey = member.systemId || member._id;
+      const memberKey = memberLookupId(member);
       const currentCoach = member.current_couch?._id || member.current_couch;
       // assign-coach is Owner/Head Coach only; switchCoach covers SM/GM too
       const canDirectAssign = ['Owner', 'Head Coach'].includes(user?.role);
@@ -196,7 +197,7 @@ export default function PersonalTab({ member, user, onRefresh }) {
 
     setSaving(true);
     try {
-      await updateMember(member.systemId, payload);
+      await updateMember(memberLookupId(member), payload);
       toast.success(canEditLocationOnly ? t('Member location saved.') : t('Member details saved.'));
       setShowEdit(false);
       onRefresh();
@@ -215,7 +216,7 @@ export default function PersonalTab({ member, user, onRefresh }) {
   const handleAssign = async () => {
     if (!selected) { toast.error(t('Select a salesperson.')); return; }
     setLoading(true);
-    try { await assignSales(member.systemId, selected); toast.success(t('Sales rep assigned.')); setShowAssign(false); onRefresh(); }
+    try { await assignSales(memberLookupId(member), selected); toast.success(t('Sales rep assigned.')); setShowAssign(false); onRefresh(); }
     catch (e) { toast.error(e.response?.data?.message ?? t('Failed.')); }
     finally { setLoading(false); }
   };

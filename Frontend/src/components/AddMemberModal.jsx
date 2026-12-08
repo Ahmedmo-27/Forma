@@ -20,6 +20,7 @@ import { useI18n } from '../i18n/useI18n';
 import { tr } from '../i18n/translate';
 import { PAYMENT_METHODS } from '../lib/paymentMethods';
 import { parseManualId } from '../lib/manualId';
+import { memberLookupId } from '../lib/memberLookupId';
 
 // Values are sent to the API as-is; labels are translated at render time.
 const SOURCES = [
@@ -230,7 +231,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
     if (!existingConfirm?.systemId) return;
     setLoading(true);
     try {
-      const res = await assignMemberLocation(existingConfirm.systemId, {
+      const res = await assignMemberLocation(memberLookupId(existingConfirm), {
         locationId: form.locationId || null,
       });
       toast.success(t('Member linked to this branch.'));
@@ -341,7 +342,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
       };
 
       if (canAssignDirectly) {
-        await assignPackage(memberRef.systemId, payload);
+        await assignPackage(memberLookupId(memberRef), payload);
         toast.success(t('Package assigned.'));
       } else {
         await createPackageException({
