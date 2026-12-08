@@ -10,6 +10,7 @@
  * Runs inside the member's tenant context (protectMember), so tenant scoping is
  * applied by the tenant plugin.
  */
+const mongoose = require("mongoose");
 const Package = require("../../models/Package");
 const Session = require("../../models/Session");
 const SessionSlot = require("../../models/SessionSlot");
@@ -80,18 +81,32 @@ function packageView(pkg, { showPrices, sessionNames, categoryNames, locationNam
 }
 
 /** Packages anyone can buy at the gym: active, visible, not a one-member exception. */
+const BUYABLE = {
+    isActive: true,
+    hasException: { $ne: true },
+    forMember: null,
+    ...VISIBLE,
+};
+const PACKAGE_FIELDS = "name description categoryId duration accessType sessionLimit price freezeLimitDays invitationLimit free_pt_sessions includesOpenGym opensAllSessions opensSessionIds opensCategoryIds sessionCredits isShared sharedMemberCount locationScope eligibleLocationIds promotions";
+const PACKAGE_SORT = { price: 1, name: 1, _id: 1 };
+
+/** Category filter value for packages without a category. */
+const NO_CATEGORY = "none";
+const DEFAULT_PAGE_SIZE = 10;
+const MAX_PAGE_SIZE = 50;
+const MAX_SEARCH_LENGTH = 60;
+
 async function listCatalogPackages({ showPrices }) {
-    const packages = await Package.find({
-        isActive: true,
-        hasException: { $ne: true },
-        forMember: null,
-        ...VISIBLE,
-    })
-        .select("name description categoryId duration accessType sessionLimit price freezeLimitDays invitationLimit free_pt_sessions includesOpenGym opensAllSessions opensSessionIds opensCategoryIds sessionCredits isShared sharedMemberCount locationScope eligibleLocationIds promotions")
-        .sort({ price: 1, name: 1 })
+    const packages = await Package.find(BUYABLE)
+        .select(PACKAGE_FIELDS)
+        .sort(PACKAGE_SORT)
         .lean()
         .exec();
+    return packageViews(packages, showPrices);
+}
 
+/** Card view of each package, with session, category and branch ids resolved to names. */
+async function packageViews(packages, showPrices) {
     const sessionIds = new Set();
     const categoryIds = new Set();
     const locationIds = new Set();
@@ -119,6 +134,74 @@ async function listCatalogPackages({ showPrices }) {
         locationNames: nameMap(locations),
     };
     return packages.map((pkg) => packageView(pkg, maps));
+}
+
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The package categories members can browse: each with how many buyable
+ * packages it holds and its lowest price. Packages without a category are
+ * grouped under id "none" (name null), listed last.
+ */
+async function listCatalogCategories({ showPrices }) {
+    const rows = await Package.find(BUYABLE).select("categoryId price").lean().exec();
+    const groups = new Map();
+    for (const row of rows) {
+        const id = idOf(row.categoryId) || NO_CATEGORY;
+        const group = groups.get(id) || { id, count: 0, minPrice: null };
+        group.count += 1;
+        const value = Number(row.price) || 0;
+        if (value > 0 && (group.minPrice == null || value < group.minPrice)) group.minPrice = value;
+        groups.set(id, group);
+    }
+    const ids = [...groups.keys()].filter((id) => id !== NO_CATEGORY);
+    const names = ids.length
+        ? nameMap(await SessionCategory.find({ _id: { $in: ids } }).select("name").lean().exec())
+        : new Map();
+    const categories = [...groups.values()].map((g) => ({
+        id: g.id,
+        // A package pointing at a deleted category is shown with the uncategorised ones' label.
+        name: g.id === NO_CATEGORY ? null : names.get(g.id) || null,
+        count: g.count,
+        minPrice: showPrices && g.minPrice != null ? asMoney(g.minPrice, 0) : null,
+    }));
+    return categories.sort((a, b) => {
+        if (a.name == null || b.name == null) return a.name == null ? (b.name == null ? 0 : 1) : -1;
+        return a.name.localeCompare(b.name);
+    });
+}
+
+/**
+ * One page of buyable packages, cheapest first, optionally narrowed to one
+ * category (an id, or "none" for packages without one) and a name search.
+ */
+async function pageCatalogPackages({ showPrices, category, q, page, limit } = {}) {
+    const size = Math.min(MAX_PAGE_SIZE, Math.max(1, Math.trunc(Number(limit)) || DEFAULT_PAGE_SIZE));
+    const pageNo = Math.max(1, Math.trunc(Number(page)) || 1);
+    const filter = { ...BUYABLE };
+
+    const cat = String(category || "").trim();
+    if (cat === NO_CATEGORY) {
+        filter.categoryId = null;
+    } else if (cat) {
+        if (!mongoose.isValidObjectId(cat)) return { packages: [], page: pageNo, limit: size, total: 0, hasMore: false };
+        filter.categoryId = cat;
+    }
+    const search = String(q || "").trim().slice(0, MAX_SEARCH_LENGTH);
+    if (search) filter.name = { $regex: escapeRegex(search), $options: "i" };
+
+    const [rows, total] = await Promise.all([
+        Package.find(filter)
+            .select(PACKAGE_FIELDS)
+            .sort(PACKAGE_SORT)
+            .skip((pageNo - 1) * size)
+            .limit(size)
+            .lean()
+            .exec(),
+        Package.countDocuments(filter).exec(),
+    ]);
+    const packages = await packageViews(rows, showPrices);
+    return { packages, page: pageNo, limit: size, total, hasMore: (pageNo - 1) * size + rows.length < total };
 }
 
 /**
@@ -322,7 +405,10 @@ async function listCatalogDropIns({ tenant, showPrices }) {
 module.exports = {
     MAX_SCHEDULE_DAYS,
     scheduleWindow,
+    NO_CATEGORY,
     listCatalogPackages,
+    listCatalogCategories,
+    pageCatalogPackages,
     listCatalogSchedule,
     listCatalogDropIns,
 };

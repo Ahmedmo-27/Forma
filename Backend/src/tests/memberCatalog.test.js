@@ -11,6 +11,8 @@ import SlotBooking from "../models/SlotBooking";
 import {
     scheduleWindow,
     listCatalogPackages,
+    listCatalogCategories,
+    pageCatalogPackages,
     listCatalogSchedule,
     listCatalogDropIns,
 } from "../services/memberApp/catalog";
@@ -146,6 +148,82 @@ describe("catalog packages", () => {
         const res = { status: vi.fn(() => res), json: vi.fn(() => res) };
         await getCatalogPackages({ memberAppConfig: { catalog: { showPrices: false } } }, res);
         expect(res.json).toHaveBeenCalledWith({ showPrices: false, packages: [] });
+    });
+});
+
+describe("catalog packages, paged", () => {
+    const cardio = oid();
+    const strength = oid();
+
+    function stubPage(pageRows, total) {
+        const q = query(pageRows);
+        q.skip = vi.fn(() => q);
+        const find = vi.spyOn(Package, "find").mockImplementation(() => q);
+        vi.spyOn(Package, "countDocuments").mockImplementation(() => query(total));
+        stubFind(Session, []);
+        stubFind(SessionCategory, []);
+        stubFind(Location, []);
+        return { find, q };
+    }
+
+    it("skips to the page asked for and says whether more remain", async () => {
+        const rows = [{ _id: oid(), name: "A", duration: "1 month", price: 100 }];
+        const { find, q } = stubPage(rows, 21);
+        const out = await pageCatalogPackages({ showPrices: true, page: "2", limit: "10" });
+        expect(q.skip).toHaveBeenCalledWith(10);
+        expect(q.limit).toHaveBeenCalledWith(10);
+        expect(out).toMatchObject({ page: 2, limit: 10, total: 21, hasMore: true });
+        const last = await pageCatalogPackages({ showPrices: true, page: "3", limit: "10" });
+        expect(last.hasMore).toBe(false);
+        expect(out.packages).toHaveLength(1);
+        expect(find.mock.calls[0][0]).toMatchObject({ isActive: true, forMember: null });
+    });
+
+    it("caps the page size and filters by category and escaped name search", async () => {
+        const { find, q } = stubPage([], 0);
+        await pageCatalogPackages({ showPrices: true, category: String(cardio), q: "gold+", limit: 500 });
+        expect(q.limit).toHaveBeenCalledWith(50);
+        const filter = find.mock.calls[0][0];
+        expect(String(filter.categoryId)).toBe(String(cardio));
+        expect(filter.name).toEqual({ $regex: "gold\\+", $options: "i" });
+    });
+
+    it("lists uncategorised packages with category none, and nothing for a bad id", async () => {
+        const { find } = stubPage([], 0);
+        await pageCatalogPackages({ showPrices: true, category: "none" });
+        expect(find.mock.calls[0][0].categoryId).toBeNull();
+        const bad = await pageCatalogPackages({ showPrices: true, category: "not-an-id" });
+        expect(bad).toMatchObject({ packages: [], total: 0, hasMore: false });
+    });
+
+    it("summarises categories with counts and lowest price, uncategorised last", async () => {
+        stubFind(Package, [
+            { categoryId: strength, price: 900 },
+            { categoryId: strength, price: 500 },
+            { categoryId: cardio, price: 0 },
+            { categoryId: null, price: 300 },
+        ]);
+        stubFind(SessionCategory, [{ _id: strength, name: "Strength" }, { _id: cardio, name: "Cardio" }]);
+        const cats = await listCatalogCategories({ showPrices: true });
+        expect(cats).toEqual([
+            { id: String(cardio), name: "Cardio", count: 1, minPrice: null },
+            { id: String(strength), name: "Strength", count: 2, minPrice: 500 },
+            { id: "none", name: null, count: 1, minPrice: 300 },
+        ]);
+        const hidden = await listCatalogCategories({ showPrices: false });
+        expect(hidden.every((c) => c.minPrice === null)).toBe(true);
+    });
+
+    it("controller pages when ?page is sent and adds categories on page 1", async () => {
+        const q = query([]);
+        q.skip = vi.fn(() => q);
+        vi.spyOn(Package, "find").mockImplementation(() => q);
+        vi.spyOn(Package, "countDocuments").mockImplementation(() => query(0));
+        const res = { status: vi.fn(() => res), json: vi.fn(() => res) };
+        await getCatalogPackages({ memberAppConfig: {}, query: { page: "1" } }, res);
+        expect(res.json).toHaveBeenCalledWith({
+            showPrices: true, packages: [], page: 1, limit: 10, total: 0, hasMore: false, categories: [],
+        });
     });
 });
 

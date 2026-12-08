@@ -7,6 +7,8 @@ const Member = require("../models/Member");
 const { canBuyDropIns } = require("../services/memberApp/booking");
 const {
     listCatalogPackages,
+    listCatalogCategories,
+    pageCatalogPackages,
     listCatalogSchedule,
     listCatalogDropIns,
 } = require("../services/memberApp/catalog");
@@ -25,11 +27,28 @@ function failed(res, error, what) {
     return res.status(500).json({ message: "Could not load the gym's offers. Try again." });
 }
 
+/**
+ * Without ?page: every buyable package (app builds before pagination).
+ * With ?page: one page (?limit, ?category id or "none", ?q name search), plus
+ * the category list on page 1 so the app can show category tiles.
+ */
 const getCatalogPackages = async (req, res) => {
     try {
         const { showPrices } = viewOptions(req);
-        const packages = await listCatalogPackages({ showPrices });
-        return res.json({ showPrices, packages });
+        const query = req.query || {};
+        if (query.page === undefined) {
+            const packages = await listCatalogPackages({ showPrices });
+            return res.json({ showPrices, packages });
+        }
+        const result = await pageCatalogPackages({
+            showPrices,
+            category: query.category,
+            q: query.q,
+            page: query.page,
+            limit: query.limit,
+        });
+        const categories = result.page === 1 ? await listCatalogCategories({ showPrices }) : undefined;
+        return res.json({ showPrices, ...result, ...(categories ? { categories } : {}) });
     } catch (error) {
         return failed(res, error, "packages");
     }
