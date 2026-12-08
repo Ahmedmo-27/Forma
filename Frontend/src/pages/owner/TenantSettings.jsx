@@ -124,9 +124,14 @@ export default function TenantSettings() {
   const [searchParams] = useSearchParams();
   const settingsTab = searchParams.get('tab');
   const whatsappInPlan = Boolean(hasFeature?.('whatsapp'));
+  // The Member App tab only exists for gyms that hold the mobile_app module.
+  const memberAppUnlocked = Boolean(hasFeature?.('mobile_app'));
+  const isTabAvailable = (tabId) => (
+    SETTINGS_TABS.includes(tabId) && (tabId !== 'memberApp' || memberAppUnlocked)
+  );
 
   const [activeTab, setActiveTab] = useState(() => (
-    SETTINGS_TABS.includes(settingsTab) ? settingsTab : 'branding'
+    isTabAvailable(settingsTab) ? settingsTab : 'branding'
   ));
   const [saving, setSaving] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -158,9 +163,17 @@ export default function TenantSettings() {
 
   useEffect(() => {
     if (!SETTINGS_TABS.includes(settingsTab)) return undefined;
+    if (settingsTab === 'memberApp' && !memberAppUnlocked) return undefined;
     const frame = requestAnimationFrame(() => setActiveTab(settingsTab));
     return () => cancelAnimationFrame(frame);
-  }, [settingsTab]);
+  }, [settingsTab, memberAppUnlocked]);
+
+  // Leave the Member App tab if the module is not (or no longer) unlocked.
+  useEffect(() => {
+    if (tenantLoading || activeTab !== 'memberApp' || memberAppUnlocked) return undefined;
+    const frame = requestAnimationFrame(() => setActiveTab('branding'));
+    return () => cancelAnimationFrame(frame);
+  }, [activeTab, memberAppUnlocked, tenantLoading]);
 
   // Initialize from tenant
   useEffect(() => {
@@ -515,10 +528,10 @@ export default function TenantSettings() {
                   : (waSession?.status === 'qr' ? 'qr' : 'disconnected'),
             },
             { id: 'locations', label: t('Locations') },
-            { id: 'memberApp', label: t('Member App') },
+            memberAppUnlocked && { id: 'memberApp', label: t('Member App') },
             { id: 'billing', label: t('Billing & Reports') },
             { id: 'plan', label: t('Plan & Usage') },
-          ].map(tabItem => {
+          ].filter(Boolean).map(tabItem => {
             const isTabActive = activeTab === tabItem.id;
             return (
               <button
@@ -918,7 +931,7 @@ export default function TenantSettings() {
           </div>
         )}
 
-        {activeTab === 'memberApp' && (
+        {activeTab === 'memberApp' && memberAppUnlocked && (
           <MemberAppSettingsPanel isOwner={user?.role === 'Owner'} />
         )}
 
