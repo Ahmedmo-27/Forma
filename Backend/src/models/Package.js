@@ -127,7 +127,7 @@ const packageSchema = new mongoose.Schema({
         default: 0
     },
 
-    // Gym + Sessions inclusions (ignored for gym-only tenants).
+    // Session inclusions (ignored for gym types without sessions).
     // Legacy packages without these fields behave as open-gym only.
     includesOpenGym: {
         type: Boolean,

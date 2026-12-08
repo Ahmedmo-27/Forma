@@ -8,7 +8,6 @@
  *   sessionId (ref to an occurrence) -> slotId     (members.userlog, dropins)
  *   classId / className / classCredits / opensClassIds / ... -> session*
  *   "classes" activity / enabledActivities           -> "sessions"
- *   "gym_classes" gymMode                            -> "gym_sessions"
  *   "class" drop-in kind / check-in type             -> "session"
  *   "class_credits" promotion type                   -> "session_credits"
  *
@@ -36,7 +35,6 @@ const VALUE_KEYS = {
     activityType: { classes: "sessions" },
     assignActivityType: { classes: "sessions" },
     enabledActivities: { classes: "sessions" },
-    gymMode: { gym_classes: "gym_sessions" },
     kind: { class: "session" },
     checkInType: { class: "session" },
     type: { class_credits: "session_credits" },

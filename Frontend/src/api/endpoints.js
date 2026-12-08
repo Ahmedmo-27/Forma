@@ -198,7 +198,7 @@ export const createPackage = (data)     => api.post('/packages', data);
 export const updatePackage = (id, data) => api.patch(`/packages/${id}`, data);
 export const deletePackage = (id)       => api.delete(`/packages/${id}`);
 
-// ── Sessions (Gym + Sessions mode) ──────────────────────────────────────────────
+// ── Sessions (gym types with sessions) ──────────────────────────────────────────────
 export const getSessions   = (params) => api.get('/sessions', { params });
 export const createSession  = (data)     => api.post('/sessions', data);
 export const updateSession  = (id, data) => api.patch(`/sessions/${id}`, data);

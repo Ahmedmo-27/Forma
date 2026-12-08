@@ -108,8 +108,6 @@ const AR = {
   'Guest name *': 'اسم الضيف *',
   'Guest name is required': 'اسم الضيف مطلوب',
   'Guest or member. Price uses session/branch override or the gym default.': 'ضيف أو عضو. السعر يستخدم تجاوز الحصة/الفرع أو افتراضي الجيم.',
-  'Gym + Sessions': 'جيم + حصص',
-  'Gym is open-floor memberships only. Gym + Sessions unlocks a session catalog, package inclusions, and session attendance at check-in.': 'الجيم عضويات صالة فقط. جيم + حصص يفتح كتالوج الحصص وإدراجها في الباقات وتسجيل حضور الحصص عند الدخول.',
   'Gym type': 'نوع الجيم',
   'In {name}': 'في {name}',
   'Includes': 'يشمل',

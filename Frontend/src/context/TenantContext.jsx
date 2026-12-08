@@ -146,16 +146,10 @@ export function TenantProvider({ children }) {
   const typeBehavior = tenant?.tenantType?.behavior
     || tenant?.tenantTypeId?.behavior
     || null;
-  const gymMode = typeBehavior?.sessionsAndSchedule || typeBehavior?.sessionDropIns
-    ? 'gym_sessions'
-    : (tenant?.settings?.gymMode === 'gym_sessions' ? 'gym_sessions' : 'gym');
-  const isGymSessionsMode = gymMode === 'gym_sessions';
-  const allowsOpenGymDropIns = typeBehavior
-    ? Boolean(typeBehavior.openGymDropIns)
-    : isGymSessionsMode || tenant?.settings?.gymMode === 'gym' || tenant?.tenantType?.key === 'academy';
-  const allowsSessionDropIns = typeBehavior
-    ? Boolean(typeBehavior.sessionDropIns)
-    : isGymSessionsMode;
+  // What the gym can do comes from its tenant type alone.
+  const hasSessions = Boolean(typeBehavior?.sessionsAndSchedule);
+  const allowsOpenGymDropIns = Boolean(typeBehavior?.openGymDropIns);
+  const allowsSessionDropIns = Boolean(typeBehavior?.sessionDropIns);
 
   const currency = tenant?.settings?.locale?.currency || 'EGP';
   const countryCode = tenant?.settings?.locale?.countryCode || '20';
@@ -174,8 +168,7 @@ export function TenantProvider({ children }) {
     applyBranding,
     hasFeature,
     enabledActivities,
-    gymMode,
-    isGymSessionsMode,
+    hasSessions,
     allowsOpenGymDropIns,
     allowsSessionDropIns,
     tenantType: tenant?.tenantType || tenant?.tenantTypeId || null,

@@ -16,7 +16,6 @@ const {
     resolveAmountDue,
 } = require("../models/Tenant");
 const { applyDefaultRoleAccess } = require("../utils/tenantTypeAccess");
-const { legacyGymModeFromBehavior } = require("../utils/gymMode");
 const { runAsPlatform, runWithTenant } = require("../context/tenantContext");
 const storageService = require("../services/storageService");
 const { normalizeEmail, hashPassword } = require("../utils/passwordUtils");
@@ -191,8 +190,6 @@ async function getTenants(req, res) {
                     mrrContribution,
                     tags: t.tags || [],
                     purpose: t.purpose === "showcase" ? "showcase" : "customer",
-                    gymMode: legacyGymModeFromBehavior(t.tenantTypeId?.behavior) ||
-                        (t.settings?.gymMode === "gym_sessions" ? "gym_sessions" : "gym"),
                     lastActivityAt: t.lastActivityAt || t.updatedAt,
                     createdAt: t.createdAt,
                 };
@@ -274,8 +271,6 @@ async function getTenantDetail(req, res) {
                 slug: tenant.slug,
                 status: tenant.status,
                 purpose: tenant.purpose === "showcase" ? "showcase" : "customer",
-                gymMode: legacyGymModeFromBehavior(tenant.tenantTypeId?.behavior) ||
-                    (tenant.settings?.gymMode === "gym_sessions" ? "gym_sessions" : "gym"),
                 plan: entitlement,
                 tenantType: tenant.tenantTypeId || null,
                 periodMonths,
@@ -480,8 +475,6 @@ async function onboardTenant(req, res) {
                     currency: BILLING_CURRENCY,
                     timezone: settings.locale?.timezone || "Africa/Cairo",
                 },
-                // Legacy mirror for read-compat during rollout.
-                gymMode: legacyGymModeFromBehavior(tenantType.behavior),
             },
         });
 
@@ -1110,70 +1103,6 @@ async function updateTenantName(req, res) {
 }
 
 /**
- * Set facility mode: floor-only gym vs gym that also runs sessions.
- * PATCH /api/platform/tenants/:id/gym-mode
- * Body: { gymMode: "gym" | "gym_sessions" }
- */
-async function updateTenantGymMode(req, res) {
-    try {
-        const { normalizeGymMode, GYM_MODES } = require("../utils/gymMode");
-        const rawMode = String(req.body?.gymMode || "").trim().toLowerCase();
-        if (!GYM_MODES.includes(rawMode)) {
-            return res.status(400).json({ message: "gymMode must be gym or gym_sessions" });
-        }
-        const gymMode = normalizeGymMode(rawMode);
-
-        const tenant = await Tenant.findById(req.params.id);
-        if (!tenant || tenant.isSoftDeleted) {
-            return res.status(404).json({ message: "Tenant not found" });
-        }
-
-        if (!tenant.settings) tenant.settings = {};
-        const previous = tenant.settings.gymMode === "gym_sessions" ? "gym_sessions" : "gym";
-        tenant.settings.gymMode = gymMode;
-        tenant.markModified("settings.gymMode");
-        await tenant.save();
-        invalidateTenantCache(tenant._id, "tenant");
-
-        try {
-            await AuditLog.create({
-                tenantId: tenant._id,
-                action: "tenant_status_updated",
-                actor: req.platformUser.id,
-                actorRole: "PlatformUser",
-                targetType: "tenant",
-                targetId: tenant._id.toString(),
-                meta: {
-                    action: "tenant_gym_mode_updated",
-                    from: previous,
-                    to: gymMode,
-                    tenantName: tenant.name,
-                    updatedBy: req.platformUser.email,
-                },
-            });
-        } catch (auditErr) {
-            logger.error("platform", "updateTenantGymMode audit failed", {
-                tenantId: String(tenant._id),
-                error: auditErr.message,
-            });
-        }
-
-        res.json({
-            message: gymMode === "gym_sessions"
-                ? "Tenant set to Gym + Sessions. Session catalog and package inclusions are available."
-                : "Tenant set to Gym. Session catalog UI is hidden; existing session data is kept.",
-            tenant: {
-                id: tenant._id,
-                gymMode,
-            },
-        });
-    } catch (err) {
-        logger.error("platform", "updateTenantGymMode error", { error: err.message });
-        res.status(500).json({ message: "Server error", error: err.message });
-    }
-}
-
-/**
  * Update tenant billing period and/or per-tenant price override.
  * PATCH /api/platform/tenants/:id/billing
  * Body: { periodMonths?: 3|6|12, priceOverride?: { amount, note } | null }
@@ -1304,7 +1233,6 @@ module.exports = {
     onboardTenant,
     updateTenantName,
     updateTenantPurpose,
-    updateTenantGymMode,
     updateTenantBilling,
     updateTenantLifecycle,
     addTenantNote,

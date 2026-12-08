@@ -51,7 +51,7 @@ const logSchema = new mongoose.Schema({
         ref: "Location",
         default: null,
     },
-    // Session catalog attendance (Gym + Sessions mode)
+    // Session catalog attendance (gym types with sessions)
     sessionId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "Session",

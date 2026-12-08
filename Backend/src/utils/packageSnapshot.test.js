@@ -64,7 +64,7 @@ describe("packageSnapshot", () => {
         ]);
     });
 
-    it("freezes Gym + Sessions inclusions including all-access", () => {
+    it("freezes session inclusions including all-access", () => {
         const snap = buildPackageSnapshot({
             ...catalogPkg,
             includesOpenGym: true,

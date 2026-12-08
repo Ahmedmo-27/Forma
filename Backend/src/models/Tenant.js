@@ -248,19 +248,13 @@ const tenantSettingsSchema = new mongoose.Schema(
             type: [String],
             default: ["gym", "sessions"],
         },
-        // Legacy facility mode. Prefer TenantType.behavior; kept for read-compat during rollout.
-        gymMode: {
-            type: String,
-            enum: ["gym", "gym_sessions", "academy", "academies"],
-            default: "gym",
-        },
         whatsapp: { type: whatsappSettingsSchema, default: () => ({}) },
         // Reserved for per-feature tuning (options inside a module). It never turns a
         // module on or off: access to modules comes only from type/plan features plus
         // featureOverrides, which super admin controls (see config/featureRegistry).
         featureConfig: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
         packageTransferFee: { type: Number, default: 0, min: 0 },
-        // Default walk-in prices for Gym + Sessions (overrides live on Session / Location).
+        // Default walk-in prices for gym types with drop-ins (overrides live on Session / Location).
         defaultSessionDropInPrice: { type: Number, default: 0, min: 0 },
         defaultOpenGymDropInPrice: { type: Number, default: 0, min: 0 },
         // Membership terms members sign; frozen onto each ContractSignature.

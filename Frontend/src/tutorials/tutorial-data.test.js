@@ -130,7 +130,7 @@ const SESSION_GUIDE_IDS = [
   'drop-ins',
 ];
 
-describe('tutorial gym_sessions mode gating', () => {
+describe('tutorial session gating by tenant type', () => {
   it('hides session guides when the gym is floor-only even with all plan features', () => {
     const user = { role: 'Owner', access: EXPECTED_KEYS.Owner };
     const ids = scenarioIds(sectionsForUser(user, () => true, false));
@@ -140,13 +140,13 @@ describe('tutorial gym_sessions mode gating', () => {
     expect(ids).toEqual(expect.arrayContaining(['packages', 'check-in']));
   });
 
-  it('shows session guides when gym_sessions mode is on for allowed roles', () => {
+  it('shows session guides when the gym type has sessions for allowed roles', () => {
     const user = { role: 'Owner', access: EXPECTED_KEYS.Owner };
     const ids = scenarioIds(sectionsForUser(user, () => true, true));
     expect(ids).toEqual(expect.arrayContaining(SESSION_GUIDE_IDS));
   });
 
-  it('shows drop-ins for Receptionist under gym_sessions but not manage-sessions', () => {
+  it('shows drop-ins for Receptionist when the gym has sessions but not manage-sessions', () => {
     const user = { role: 'Receptionist', access: EXPECTED_KEYS.Receptionist };
     const ids = scenarioIds(sectionsForUser(user, () => true, true));
     expect(ids).toContain('drop-ins');

@@ -24,7 +24,10 @@ describe("Check-in validation & package enforcement", () => {
     beforeEach(() => {
         vi.restoreAllMocks();
         vi.spyOn(Tenant, "findById").mockReturnValue({
-            select: () => ({ lean: vi.fn().mockResolvedValue({ settings: { gymMode: "gym" } }) }),
+            select: () => ({
+                populate: () => ({ lean: vi.fn().mockResolvedValue({ tenantTypeId: null }) }),
+                lean: vi.fn().mockResolvedValue({}),
+            }),
         });
     });
 

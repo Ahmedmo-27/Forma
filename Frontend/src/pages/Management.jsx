@@ -78,7 +78,7 @@ export default function Management() {
   usePageTitle(t('Management'));
   const { user } = useAuth();
 
-  const { hasFeature, isGymSessionsMode, allowsOpenGymDropIns, allowsSessionDropIns } = useTenant();
+  const { hasFeature, hasSessions, allowsOpenGymDropIns, allowsSessionDropIns } = useTenant();
 
   // Each card needs the person's access key AND the gym's plan feature for its page.
   const allow = (key, to) => hasAccess(user, key) && routeFeatureAllowed(hasFeature, to);
@@ -86,9 +86,9 @@ export default function Management() {
   const show = {
     requests: allow(['approve_requests', 'request_assignment', 'request_takeover'], '/sales/requests'),
     packages: allow(['packages', 'packages_create', 'packages_update', 'packages_delete'], '/sales/packages'),
-    sessions: isGymSessionsMode && allow('packages', '/sales/sessions'),
-    sessionCategories: isGymSessionsMode && allow('packages', '/sales/session-categories'),
-    schedule: isGymSessionsMode && allow('packages', '/sales/schedule'),
+    sessions: hasSessions && allow('packages', '/sales/sessions'),
+    sessionCategories: hasSessions && allow('packages', '/sales/session-categories'),
+    schedule: hasSessions && allow('packages', '/sales/schedule'),
     dropInPricing: (allowsOpenGymDropIns || allowsSessionDropIns) && allow('packages', '/sales/drop-in-pricing'),
     dropIns: (allowsOpenGymDropIns || allowsSessionDropIns) && allow(['check_in', 'packages'], '/sales/drop-ins'),
     appInbox: allow(['check_in', 'members'], '/app-inbox'),

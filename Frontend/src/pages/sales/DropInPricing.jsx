@@ -15,7 +15,10 @@ import { useI18n } from '../../i18n/useI18n';
 
 export default function DropInPricing() {
   const { t } = useI18n();
-  const { isGymSessionsMode, currency, refreshTenant } = useTenant();
+  const {
+    allowsOpenGymDropIns, allowsSessionDropIns, currency, refreshTenant,
+  } = useTenant();
+  const canUseDropIns = allowsOpenGymDropIns || allowsSessionDropIns;
   usePageTitle(t('Drop-in pricing'));
 
   const [loading, setLoading] = useState(true);
@@ -26,6 +29,7 @@ export default function DropInPricing() {
   const [busyKey, setBusyKey] = useState('');
 
   const load = useCallback(async () => {
+    if (!canUseDropIns) return;
     setLoading(true);
     try {
       const res = await getDropInPricing();
@@ -37,11 +41,11 @@ export default function DropInPricing() {
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, canUseDropIns]);
 
   useLocationEffect(() => { load(); }, [load]);
 
-  if (!isGymSessionsMode) return <Navigate to="/management" replace />;
+  if (!canUseDropIns) return <Navigate to="/management" replace />;
 
   const saveDefaults = async () => {
     setSavingDefaults(true);

@@ -1,5 +1,5 @@
 /**
- * Package inclusions for Gym + Sessions tenants.
+ * Package inclusions for gym types with sessions.
  * Legacy packages (no inclusion fields) behave as open-gym only.
  *
  * A package opens sessions via:

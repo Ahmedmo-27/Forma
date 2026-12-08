@@ -12,7 +12,6 @@ const {
     resolvePeriodMonths,
 } = require("../models/Tenant");
 const { resolveTenantBehavior } = require("../utils/tenantTypeBehavior");
-const { legacyGymModeFromBehavior } = require("../utils/gymMode");
 const {
     AREAS,
     CHECKLIST_ROLES,
@@ -143,7 +142,6 @@ function sanitizeTenantResponse(tenant, plan, usage = {}) {
             enabledActivities: tenant.settings?.enabledActivities || [
                 "gym", "sessions",
             ],
-            gymMode: legacyGymModeFromBehavior(behavior),
             defaultSessionDropInPrice: Number(tenant.settings?.defaultSessionDropInPrice) || 0,
             defaultOpenGymDropInPrice: Number(tenant.settings?.defaultOpenGymDropInPrice) || 0,
             whatsapp: {
@@ -313,7 +311,6 @@ const updateMyTenantSettings = async (req, res) => {
             branding,
             locale,
             enabledActivities,
-            gymMode,
             defaultSessionDropInPrice,
             defaultOpenGymDropInPrice,
             whatsapp,
@@ -365,12 +362,6 @@ const updateMyTenantSettings = async (req, res) => {
         if (Array.isArray(enabledActivities)) {
             tenant.settings.enabledActivities = enabledActivities;
             tenant.markModified("settings.enabledActivities");
-        }
-
-        if (gymMode !== undefined && gymMode !== null && gymMode !== "") {
-            const { normalizeGymMode } = require("../utils/gymMode");
-            tenant.settings.gymMode = normalizeGymMode(gymMode);
-            tenant.markModified("settings.gymMode");
         }
 
         if (defaultSessionDropInPrice !== undefined && defaultSessionDropInPrice !== null && defaultSessionDropInPrice !== "") {

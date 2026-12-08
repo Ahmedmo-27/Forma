@@ -96,8 +96,6 @@ export const apiUpdateTenantName = (id, name, signal) =>
 export const apiUpdateTenantPurpose = (id, purpose, signal) =>
   platformClient.patch(`/tenants/${id}/purpose`, { purpose }, { signal });
 
-export const apiUpdateTenantGymMode = (id, gymMode, signal) =>
-  platformClient.patch(`/tenants/${id}/gym-mode`, { gymMode }, { signal });
 
 export const apiUpdateTenantBilling = (id, data, signal) =>
   platformClient.patch(`/tenants/${id}/billing`, data, { signal });

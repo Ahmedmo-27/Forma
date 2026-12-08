@@ -46,9 +46,12 @@ describe("Front desk check-in: gym or PT", () => {
 
     beforeEach(() => {
         vi.restoreAllMocks();
-        // checkInMember always loads gymMode; without a mock the query hangs off-DB.
+        // checkInMember always loads the tenant type; without a mock the query hangs off-DB.
         vi.spyOn(Tenant, "findById").mockReturnValue({
-            select: () => ({ lean: vi.fn().mockResolvedValue({ settings: { gymMode: "gym" } }) }),
+            select: () => ({
+                populate: () => ({ lean: vi.fn().mockResolvedValue({ tenantTypeId: null }) }),
+                lean: vi.fn().mockResolvedValue({}),
+            }),
         });
     });
 

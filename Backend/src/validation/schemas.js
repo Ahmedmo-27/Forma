@@ -997,7 +997,6 @@ const tenantSettingsSchema = z.object({
         language: z.string().trim().max(10).optional(),
     }).optional(),
     enabledActivities: z.array(z.string().trim().min(1)).optional(),
-    gymMode: z.enum(["gym", "gym_sessions"]).optional(),
     defaultSessionDropInPrice: z.coerce.number().min(0).optional(),
     defaultOpenGymDropInPrice: z.coerce.number().min(0).optional(),
     whatsapp: z.object({
@@ -1011,7 +1010,6 @@ const tenantSettingsSchema = z.object({
         notifications: tenantNotificationSettingsSchema,
         onboarding: tenantOnboardingSettingsSchema,
         contractTerms: contractTermsText,
-        gymMode: z.enum(["gym", "gym_sessions"]).optional(),
         defaultSessionDropInPrice: z.coerce.number().min(0).optional(),
         defaultOpenGymDropInPrice: z.coerce.number().min(0).optional(),
         branding: z.object({
@@ -1034,7 +1032,6 @@ const tenantSettingsSchema = z.object({
             language: z.string().trim().max(10).optional(),
         }).optional(),
         enabledActivities: z.array(z.string().trim().min(1)).optional(),
-        gymMode: z.enum(["gym", "gym_sessions"]).optional(),
         defaultSessionDropInPrice: z.coerce.number().min(0).optional(),
         defaultOpenGymDropInPrice: z.coerce.number().min(0).optional(),
         whatsapp: z.object({

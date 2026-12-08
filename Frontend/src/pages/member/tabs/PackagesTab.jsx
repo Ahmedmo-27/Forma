@@ -26,6 +26,7 @@ import { tr } from '../../../i18n/translate';
 import { hasAccess } from '../../../lib/access';
 import { useMemberDates } from '../useMemberDates';
 import { rich } from '../richText';
+import { memberLookupId } from '../../../lib/memberLookupId';
 import {
   MAX_DURATION_MONTHS,
   durationToMonths,
@@ -487,7 +488,7 @@ function PTSessionsContent({ member, user, onRefresh }) {
     if (pricePaid !== '' && (isNaN(paid) || paid < 0)) { toast.error(t('Price paid must be a non-negative number')); return; }
     setLoading(true);
     try {
-      await addPTSessions(member.systemId ?? member._id, {
+      await addPTSessions(memberLookupId(member), {
         numberOfSessions: num,
         startDate,
         durationMonths: months,
@@ -826,7 +827,7 @@ function PackagesContent({ member, user, onRefresh }) {
   const canTransfer = isOwner || isAccountant || isGM;
   const canEditSubscription = isOwner || isGM || isSalesManager;
   const canManageDeposit = isOwner || isGM || isSalesManager || isAccountant;
-  const memberKey = member.systemId ?? member._id;
+  const memberKey = memberLookupId(member);
 
   const fetchPending = useCallback(async () => {
     setLoadingPending(true);
@@ -1526,7 +1527,7 @@ function PackagesContent({ member, user, onRefresh }) {
       <ContractSignModal
         open={!!contractSub}
         onClose={() => setContractSub(null)}
-        memberId={member.systemId ?? member._id}
+        memberId={memberLookupId(member)}
         subscriptionId={contractSub?._id}
         defaultSignerName={member.name}
       />
@@ -1983,7 +1984,7 @@ function EditPackageModal({ open, onClose, member, subscription, onSuccess }) {
         toast.error(t('Category is required when activity type is sessions'));
         return;
       }
-      await updateMemberSubscription(member.systemId ?? member._id, subscriptionKey, {
+      await updateMemberSubscription(memberLookupId(member), subscriptionKey, {
         name: form.name.trim(),
         activityType,
         categoryId: activityType === 'sessions' ? form.categoryId : null,
@@ -2319,7 +2320,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
     setLoading(true);
     try {
       const res = await createPackageException({
-        memberId: String(member.systemId ?? member._id),
+        memberId: memberLookupId(member),
         basePackageId: form.basePackageId,
         hasException: effectiveMakeException,
         name: form.name.trim(),
@@ -2431,7 +2432,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
 
     setLoading(true);
     try {
-      await assignPackage(member.systemId ?? member._id, {
+      await assignPackage(memberLookupId(member), {
         packageId: form.basePackageId,
         name: form.name.trim(),
         activityType,

@@ -18,7 +18,7 @@ const MOBILE_CLIENT_HEADER = "x-forma-client";
 
 /** Tenant fields needed to compute effective features (plus the portal's own). */
 const PORTAL_TENANT_FIELDS =
-    "name slug status billing settings.branding settings.locale settings.memberApp settings.gymMode tenantTypeId planId featureOverrides featureTrials";
+    "name slug status billing settings.branding settings.locale settings.memberApp tenantTypeId planId featureOverrides featureTrials";
 
 const MOBILE_APP_DENIED = {
     status: 403,

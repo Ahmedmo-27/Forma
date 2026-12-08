@@ -25,14 +25,21 @@ const EMPTY_GUEST = { guestName: '', guestPhone: '', paymentMethod: 'cash', note
 export default function DropIns() {
   const { t } = useI18n();
   const { user } = useAuth();
-  const { isGymSessionsMode, currency } = useTenant();
+  const {
+    hasSessions, allowsOpenGymDropIns, allowsSessionDropIns, currency,
+  } = useTenant();
+  // Session drop-ins need the schedule, which the API only serves to gym types with
+  // sessions. Open-gym-only gyms still record day-use drop-ins here.
+  const canSessionDropIn = Boolean(allowsSessionDropIns && hasSessions);
+  const canOpenGymDropIn = Boolean(allowsOpenGymDropIns);
+  const canUseDropIns = canSessionDropIn || canOpenGymDropIn;
   const { selectedLocationId, selectedLocation } = useLocationScope();
   usePageTitle(t('Drop-ins'));
   const showManagementBack = hasAccess(user, 'management');
   const backTo = showManagementBack ? '/management' : '/checkin';
   const backLabel = showManagementBack ? t('Management') : t('Check In');
 
-  const [tab, setTab] = useState('open_gym');
+  const [tab, setTab] = useState(canOpenGymDropIn ? 'open_gym' : 'session');
   const [pricing, setPricing] = useState(null);
   const [locations, setLocations] = useState([]);
   const [slots, setSlots] = useState([]);
@@ -55,7 +62,7 @@ export default function DropIns() {
   const [searchParams] = useSearchParams();
   useEffect(() => {
     const presetMember = searchParams.get('memberId');
-    if (searchParams.get('tab') === 'session') setTab('session');
+    if (searchParams.get('tab') === 'session' && canSessionDropIn) setTab('session');
     if (searchParams.get('slotId')) setSlotId(searchParams.get('slotId'));
     if (presetMember) {
       setMode('member');
@@ -66,6 +73,7 @@ export default function DropIns() {
   }, []);
 
   const load = useCallback(async () => {
+    if (!canUseDropIns) return;
     setLoading(true);
     try {
       const from = format(new Date(), 'yyyy-MM-dd');
@@ -73,7 +81,7 @@ export default function DropIns() {
       const [priceRes, locRes, schedRes, listRes] = await Promise.all([
         getDropInPricing(),
         listLocations(),
-        getSchedule({ from, to }),
+        canSessionDropIn ? getSchedule({ from, to }) : Promise.resolve({ data: { slots: [] } }),
         listDropIns({ limit: 30 }),
       ]);
       setPricing(priceRes.data || null);
@@ -85,7 +93,7 @@ export default function DropIns() {
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, canUseDropIns, canSessionDropIn]);
 
   useLocationEffect(() => { load(); }, [load]);
 
@@ -139,7 +147,7 @@ export default function DropIns() {
     };
   }, [pricing, selectedSlot]);
 
-  if (!isGymSessionsMode) return <Navigate to="/management" replace />;
+  if (!canUseDropIns) return <Navigate to="/management" replace />;
 
   const resetPerson = () => {
     setGuestForm(EMPTY_GUEST);
@@ -261,12 +269,16 @@ export default function DropIns() {
       />
       <div className="page-wrap" style={{ paddingTop: 20, paddingBottom: 32, display: 'flex', flexDirection: 'column', gap: 20 }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <Btn variant={tab === 'open_gym' ? 'blue' : 'outline'} size="sm" onClick={() => setTab('open_gym')}>
-            {t('Open gym / day-use')}
-          </Btn>
-          <Btn variant={tab === 'session' ? 'blue' : 'outline'} size="sm" onClick={() => setTab('session')}>
-            {t('Session drop-in')}
-          </Btn>
+          {canOpenGymDropIn && (
+            <Btn variant={tab === 'open_gym' ? 'blue' : 'outline'} size="sm" onClick={() => setTab('open_gym')}>
+              {t('Open gym / day-use')}
+            </Btn>
+          )}
+          {canSessionDropIn && (
+            <Btn variant={tab === 'session' ? 'blue' : 'outline'} size="sm" onClick={() => setTab('session')}>
+              {t('Session drop-in')}
+            </Btn>
+          )}
         </div>
 
         <div data-walkthrough="dropins-form">

@@ -1,10 +1,9 @@
 const Session = require("../models/Session");
 const SessionCategory = require("../models/SessionCategory");
 const Location = require("../models/Location");
-const Tenant = require("../models/Tenant");
 const { parsePagination, buildPagination } = require("../utils/pagination");
 const { publishLive } = require("../utils/liveEvents");
-const { isGymSessionsMode } = require("../utils/gymMode");
+const { tenantAllowsSessions } = require("../utils/tenantTypeBehavior");
 const {
     normalizeLocationEligibility,
     packageListLocationFilter,
@@ -29,13 +28,12 @@ async function resolveCategoryId(raw) {
     return { categoryId: found._id };
 }
 
-async function assertGymSessionsTenant(req) {
-    const tenant = await Tenant.findById(req.user.tenantId).select("settings.gymMode").lean();
-    if (!isGymSessionsMode(tenant)) {
+async function assertSessionsEnabled(req) {
+    if (!(await tenantAllowsSessions(req.user.tenantId))) {
         return {
             status: 403,
-            code: "GYM_SESSIONS_DISABLED",
-            message: "Sessions are only available when this gym is set to Gym + Sessions mode",
+            code: "SESSIONS_DISABLED",
+            message: "Sessions aren't available for this gym's type",
         };
     }
     return null;
@@ -43,7 +41,7 @@ async function assertGymSessionsTenant(req) {
 
 const createSession = async (req, res) => {
     try {
-        const blocked = await assertGymSessionsTenant(req);
+        const blocked = await assertSessionsEnabled(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const {
@@ -96,7 +94,7 @@ const createSession = async (req, res) => {
 
 const getAllSessions = async (req, res) => {
     try {
-        const blocked = await assertGymSessionsTenant(req);
+        const blocked = await assertSessionsEnabled(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 100 });
@@ -139,7 +137,7 @@ const SESSION_UPDATE_FIELDS = [
 
 const updateSession = async (req, res) => {
     try {
-        const blocked = await assertGymSessionsTenant(req);
+        const blocked = await assertSessionsEnabled(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const update = {};
@@ -219,7 +217,7 @@ const updateSession = async (req, res) => {
 
 const deleteSession = async (req, res) => {
     try {
-        const blocked = await assertGymSessionsTenant(req);
+        const blocked = await assertSessionsEnabled(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const cls = await Session.findByIdAndUpdate(

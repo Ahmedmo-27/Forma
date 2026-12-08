@@ -225,10 +225,8 @@ export default function TenantsListPage() {
           {t.purpose === "showcase" && (
             <Badge variant="accent" size="sm">Showcase</Badge>
           )}
-          {t.gymMode === "gym_sessions" ? (
-            <Badge variant="neutral" size="sm">Gym + Sessions</Badge>
-          ) : (
-            <Badge variant="neutral" size="sm">Gym</Badge>
+          {t.tenantType?.name && (
+            <Badge variant="neutral" size="sm">{t.tenantType.name}</Badge>
           )}
         </div>
       ),

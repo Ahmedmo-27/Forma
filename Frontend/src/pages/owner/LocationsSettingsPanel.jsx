@@ -14,7 +14,7 @@ import { useI18n } from '../../i18n/useI18n';
 
 export default function LocationsSettingsPanel() {
   const { t } = useI18n();
-  const { hasFeature, limits, usage, isGymSessionsMode, currency } = useTenant();
+  const { hasFeature, limits, usage, hasSessions, currency } = useTenant();
   const { refreshLocations } = useLocationScope();
   const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -66,7 +66,7 @@ export default function LocationsSettingsPanel() {
         name,
         branch_location: form.branch_location.trim(),
       };
-      if (isGymSessionsMode) {
+      if (hasSessions) {
         payload.openGymDropInPrice = form.openGymDropInPrice === ''
           ? null
           : Number(form.openGymDropInPrice);
@@ -161,7 +161,7 @@ export default function LocationsSettingsPanel() {
                         </a>
                       </>
                     ) : null}
-                    {isGymSessionsMode ? (
+                    {hasSessions ? (
                       <>
                         {' · '}
                         {loc.openGymDropInPrice == null
@@ -221,7 +221,7 @@ export default function LocationsSettingsPanel() {
             placeholder="https://maps.google.com/..."
             dir="ltr"
           />
-          {isGymSessionsMode && (
+          {hasSessions && (
             <Input
               label={t('Open gym / day-use drop-in ({currency})', { currency })}
               type="number"

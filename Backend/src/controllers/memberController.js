@@ -152,7 +152,7 @@ const {
     UNLIMITED_SESSION_CREDITS,
     classAccessTerms,
 } = require("../utils/sessionPackageUtils");
-const { isGymSessionsMode } = require("../utils/gymMode");
+const { tenantAllowsSessions } = require("../utils/tenantTypeBehavior");
 const { applyMemberFreeze, FreezeError } = require("../utils/memberFreeze");
 const { fulfilPackageOrder } = require("../services/memberApp/orders");
 const { addSubscriptionToMember } = require("../services/memberApp/enrolPackage");
@@ -174,8 +174,7 @@ const logger = require("../utils/logger");
 const mongoose = require("mongoose");
 
 async function tenantSessionsEnabled(req) {
-    const tenant = await Tenant.findById(req.user.tenantId).select("settings.gymMode").lean();
-    return isGymSessionsMode(tenant);
+    return tenantAllowsSessions(req.user.tenantId);
 }
 
 function findActiveSessionSubscription(subscriptions, sessionId, categoryId = null, now = new Date()) {
@@ -1470,8 +1469,8 @@ const checkInMember = async (req, res) => {
         if (requestedType === "session") {
             if (!sessionsEnabled) {
                 return res.status(403).json({
-                    code: "GYM_SESSIONS_DISABLED",
-                    message: "Sessions are only available when this gym is set to Gym + Sessions mode",
+                    code: "SESSIONS_DISABLED",
+                    message: "Sessions aren't available for this gym's type",
                 });
             }
             return await recordSessionAttendance(req, res, { query, deskLoc, now });

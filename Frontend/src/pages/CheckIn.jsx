@@ -35,6 +35,7 @@ import { useI18n } from '../i18n/useI18n';
 import { memberStatusBadge, isMemberSuspended, checkInRestrictionMessage } from '../lib/memberRestriction';
 import { useFormat } from '../i18n/useFormat';
 import { tr } from '../i18n/translate';
+import { memberLookupId } from '../lib/memberLookupId';
 
 const DATE_KEY = 'yyyy-MM-dd';
 
@@ -103,7 +104,7 @@ const PAGE_SIZE_OPTIONS = [10, 20, 50];
 export default function CheckIn() {
   const { t } = useI18n();
   const { user } = useAuth();
-  const { isGymSessionsMode, hasFeature } = useTenant();
+  const { hasSessions, hasFeature } = useTenant();
   const showAppInbox = Boolean(hasFeature?.('mobile_app'));
   const [appInboxCount, setAppInboxCount] = useState(0);
   const { fmtDate: formatDateIn, fmtTime: formatTimeIn } = useFormat();
@@ -641,9 +642,9 @@ export default function CheckIn() {
       const body = chosen
         ? { ...checkInPayload(), type: chosen, ...extra }
         : { ...checkInPayload(), ...extra };
-      const r = await checkInMember(member.systemId, body);
+      const r = await checkInMember(memberLookupId(member), body);
       setResult({ ok: true, msg: r.data.message });
-      const u = await getMemberProfile(member.systemId);
+      const u = await getMemberProfile(memberLookupId(member));
       setMember(u.data.member);
       refreshBoard({ notify: false, memberId: member.systemId });
     } catch (err) {
@@ -717,7 +718,7 @@ export default function CheckIn() {
                     </div>
                   </div>
 
-                  {(isGymSessionsMode || needsDeskPicker || showAppInbox) && (
+                  {(hasSessions || needsDeskPicker || showAppInbox) && (
                     <div
                       data-walkthrough="checkin-session-options"
                       style={{
@@ -760,11 +761,11 @@ export default function CheckIn() {
                         </div>
                       )}
 
-                      {isGymSessionsMode && needsDeskPicker && (
+                      {hasSessions && needsDeskPicker && (
                         <div style={{ height: 1, background: 'var(--border)' }} />
                       )}
 
-                      {isGymSessionsMode && (
+                      {hasSessions && (
                         <Btn
                           variant="outline"
                           size="sm"

@@ -1,17 +1,15 @@
 const SessionCategory = require("../models/SessionCategory");
 const Session = require("../models/Session");
-const Tenant = require("../models/Tenant");
 const { parsePagination, buildPagination } = require("../utils/pagination");
 const { publishLive } = require("../utils/liveEvents");
-const { isGymSessionsMode } = require("../utils/gymMode");
+const { tenantAllowsSessions } = require("../utils/tenantTypeBehavior");
 
-async function assertGymSessionsTenant(req) {
-    const tenant = await Tenant.findById(req.user.tenantId).select("settings.gymMode").lean();
-    if (!isGymSessionsMode(tenant)) {
+async function assertSessionsEnabled(req) {
+    if (!(await tenantAllowsSessions(req.user.tenantId))) {
         return {
             status: 403,
-            code: "GYM_SESSIONS_DISABLED",
-            message: "Session categories are only available when this gym is set to Gym + Sessions mode",
+            code: "SESSIONS_DISABLED",
+            message: "Session categories aren't available for this gym's type",
         };
     }
     return null;
@@ -72,7 +70,7 @@ async function loadCategorySessionMap(categoryIds) {
 
 const createCategory = async (req, res) => {
     try {
-        const blocked = await assertGymSessionsTenant(req);
+        const blocked = await assertSessionsEnabled(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const name = String(req.body?.name || "").trim();
@@ -109,8 +107,8 @@ const createCategory = async (req, res) => {
 
 const getAllCategories = async (req, res) => {
     try {
-        // Readable for package product-line category pickers even outside Gym + Sessions mode.
-        // Create/update/delete remain gated via assertGymSessionsTenant.
+        // Readable for package product-line category pickers even for gym types without sessions.
+        // Create/update/delete remain gated via assertSessionsEnabled.
 
         const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 100 });
         const includeInactive = req.query.includeInactive === "true" || req.query.includeInactive === "1";
@@ -144,7 +142,7 @@ const getAllCategories = async (req, res) => {
 
 const updateCategory = async (req, res) => {
     try {
-        const blocked = await assertGymSessionsTenant(req);
+        const blocked = await assertSessionsEnabled(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const update = {};
@@ -216,7 +214,7 @@ const updateCategory = async (req, res) => {
 
 const deleteCategory = async (req, res) => {
     try {
-        const blocked = await assertGymSessionsTenant(req);
+        const blocked = await assertSessionsEnabled(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const category = await SessionCategory.findById(req.params.id);

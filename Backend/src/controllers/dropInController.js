@@ -24,7 +24,7 @@ const { fulfilDropInOrder } = require("../services/memberApp/orders");
 
 async function loadTenantForDropIns(tenantId) {
     return Tenant.findById(tenantId)
-        .select("settings.gymMode tenantTypeId")
+        .select("tenantTypeId")
         .populate("tenantTypeId", "key behavior")
         .lean();
 }

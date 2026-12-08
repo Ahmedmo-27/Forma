@@ -115,7 +115,7 @@ export default function TenantSettings() {
     applyBranding,
     hasFeature,
     loading: tenantLoading,
-    isGymSessionsMode,
+    hasSessions,
     allowsOpenGymDropIns,
     allowsSessionDropIns,
     tenantType,
@@ -990,12 +990,12 @@ export default function TenantSettings() {
               </div>
             </Card>
 
-            {(allowsOpenGymDropIns || allowsSessionDropIns || isGymSessionsMode) && (
+            {(allowsOpenGymDropIns || allowsSessionDropIns || hasSessions) && (
               <Card>
                 <CardHeader
                   title={t('Drop-in defaults')}
                   sub={t('Default day-use prices for your facility type ({type}). Contact platform support to change type.', {
-                    type: tenantType?.name || (isGymSessionsMode ? t('Gym') : t('Academy')),
+                    type: tenantType?.name || (hasSessions ? t('Gym') : t('Academy')),
                   })}
                 />
                 <div style={{ marginTop: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, maxWidth: 560 }}>

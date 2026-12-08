@@ -189,7 +189,7 @@ describe("checkInOptions", () => {
         expect(checkInChoiceKeys(disabled)).toEqual([]);
     });
 
-    it("offers session check-in for category packages when Gym + Sessions is on", () => {
+    it("offers session check-in for category packages when the gym type has sessions", () => {
         const withSessions = member({
             subscriptions: [sub(new Date(2026, 9, 1), new Date(2026, 11, 1), {
                 packageSnapshot: {

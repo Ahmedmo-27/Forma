@@ -102,7 +102,7 @@ function CategoryFormFields({ form, onChange, errors, sessions, t }) {
 
 export default function ManageSessionCategories() {
   const { t } = useI18n();
-  const { isGymSessionsMode } = useTenant();
+  const { hasSessions } = useTenant();
   usePageTitle(t('Session categories'));
 
   const [categories, setCategories] = useState([]);
@@ -146,7 +146,7 @@ export default function ManageSessionCategories() {
       .catch(() => setSessions([]));
   }, []);
 
-  if (!isGymSessionsMode) return <Navigate to="/management" replace />;
+  if (!hasSessions) return <Navigate to="/management" replace />;
 
   const handleCreate = async () => {
     const errs = validate(createForm, t);

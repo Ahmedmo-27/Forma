@@ -207,7 +207,7 @@ function SessionForm({ form, onChange, errors, locations, categories, currency }
 
 export default function ManageSessions() {
   const { t } = useI18n();
-  const { isGymSessionsMode, currency } = useTenant();
+  const { hasSessions, currency } = useTenant();
   usePageTitle(t('Sessions'));
 
   const [sessions, setSessions] = useState([]);
@@ -255,7 +255,7 @@ export default function ManageSessions() {
       .catch(() => setCategories([]));
   }, []);
 
-  if (!isGymSessionsMode) {
+  if (!hasSessions) {
     return <Navigate to="/management" replace />;
   }
 

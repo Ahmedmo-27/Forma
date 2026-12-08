@@ -2,10 +2,9 @@ const Package = require("../models/Package");
 const Location = require("../models/Location");
 const Session = require("../models/Session");
 const SessionCategory = require("../models/SessionCategory");
-const Tenant = require("../models/Tenant");
 const { parsePagination, buildPagination } = require("../utils/pagination");
 const { publishLive } = require("../utils/liveEvents");
-const { isGymSessionsMode } = require("../utils/gymMode");
+const { tenantAllowsSessions } = require("../utils/tenantTypeBehavior");
 const { normalizeSessionInclusions } = require("../utils/sessionPackageUtils");
 const {
     normalizeLocationEligibility,
@@ -61,8 +60,7 @@ async function resolvePackageCategoryId(activityType, categoryId) {
 }
 
 async function resolvePackageInclusions(req, body) {
-    const tenant = await Tenant.findById(req.user.tenantId).select("settings.gymMode").lean();
-    if (!isGymSessionsMode(tenant)) {
+    if (!(await tenantAllowsSessions(req.user.tenantId))) {
         return {
             includesOpenGym: true,
             opensAllSessions: false,

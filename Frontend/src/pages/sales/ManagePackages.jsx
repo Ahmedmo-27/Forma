@@ -67,7 +67,7 @@ function inclusionsLabel(pkg, t) {
 export default function ManagePackages() {
   const { t } = useI18n();
   const { fmtDate, fmtNumber } = useFormat();
-  const { isGymSessionsMode } = useTenant();
+  const { hasSessions } = useTenant();
   const { user } = useAuth();
   usePageTitle(t('Packages'));
   const canCreate = hasAccess(user, 'packages_create');
@@ -196,7 +196,7 @@ export default function ManagePackages() {
               t('Activity'),
               t('Duration'),
               t('Access Type'),
-              ...(isGymSessionsMode ? [t('Includes')] : []),
+              ...(hasSessions ? [t('Includes')] : []),
               t('Price'),
               t('Branches'),
               t('Freeze'),
@@ -208,7 +208,7 @@ export default function ManagePackages() {
             loading={loading} skeletonRows={4}
           >
             {!loading && packages.length === 0 && (
-              <tr><td colSpan={isGymSessionsMode ? 12 : 11}><EmptyState icon={Package} message={t('No packages yet')} sub={t('Create your first package above')} /></td></tr>
+              <tr><td colSpan={hasSessions ? 12 : 11}><EmptyState icon={Package} message={t('No packages yet')} sub={t('Create your first package above')} /></td></tr>
             )}
             {packages.map(pkg => (
               <tr key={pkg._id} style={{ borderBottom: '1px solid var(--border)' }}
@@ -235,7 +235,7 @@ export default function ManagePackages() {
                     ? t('{count} sessions', { count: pkg.sessionLimit || 0 })
                     : t('Unlimited')}
                 </td>
-                {isGymSessionsMode && (
+                {hasSessions && (
                   <td style={{ padding: '11px 14px', color: 'var(--t2)', fontSize: 12 }}>
                     {inclusionsLabel(pkg, t)}
                   </td>

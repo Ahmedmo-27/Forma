@@ -75,7 +75,7 @@ function dateKey(date) {
 
 export default function SessionSchedule() {
   const { t, lang, isRtl } = useI18n();
-  const { isGymSessionsMode, timezone, hasFeature } = useTenant();
+  const { hasSessions, timezone, hasFeature } = useTenant();
   const { selectedLocationId } = useLocationScope();
   usePageTitle(t('Schedule'));
   const coachingEnabled = hasFeature('coaching');
@@ -147,7 +147,7 @@ export default function SessionSchedule() {
     [slots],
   );
 
-  if (!isGymSessionsMode) return <Navigate to="/management" replace />;
+  if (!hasSessions) return <Navigate to="/management" replace />;
 
   const openCreate = () => {
     setEditSeries(null);

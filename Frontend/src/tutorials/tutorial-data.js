@@ -318,7 +318,7 @@ export const tutorialSections = [
             target: 'checkin-session-options',
             route: '/checkin',
             fallback: '[data-walkthrough="checkin-modes"]',
-            requiresGymSessions: true,
+            requiresSessions: true,
           },
           step(
             'Today’s arrivals',
@@ -760,7 +760,7 @@ export const tutorialSections = [
             route: '/sales/packages',
             reveal: 'new-package',
             fallback: '[data-walkthrough="new-package-form"]',
-            requiresGymSessions: true,
+            requiresSessions: true,
           },
         ],
       },
@@ -856,7 +856,7 @@ export const tutorialSections = [
         roles: SESSION_ADMIN_ROLES,
         access: 'packages',
         feature: 'packages',
-        requiresGymSessions: true,
+        requiresSessions: true,
         keywords: ['sessions', 'catalog', 'drop-in', 'package inclusions'],
         steps: [
           step(
@@ -887,7 +887,7 @@ export const tutorialSections = [
         roles: SESSION_ADMIN_ROLES,
         access: 'packages',
         feature: 'packages',
-        requiresGymSessions: true,
+        requiresSessions: true,
         keywords: ['categories', 'groups', 'studio', 'package'],
         steps: [
           step(
@@ -918,7 +918,7 @@ export const tutorialSections = [
         roles: SESSION_ADMIN_ROLES,
         access: 'packages',
         feature: 'packages',
-        requiresGymSessions: true,
+        requiresSessions: true,
         keywords: ['schedule', 'timetable', 'sessions', 'recurring'],
         steps: [
           step(
@@ -949,7 +949,7 @@ export const tutorialSections = [
         roles: SESSION_ADMIN_ROLES,
         access: 'packages',
         feature: 'packages',
-        requiresGymSessions: true,
+        requiresSessions: true,
         keywords: ['drop-in', 'pricing', 'day-use', 'walk-in'],
         steps: [
           step(
@@ -974,7 +974,7 @@ export const tutorialSections = [
         roles: DROPIN_ROLES,
         access: ['check_in', 'packages'],
         feature: ['checkin', 'packages'],
-        requiresGymSessions: true,
+        requiresSessions: true,
         keywords: ['drop-in', 'walk-in', 'guest', 'day-use', 'session'],
         steps: [
           step(
@@ -2720,17 +2720,17 @@ export function featureAllowed(feature, hasFeature) {
   return keys.some((key) => hasFeature(key));
 }
 
-function gymSessionsAllowed(item, isGymSessionsMode) {
-  if (!item?.requiresGymSessions) return true;
-  return Boolean(isGymSessionsMode);
+function sessionsAllowed(item, hasSessions) {
+  if (!item?.requiresSessions) return true;
+  return Boolean(hasSessions);
 }
 
-function passesGate(item, user, hasFeature, isGymSessionsMode = false) {
+function passesGate(item, user, hasFeature, hasSessions = false) {
   if (!user) return false;
   if (item.roles?.length && !item.roles.includes(user.role)) return false;
   if (item.access && !hasAccess(user, item.access)) return false;
   if (!featureAllowed(item.feature, hasFeature)) return false;
-  if (!gymSessionsAllowed(item, isGymSessionsMode)) return false;
+  if (!sessionsAllowed(item, hasSessions)) return false;
   return true;
 }
 
@@ -2743,14 +2743,14 @@ export function findTutorialScenario(id) {
   return undefined;
 }
 
-export function visibleSteps(scenario, user, hasFeature, isGymSessionsMode = false) {
-  if (!scenario || !passesGate(scenario, user, hasFeature, isGymSessionsMode)) return [];
+export function visibleSteps(scenario, user, hasFeature, hasSessions = false) {
+  if (!scenario || !passesGate(scenario, user, hasFeature, hasSessions)) return [];
   const featureSteps = (scenario.steps || [])
     .filter((item) => {
       if (item.roles?.length && !item.roles.includes(user.role)) return false;
       if (item.access && !hasAccess(user, item.access)) return false;
       if (item.feature && !featureAllowed(item.feature, hasFeature)) return false;
-      if (!gymSessionsAllowed(item, isGymSessionsMode)) return false;
+      if (!sessionsAllowed(item, hasSessions)) return false;
       return true;
     })
     .map((item) => ({
@@ -2770,14 +2770,14 @@ export function visibleSteps(scenario, user, hasFeature, isGymSessionsMode = fal
   return [...findSteps, ...featureSteps];
 }
 
-export function sectionsForUser(user, hasFeature, isGymSessionsMode = false) {
+export function sectionsForUser(user, hasFeature, hasSessions = false) {
   return tutorialSections
     .map((section) => ({
       ...section,
       scenarios: section.scenarios
         .map((scenario) => ({
           ...scenario,
-          steps: visibleSteps(scenario, user, hasFeature, isGymSessionsMode),
+          steps: visibleSteps(scenario, user, hasFeature, hasSessions),
         }))
         .filter((scenario) => scenario.steps.length > 0),
     }))

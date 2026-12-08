@@ -190,7 +190,7 @@ const updateMemberAppSettings = async (req, res, next) => {
         }
 
         // Write only this subdocument. A full tenant.save() re-validates the whole
-        // gym, so an old value elsewhere (e.g. a retired settings.gymMode) would
+        // gym, so an old value elsewhere would
         // block the owner from saving something unrelated.
         await runAsPlatform(
             () => Tenant.updateOne(

@@ -274,7 +274,7 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
   const [categories, setCategories] = useState([]);
   let activities = ACTIVITY_TYPES;
   let currency = 'EGP';
-  let isGymSessionsMode = false;
+  let hasSessions = false;
   let canSharePackages = false;
   try {
     const tenantCtx = useTenant();
@@ -283,7 +283,7 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
       if (!activities.length) activities = ACTIVITY_TYPES;
     }
     if (tenantCtx?.currency) currency = tenantCtx.currency;
-    if (tenantCtx?.isGymSessionsMode) isGymSessionsMode = true;
+    if (tenantCtx?.hasSessions) hasSessions = true;
     if (tenantCtx?.hasFeature?.('shared_packages')) canSharePackages = true;
   } catch {
     // fallback if outside TenantProvider
@@ -314,7 +314,7 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
   }, []);
 
   useEffect(() => {
-    if (!isGymSessionsMode) {
+    if (!hasSessions) {
       setSessions([]);
       return undefined;
     }
@@ -327,7 +327,7 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
         if (!cancelled) setSessions([]);
       });
     return () => { cancelled = true; };
-  }, [isGymSessionsMode]);
+  }, [hasSessions]);
 
   const toggleLocation = (id, checked) => {
     const setIds = new Set(form.eligibleLocationIds || []);
@@ -434,7 +434,7 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
       )}
       <div className="grid-2">
         <Select
-          label={isGymSessionsMode ? t('Open gym access type') : t('Access Type')}
+          label={hasSessions ? t('Open gym access type') : t('Access Type')}
           value={form.accessType || 'unlimited'}
           onChange={(e) => {
             const accessType = e.target.value === 'sessions' ? 'sessions' : 'unlimited';
@@ -464,7 +464,7 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
               ? (form.accessType === 'sessions' && form.includesOpenGym !== false
                 ? t('Shared limit for open-gym check-ins and session attendances')
                 : t('Number of session attendances included'))
-              : (isGymSessionsMode
+              : (hasSessions
                 ? t('Max open-gym check-ins before floor access is used up')
                 : t('Max check-ins before the package is completed'))}
           />
@@ -559,7 +559,7 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
         )}
       </div>
 
-      {isGymSessionsMode && (
+      {hasSessions && (
         <div data-walkthrough="package-session-access" style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t2)', marginBottom: 8 }}>
             {t('What this package includes')}

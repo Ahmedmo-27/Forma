@@ -3,8 +3,7 @@ const SessionSeries = require("../models/SessionSeries");
 const SessionSlot = require("../models/SessionSlot");
 const Location = require("../models/Location");
 const User = require("../models/User");
-const Tenant = require("../models/Tenant");
-const { isGymSessionsMode } = require("../utils/gymMode");
+const { allowsSessionsAndSchedule, loadTenantBehavior } = require("../utils/tenantTypeBehavior");
 const { TIME_RE, parseHhMm, dateKeyInZone, zonedLocalDateTimeUtc } = require("../utils/scheduleTime");
 const { addLocalDays } = require("../services/bi/time");
 const { mergePackageLogsIntoSlotAttendance } = require("../utils/sessionSlotAttendance");
@@ -17,14 +16,14 @@ const {
     assertSessionForSchedule,
 } = require("../services/scheduleService");
 
-async function assertGymSessions(req) {
-    const tenant = await Tenant.findById(req.user.tenantId).select("settings.gymMode settings.locale.timezone").lean();
-    if (!isGymSessionsMode(tenant)) {
+async function assertSessionsEnabled(req) {
+    const tenant = await loadTenantBehavior(req.user.tenantId, "settings.locale.timezone");
+    if (!allowsSessionsAndSchedule(tenant)) {
         return {
             error: {
                 status: 403,
-                code: "GYM_SESSIONS_DISABLED",
-                message: "Schedule is only available when this gym is set to Gym + Sessions mode",
+                code: "SESSIONS_DISABLED",
+                message: "The schedule isn't available for this gym's type",
             },
         };
     }
@@ -61,7 +60,7 @@ function assertCoachAssignment(coachIds, guestCoachName) {
 
 const createSeries = async (req, res) => {
     try {
-        const gate = await assertGymSessions(req);
+        const gate = await assertSessionsEnabled(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
         const {
@@ -142,7 +141,7 @@ const createSeries = async (req, res) => {
 
 const listSeries = async (req, res) => {
     try {
-        const gate = await assertGymSessions(req);
+        const gate = await assertSessionsEnabled(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
         const filter = {};
@@ -165,7 +164,7 @@ const listSeries = async (req, res) => {
 
 const updateSeries = async (req, res) => {
     try {
-        const gate = await assertGymSessions(req);
+        const gate = await assertSessionsEnabled(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
         const series = await SessionSeries.findById(req.params.id);
@@ -249,7 +248,7 @@ const updateSeries = async (req, res) => {
 
 const deleteSeries = async (req, res) => {
     try {
-        const gate = await assertGymSessions(req);
+        const gate = await assertSessionsEnabled(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
         const series = await SessionSeries.findById(req.params.id);
@@ -264,7 +263,7 @@ const deleteSeries = async (req, res) => {
 
 const getSchedule = async (req, res) => {
     try {
-        const gate = await assertGymSessions(req);
+        const gate = await assertSessionsEnabled(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
         const timeZone = gate.timeZone;
@@ -307,7 +306,7 @@ const getSchedule = async (req, res) => {
 
 const createSlot = async (req, res) => {
     try {
-        const gate = await assertGymSessions(req);
+        const gate = await assertSessionsEnabled(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
         const {
@@ -384,7 +383,7 @@ const createSlot = async (req, res) => {
 
 const updateSlot = async (req, res) => {
     try {
-        const gate = await assertGymSessions(req);
+        const gate = await assertSessionsEnabled(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
         const slot = await SessionSlot.findById(req.params.id);
@@ -513,7 +512,7 @@ const updateSlot = async (req, res) => {
 
 const cancelSlot = async (req, res) => {
     try {
-        const gate = await assertGymSessions(req);
+        const gate = await assertSessionsEnabled(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
         const slot = await SessionSlot.findByIdAndUpdate(
@@ -538,7 +537,7 @@ const cancelSlot = async (req, res) => {
  */
 const getSlot = async (req, res) => {
     try {
-        const gate = await assertGymSessions(req);
+        const gate = await assertSessionsEnabled(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
         let slot = await SessionSlot.findById(req.params.id)

@@ -70,7 +70,10 @@ describe("Coach monthly PT sessions count", () => {
 
     it("records current_couch as coachId on front-desk PT check-in", async () => {
         vi.spyOn(Tenant, "findById").mockReturnValue({
-            select: () => ({ lean: vi.fn().mockResolvedValue({ settings: { gymMode: "gym" } }) }),
+            select: () => ({
+                populate: () => ({ lean: vi.fn().mockResolvedValue({ tenantTypeId: null }) }),
+                lean: vi.fn().mockResolvedValue({}),
+            }),
         });
 
         const memberDocId = new mongoose.Types.ObjectId();
