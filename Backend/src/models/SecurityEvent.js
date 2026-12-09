@@ -133,5 +133,6 @@ securityEventSchema.index({ severity: 1, createdAt: -1 });
 securityEventSchema.index({ category: 1, createdAt: -1 });
 securityEventSchema.index({ isMalicious: 1, createdAt: -1 });
 securityEventSchema.index({ isMalicious: 1, status: 1, createdAt: -1 });
+securityEventSchema.index({ status: 1, createdAt: -1 });
 
 module.exports = mongoose.models.SecurityEvent || mongoose.model("SecurityEvent", securityEventSchema);

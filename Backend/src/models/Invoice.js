@@ -78,6 +78,7 @@ const invoiceSchema = new mongoose.Schema(
 invoiceSchema.plugin(tenantPlugin);
 invoiceSchema.index({ tenantId: 1, issuedAt: -1 });
 invoiceSchema.index({ tenantId: 1, status: 1, issuedAt: -1 });
+invoiceSchema.index({ status: 1, issuedAt: -1 });
 invoiceSchema.index({ issuedAt: -1 });
 enforceEgpCurrency(invoiceSchema);
 
