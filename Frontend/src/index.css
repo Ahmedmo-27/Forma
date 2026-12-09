@@ -474,6 +474,9 @@ input[type="datetime-local"]:hover::-webkit-calendar-picker-indicator {
   .search-input-wrap { width: 100% !important; max-width: 100% !important; flex: 1 1 100%; }
   .info-row { grid-template-columns: 1fr !important; gap: 4px !important; }
   .card-header-row { flex-wrap: wrap; gap: 8px; }
+  .card-header-actions { flex-shrink: 1 !important; flex-wrap: wrap; max-width: 100%; min-width: 0; }
+  /* Finger-sized rows in the themed dropdown lists */
+  .select-option { min-height: 42px; }
   .pagination-bar { flex-direction: column; align-items: stretch !important; gap: 10px; }
   .pagination-bar > div { justify-content: center; }
   .modal-backdrop { padding: 8px !important; align-items: flex-end !important; }
@@ -553,3 +556,15 @@ input[type="datetime-local"]:hover::-webkit-calendar-picker-indicator {
 .no-spinners::-webkit-outer-spin-button,
 .no-spinners::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .no-spinners { -moz-appearance: textfield; }
+
+/* iOS Safari zooms the page when a field under 16px gets focus, which also
+   throws dropdown panels off-position. Keep fields at 16px on iOS phones. */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 900px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+}

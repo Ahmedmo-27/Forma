@@ -10,6 +10,7 @@ import { useI18n } from '../i18n/useI18n';
 import { readStoredLanguage, translate, tr } from '../i18n/translate';
 import { formatDate, formatDateTime, formatTime } from '../i18n/format';
 import DatePicker from './DatePicker';
+import ScrollStrip from './ScrollStrip';
 
 /**
  * Active UI language for code that cannot call a hook (plain helpers, and
@@ -466,33 +467,46 @@ function computeDropdownRect(anchorEl) {
   const rect = anchorEl.getBoundingClientRect();
   const gap = 8;
   const preferred = 280;
-  const vh = window.innerHeight;
-  const visibleTop = Math.min(Math.max(rect.top, 0), vh);
-  const visibleBottom = Math.min(Math.max(rect.bottom, 0), vh);
-  const spaceBelow = Math.max(0, vh - visibleBottom - gap);
-  const spaceAbove = Math.max(0, visibleTop - gap);
+  // On phones the on-screen keyboard shrinks the *visual* viewport but not
+  // window.innerHeight, so measure what is actually visible. Coordinates stay
+  // in layout-viewport space because the listbox is position: fixed.
+  const vv = window.visualViewport;
+  const layoutH = window.innerHeight;
+  const vw = vv ? vv.width : window.innerWidth;
+  const viewTop = vv ? vv.offsetTop : 0;
+  const viewLeft = vv ? vv.offsetLeft : 0;
+  const viewBottom = vv ? vv.offsetTop + vv.height : layoutH;
+  const visibleTop = Math.min(Math.max(rect.top, viewTop), viewBottom);
+  const visibleBottom = Math.min(Math.max(rect.bottom, viewTop), viewBottom);
+  const spaceBelow = Math.max(0, viewBottom - visibleBottom - gap);
+  const spaceAbove = Math.max(0, visibleTop - viewTop - gap);
   const openUp = spaceBelow < 160 && spaceAbove > spaceBelow;
   const available = Math.max(0, (openUp ? spaceAbove : spaceBelow) - 4);
-  const maxHeight = Math.min(preferred, available || Math.min(preferred, vh - gap * 2));
+  const maxHeight = Math.min(preferred, available || Math.min(preferred, viewBottom - viewTop - gap * 2));
+
+  // Keep the panel on screen horizontally: never wider than the viewport,
+  // and shifted left when the trigger sits near the right edge.
+  const width = Math.min(Math.max(rect.width, 120), vw - gap * 2);
+  const left = Math.min(Math.max(rect.left, viewLeft + gap), viewLeft + vw - gap - width);
 
   if (openUp) {
-    const anchor = Math.min(rect.top, vh - gap);
+    const anchor = Math.min(rect.top, viewBottom - gap);
     return {
       top: undefined,
-      bottom: Math.max(gap, vh - anchor + 4),
-      left: rect.left,
-      width: Math.max(rect.width, 120),
-      maxHeight: Math.min(maxHeight, Math.max(0, anchor - gap - 4)),
+      bottom: Math.max(gap, layoutH - anchor + 4),
+      left,
+      width,
+      maxHeight: Math.min(maxHeight, Math.max(0, anchor - viewTop - gap - 4)),
     };
   }
 
-  const top = Math.min(Math.max(rect.bottom + 4, gap), vh - gap - 48);
+  const top = Math.min(Math.max(rect.bottom + 4, viewTop + gap), viewBottom - gap - 48);
   return {
     top,
     bottom: undefined,
-    left: rect.left,
-    width: Math.max(rect.width, 120),
-    maxHeight: Math.min(maxHeight, Math.max(48, vh - gap - top)),
+    left,
+    width,
+    maxHeight: Math.min(maxHeight, Math.max(48, viewBottom - gap - top)),
   };
 }
 
@@ -646,6 +660,7 @@ function SelectListbox({
               <button
                 type="button"
                 role="option"
+                className="select-option"
                 aria-selected={isSelected}
                 disabled={opt.disabled}
                 onMouseDown={(e) => e.preventDefault()}
@@ -678,7 +693,7 @@ function SelectListbox({
   );
 }
 
-export function Select({ label, error, hint, children, options: optionsProp, placeholder, initialLimit, ...props }) {
+export function Select({ label, error, hint, children, options: optionsProp, placeholder, initialLimit, fieldStyle, ...props }) {
   const { t } = useI18n();
   const options = useMemo(
     () => parseSelectOptions(children, optionsProp),
@@ -689,7 +704,7 @@ export function Select({ label, error, hint, children, options: optionsProp, pla
   const resolvedPlaceholder = placeholder ?? (emptyOption?.label || t('Type to search…'));
 
   return (
-    <Field label={label} error={error} hint={hint}>
+    <Field label={label} error={error} hint={hint} style={fieldStyle}>
       <SearchableSelect
         options={options}
         placeholder={resolvedPlaceholder}
@@ -773,9 +788,15 @@ function SearchableSelect({
     updateDropdownRect();
     window.addEventListener('resize', updateDropdownRect);
     window.addEventListener('scroll', updateDropdownRect, true);
+    // Phone keyboards resize / pan the visual viewport without a window resize.
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', updateDropdownRect);
+    vv?.addEventListener('scroll', updateDropdownRect);
     return () => {
       window.removeEventListener('resize', updateDropdownRect);
       window.removeEventListener('scroll', updateDropdownRect, true);
+      vv?.removeEventListener('resize', updateDropdownRect);
+      vv?.removeEventListener('scroll', updateDropdownRect);
     };
   }, [open, updateDropdownRect, filtered.length]);
 
@@ -1011,9 +1032,15 @@ export function MenuSelect({
     updateDropdownRect();
     window.addEventListener('resize', updateDropdownRect);
     window.addEventListener('scroll', updateDropdownRect, true);
+    // Phone keyboards resize / pan the visual viewport without a window resize.
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', updateDropdownRect);
+    vv?.addEventListener('scroll', updateDropdownRect);
     return () => {
       window.removeEventListener('resize', updateDropdownRect);
       window.removeEventListener('scroll', updateDropdownRect, true);
+      vv?.removeEventListener('resize', updateDropdownRect);
+      vv?.removeEventListener('scroll', updateDropdownRect);
     };
   }, [open, updateDropdownRect, filtered.length, searchable]);
 
@@ -1420,7 +1447,7 @@ export function CardHeader({ title, sub, children }) {
           <p style={{ fontSize: 12, color: 'var(--t4)', margin: '4px 0 0', lineHeight: 1.4 }}>{sub}</p>
         )}
       </div>
-      {children && <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>{children}</div>}
+      {children && <div className="card-header-actions" style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>{children}</div>}
     </div>
   );
 }
@@ -1520,13 +1547,21 @@ export function Table({ headers, children, loading, skeletonRows = 5 }) {
 // ── Tabs ──────────────────────────────────────────────────────────────────────
 export function Tabs({ tabs, active, onChange }) {
   return (
-    <div className="tabs-scroll" style={{ display: 'flex', borderBottom: '1px solid var(--border)', marginBottom: 20, gap: 0, overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+    <ScrollStrip
+      activeKey={active}
+      style={{ marginBottom: 20 }}
+      scrollStyle={{ borderBottom: '1px solid var(--border)', gap: 0 }}
+      scrollProps={{ role: 'tablist' }}
+    >
       {tabs.map((t, idx) => {
         const val = t.id !== undefined ? t.id : t.value;
         const isSelected = active === val;
         return (
           <button
             key={val ?? idx}
+            type="button"
+            role="tab"
+            aria-selected={isSelected}
             onClick={() => onChange(val)}
             style={{
               padding: '10px 16px', background: 'none', border: 'none',
@@ -1542,24 +1577,25 @@ export function Tabs({ tabs, active, onChange }) {
           >{t.label}</button>
         );
       })}
-    </div>
+    </ScrollStrip>
   );
 }
 
 // ── Filter Tabs ───────────────────────────────────────────────────────────────
 export function FilterTabs({ options, active, onChange }) {
   return (
-    <div style={{
-      display: 'flex', alignItems: 'center', gap: 6,
-      overflowX: 'auto', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none',
-      paddingBottom: 2, maxWidth: '100%',
-    }}>
+    <ScrollStrip
+      activeKey={active}
+      scrollStyle={{ alignItems: 'center', gap: 6, paddingBottom: 2 }}
+    >
       {options.map((o, idx) => {
         const val = o.value !== undefined ? o.value : o.id;
         const isSelected = active === val;
         return (
           <button
             key={val ?? idx}
+            type="button"
+            aria-pressed={isSelected}
             onClick={() => onChange(val)}
             style={{
               padding: '6px 12px', borderRadius: 20,
@@ -1575,7 +1611,7 @@ export function FilterTabs({ options, active, onChange }) {
           >{o.label}</button>
         );
       })}
-    </div>
+    </ScrollStrip>
   );
 }
 

@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
+import ScrollStrip from '../../components/ScrollStrip';
 import { PageHeader, Spinner, EmptyState, Avatar, Pagination } from '../../components/ui';
 import { getSalesTeam, getReceptionistTeam } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
@@ -105,12 +106,12 @@ export default function SalesTeam() {
       <div className="page-wrap" data-walkthrough="sales-team-board" style={{ paddingTop: 20, paddingBottom: 32 }}>
 
         {/* ── Tabs ──────────────────────────────────────────────── */}
-        <div className="tabs-scroll" style={{ display: 'flex', borderBottom: '1px solid var(--border)', marginBottom: 16 }}>
+        <ScrollStrip activeKey={tab} style={{ marginBottom: 16 }} scrollStyle={{ borderBottom: '1px solid var(--border)' }} scrollProps={{ role: 'tablist' }}>
           {[
             { id: 'sales', label: t('Sales ({count})', { count: salesTeam.length }) },
             { id: 'receptionists', label: t('Receptionists ({count})', { count: receptionists.length }) },
           ].map(tabItem => (
-            <button key={tabItem.id} onClick={() => setTab(tabItem.id)} style={{
+            <button key={tabItem.id} type="button" role="tab" aria-selected={tab === tabItem.id} onClick={() => setTab(tabItem.id)} style={{
               padding: '8px 18px', background: 'none', border: 'none',
               borderBottom: `2px solid ${tab === tabItem.id ? 'var(--navy)' : 'transparent'}`,
               marginBottom: -1,
@@ -123,7 +124,7 @@ export default function SalesTeam() {
               onMouseLeave={e => { if (tab !== tabItem.id) e.currentTarget.style.color = 'var(--t3)'; }}
             >{tabItem.label}</button>
           ))}
-        </div>
+        </ScrollStrip>
 
         {/* ── Sales Tab ────────────────────────────────────────── */}
         {tab === 'sales' && (

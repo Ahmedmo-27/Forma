@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import toast from 'react-hot-toast';
 import Layout from '../../components/Layout';
+import ScrollStrip from '../../components/ScrollStrip';
 import usePageTitle from '../../hooks/usePageTitle';
 import { useTenant } from '../../context/TenantContext';
 import {
@@ -514,7 +515,12 @@ export default function TenantSettings() {
         />
 
         {/* Navigation Tabs */}
-        <div className="tabs-scroll" data-walkthrough="settings-tabs" style={{ display: 'flex', gap: 8, borderBottom: '1px solid #E5E7EB', marginBottom: 24 }}>
+        <ScrollStrip
+          activeKey={activeTab}
+          style={{ marginBottom: 24 }}
+          scrollStyle={{ gap: 8, borderBottom: '1px solid #E5E7EB' }}
+          scrollProps={{ 'data-walkthrough': 'settings-tabs', role: 'tablist' }}
+        >
           {[
             { id: 'branding', label: t('Branding & Palette') },
             { id: 'locale', label: t('Locale & Activities') },
@@ -536,9 +542,14 @@ export default function TenantSettings() {
             return (
               <button
                 key={tabItem.id}
+                type="button"
+                role="tab"
+                aria-selected={isTabActive}
                 onClick={() => setActiveTab(tabItem.id)}
                 style={{
                   padding: '10px 18px',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
                   fontSize: 13,
                   fontWeight: isTabActive ? 700 : 500,
                   color: isTabActive ? 'var(--navy)' : '#6B7280',
@@ -585,7 +596,7 @@ export default function TenantSettings() {
               </button>
             );
           })}
-        </div>
+        </ScrollStrip>
 
         {/* Tab 1: Branding */}
         {activeTab === 'branding' && (

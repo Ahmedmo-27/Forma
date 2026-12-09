@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import Layout from '../../components/Layout';
-import { PageHeader, Card, Btn, Spinner } from '../../components/ui';
+import { PageHeader, Card, Btn, Spinner, Select } from '../../components/ui';
 import usePageTitle from '../../hooks/usePageTitle';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
@@ -23,6 +23,10 @@ const COLUMN_ROLES = [
   'className', 'capacity', 'promotions', 'freePt', 'invitations', 'discount', 'nationalId', 'birthdate', 'notes',
   'activityType', 'accessType', 'shared', 'sharedCount', 'mapsUrl', 'dropInPrice',
 ];
+
+const COLUMN_ROLE_OPTIONS = [...COLUMN_ROLES]
+  .sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }))
+  .map((role) => ({ value: role, label: role }));
 
 const STAFF_ROLE_OPTIONS = [
   'Owner', 'General Manager', 'Sales Manager', 'Sales', 'Head Coach', 'Coach', 'Receptionist', 'Accountant', 'Retail',
@@ -743,7 +747,8 @@ export default function MigrateReview() {
                             {(col.sampleValues || []).slice(0, 3).map((v) => String(v)).join(' · ')}
                           </div>
                         </div>
-                        <select
+                        <Select
+                          options={COLUMN_ROLE_OPTIONS}
                           value={col.role}
                           onChange={(e) => {
                             const role = e.target.value;
@@ -760,15 +765,9 @@ export default function MigrateReview() {
                               forceIncludeColumns: role !== 'ignore' ? [col.index] : [],
                             }, { keys: [sectionKey(section.id)], successMessage: t('Rebuilt rows for this section') });
                           }}
-                          style={{
-                            fontFamily: 'inherit', fontSize: 12, padding: '6px 8px',
-                            borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--t1)',
-                          }}
-                        >
-                          {COLUMN_ROLES.map((role) => (
-                            <option key={role} value={role}>{role}</option>
-                          ))}
-                        </select>
+                          placeholder={t('Type to search…')}
+                          fieldStyle={{ marginBottom: 0 }}
+                        />
                         <span style={{ color: confidenceColor(col.confidence), fontWeight: 700 }}>
                           {col.excluded || col.role === 'ignore' ? t('excluded') : col.confidence}
                         </span>

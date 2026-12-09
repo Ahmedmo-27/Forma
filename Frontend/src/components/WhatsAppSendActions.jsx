@@ -79,6 +79,7 @@ export default function WhatsAppSendActions({
             right: 0,
             bottom: 'calc(100% + 6px)',
             minWidth: 200,
+            maxWidth: 'calc(100vw - 24px)',
             background: 'var(--card)',
             border: '1px solid var(--border)',
             borderRadius: 8,

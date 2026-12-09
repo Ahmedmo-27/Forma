@@ -31,8 +31,12 @@ export function computeFloatingCoords({
     : floatingEl?.offsetWidth || estimatedWidth;
   const naturalHeight = floatingEl?.offsetHeight || estimatedHeight;
 
-  const spaceBelow = Math.max(0, window.innerHeight - triggerRect.bottom - gap - padding);
-  const spaceAbove = Math.max(0, triggerRect.top - gap - padding);
+  // The phone keyboard shrinks the visual viewport, not window.innerHeight.
+  const vv = window.visualViewport;
+  const viewTop = vv ? vv.offsetTop : 0;
+  const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+  const spaceBelow = Math.max(0, viewBottom - triggerRect.bottom - gap - padding);
+  const spaceAbove = Math.max(0, triggerRect.top - viewTop - gap - padding);
   const openAbove = spaceBelow < Math.min(naturalHeight, 120) && spaceAbove > spaceBelow;
 
   const available = openAbove ? spaceAbove : spaceBelow;
@@ -43,11 +47,11 @@ export function computeFloatingCoords({
 
   let top;
   if (openAbove) {
-    top = Math.max(padding, triggerRect.top - gap - heightForPlacement);
+    top = Math.max(viewTop + padding, triggerRect.top - gap - heightForPlacement);
   } else {
     top = triggerRect.bottom + gap;
-    if (top + heightForPlacement > window.innerHeight - padding) {
-      top = Math.max(padding, window.innerHeight - padding - heightForPlacement);
+    if (top + heightForPlacement > viewBottom - padding) {
+      top = Math.max(viewTop + padding, viewBottom - padding - heightForPlacement);
     }
   }
 
@@ -149,11 +153,16 @@ export function useFloatingPosition({
 
     window.addEventListener("resize", updatePosition);
     window.addEventListener("scroll", updatePosition, true);
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", updatePosition);
+    vv?.addEventListener("scroll", updatePosition);
 
     return () => {
       window.cancelAnimationFrame(raf);
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
+      vv?.removeEventListener("resize", updatePosition);
+      vv?.removeEventListener("scroll", updatePosition);
     };
   }, [open, measure, updatePosition]);
 

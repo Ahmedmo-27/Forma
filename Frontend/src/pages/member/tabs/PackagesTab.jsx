@@ -12,6 +12,7 @@ import PackagePromotionsEditor, {
 import PackageAcceptModal from '../../../components/accounting/PackageAcceptModal';
 import PaymentPlanSettlementModal from '../../../components/PaymentPlanSettlementModal';
 import DatePicker from '../../../components/DatePicker';
+import ScrollStrip from '../../../components/ScrollStrip';
 import { PAYMENT_METHODS, paymentMethodLabel } from '../../../lib/paymentMethods';
 import { parseManualId } from '../../../lib/manualId';
 import { useTenant } from '../../../context/TenantContext';
@@ -421,12 +422,16 @@ export default function PackagesTab({ member, user, onRefresh }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Sub-tabs */}
-      <div data-walkthrough="package-subtabs" style={{ display: 'flex', borderBottom: '1px solid var(--border)' }}>
+      <ScrollStrip
+        activeKey={tab}
+        scrollStyle={{ borderBottom: '1px solid var(--border)' }}
+        scrollProps={{ 'data-walkthrough': 'package-subtabs', role: 'tablist' }}
+      >
         {[
           { id: 'packages', label: t('Packages') },
           { id: 'pt-sessions', label: t('Private Sessions') },
         ].map(st => (
-          <button key={st.id} onClick={() => setTab(st.id)} style={{
+          <button key={st.id} type="button" role="tab" aria-selected={tab === st.id} onClick={() => setTab(st.id)} style={{
             padding: '8px 18px', background: 'none', border: 'none',
             borderBottom: `2px solid ${tab === st.id ? 'var(--navy)' : 'transparent'}`,
             marginBottom: -1,
@@ -439,7 +444,7 @@ export default function PackagesTab({ member, user, onRefresh }) {
             onMouseLeave={e => { if (tab !== st.id) e.currentTarget.style.color = 'var(--t3)'; }}
           >{st.label}</button>
         ))}
-      </div>
+      </ScrollStrip>
 
       {tab === 'packages' && <PackagesContent member={member} user={user} onRefresh={onRefresh} />}
       {tab === 'pt-sessions' && <PTSessionsContent member={member} user={user} onRefresh={onRefresh} />}
@@ -1121,7 +1126,7 @@ function PackagesContent({ member, user, onRefresh }) {
 
       <Card>
         <CardHeader title={activeSubs.length > 1 ? t('Active Packages ({count})', { count: activeSubs.length }) : t('Active Package')}>
-          <div data-walkthrough="package-actions" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <div data-walkthrough="package-actions" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
             {canRefund && (member.subscriptions?.length ?? 0) > 0 && !lastSaleForfeited && !lastSaleTransferred && (
               <span data-walkthrough="refund-package-btn">
                 <Btn variant="outline" size="xs" onClick={() => setShowRefundModal(true)}><Banknote size={14} aria-hidden /> {t('Refund')}</Btn>
@@ -1185,8 +1190,8 @@ function PackagesContent({ member, user, onRefresh }) {
                 return (
                   <div key={sub._id || sub.subscriptionId || `${sub.startDate}-${subPkg?.activityType}`}>
                     {activeSubs.length > 1 && (
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--t1)' }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--t1)', minWidth: 0 }}>
                           {subPkg ? packageActivityLabel(t, subPkg) : t('Package')}
                           {subPkg?.name ? ` · ${subPkg.name}` : ''}
                         </div>

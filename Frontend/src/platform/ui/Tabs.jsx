@@ -1,5 +1,6 @@
 import { createContext, useContext, useState } from "react";
 import { cn } from "../lib/utils/cn";
+import ScrollStrip from "../../components/ScrollStrip";
 
 const TabsContext = createContext(null);
 
@@ -27,8 +28,13 @@ export function Tabs({
 }
 
 export function TabsList({ children, className = "" }) {
+  const { activeTab } = useContext(TabsContext);
   return (
-    <div className="w-full max-w-full overflow-x-auto">
+    <ScrollStrip
+      activeKey={activeTab}
+      style={{ width: "100%" }}
+      fadeColor="var(--platform-surface-subtle)"
+    >
       <div
         role="tablist"
         className={cn(
@@ -38,7 +44,7 @@ export function TabsList({ children, className = "" }) {
       >
         {children}
       </div>
-    </div>
+    </ScrollStrip>
   );
 }
 

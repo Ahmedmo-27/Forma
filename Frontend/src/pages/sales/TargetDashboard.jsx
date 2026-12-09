@@ -6,6 +6,7 @@ import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, CardHeader, EmptyState, Badge, Avatar, CAIRO_ZONE, toLocalDateString, DashboardSkeleton, StatCardSkeleton, Table, Skeleton, MenuSelect } from '../../components/ui';
 import DatePicker from '../../components/DatePicker';
+import ScrollStrip from '../../components/ScrollStrip';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { getSalesManagerRevenue, getSubscriptionsByDate, getSalesUsers, getCoachTeam, getAllMembers, getPackages } from '../../api/endpoints';
@@ -58,9 +59,14 @@ function Stat({ label, value, sub, color = 'var(--t1)', accent }) {
 // ── Inner tab bar ─────────────────────────────────────────────────────────────
 function TabBar({ tabs, active, onChange }) {
   return (
-    <div className="tab-bar-scroll" style={{ display: 'flex', borderBottom: '1px solid var(--border)', marginBottom: 20, overflowX: 'auto' }}>
+    <ScrollStrip
+      activeKey={active}
+      style={{ marginBottom: 20 }}
+      scrollStyle={{ borderBottom: '1px solid var(--border)' }}
+      scrollProps={{ role: 'tablist' }}
+    >
       {tabs.map(t => (
-        <button key={t.id} onClick={() => onChange(t.id)} style={{
+        <button key={t.id} type="button" role="tab" aria-selected={active === t.id} onClick={() => onChange(t.id)} style={{
           padding: '8px 18px', background: 'none', border: 'none',
           borderBottom: `2px solid ${active === t.id ? 'var(--navy)' : 'transparent'}`,
           marginBottom: -1,
@@ -73,7 +79,7 @@ function TabBar({ tabs, active, onChange }) {
           onMouseLeave={e => { if (active !== t.id) e.currentTarget.style.color = 'var(--t3)'; }}
         >{t.label}</button>
       ))}
-    </div>
+    </ScrollStrip>
   );
 }
 

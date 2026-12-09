@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
+import ScrollStrip from '../../components/ScrollStrip';
 import { PageHeader, Spinner, EmptyState, Avatar, Pagination } from '../../components/ui';
 import { getSalesTeam, getCoachTeam, getAllTeams } from '../../api/endpoints';
 import ExportExcelButton from '../../components/ExportExcelButton';
@@ -171,9 +172,9 @@ export default function OwnerTeams() {
         </div>
 
         {/* ── Filter tabs ──────────────────────────────────────── */}
-        <div className="tabs-scroll" style={{ display: 'flex', borderBottom: '1px solid var(--border)', marginBottom: 20 }}>
+        <ScrollStrip activeKey={tab} style={{ marginBottom: 20 }} scrollStyle={{ borderBottom: '1px solid var(--border)' }} scrollProps={{ role: 'tablist' }}>
           {TABS.map(x => (
-            <button key={x.id} onClick={() => setTab(x.id)} style={{
+            <button key={x.id} type="button" role="tab" aria-selected={tab === x.id} onClick={() => setTab(x.id)} style={{
               padding: '8px 18px', background: 'none', border: 'none',
               borderBottom: `2px solid ${tab === x.id ? 'var(--navy)' : 'transparent'}`,
               marginBottom: -1,
@@ -188,7 +189,7 @@ export default function OwnerTeams() {
               {tabLabel(x.id)}
             </button>
           ))}
-        </div>
+        </ScrollStrip>
 
         {/* ── Content ──────────────────────────────────────────── */}
         {loading ? (

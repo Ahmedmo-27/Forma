@@ -138,7 +138,7 @@ export default function CheckIn() {
   const [freshIds,   setFreshIds]   = useState(() => new Set());
   const [cameraOpen, setCameraOpen] = useState(false);
   const [activeTab,  setActiveTab]  = useState(() => (
-    checkInMode === 'lookup' || checkInMode === 'scanner' ? checkInMode : 'scanner'
+    checkInMode === 'lookup' || checkInMode === 'scanner' ? checkInMode : 'lookup'
   ));
   const [lastScannedResult, setLastScannedResult] = useState(null);
   // Set when a member has more than one active choice (packages / PT) and the desk must ask which.
