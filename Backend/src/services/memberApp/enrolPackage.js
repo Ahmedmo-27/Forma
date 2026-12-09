@@ -209,7 +209,7 @@ async function activatePaidPackageOrder({ order, actorId, now = new Date() }) {
                 primarySubscription: subscription,
                 promotions,
                 actorId,
-                locationId: member.locationId || null,
+                locationId: subscription?.locationId || null,
                 startDate: start,
                 note: `Package promotion · ${basePkg.name}`,
             });

@@ -331,10 +331,10 @@ function openFreeze(member, now) {
 const getMe = async (req, res) => {
     try {
         const member = await Member.findById(req.memberAuth.memberId)
-            .select("name memberId systemId barcode phones gender birthdate status isMember subscriptions freeze freezeDaysUsed invitationsUsed isBlocked restrictionType suspendedUntil PT_sessions used_PT_sessions PT_sessions_expDate current_couch locationId")
+            .select("name memberId systemId barcode phones gender birthdate status isMember subscriptions freeze freezeDaysUsed invitationsUsed isBlocked restrictionType suspendedUntil PT_sessions used_PT_sessions PT_sessions_expDate current_couch")
             .populate("subscriptions.package", "name accessType sessionLimit sessionCredits freezeLimitDays invitationLimit")
-            .populate("current_couch", "name")
-            .populate("locationId", "name");
+            .populate("subscriptions.locationId", "name")
+            .populate("current_couch", "name");
         if (!member) return res.status(404).json({ message: "Member not found" });
 
         const now = new Date();
@@ -365,7 +365,7 @@ const getMe = async (req, res) => {
                 gender: member.gender || null,
                 birthdate: member.birthdate || null,
                 status: member.status,
-                branch: member.locationId?.name || null,
+                branch: (member.subscriptions || []).slice().reverse().find((s) => s?.locationId?.name)?.locationId?.name || null,
                 coach: member.current_couch?.name || null,
                 blocked: Boolean(member.isBlocked),
                 suspendedUntil: member.restrictionType === "suspend" ? member.suspendedUntil || null : null,

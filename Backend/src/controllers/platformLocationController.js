@@ -259,7 +259,7 @@ const deleteTenantLocation = async (req, res) => {
                     };
                 }
 
-                const memberCount = await Member.countDocuments({ locationId: location._id });
+                const memberCount = await Member.countDocuments({ "subscriptions.locationId": location._id });
                 if (memberCount > 0) {
                     return {
                         error: {

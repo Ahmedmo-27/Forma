@@ -21,10 +21,16 @@ const {
 const logger = require("../../utils/logger");
 
 const MEMBER_FIELDS = [
-    "name", "systemId", "status", "source", "createdAt", "phones", "locationId",
+    "name", "systemId", "status", "source", "createdAt", "phones",
     "subscriptions", "freeze", "userlog", "notes", "assignedSales",
     "pt_subscriptions", "PT_sessions", "used_PT_sessions", "PT_sessions_expDate",
 ].join(" ");
+
+function memberHasLocation(member, locId) {
+    return (member.subscriptions || []).some(
+        (sub) => sub?.locationId && String(sub.locationId._id || sub.locationId) === locId
+    );
+}
 
 function weekKey(dateKey) {
     const [y, m, d] = dateKey.split("-").map(Number);
@@ -312,9 +318,7 @@ async function writeTenantSnapshots(tenant, { dateKeys, now = new Date(), dryRun
     const locations = await Location.find({}).select("_id").lean();
     for (const loc of locations) {
         const locId = String(loc._id);
-        const branchMembers = facts.members.filter(
-            (m) => m.locationId && String(m.locationId._id || m.locationId) === locId
-        );
+        const branchMembers = facts.members.filter((m) => memberHasLocation(m, locId));
         const branchMemberIds = new Set(branchMembers.map((m) => String(m._id)));
         const attendanceExtras = facts.members.filter((m) => !branchMemberIds.has(String(m._id)));
         const branchComputed = computeDays({
@@ -337,9 +341,7 @@ async function writeTenantSnapshots(tenant, { dateKeys, now = new Date(), dryRun
         await saveCohort(buildCohorts(facts.members, now, timeZone, 12), timeZone, now, null);
         for (const loc of locations) {
             const locId = String(loc._id);
-            const branchMembers = facts.members.filter(
-                (m) => m.locationId && String(m.locationId._id || m.locationId) === locId
-            );
+            const branchMembers = facts.members.filter((m) => memberHasLocation(m, locId));
             await saveCohort(buildCohorts(branchMembers, now, timeZone, 12), timeZone, now, loc._id);
         }
     }

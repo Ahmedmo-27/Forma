@@ -953,7 +953,7 @@ const getMemberSessionActivity = async (req, res) => {
         }
 
         const member = await Member.findOne(query)
-            .select("_id name locationId userlog subscriptions")
+            .select("_id name userlog subscriptions")
             .lean();
         if (!member) {
             return res.status(404).json({ message: "Member not found" });
