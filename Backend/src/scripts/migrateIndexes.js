@@ -27,20 +27,38 @@ const SKIPPED_MODEL_FILES = new Set(["forceEgp.js", "ttlRetention.js"]);
  */
 const LEGACY_INDEXES_TO_DROP = {
     users: ["tenantId_1_email_1", "tenantId_1_username_1"],
-    members: ["systemId_1", "memberId_1", "barcode_1", "phoneKey_1"],
+    members: [
+        "systemId_1",
+        "memberId_1",
+        "barcode_1",
+        "phoneKey_1",
+        "status_1_systemId_1",
+        "assignedSales_1_status_1",
+        "current_couch_1",
+        "name_text_phones_text",
+        "isBlocked_1",
+        "name_1",
+        "phones_1",
+        "assignedSales_1_systemId_1",
+        "subscriptions.startDate_1",
+        "tenantId_1_locationId_1",
+        "tenantId_1_locationId_1_status_1",
+        "tenantId_1_locationIds_1",
+    ],
     packageexceptionrequests: ["member_1_status_1"],
-    auditlogs: ["action_1_createdAt_-1", "targetId_1_createdAt_-1", "scope_1", "tenantId_1"],
+    auditlogs: ["targetId_1_createdAt_-1", "scope_1", "tenantId_1"],
     notifications: ["recipient_1_read_1_createdAt_-1"],
     tenantmetricsnapshots: ["tenantId_1_grain_1_localDate_1"],
     invoices: ["status_1"],
     manualpayments: ["status_1"],
     billingevents: ["tenantId_1", "type_1"],
-    tenants: ["status_1", "isSoftDeleted_1"],
+    tenants: ["status_1", "isSoftDeleted_1", "shortCode_1"],
     platformmetricsnapshots: ["snapshotDate_1", "period_1"],
     passwordsetuptokens: ["userId_1"],
     crosstenantstaffrequests: ["status_1"],
     featuretrialrequests: ["status_1"],
-    planprices: ["planId_1"],
+    planprices: ["planId_1", "planId_1_cycle_1_isActive_1"],
+    counters: ["name_1"],
     announcements: ["isActive_1"],
     inboxchannels: ["tenantId_1_type_1_externalId_1"],
     securityevents: [
@@ -165,10 +183,12 @@ function diffCollectionIndexes(schemaIndexes, existingIndexes, legacyDropNames =
         }
     }
 
+    const conflictNames = new Set(conflicts.map((c) => c.current.name));
     const toDropLegacy = [];
     const stale = [];
     for (const idx of existingIndexes) {
         if (idx.name === "_id_") continue;
+        if (conflictNames.has(idx.name)) continue;
         const mSig = indexMatchSignature(idx.key, idx);
         if (schemaMatchSigs.has(mSig)) continue;
         if (legacySet.has(idx.name)) {

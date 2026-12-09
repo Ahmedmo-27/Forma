@@ -94,4 +94,20 @@ describe("migrateIndexes planner", () => {
         expect(plan.toCreate).toHaveLength(1);
         expect(plan.toCreate[0].options.name).toBe("one_processing_import_per_tenant");
     });
+
+    it("does not double-count conflicting indexes as stale or legacy drops", () => {
+        const schemaIndexes = [
+            [{ tenantId: 1, systemId: 1 }, { unique: true, partialFilterExpression: { systemId: { $type: "number" } } }],
+        ];
+        const existingIndexes = [
+            { name: "_id_", key: { _id: 1 } },
+            { name: "tenantId_1_systemId_1", key: { tenantId: 1, systemId: 1 }, unique: true, sparse: true },
+        ];
+
+        const plan = diffCollectionIndexes(schemaIndexes, existingIndexes, []);
+        expect(plan.conflicts).toHaveLength(1);
+        expect(plan.conflicts[0].current.name).toBe("tenantId_1_systemId_1");
+        expect(plan.stale).toHaveLength(0);
+        expect(plan.toDropLegacy).toHaveLength(0);
+    });
 });
