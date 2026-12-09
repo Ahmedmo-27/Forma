@@ -32,7 +32,10 @@ async function importStaffUser({
         return { skipped: true, reason: "Missing email" };
     }
 
-    const existing = await User.findOne({ email: normalizedEmail }).select("_id").lean();
+    const existing = await runAsPlatform(
+        () => User.findOne({ email: normalizedEmail }).select("_id").lean(),
+        { reason: "migration staff email uniqueness check" }
+    );
     if (existing) {
         return { skipped: true, reason: "Email already exists", existingId: String(existing._id) };
     }
