@@ -13,7 +13,7 @@ const desk = () => staff("Receptionist");
 
 describe("Receptionist", () => {
     it("defaults to check-in, the member directory, profiles, and phone numbers", () => {
-        expectKeys("Receptionist", ["check_in", "members", "member_profile", "maintenance_checklist", "retail_pos", "view_phones", "packages_create", "edit_member_name_gender", "member_comments"]);
+        expectKeys("Receptionist", ["check_in", "members", "member_profile", "maintenance_checklist", "retail_pos", "view_phones", "packages_create", "edit_member_name_gender", "comments"]);
         expectDenied(
             "edit_member_profile",
             ["Sales Manager", "Owner", "General Manager"],
@@ -35,17 +35,14 @@ describe("Receptionist", () => {
         expectAllowed("member_profile", ["Receptionist", "Owner", "Sales", "Sales Manager", "Coach", "Head Coach", "Accountant"], user);
     });
 
-    it("can comment on member profiles unless the owner revokes it", () => {
-        const roles = ["Owner", "Receptionist"];
-        expectAllowed("member_comments", roles, desk());
-        expectAllowed("member_comments", roles, staff("Owner"));
-        expectAllowed("member_comments", roles, staff("General Manager"));
-        expectDenied("member_comments", roles, staff("Sales"));
-        expectDenied("member_comments", roles, staff("Coach"));
+    it("can add Call Center notes unless the owner revokes it", () => {
+        const roles = ["Owner", "Receptionist", "Sales", "Sales Manager", "Coach", "Head Coach"];
+        expectAllowed("comments", roles, desk());
+        expectAllowed("comments", roles, staff("Owner"));
         expectDenied(
-            "member_comments",
+            "comments",
             roles,
-            staff("Receptionist", { featureAccess: { grants: [], revokes: ["member_comments"] } })
+            staff("Receptionist", { featureAccess: { grants: [], revokes: ["comments"] } })
         );
     });
 

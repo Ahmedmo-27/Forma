@@ -16,6 +16,8 @@ const { hasExtraAccess } = nodeRequire("middleware/accessMiddleware.js");
 const ROLES = ["Owner", "General Manager", "Sales Manager", "Sales", "Head Coach", "Coach", "Receptionist", "Accountant", "Retail"];
 
 const REVIEWED = {
+    // Receptionist gets `comments` only to add notes on a member's Call Center tab; the all-notes list is a sales/manager view.
+    "membersRoutes.js GET /all-notes": ["Receptionist"],
     // Analytics and BI pages are guarded to ANALYTICS_ROLES in tenantGuards, so Sales and Head Coach never open them.
     "analyticsRoutes.js GET /attendance": ["Sales"],
     "analyticsRoutes.js GET /churn": ["Sales", "Head Coach"],
@@ -60,7 +62,6 @@ const REVIEWED = {
     "membersRoutes.js POST /:memberId/invitations": ["Head Coach", "Accountant"],
     // Add Person is shown to front desk, sales and managers only.
     "membersRoutes.js POST /": ["Head Coach", "Accountant"],
-    "membersRoutes.js POST /:memberId/locations": ["Head Coach"],
     // Contract review is CONTRACT_REVIEW_ROLES in the app.
     "membersRoutes.js POST /:memberId/subscriptions/:subscriptionId/review": ["Sales"],
     // Staff lists are loaded only by manager screens; coaches never call them.

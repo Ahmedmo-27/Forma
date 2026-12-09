@@ -7,6 +7,10 @@ import { useI18n } from '../../../i18n/useI18n';
 import { useMemberDates } from '../useMemberDates';
 import { memberLookupId } from '../../../lib/memberLookupId';
 
+// Managers always add notes; Sales and Receptionist follow the `comments` access key.
+const NOTE_MANAGER_ROLES = ['Owner', 'General Manager', 'Sales Manager'];
+const NOTE_KEY_ROLES = ['Sales', 'Receptionist'];
+
 export default function CallCenterTab({ member, user, onRefresh }) {
   const { t } = useI18n();
   const { fmtDateTime } = useMemberDates();
@@ -22,7 +26,8 @@ export default function CallCenterTab({ member, user, onRefresh }) {
 
   const canAdd = isCoachRole
     ? ['Coach', 'Head Coach'].includes(user?.role)
-    : ['Sales', 'Sales Manager', 'Owner'].includes(user?.role);
+    : NOTE_MANAGER_ROLES.includes(user?.role)
+      || (NOTE_KEY_ROLES.includes(user?.role) && (!Array.isArray(user?.access) || user.access.includes('comments')));
 
   const handleAdd = async () => {
     const trimmed = text.trim();

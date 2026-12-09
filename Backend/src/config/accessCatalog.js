@@ -120,11 +120,11 @@ const ACCESS_CATALOG = [
     {
         key: "comments",
         label: "Comment on Members",
-        description: "Add notes on member profiles",
+        description: "Add notes on the member profile Call Center tab",
         icon: "MessageCircle",
         group: "Sales",
         domain: "sales",
-        defaultRoles: ["Sales"],
+        defaultRoles: ["Sales", "Owner", "Receptionist"],
     },
     {
         key: "request_assignment",
@@ -315,16 +315,6 @@ const ACCESS_CATALOG = [
         domain: "owner",
         defaultRoles: [...ALL_STAFF],
         // Ability-only — unlocks the name/gender edit on the member profile (no separate page).
-    },
-    {
-        key: "member_comments",
-        label: "Comment on member profiles",
-        description: "Add staff comments on a member’s profile (Comments tab). Separate from sales call-center notes.",
-        icon: "MessageSquare",
-        group: "Receptionist",
-        domain: "owner",
-        defaultRoles: ["Owner", "Receptionist"],
-        // Ability-only — unlocks adding comments on the member profile (no separate page).
     },
     {
         key: "manager_call_center",

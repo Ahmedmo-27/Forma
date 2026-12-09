@@ -32,7 +32,6 @@ const ABILITY_ONLY = new Set([
   "bypass_package_approval",
   "edit_member_profile",
   "edit_member_name_gender",
-  "member_comments",
   "assign_pt",
   "coach_notes",
   "refunds",
