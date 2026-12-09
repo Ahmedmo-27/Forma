@@ -1,0 +1,227 @@
+# regex (case-insensitive, matched against USDA description)	arabic name	aliases (| separated)	group
+# ---------- Grains, bread, pasta ----------
+^Rice, white, long grain, unenriched, raw$	أرز أبيض (نيء)	رز|رز أبيض|ارز	grains
+^Rice, white, medium-grain, raw, unenriched$	أرز مصري متوسط الحبة (نيء)	رز مصري|رز بلدي	grains
+^Rice, white, medium-grain, cooked, unenriched$	أرز أبيض مطبوخ	رز مطبوخ|رز ابيض مسلوق	grains
+^Rice, white, long-grain, regular, unenriched, cooked without salt$	أرز بسمتي/طويل الحبة مطبوخ	رز بسمتي مطبوخ	grains
+^Rice, brown, long-grain, raw	أرز بني (نيء)	رز بني	grains
+^Rice, brown, long-grain, cooked	أرز بني مطبوخ	رز بني مطبوخ	grains
+^Pasta, dry, enriched$	مكرونة جافة (نيئة)	مكرونه|باستا|اسباجتي	grains
+^Pasta, cooked, enriched, without added salt$	مكرونة مسلوقة	مكرونة مطبوخة|باستا مسلوقة	grains
+^Pasta, whole-wheat, dry	مكرونة قمح كامل (نيئة)	مكرونة سمراء|باستا بر	grains
+^Pasta, whole-wheat, cooked	مكرونة قمح كامل مسلوقة	مكرونة سمراء مسلوقة	grains
+^Noodles, egg, dry, enriched$	شعرية بالبيض (نيئة)	نودلز	grains
+^Oats, whole grain, rolled, old fashioned$	شوفان	شوفان حب كامل|اوتس	grains
+^Oats, whole grain, steel cut$	شوفان مجروش	شوفان ستيل كت	grains
+^Cereals, oats, regular and quick, not fortified, dry$	شوفان سريع التحضير	شوفان سريع	grains
+^Cereals, oats, regular and quick, unenriched, cooked with water \(includes boiling and microwaving\), without salt$	شوفان مطبوخ بالماء	عصيدة شوفان|بوريدج	grains
+^Bulgur, dry$	برغل (نيء)	برغل|بلغور	grains
+^Bulgur, cooked$	برغل مطبوخ	برغل مسلوق	grains
+^Couscous, dry$	كسكسي (نيء)	كسكس	grains
+^Couscous, cooked$	كسكسي مطبوخ	كسكس مطبوخ	grains
+^Wheat flour, white, all-purpose, enriched, bleached$	دقيق أبيض	دقيق|طحين|دقيق فاخر	grains
+^Wheat flour, whole-grain$|^Flour, whole wheat, unenriched$	دقيق قمح كامل	دقيق اسمر|دقيق بر	grains
+^Semolina, enriched$	سميد	سميد|سيمولينا	grains
+^Cornmeal, whole-grain, yellow$	دقيق ذرة	دقيق درة	grains
+^Corn flour, masa, enriched	دقيق ذرة ناعم	دقيق درة ناعم	grains
+^Barley, pearled, raw$	شعير مقشور	شعير	grains
+^Barley, pearled, cooked$	شعير مطبوخ	شعير مسلوق	grains
+^Quinoa, uncooked$	كينوا (نيئة)	كينوا	grains
+^Quinoa, cooked$	كينوا مطبوخة	كينوا مسلوقة	grains
+^Buckwheat$	حنطة سوداء	حنطه سوداء	grains
+^Wheat, durum$	قمح صلب	قمح	grains
+^Wheat, hard red winter$	قمح (حبوب)	قمح حب|بليلة نيئة	grains
+^Bread, white, commercially prepared$	خبز أبيض (توست)	عيش توست|توست ابيض|عيش فينو	bread
+^Bread, whole-wheat, commercially prepared$	خبز قمح كامل (توست أسمر)	توست اسمر|عيش اسمر	bread
+^Bread, pita, white, enriched$	خبز شامي أبيض	عيش شامي|خبز عربي|بيتا	bread
+^Bread, pita, whole-wheat$	خبز شامي قمح كامل	عيش شامي اسمر|بيتا اسمر	bread
+^Bread, french or vienna \(includes sourdough\)$	خبز فرنسي (باجيت)	عيش فينو|باجيت|عيش فرنساوي	bread
+^Bread, multi-grain \(includes whole-grain\)$	خبز حبوب متعددة	عيش حبوب|ملتي جرين	bread
+^Bread, rye$	خبز الشيلم	عيش شوفان	bread
+^Bread, oatmeal$	خبز الشوفان	توست شوفان	bread
+^Rolls, hamburger or hotdog, plain$	خبز برجر/هوت دوج	عيش برجر|بان	bread
+^Bagels, plain, enriched	بيجل	بيجل	bread
+^Croissants, butter$	كرواسون بالزبدة	كرواسون|كرواسان	bread
+^Tortillas, ready-to-bake or -fry, flour, refrigerated$	خبز تورتيلا	تورتيلا|عيش تورتيلا|راب	bread
+^Crackers, saltines \(includes oyster, soda, soup\)$	بسكويت مملح (كراكرز)	كراكرز|بسكويت مالح	bread
+^Crackers, whole-wheat$	كراكرز قمح كامل	كراكرز اسمر	bread
+^Snacks, rice cakes, brown rice, plain, unsalted$	كيك الأرز (رايس كيك)	رايس كيك|كعك الارز	bread
+^Bread, crumbs, dry, grated, plain$	بقسماط مطحون (بريدكرامب)	بقسماط|فتات خبز	bread
+^Crackers, melba toast, plain$	بقسماط	بقسماط ناشف|توست مقرمش	bread
+^Cereals ready-to-eat, granola, homemade$	جرانولا	جرانولا	cereal
+^Cereals ready-to-eat, RALSTON Corn Flakes$	كورن فليكس	كورن فلكس|رقائق الذرة	cereal
+^Snacks, popcorn, air-popped$	فشار (بدون زيت)	فشار	snacks
+^Snacks, popcorn, home-prepared, oil-popped, unsalted$	فشار بالزيت	فشار ميكرويف	snacks
+# ---------- Legumes ----------
+^Broadbeans \(fava beans\), mature seeds, raw$	فول ناشف (نيء)	فول|فول بلدي ناشف	legumes
+^Broadbeans \(fava beans\), mature seeds, cooked, boiled, without salt$	فول مدمس مسلوق (سادة)	فول مدمس سادة|فول مسلوق	legumes
+^Broadbeans \(fava beans\), mature seeds, canned$	فول مدمس معلب	فول علب|فول معلب	legumes
+^Broadbeans, immature seeds, raw$	فول أخضر	فول حراتي|فول اخضر	legumes
+^Lentils, dry$	عدس (ناشف)	عدس	legumes
+^Lentils, pink or red, raw$	عدس أصفر/أحمر مجروش (نيء)	عدس اصفر|عدس احمر|عدس مجروش	legumes
+^Lentils, mature seeds, cooked, boiled, without salt$	عدس مسلوق	عدس مطبوخ|عدس بجبة	legumes
+^Chickpeas, \(garbanzo beans, bengal gram\), dry$	حمص ناشف	حمص|حمص الشام	legumes
+^Chickpeas \(garbanzo beans, bengal gram\), mature seeds, cooked, boiled, without salt$	حمص مسلوق	حمص مطبوخ|حمص شام	legumes
+^Chickpeas \(garbanzo beans, bengal gram\), canned, sodium added, drained and rinsed$	حمص معلب	حمص علب	legumes
+^Hummus, commercial$	حمص بالطحينة (جاهز)	حمص بطحينة|هموس	legumes
+^Beans, kidney, red, mature seeds, raw$	فاصوليا حمراء ناشفة	فاصوليا حمرا	legumes
+^Beans, kidney, red, mature seeds, cooked, boiled, without salt$	فاصوليا حمراء مسلوقة	فاصوليا حمرا مطبوخة	legumes
+^Beans, white, mature seeds, raw$	فاصوليا بيضاء ناشفة	فاصوليا بيضا|فاصوليا ناشفة	legumes
+^Beans, white, mature seeds, cooked, boiled, without salt$	فاصوليا بيضاء مسلوقة	فاصوليا بيضا مطبوخة	legumes
+^Beans, black, mature seeds, raw$	فاصوليا سوداء	فاصوليا سودا	legumes
+^Beans, black, mature seeds, cooked, boiled, without salt$	فاصوليا سوداء مسلوقة	فاصوليا سودا مطبوخة	legumes
+^Lupins, mature seeds, raw$	ترمس (ناشف)	ترمس	legumes
+^Lupins, mature seeds, cooked, boiled, without salt$	ترمس مسلوق	ترمس مدشوش|ترمس مملح	legumes
+^Peas, split, mature seeds, cooked, boiled, without salt$	بسلة مجروشة مسلوقة	بازلاء مجروشة	legumes
+^Cowpeas, common \(blackeyes, crowder, southern\), mature seeds, raw$	لوبيا ناشفة	لوبيا|لوبيا عين سودا	legumes
+^Cowpeas, common \(blackeyes, crowder, southern\), mature seeds, cooked, boiled, without salt$	لوبيا مسلوقة	لوبيا مطبوخة	legumes
+^Soybeans, mature seeds, raw$	فول صويا	صويا	legumes
+^Tofu, raw, firm, prepared with calcium sulfate$	توفو	جبنة صويا	legumes
+^Peanuts, all types, raw$	فول سوداني (نيء)	سوداني|فول سوداني	nuts
+^Peanuts, all types, dry-roasted, without salt$	فول سوداني محمص	سوداني محمص	nuts
+^Peanut butter, smooth style, without salt$	زبدة فول سوداني	بينت بتر|زبدة سوداني	nuts
+^Peanut butter, chunky, without salt|^Peanut butter, chunk style, without salt$	زبدة فول سوداني بالقطع	بينت بتر كرانشي	nuts
+^Peanut flour, defatted$	دقيق فول سوداني منزوع الدسم	بودرة زبدة سوداني|بي بي فيت	nuts
+# ---------- Nuts & seeds ----------
+^Nuts, almonds$	لوز	لوز ني	nuts
+^Nuts, almonds, dry roasted, without salt added$	لوز محمص	لوز محمص	nuts
+^Nuts, walnuts, english$	عين جمل	جوز|عين الجمل	nuts
+^Nuts, cashew nuts, raw$	كاجو	كاشو	nuts
+^Nuts, cashew nuts, dry roasted, without salt added$	كاجو محمص	كاجو محمص	nuts
+^Nuts, pistachio nuts, raw$	فستق حلبي	فستق	nuts
+^Nuts, pistachio nuts, dry roasted, without salt added$	فستق حلبي محمص	فستق محمص	nuts
+^Nuts, hazelnuts or filberts$	بندق	بندق	nuts
+^Nuts, pine nuts, dried$	صنوبر	صنوبر	nuts
+^Nuts, coconut meat, raw$	جوز هند طازج	جوز الهند|كوكو	nuts
+^Nuts, coconut meat, dried \(desiccated\), not sweetened$	جوز هند مبشور	جوز هند ناشف|كوكو مبشور	nuts
+^Nuts, almond butter, plain, without salt added$	زبدة لوز	زبدة اللوز	nuts
+^Seeds, sesame seeds, whole, dried$	سمسم	سمسم	nuts
+^Seeds, sesame butter, tahini, from roasted and toasted kernels	طحينة	طحينة سادة|طحينه	nuts
+^Seeds, sunflower seed kernels, dried$	لب سوري (بذور عباد الشمس)	لب سوري|لب ابيض|عباد الشمس	nuts
+^Seeds, sunflower seed kernels, dry roasted, without salt$	لب سوري محمص	لب سوري محمص	nuts
+^Seeds, pumpkin and squash seed kernels, dried$	لب أبيض (بذور القرع)	لب قرع|بذور اليقطين	nuts
+^Seeds, pumpkin and squash seed kernels, roasted, without salt$	لب أبيض محمص	لب ابيض محمص	nuts
+^Seeds, watermelon seed kernels, dried$	لب أسمر (بذور البطيخ)	لب اسمر|لب بطيخ	nuts
+^Seeds, flaxseed$	بذور الكتان	بذر كتان|كتان	nuts
+^Seeds, chia seeds, dried$	بذور الشيا	شيا|تشيا	nuts
+^Seeds, pumpkin and squash seeds, whole, roasted, without salt$	لب بقشره محمص	لب بالقشر	nuts
+^Dates, deglet noor$	بلح/تمر	تمر|بلح|عجوة	fruits
+^Dates, medjool$	تمر مجدول	بلح مجدول|تمر مجهول	fruits
+# ---------- Vegetables ----------
+^Tomatoes, red, ripe, raw, year round average$	طماطم	طماطم|قوطة|بندورة	vegetables
+^Tomato, paste, canned, without salt added$	صلصة طماطم (معجون)	صلصة|معجون طماطم	vegetables
+^Tomato products, canned, sauce$	صوص طماطم	صلصة مخففة|صوص طماطم	vegetables
+^Tomatoes, sun-dried$	طماطم مجففة	طماطم ناشفة	vegetables
+^Cucumber, with peel, raw$	خيار	خيار	vegetables
+^Lettuce, cos or romaine, raw$	خس رومين	خس|خس بلدي	vegetables
+^Lettuce, iceberg \(includes crisphead types\), raw$	خس آيسبرج	خس كابوتشي|ايسبرج	vegetables
+^Arugula, raw$	جرجير	جرجير	vegetables
+^Onions, raw$	بصل	بصل احمر|بصل ابيض	vegetables
+^Onions, spring or scallions \(includes tops and bulb\), raw$	بصل أخضر	بصل اخضر|بصل فريك	vegetables
+^Garlic, raw$	ثوم	توم	vegetables
+^Peppers, sweet, green, raw$	فلفل أخضر رومي	فلفل رومي اخضر|فلفل الوان	vegetables
+^Peppers, sweet, red, raw$	فلفل أحمر رومي	فلفل رومي احمر	vegetables
+^Peppers, sweet, yellow, raw$	فلفل أصفر رومي	فلفل رومي اصفر	vegetables
+^Peppers, hot chili, green, raw$	فلفل حار أخضر	شطة خضرا|فلفل حامي	vegetables
+^Carrots, raw$	جزر	جزر	vegetables
+^Carrots, cooked, boiled, drained, without salt$	جزر مسلوق	جزر مطبوخ	vegetables
+^Potatoes, flesh and skin, raw$	بطاطس	بطاطس|بطاطا	vegetables
+^Potatoes, boiled, cooked in skin, flesh, without salt$	بطاطس مسلوقة	بطاطس مسلوقه	vegetables
+^Potatoes, baked, flesh and skin, without salt$	بطاطس مشوية بالفرن	بطاطس فرن	vegetables
+^Potatoes, french fried, all types, salt not added in processing, frozen, oven-heated$	بطاطس فرايز بالفرن	فرايز فرن|بطاطس محمرة فرن	vegetables
+^Fast foods, potato, french fried in vegetable oil$	بطاطس محمرة	بطاطس محمره|فرايز	vegetables
+^Sweet potato, raw, unprepared	بطاطا حلوة	بطاطا|بطاطا حلوه	vegetables
+^Sweet potato, cooked, baked in skin, flesh, without salt$	بطاطا مشوية	بطاطا فرن|بطاطا مشويه	vegetables
+^Sweet potato, cooked, boiled, without skin$	بطاطا مسلوقة	بطاطا مسلوقه	vegetables
+^Eggplant, raw$	باذنجان	بتنجان|باذنجان رومي	vegetables
+^Eggplant, cooked, boiled, drained, without salt$	باذنجان مطبوخ	بتنجان مسلوق	vegetables
+^Squash, summer, zucchini, includes skin, raw$	كوسة	كوسه	vegetables
+^Squash, summer, zucchini, includes skin, cooked, boiled, drained, without salt$	كوسة مطبوخة	كوسة مسلوقة	vegetables
+^Pumpkin, raw$	قرع عسلي	قرع|يقطين	vegetables
+^Okra, raw$	بامية	باميه	vegetables
+^Okra, cooked, boiled, drained, without salt$	بامية مطبوخة (سادة)	بامية مسلوقة	vegetables
+^Okra, frozen, unprepared$	بامية مجمدة	بامية فريزر	vegetables
+^Spinach, raw$	سبانخ	سبانخ	vegetables
+^Spinach, cooked, boiled, drained, without salt$	سبانخ مطبوخة (سادة)	سبانخ مسلوقة	vegetables
+^Jute, potherb, raw$	ملوخية (ورق خضراء)	ملوخيه|ملوخية خضرا	vegetables
+^Jute, potherb, cooked, boiled, drained, without salt$	ملوخية مطبوخة (سادة)	ملوخية مسلوقة	vegetables
+^Cabbage, raw$	كرنب	كرنب|ملفوف	vegetables
+^Cabbage, red, raw$	كرنب أحمر	كرنب احمر|ملفوف احمر	vegetables
+^Cauliflower, raw$	قرنبيط	قرنبيط|زهرة	vegetables
+^Cauliflower, cooked, boiled, drained, without salt$	قرنبيط مسلوق	قرنبيط مطبوخ	vegetables
+^Broccoli, raw$	بروكلي	بروكلي|قرنبيط اخضر	vegetables
+^Broccoli, cooked, boiled, drained, without salt$	بروكلي مسلوق	بروكلي مطبوخ	vegetables
+^Peas, green, raw$	بسلة خضراء	بسلة|بازلاء	vegetables
+^Peas, green, frozen, cooked, boiled, drained, without salt$	بسلة مطبوخة	بسلة مسلوقة	vegetables
+^Beans, snap, green, raw$	فاصوليا خضراء	فاصوليا خضرا	vegetables
+^Beans, snap, green, cooked, boiled, drained, without salt$	فاصوليا خضراء مطبوخة	فاصوليا خضرا مسلوقة	vegetables
+^Peas and carrots, frozen, unprepared$	بسلة بالجزر (مجمدة)	بسلة وجزر	vegetables
+^Vegetables, mixed, frozen, unprepared$	خضار مشكل مجمد	خضار مشكل	vegetables
+^Corn, sweet, yellow, raw$	ذرة سكري	درة|ذرة	vegetables
+^Corn, sweet, yellow, canned, whole kernel, drained solids$	ذرة معلبة	درة علب	vegetables
+^Beets, raw$	بنجر	بنجر|شمندر	vegetables
+^Beets, cooked, boiled, drained$	بنجر مسلوق	بنجر مطبوخ	vegetables
+^Radishes, raw$	فجل	فجل	vegetables
+^Turnips, raw$	لفت	لفت	vegetables
+^Celery, raw$	كرفس	كرفس	vegetables
+^Parsley, fresh$	بقدونس	بقدونس	vegetables
+^Coriander \(cilantro\) leaves, raw$	كزبرة خضراء	كسبرة خضرا	vegetables
+^Dill weed, fresh$	شبت	شبت	vegetables
+^Spearmint, fresh$	نعناع	نعناع	vegetables
+^Leeks, \(bulb and lower leaf-portion\), raw$	كرات	كرات|كراث	vegetables
+^Mushrooms, white, raw$	مشروم	عيش الغراب|مشروم	vegetables
+^Artichokes, \(globe or french\), raw$	خرشوف	خرشوف	vegetables
+^Asparagus, raw$	هليون	اسبراجس	vegetables
+^Kale, raw$	كيل	كرنب اجعد	vegetables
+^Grape leaves, raw$	ورق عنب	ورق العنب	vegetables
+^Taro, raw$	قلقاس	قلقاس	vegetables
+^Taro, cooked, without salt$	قلقاس مطبوخ	قلقاس مسلوق	vegetables
+^Purslane, raw$	رجلة	بقلة	vegetables
+^Fennel, bulb, raw$	شمر	شمر	vegetables
+^Pickles, cucumber, dill or kosher dill$	مخلل خيار	مخلل|طرشي	vegetables
+^Olives, ripe, canned \(small-extra large\)$	زيتون أسود	زيتون اسود	vegetables
+^Olives, pickled, canned or bottled, green$	زيتون أخضر	زيتون اخضر	vegetables
+^Avocados, raw, all commercial varieties$	أفوكادو	افوكادو	fruits
+# ---------- Fruits ----------
+^Bananas, ripe and slightly ripe, raw$|^Bananas, raw$	موز	موز	fruits
+^Apples, fuji, with skin, raw$|^Apples, raw, with skin$	تفاح	تفاح احمر	fruits
+^Apples, granny smith, with skin, raw$	تفاح أخضر	تفاح اخضر	fruits
+^Oranges, raw, navels$|^Oranges, raw, all commercial varieties$	برتقال	برتقان	fruits
+^Tangerines, \(mandarin oranges\), raw$	يوسفي	يوسف افندي|مندرين	fruits
+^Grapefruit, raw, pink and red, all areas$	جريب فروت	جريب فروت	fruits
+^Lemons, raw, without peel$	ليمون	ليمون اصفر	fruits
+^Limes, raw$	ليمون بنزهير	ليمون اخضر|ليمون بلدي	fruits
+^Lemon juice, raw$	عصير ليمون	عصير ليمون فريش	fruits
+^Grapes, red or green \(European type, such as Thompson seedless\), raw$	عنب	عنب	fruits
+^Watermelon, raw$	بطيخ	بطيخ	fruits
+^Melons, cantaloupe, raw$	كنتالوب	كانتلوب|شمام	fruits
+^Melons, honeydew, raw$	شمام	شمام عسلي	fruits
+^Mangos, raw$	مانجو	منجه|مانجا	fruits
+^Guavas, common, raw$	جوافة	جوافه	fruits
+^Strawberries, raw$	فراولة	فراوله	fruits
+^Pomegranates, raw$	رمان	رمان	fruits
+^Figs, raw$	تين	تين طازج	fruits
+^Figs, dried, uncooked$	تين مجفف	تين ناشف	fruits
+^Apricots, raw$	مشمش	مشمش	fruits
+^Apricots, dried, sulfured, uncooked$	مشمش مجفف	مشمشية|مشمش ناشف	fruits
+^Peaches, yellow, raw$	خوخ	خوخ	fruits
+^Plums, raw$	برقوق	برقوق	fruits
+^Prunes, dehydrated \(low-moisture\), uncooked$|^Plums, dried \(prunes\), uncooked$	قراصيا	برقوق مجفف	fruits
+^Pears, raw$	كمثرى	كمترى	fruits
+^Kiwifruit, green, raw$	كيوي	كيوي	fruits
+^Pineapple, raw, all varieties$	أناناس	اناناس	fruits
+^Papayas, raw$	بابايا	بابايا	fruits
+^Persimmons, japanese, raw$	كاكا	كاكي	fruits
+^Prickly pears, raw$	تين شوكي	تين شوكي	fruits
+^Loquats, raw$	بشملة	بشمله|اكي دنيا	fruits
+^Cherries, sweet, raw$	كريز	كرز	fruits
+^Blueberries, raw$	توت أزرق	بلوبيري	fruits
+^Raspberries, raw$	توت أحمر (رازبيري)	رازبيري	fruits
+^Mulberries, raw$	توت	توت بلدي	fruits
+^Raisins, seedless$|^Raisins, dark, seedless	زبيب	زبيب	fruits
+^Cranberries, dried, sweetened$	توت بري مجفف	كرانبري	fruits
+^Coconut water \(liquid from coconuts\)$|^Nuts, coconut water \(liquid from coconuts\)$	ماء جوز الهند	مية جوز الهند	beverages
+^Orange juice, raw$	عصير برتقال طازج	عصير برتقان فريش	beverages
+^Apple juice, canned or bottled, unsweetened	عصير تفاح	عصير تفاح	beverages
+^Mango nectar, canned$	عصير مانجو	عصير منجه	beverages
+^Guava nectar, canned	عصير جوافة	عصير جوافه	beverages

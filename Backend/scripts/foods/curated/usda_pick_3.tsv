@@ -1,0 +1,149 @@
+# ---------- Sugars & sweets ----------
+^Sugars, granulated$	سكر أبيض	سكر|سكر ناعم	sweets
+^Sugars, brown$	سكر بني	سكر اسمر	sweets
+^Sugars, powdered$	سكر بودرة	سكر بودره	sweets
+^Honey$	عسل نحل	عسل|عسل ابيض	sweets
+^Molasses$	عسل أسود	عسل اسود|دبس	sweets
+^Jams and preserves$	مربى	مربى|مربه	sweets
+^Jams and preserves, apricot$	مربى مشمش	مربى مشمش	sweets
+^Jams, preserves, marmalade, reduced sugar$	مربى قليلة السكر	مربى دايت	sweets
+^Syrups, maple$	شراب القيقب (ميبل)	ميبل سيرب	sweets
+^Syrups, table blends, pancake$	شربات/ شراب سكري	شربات|قطر	sweets
+^Candies, milk chocolate$	شوكولاتة بالحليب	شوكولاته|شوكلاتة	sweets
+^Chocolate, dark, 70-85% cacao solids$	شوكولاتة داكنة 70-85%	دارك شوكولت|شوكولاتة سودا	sweets
+^Candies, semisweet chocolate$	شوكولاتة نصف حلوة	شوكولاتة طبخ	sweets
+^Candies, milk chocolate, with almonds$	شوكولاتة باللوز	شوكولاتة لوز	sweets
+^Cocoa, dry powder, unsweetened$	كاكاو بودرة	كاكاو	sweets
+^Beverages, chocolate powder, no sugar added$|^Beverages, Chocolate drink powder, no sugar added$	بودرة شوكولاتة للشرب	شوكولاتة سخنة بودرة	sweets
+^Chocolate-flavored hazelnut spread$|^Chocolate, hazelnut spread$	شوكولاتة قابلة للدهن (نوتيلا)	نوتيلا|شوكولاتة دهن	sweets
+^Candies, marshmallows$	مارشميلو	مارشملو	sweets
+^Candies, hard$	حلوى صلبة (ملبس)	ملبن|ملبس|بونبوني	sweets
+^Candies, gumdrops, starch jelly pieces$	جيلي (حلوى)	جيلي	sweets
+^Gelatin desserts, dry mix, prepared with water$	جيلي محضر	جيلاتين	sweets
+^Puddings, rice, ready-to-eat$	أرز باللبن (جاهز)	رز بلبن|رز باللبن	sweets
+^Puddings, chocolate, ready-to-eat$	بودينج شوكولاتة	بودنج|مهلبية شوكولاتة	sweets
+^Puddings, vanilla, ready-to-eat$	بودينج فانيليا	مهلبية جاهزة|بودنج فانيليا	sweets
+^Custard, egg, dry mix, prepared with 2% milk$|^Desserts, egg custard, baked, prepared-from-recipe$	كاسترد	كسترد	sweets
+^Cookies, Marie biscuit$	بسكويت ماري	بسكويت شاي|بسكويت|ماري	sweets
+^Cookies, chocolate chip, commercially prepared, regular, lower fat$|^Cookies, chocolate chip, commercially prepared, regular, higher fat, enriched$	كوكيز شوكولاتة شيبس	كوكيز	sweets
+^Cookies, oatmeal, soft, with raisins$	كوكيز شوفان بالزبيب	كوكيز شوفان	sweets
+^Cookies, butter, commercially prepared, enriched$	بسكويت بالزبدة (بيتي فور)	بيتي فور|بسكويت زبدة	sweets
+^Cookies, shortbread, commercially prepared, plain$	كعك/ بسكويت سادة (شورت بريد)	كحك|غريبة	sweets
+^Cookies, chocolate sandwich, with creme filling, regular$	بسكويت شوكولاتة محشو (أوريو)	اوريو|بسكويت محشي	sweets
+^Cookies, fig bars$	بسكويت بالعجوة/ التين	بسكويت عجوة	sweets
+^Cookies, graham crackers, plain or honey \(includes cinnamon\)$	بسكويت جراهام	جراهام	sweets
+^Cookies, vanilla wafers, higher fat$	ويفر فانيليا	ويفر|بسكويت ويفر	sweets
+^Cake, sponge, commercially prepared$	كيكة إسفنجية	كيك|كيكة|تورتة سادة	sweets
+^Cake, chocolate, commercially prepared with chocolate frosting, in-store bakery$	كيكة شوكولاتة	كيكة شوكولاته|تورتة شوكولاتة	sweets
+^Cake, pound, commercially prepared, butter|^Cake, pound, commercially prepared, other than all butter, enriched$	كيكة باوند (كيك سادة)	كيك سادة|باوند كيك	sweets
+^Cake, cheesecake, commercially prepared$	تشيز كيك	تشيز كيك	sweets
+^Doughnuts, cake-type, plain \(includes unsugared, old-fashioned\)$	دونات سادة	دونتس	sweets
+^Doughnuts, yeast-leavened, glazed, enriched \(includes honey buns\)$	دونات مغطاة بالسكر	دونات|دونتس جليز	sweets
+^Danish pastry, cheese$	دانيش بالجبنة	دانش جبنة	sweets
+^Waffles, plain, prepared from recipe$	وافل	وافل	sweets
+^Pancakes, plain, prepared from recipe$	بان كيك	بانكيك	sweets
+^Pie, apple, commercially prepared, enriched flour$	فطيرة تفاح	تفاحية|ابل باي	sweets
+^Phyllo dough$	عجينة فيلو (رقاق/ بقلاوة)	رقاق|عجينة رقاق|جلاش	bread
+^Puff pastry, frozen, ready-to-bake$	عجينة بف باستري (ميل فوي)	بف باستري|عجينة مورقة	bread
+# ---------- Beverages ----------
+^Beverages, tea, black, brewed, prepared with tap water$	شاي (بدون سكر)	شاي|شاي احمر|شاي كشري	beverages
+^Beverages, tea, green, brewed, regular$	شاي أخضر	شاي اخضر|جرين تي	beverages
+^Beverages, tea, hibiscus, brewed$	كركديه (بدون سكر)	كركديه	beverages
+^Beverages, tea, herb, brewed, chamomile$	بابونج	شاي بابونج|كاموميل	beverages
+^Beverages, coffee, brewed, prepared with tap water$	قهوة (بدون سكر)	قهوة|قهوة سادة|امريكانو	beverages
+^Beverages, coffee, brewed, espresso, restaurant-prepared$	إسبريسو	اسبريسو|قهوة ايطالي	beverages
+^Beverages, coffee, instant, regular, powder$	نسكافيه (قهوة سريعة الذوبان)	نسكافيه|قهوة سريعة	beverages
+^Beverages, coffee, instant, with whitener, reduced calorie$|^Beverages, coffee, instant, mocha, sweetened$	قهوة 3×1	تري ان وان|نسكافيه ٣ في ١	beverages
+^Beverages, carbonated, cola, regular$|^Beverages, carbonated, cola, without caffeine$	كولا (مياه غازية)	بيبسي|كوكاكولا|حاجة ساقعة	beverages
+^Beverages, carbonated, cola, sugar-free|^Beverages, carbonated, low calorie, cola or pepper-type, with aspartame, contains caffeine$	كولا دايت	بيبسي دايت|كوكاكولا زيرو	beverages
+^Beverages, carbonated, orange$	مياه غازية برتقال	فانتا|ميرندا	beverages
+^Beverages, carbonated, lemon-lime soda, no caffeine$	مياه غازية ليمون	سبرايت|سفن اب	beverages
+^Beverages, carbonated, club soda$	مياه صودا	صودا	beverages
+^Beverages, Energy drink, RED BULL$	مشروب طاقة	ريد بول|باور هورس|انرجي	beverages
+^Beverages, Energy drink, RED BULL, sugar free, with added caffeine, niacin, pantothenic acid, vitamins B6 and B12$	مشروب طاقة بدون سكر	ريد بول شوجر فري	beverages
+^Beverages, COCA-COLA, POWERADE, lemon-lime flavored, ready-to-drink$	مشروب رياضي (إيزوتونك)	جاتوريد|سبورت درينك	beverages
+^Beverages, water, tap, drinking$	مياه	مية|ماء	beverages
+^Beverages, almond milk, unsweetened, shelf stable$	لبن لوز (بدون سكر)	حليب لوز|امند ميلك	beverages
+^Soymilk, original and vanilla, unfortified$	لبن صويا	حليب صويا|صويا ميلك	beverages
+^Beverages, OCEAN SPRAY, Cran Grape$|^Cranberry juice cocktail, bottled$	عصير توت بري	كرانبري جوس	beverages
+^Grape juice, canned or bottled, unsweetened	عصير عنب	عصير عنب	beverages
+^Pineapple juice, canned or bottled, unsweetened	عصير أناناس	عصير اناناس	beverages
+^Tomato juice, canned, without salt added$	عصير طماطم	عصير طماطم	beverages
+^Carrot juice, canned$	عصير جزر	عصير جزر	beverages
+^Pomegranate juice, bottled$	عصير رمان	عصير رمان	beverages
+# ---------- Supplements ----------
+^Beverages, Protein powder whey based$	بروتين واي (مركز)	واي بروتين|بروتين|سكوب بروتين	supplements
+^Beverages, Whey protein powder isolate$	بروتين واي أيزوليت	ايزوليت|واي ايزوليت	supplements
+^Beverages, Protein powder soy based$	بروتين صويا	بروتين نباتي|صويا بروتين	supplements
+^Gelatins, dry powder, unsweetened$	جيلاتين بودرة (بدون سكر)	جيلاتين سادة	supplements
+# ---------- Condiments, sauces, spices ----------
+^Ketchup, restaurant$	كاتشب	كاتشاب|صلصة طماطم حمرا	condiments
+^Mustard, prepared, yellow$	مسطردة	مستردة|ماستارد	condiments
+^Sauce, hot chile, sriracha$	صوص حار (سريراتشا)	شطة|سريراتشا	condiments
+^Sauce, ready-to-serve, pepper or hot$|^Sauce, ready-to-serve, pepper, TABASCO$	شطة سائلة	شطة|تباسكو	condiments
+^Sauce, barbecue$	صوص باربيكيو	باربكيو	condiments
+^Soy sauce made from soy and wheat \(shoyu\)$	صوص صويا	صويا صوص	condiments
+^Sauce, worcestershire$	صوص ورشستر	ورشستر	condiments
+^Sauce, pesto, ready-to-serve, refrigerated$|^Sauce, pesto, ready-to-serve, shelf stable$	صوص بيستو	بيستو	condiments
+^Sauce, pasta, spaghetti/marinara, ready-to-serve$	صوص مكرونة (مارينارا)	صوص احمر|صوص مكرونة	condiments
+^Sauce, white, thin, prepared-from-recipe, with butter$|^Sauce, homemade, white, medium$	صوص بشاميل	بشاميل|وايت صوص	condiments
+^Vinegar, distilled$	خل أبيض	خل	condiments
+^Vinegar, cider$	خل تفاح	خل التفاح	condiments
+^Vinegar, balsamic$	خل بلسمي	بلسميك	condiments
+^Salt, table$	ملح	ملح طعام	condiments
+^Spices, pepper, black$	فلفل أسود	فلفل اسود	condiments
+^Spices, cumin seed$	كمون	كمون	condiments
+^Spices, coriander seed$	كزبرة ناشفة	كسبرة ناشفة	condiments
+^Spices, cinnamon, ground$	قرفة	قرفة|قرفه	condiments
+^Spices, ginger, ground$	زنجبيل مطحون	جنزبيل	condiments
+^Spices, turmeric, ground$	كركم	كركم	condiments
+^Spices, paprika$	بابريكا	شطة حمرا حلوة|بابريكا	condiments
+^Spices, pepper, red or cayenne$	شطة حمراء (كايين)	شطة ناشفة|فلفل احمر	condiments
+^Spices, cardamom$	حبهان	هيل|حبهان	condiments
+^Spices, cloves, ground$	قرنفل	قرنفل	condiments
+^Spices, nutmeg, ground$	جوزة الطيب	جوزة الطيب	condiments
+^Spices, anise seed$	ينسون	يانسون|ينسون	condiments
+^Spices, fennel seed$	شمر ناشف	شمر بذور	condiments
+^Spices, fenugreek seed$	حلبة	حلبة|حلبه	condiments
+^Spices, caraway seed$	كراوية	كراوية	condiments
+^Spices, curry powder$	كاري	كاري بودر	condiments
+^Spices, bay leaf$	ورق لورا	لورا|ورق غار	condiments
+^Spices, thyme, dried$	زعتر ناشف	زعتر	condiments
+^Spices, oregano, dried$	أوريجانو	اوريجانو	condiments
+^Spices, basil, dried$	ريحان ناشف	ريحان	condiments
+^Spices, rosemary, dried$	روزماري	حصالبان|اكليل الجبل	condiments
+^Spices, garlic powder$	ثوم بودرة	توم بودرة	condiments
+^Spices, onion powder$	بصل بودرة	بصل مجفف	condiments
+^Spices, saffron$	زعفران	زعفران	condiments
+^Spices, poppy seed$	بذور الخشخاش	خشخاش	condiments
+^Leavening agents, yeast, baker's, active dry$	خميرة جافة	خميرة	condiments
+^Leavening agents, baking powder, double-acting, sodium aluminum sulfate$	بيكنج باودر	بيكنج بودر	condiments
+^Soup, chicken broth cubes, dry$	مكعبات مرقة/ تتبيلة	ماجي|مكعب ماجي|كنور	condiments
+^Soup, chicken broth, ready-to-serve$	مرقة فراخ	شوربة فراخ صافية|مرقة	condiments
+^Soup, beef broth or bouillon canned, ready-to-serve$|^Soup, beef broth, cubed, prepared with water$	مرقة لحمة	شوربة لحمة صافية	condiments
+^Soup, cream of mushroom, canned, condensed$	شوربة كريمة مشروم	كريمة مشروم	condiments
+^Soup, cream of chicken, canned, condensed$	شوربة كريمة فراخ	كريمة فراخ	condiments
+^Soup, tomato, canned, condensed$	شوربة طماطم	شوربة طماطم	condiments
+# ---------- Fast food (generic) ----------
+^Fast foods, hamburger; single, regular patty; plain$	برجر سادة (مطاعم)	برجر|سندوتش برجر	fastfood
+^Fast foods, cheeseburger; single, regular patty; plain$	تشيز برجر (مطاعم)	تشيز برجر	fastfood
+^Fast foods, chicken fillet sandwich, plain with pickles$|^Fast foods, chicken, breaded and fried, boneless pieces, plain$	سندوتش فراخ مقرمشة	زنجر|كريسبي	fastfood
+^Fast foods, chicken, breaded and fried, boneless pieces, plain$	قطع فراخ مقلية (ناجتس)	ناجتس|استربس	fastfood
+^Fast Foods, Fried Chicken, Breast, meat and skin and breading$	فراخ مقلية (صدر بالجلد والبقسماط)	فراخ كنتاكي|فراخ بروستد	fastfood
+^Pizza, cheese topping, regular crust, frozen, cooked$|^Fast foods, pizza chain, 14" pizza, cheese topping, regular crust$	بيتزا جبنة	بيتزا مارجريتا|بيتزا	fastfood
+^Pizza, pepperoni topping, regular crust, frozen, cooked$	بيتزا ببروني	بيتزا ببروني	fastfood
+^Fast foods, onion rings, breaded and fried$	حلقات بصل	اونيون رينجز	fastfood
+^Fast foods, coleslaw$	كول سلو	كولسلو	fastfood
+^Fast foods, taco with beef, cheese and lettuce, hard shell$	تاكو لحمة	تاكو	fastfood
+^Fast foods, burrito, with beans and cheese$	بوريتو	بوريتو	fastfood
+^Fast foods, submarine sandwich, turkey breast on white bread with lettuce and tomato$	سندوتش صب (تركي)	سب واي تركي	fastfood
+^Milk shakes, thick chocolate$	ميلك شيك شوكولاتة	ميلك شيك	fastfood
+^Milk shakes, thick vanilla$	ميلك شيك فانيليا	ميلك شيك فانيليا	fastfood
+^Fast foods, sundae, hot fudge$	صنداي آيس كريم	صنداي	fastfood
+^Snacks, potato chips, plain, salted$	شيبسي (رقائق بطاطس)	شيبسي|شيبس|بطاطس شيبس	snacks
+^Snacks, potato chips, baked, plain|^Snacks, potato chips, made from dried potatoes, reduced fat$	شيبس مخبوز/ لايت	شيبسي لايت	snacks
+^Snacks, tortilla chips, plain, white corn, salted$	تورتيلا شيبس	دوريتوس|ناتشوز	snacks
+^Snacks, pretzels, hard, plain, salted$	بريتزل	بريتزل|بسكويت مملح ملفوف	snacks
+^Snacks, granola bars, hard, plain$	جرانولا بار	سيريال بار	snacks
+^Snacks, trail mix, regular$	مكسرات مشكلة بالزبيب	مكسرات مشكل|ترايل ميكس	snacks
+^Snacks, banana chips$	رقائق موز	بنانا شيبس	snacks

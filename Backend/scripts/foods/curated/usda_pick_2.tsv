@@ -1,0 +1,188 @@
+# ---------- Dairy & eggs ----------
+^Egg, whole, raw, fresh$	بيض كامل (نيء)	بيض|بيضة|بيض بلدي	eggs
+^Egg, whole, cooked, hard-boiled$	بيض مسلوق	بيض مسلوق|بيضة مسلوقة	eggs
+^Egg, whole, cooked, fried$	بيض مقلي	بيض عيون|بيض مقلي	eggs
+^Egg, whole, cooked, scrambled$	بيض مخفوق (أومليت سادة)	بيض اومليت|بيض مخلوط	eggs
+^Egg, whole, cooked, omelet$	أومليت	اومليت	eggs
+^Egg, white, raw, fresh$	بياض بيض	بياض البيض|زلال	eggs
+^Egg, yolk, raw, fresh$	صفار بيض	صفار|صفار البيض	eggs
+^Egg, duck, whole, fresh, raw$	بيض بط	بيض البط	eggs
+^Egg, quail, whole, fresh, raw$	بيض سمان	بيض السمان	eggs
+^Milk, whole, 3.25% milkfat, with added vitamin D$	لبن كامل الدسم	لبن|حليب|لبن كامل	dairy
+^Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D$	لبن نصف دسم	لبن نص دسم|حليب نصف دسم	dairy
+^Milk, lowfat, fluid, 1% milkfat, with added vitamin A and vitamin D$	لبن قليل الدسم (1%)	لبن لايت	dairy
+^Milk, nonfat, fluid, with added vitamin A and vitamin D \(fat free or skim\)$	لبن خالي الدسم	لبن خالي الدسم|حليب سكيم	dairy
+^Milk, indian buffalo, fluid$	لبن جاموسي	لبن جاموس|حليب جاموس	dairy
+^Milk, goat, fluid	لبن ماعز	حليب ماعز	dairy
+^Milk, dry, whole	لبن بودرة كامل الدسم	لبن بودرة|حليب بودرة	dairy
+^Milk, dry, nonfat, regular	لبن بودرة خالي الدسم	لبن بودرة خالي الدسم	dairy
+^Milk, canned, condensed, sweetened$	لبن مكثف محلى	لبن مكثف|لبن محلى	dairy
+^Milk, canned, evaporated, without added vitamin A and vitamin D|^Milk, canned, evaporated, with added vitamin D and without added vitamin A$	لبن مبخر	لبن مبخر|بيت ميلك	dairy
+^Milk, chocolate, fluid, commercial, reduced fat	لبن بالشوكولاتة	لبن شوكولاتة|ميلك شيك شوكولاتة	dairy
+^Milk, buttermilk, fluid, cultured, lowfat$	لبن رايب	رايب|لبن رايب	dairy
+^Kefir, lowfat, plain	كفير	كيفير	dairy
+^Yogurt, plain, whole milk$	زبادي كامل الدسم	زبادي|روب	dairy
+^Yogurt, plain, low fat$	زبادي قليل الدسم	زبادي لايت	dairy
+^Yogurt, plain, nonfat$	زبادي خالي الدسم	زبادي خالي الدسم|زبادي زيرو	dairy
+^Yogurt, Greek, plain, whole milk$	زبادي يوناني كامل الدسم	جريك يوجرت|زبادي يوناني	dairy
+^Yogurt, Greek, plain, lowfat$	زبادي يوناني قليل الدسم	جريك لايت	dairy
+^Yogurt, Greek, plain, nonfat$	زبادي يوناني خالي الدسم	جريك زيرو|زبادي يوناني لايت	dairy
+^Yogurt, fruit variety, nonfat$	زبادي بالفواكه	زبادي فواكه	dairy
+^Cheese, feta, whole milk, crumbled$	جبنة فيتا	فيتا|جبنة بيضا فيتا	dairy
+^Cheese, feta$	جبنة بيضاء (نوع فيتا)	جبنة بيضا|جبنة دمياطي|جبنة اسطنبولي	dairy
+^Cheese, cottage, lowfat, 2% milkfat$	جبنة قريش (كوتاج قليلة الدسم)	قريش|جبنة قريش|كوتاج	dairy
+^Cheese, cottage, nonfat, uncreamed, dry, large or small curd$	جبنة قريش خالية الدسم	قريش خالي الدسم	dairy
+^Cheese, cottage, creamed, large or small curd$	جبنة كوتاج كاملة الدسم	كوتاج كامل الدسم	dairy
+^Cheese, mozzarella, low moisture, part-skim$	جبنة موتزاريلا	موتزاريلا|موزاريلا|جبنة بيتزا	dairy
+^Cheese, mozzarella, whole milk$	جبنة موتزاريلا كاملة الدسم	موتزاريلا كامل	dairy
+^Cheese, cheddar$	جبنة شيدر	شيدر|جبنة صفرا	dairy
+^Cheese, edam$	جبنة إيدام (رومي طري)	ايدام|جبنة رومي	dairy
+^Cheese, gouda$	جبنة جودة	جودا|جودة	dairy
+^Cheese, parmesan, grated$	جبنة بارميزان مبشورة	بارميزان|بارمزان	dairy
+^Cheese, romano$	جبنة رومانو (رومي ناشف)	جبنة رومي قديمة|رومي	dairy
+^Cheese, ricotta, whole milk$	جبنة ريكوتا	ريكوتا	dairy
+^Cheese, cream$	جبنة كريمي (كريم تشيز)	كريم تشيز|جبنة فيلادلفيا|جبنة كريمي	dairy
+^Cheese, pasteurized process, American, vitamin D fortified$	جبنة مطبوخة (شرائح)	جبنة شرايح|جبنة تشيز سلايس	dairy
+^Cheese spread, pasteurized process, American$	جبنة مثلثات/نستو (مطبوخة قابلة للدهن)	جبنة مثلثات|جبنة نستو|جبنة سايحة	dairy
+^Cheese, swiss$	جبنة سويسري	جبنة سويسرية|ايمنتال	dairy
+^Cheese, provolone$	جبنة بروفولون	بروفولون	dairy
+^Cheese, goat, soft type$	جبنة ماعز طرية	جبنة ماعز	dairy
+^Cheese, blue$	جبنة ريكفورد/بلو	جبنة ريكفورد|بلو تشيز	dairy
+^Cream, fluid, heavy whipping$	كريمة لباني (ثقيلة)	كريمة|قشطة سايلة|كريمة طبخ	dairy
+^Cream, fluid, half and half$	كريمة خفيفة	هاف اند هاف	dairy
+^Cream, sour, cultured$	كريمة حامضة	ساور كريم	dairy
+^Cream, whipped, cream topping, pressurized$	كريمة شانتيه	شانتيه|كريم شانتيه	dairy
+^Butter, without salt$	زبدة غير مملحة	زبدة|زبده	fats
+^Butter, salted$	زبدة مملحة	زبدة مملحة	fats
+^Butter oil, anhydrous$	سمن بلدي	سمنة|سمن|سمنة بلدي|سمنة حيواني	fats
+^Ice creams, vanilla$	آيس كريم فانيليا	ايس كريم|جيلاتي	sweets
+^Ice creams, chocolate$	آيس كريم شوكولاتة	ايس كريم شوكولاتة	sweets
+# ---------- Poultry ----------
+^Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw$	صدور فراخ (نيئة)	صدر فراخ|فيليه فراخ|صدور دجاج|بانيه نيء	poultry
+^Chicken, broiler or fryers, breast, skinless, boneless, meat only, cooked, braised$	صدور فراخ مطبوخة	صدر فراخ مسلوق|صدر فراخ مطبوخ	poultry
+^Chicken, broilers or fryers, breast, meat only, cooked, roasted$	صدور فراخ مشوية	صدر فراخ مشوي|فراخ جريل	poultry
+^Chicken, broilers or fryers, breast, meat only, cooked, fried$	صدور فراخ مقلية	صدر فراخ مقلي	poultry
+^Chicken, broilers or fryers, leg, meat only, raw$	ورك فراخ بدون جلد (نيء)	ورك فراخ|اوراك	poultry
+^Chicken, broilers or fryers, leg, meat and skin, raw$	ورك فراخ بالجلد (نيء)	ورك بالجلد	poultry
+^Chicken, broilers or fryers, leg, meat only, cooked, roasted$	ورك فراخ مشوي	ورك مشوي	poultry
+^Chicken, broilers or fryers, thigh, meat and skin, raw$	فخذ فراخ بالجلد (نيء)	فخدة فراخ|تاي	poultry
+^Chicken, broilers or fryers, thigh, meat only, cooked, roasted$	فخذ فراخ مشوي	فخدة مشوية	poultry
+^Chicken, broilers or fryers, drumstick, meat and skin, raw$	دبوس فراخ بالجلد (نيء)	دبابيس|درمستك	poultry
+^Chicken, broilers or fryers, drumstick, meat only, cooked, braised$	دبوس فراخ مطبوخ	دبوس مسلوق	poultry
+^Chicken, broilers or fryers, wing, meat and skin, raw$	أجنحة فراخ	جوانح|وينجز	poultry
+^Chicken, broilers or fryers, wing, meat and skin, cooked, roasted$	أجنحة فراخ مشوية	وينجز مشوية	poultry
+^Chicken, broilers or fryers, meat only, raw$	لحم فراخ (مخلوط بدون جلد)	فراخ|دجاج	poultry
+^Chicken, broilers or fryers, meat only, cooked, roasted$	فراخ مشوية (لحم فقط)	فراخ مشوية|فراخ فرن	poultry
+^Chicken, broilers or fryers, meat and skin, cooked, roasted$	فراخ مشوية بالجلد	فرخة مشوية	poultry
+^Chicken, broilers or fryers, meat only, cooked, stewed$	فراخ مسلوقة	فراخ مسلوقة|فرخة مسلوقة	poultry
+^Chicken, ground, raw$	فراخ مفرومة	فراخ مفرومة|كفتة فراخ نيئة	poultry
+^Chicken, liver, all classes, raw$	كبدة فراخ (نيئة)	كبد فراخ|كبدة فراخ	poultry
+^Chicken, liver, all classes, cooked, pan-fried$	كبدة فراخ مقلية	كبدة فراخ محمرة	poultry
+^Chicken, gizzard, all classes, raw$	قوانص	قوانص فراخ	poultry
+^Turkey, ground, 93% lean/ 7% fat, raw$	ديك رومي مفروم	تركي مفروم	poultry
+^Turkey, whole, breast, meat only, raw$	صدر ديك رومي	صدر تركي|ديك رومي	poultry
+^Turkey, whole, meat only, cooked, roasted$	ديك رومي مشوي	تركي مشوي	poultry
+^Duck, domesticated, meat only, raw$	لحم بط	بط	poultry
+^Duck, domesticated, meat only, cooked, roasted$	بط مشوي	بط محمر	poultry
+^Goose, domesticated, meat only, raw$	لحم وز	وز	poultry
+^Quail, meat only, raw$	سمان	سمان|فري	poultry
+^Squab, \(pigeon\), meat only, raw$	حمام	حمام|زغاليل	poultry
+^Game meat, rabbit, domesticated, composite of cuts, raw$	أرانب	ارنب|لحم ارانب	poultry
+^Game meat, rabbit, domesticated, composite of cuts, cooked, stewed$	أرانب مطبوخة	ارنب مسلوق	poultry
+# ---------- Beef, veal, lamb ----------
+^Beef, ground, 95% lean meat / 5% fat, raw$	لحم مفروم 5% دهون	مفروم صافي|لحمة مفرومة قليلة الدسم	meat
+^Beef, ground, 90% lean meat / 10% fat, raw$	لحم مفروم 10% دهون	لحمة مفرومة|مفروم	meat
+^Beef, ground, 80% lean meat / 20% fat, raw$	لحم مفروم 20% دهون	مفروم بالدهن	meat
+^Beef, ground, 70% lean meat / 30% fat, raw$	لحم مفروم 30% دهون	مفروم مدهن	meat
+^Beef, ground, 90% lean meat / 10% fat, patty, cooked, pan-broiled$	لحم مفروم مطبوخ (10% دهون)	مفروم مطبوخ|برجر مشوي	meat
+^Beef, round, top round, boneless, choice, raw$	لحم بقري صافي (فخذ/ تربيانكو)	لحمة حمرا|لحم صافي|تربيانكو|كولاتة	meat
+^Beef, round, eye of round roast, boneless, separable lean only, trimmed to 0" fat, select, raw$	لحم بقري (وش فخذ) صافي	وش فخدة|لحمة بتلو صافية	meat
+^Beef, chuck, roast, boneless, choice, raw$	لحم بقري (كتف)	لحمة كتف|لحمة رأس	meat
+^Beef, ribeye, steak, boneless, choice, raw$	ريب آي	ريب اي|انتركوت	meat
+^Beef, loin, tenderloin roast, separable lean only, boneless, trimmed to 0" fat, select, cooked, roasted$	فيليه بقري مشوي	فيليه|تندرلوين	meat
+^Beef, loin, top loin steak, boneless, lip-on, separable lean only, trimmed to 1/8" fat, choice, raw$	ستيك سيرلوين/ موزة ستيك	ستيك|سيرلوين|ستيك لحمة	meat
+^Beef, shank crosscuts, separable lean only, trimmed to 1/4" fat, choice, raw$	موزة بقري	موزة|لحمة موزة	meat
+^Beef, brisket, flat half, boneless, separable lean only, trimmed to 0" fat, choice, raw$	صدر بقري (بريسكت)	بريسكت|لحمة صدر	meat
+^Beef, variety meats and by-products, liver, raw$	كبدة بقري (نيئة)	كبدة|كبدة بلدي|كبدة اسكندراني نيئة	meat
+^Beef, variety meats and by-products, liver, cooked, pan-fried$	كبدة بقري مقلية	كبدة محمرة|كبدة اسكندراني	meat
+^Beef, variety meats and by-products, kidneys, raw$	كلاوي بقري	كلاوي	meat
+^Beef, variety meats and by-products, heart, raw$	قلب بقري	قلوب	meat
+^Beef, variety meats and by-products, tongue, raw$	لسان بقري	لسان	meat
+^Beef, variety meats and by-products, tripe, raw$	كرشة	كرشة|سقط	meat
+^Beef, variety meats and by-products, brain, raw$	مخ بقري	مخ|مخاصي	meat
+^Beef, variety meats and by-products, suet, raw$	شحم بقري	شحمة|دهن	meat
+^Beef, cured, corned beef, canned$	لحم بولوبيف (كورند بيف)	بولوبيف|كورند بيف	meat
+^Beef, cured, dried$	بسطرمة	بسطرمه|لحم مجفف	meat
+^Veal, ground, raw$	لحم بتلو مفروم	بتلو مفروم	meat
+^Veal, leg \(top round\), separable lean only, raw$	لحم بتلو صافي	بتلو|لحمة بتلو	meat
+^Veal, leg \(top round\), separable lean only, cooked, braised$	بتلو مطبوخ	بتلو مسلوق	meat
+^Veal, variety meats and by-products, liver, raw$	كبدة بتلو	كبدة بتلو	meat
+^Lamb, ground, raw$	لحم ضأن مفروم	ضاني مفروم	meat
+^Lamb, ground, cooked, broiled$	لحم ضأن مفروم مشوي	كفتة ضاني	meat
+^Lamb, leg, whole \(shank and sirloin\), separable lean only, trimmed to 1/4" fat, choice, raw$	لحم ضأن (فخذ) صافي	لحم ضاني|ضاني|فخدة ضاني	meat
+^Lamb, leg, whole \(shank and sirloin\), separable lean only, trimmed to 1/4" fat, choice, cooked, roasted$	فخذ ضأن مشوي	ضاني مشوي|فخدة ضاني فرن	meat
+^Lamb, rib, separable lean and fat, trimmed to 1/4" fat, choice, raw$	ريش ضأن	ريش ضاني|ريش	meat
+^Lamb, rib, separable lean and fat, trimmed to 1/4" fat, choice, cooked, broiled$	ريش ضأن مشوية	ريش مشوية	meat
+^Lamb, shoulder, whole \(arm and blade\), separable lean only, trimmed to 1/4" fat, choice, raw$	كتف ضأن	كتف ضاني	meat
+^Lamb, variety meats and by-products, liver, raw$	كبدة ضأن	كبدة ضاني	meat
+^Lamb, variety meats and by-products, kidneys, raw$	كلاوي ضأن	كلاوي ضاني	meat
+^Game meat, goat, raw$	لحم ماعز	معزة|لحم معيز	meat
+^Game meat, goat, cooked, roasted$	لحم ماعز مشوي	معزة مشوية	meat
+^Frankfurter, beef, unheated$	سجق/هوت دوج بقري	هوت دوج|سوسيس	meat
+^Bologna, beef$	لانشون بقري	لانشون|مورتديلا	meat
+^Turkey breast, sliced, prepackaged$|^Turkey, breast, sliced, prepackaged	شرائح صدر رومي	تركي سموكي|شرائح تركي	meat
+^Chicken breast, deli, rotisserie seasoned, sliced, prepackaged$	شرائح صدور فراخ مدخنة	فراخ مدخنة|شرائح فراخ	meat
+# ---------- Fish & seafood ----------
+^Fish, tilapia, farm raised, raw$	بلطي	سمك بلطي|بلطي	fish
+^Fish, tilapia, cooked, dry heat$	بلطي مشوي	بلطي مشوي|سمك مشوي	fish
+^Fish, mullet, striped, raw$	بوري	سمك بوري|بوري	fish
+^Fish, mullet, striped, cooked, dry heat$	بوري مشوي	بوري مشوي	fish
+^Fish, sea bass, mixed species, raw$	قاروص/ لوت	قاروص|لوت|سي باس	fish
+^Fish, sea bass, mixed species, cooked, dry heat$	قاروص مشوي	قاروص مشوي	fish
+^Fish, grouper, mixed species, raw$	وقار/ هامور	هامور|وقار	fish
+^Fish, snapper, mixed species, raw$	بربوني/ دنيس	دنيس|بربوني|شعور	fish
+^Fish, mackerel, Atlantic, raw$	ماكريل	ماكريل|سكومبري	fish
+^Fish, mackerel, salted$	ماكريل مملح	ماكريل مملح	fish
+^Fish, sardine, Atlantic, canned in oil, drained solids with bone$	سردين معلب بالزيت	سردين علب|سردين	fish
+^Fish, herring, Atlantic, kippered$	رنجة مدخنة	رنجة	fish
+^Fish, herring, Atlantic, raw$	رنجة طازجة	سمك رنجة	fish
+^Fish, salmon, Atlantic, farm raised, raw$	سلمون (مزارع)	سالمون|سلمون	fish
+^Fish, salmon, Atlantic, farmed, cooked, dry heat$	سلمون مشوي	سلمون مشوي	fish
+^Fish, salmon, pink, canned, total can contents$|^Fish, salmon, pink, canned, drained solids	سلمون معلب	سلمون علب	fish
+^Fish, salmon, chinook, smoked$	سلمون مدخن	سموكد سالمون	fish
+^Fish, tuna, light, canned in water, drained solids$	تونة معلبة بالماء	تونة مية|تونة لايت	fish
+^Fish, tuna, light, canned in oil, drained solids$	تونة معلبة بالزيت (مصفاة)	تونة زيت|تونة	fish
+^Fish, tuna, fresh, yellowfin, raw$|^Fish, tuna, yellowfin, fresh, raw$	تونة طازجة	تونة فريش	fish
+^Fish, cod, Atlantic, raw$	قد/ فيليه سمك أبيض	سمك فيليه|فيليه|كود	fish
+^Fish, cod, Atlantic, cooked, dry heat$	فيليه سمك مشوي	فيليه مشوي	fish
+^Fish, catfish, farm raised, raw$	قرموط	قرموط|سمك قراميط	fish
+^Fish, whiting, mixed species, raw$	بكلاه/ وايتنج	وايتنج|بياض	fish
+^Fish, sole, raw|^Fish, flatfish \(flounder and sole species\), raw$	موسى	سمك موسى|سول	fish
+^Fish, anchovy, european, canned in oil, drained solids$	أنشوجة	انشوجة|انشوفة	fish
+^Fish, roe, mixed species, raw$	بطارخ (بيض سمك)	بطارخ|بطارخ بوري	fish
+^Crustaceans, shrimp, farm raised, raw$	جمبري	جمبري|روبيان	fish
+^Crustaceans, shrimp, cooked$	جمبري مطبوخ	جمبري مسلوق|جمبري مشوي	fish
+^Crustaceans, crab, blue, raw$	كابوريا	كابوريا|سلطعون	fish
+^Crustaceans, spiny lobster, mixed species, raw$	استاكوزا	لوبستر|استاكوزا	fish
+^Mollusks, squid, mixed species, raw$	كاليماري	كاليماري|سبيط	fish
+^Mollusks, cuttlefish, mixed species, raw$	سبيط	حبار	fish
+^Mollusks, octopus, common, raw$	أخطبوط	اخطبوط	fish
+^Mollusks, mussel, blue, raw$	بلح البحر	بلح بحر|مسلز	fish
+^Mollusks, clam, mixed species, raw$	جندوفلي	جندوفلي|امواس	fish
+# ---------- Fats & oils ----------
+^Oil, olive, salad or cooking$	زيت زيتون	زيت الزيتون	fats
+^Oil, sunflower, linoleic \(less than 60%\)$|^Oil, sunflower, linoleic, \(approx. 65%\)$	زيت عباد الشمس	زيت عباد|زيت خليط|زيت	fats
+^Oil, corn, peanut, and olive$|^Oil, corn, industrial and retail, all purpose salad or cooking$	زيت ذرة	زيت درة	fats
+^Oil, soybean, salad or cooking$	زيت صويا	زيت صويا	fats
+^Oil, canola$	زيت كانولا	كانولا	fats
+^Oil, cottonseed, salad or cooking$	زيت بذرة القطن	زيت تمويني|زيت قطن	fats
+^Oil, coconut$	زيت جوز الهند	زيت كوكونت	fats
+^Oil, sesame, salad or cooking$	زيت سمسم	زيت سيرج|سيرج	fats
+^Margarine, regular, 80% fat, composite, stick, without salt$|^Margarine, regular, 80% fat, composite, stick, with salt$	زبدة نباتية (مارجرين)	مارجرين|سمنة نباتي|زبدة صناعي	fats
+^Shortening, household, soybean \(partially hydrogenated\)-cottonseed \(partially hydrogenated\)$|^Shortening, vegetable, household, composite$	سمن نباتي	سمنة نباتي|سمنة صناعي	fats
+^Mayonnaise, regular$|^Salad dressing, mayonnaise, regular$	مايونيز	مايونيز	fats
+^Salad dressing, mayonnaise, light$|^Salad dressing, mayonnaise type, light$	مايونيز لايت	مايونيز لايت	fats
+^Salad dressing, italian dressing, commercial, regular$	صوص سلطة إيطالي	دريسنج ايطالي	fats
+^Salad dressing, ranch dressing, regular$	صوص رانش	رانش	fats
+^Salad dressing, caesar dressing, regular$	صوص سيزر	سيزر	fats
+^Lamb, cubed for stew or kabob \(leg and shoulder\), separable lean only, trimmed to 1/4" fat, raw$	لحم ضأن مكعبات (كباب/ طاجن)	كباب ضاني|لحمة ضاني مكعبات	meat

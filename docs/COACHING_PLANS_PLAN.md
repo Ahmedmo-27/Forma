@@ -249,6 +249,25 @@ Owner decisions, 2026-12-09:
        - Bulk-import USDA Foundation and SR Legacy (about 8k generic foods, a free download) as local reference foods.
          Search is then instant, works within the rate limit, and the foods can get Arabic names once, centrally.
        - The live API is used only for whatever isn't local.
+     - **Arabic and Egyptian coverage** (owner requirement, 2026-12-09). The local database must cover popular
+       Egyptian and Arabic foods with Arabic names. Three layers:
+       1. **Arabic names for common USDA generic foods** (about 2,000): drafted by machine translation, then
+          reviewed by a person. Stored with `name.ar` and `aliases.ar[]`, where the aliases are Egyptian colloquial
+          names (عيش بلدي, طعمية/فلافل, جبنة قريش…).
+       2. **Egyptian dishes and staples** (about 300–500 to start): koshari, ful medames, ta'meya, molokhia, mahshi,
+          fatta, feteer, baladi bread, roz bel shaareya, hawawshi, besara, and others. Each one needs a source:
+          - Preferred: Egypt's National Nutrition Institute food composition tables, if a license or permission is
+            available.
+          - Otherwise a **recipe-computed** food: a standard recipe built from USDA ingredients, with per-100 g values
+            computed from it. The recipe is kept on the food (`recipe[]`) so the numbers can be traced back.
+       3. **Local packaged products** (Juhayna, Domty, Edita…): Open Food Facts, which is ODbL-licensed and needs
+          attribution, plus custom foods that coaches add.
+       - `Food.sourceRef.source` tells these apart: `usda` | `nni` | `recipe` | `off` | `custom` | `edamam`. Each
+         source has its own trust badge.
+       - **Arabic search normalisation:** treat alef forms (أ/إ/آ → ا) as the same letter, ة as ه and ى as ي, strip
+         diacritics, and match aliases.
+       - The seed data lives in the repo as reviewed JSON (`Backend/src/data/foods/*.json`). An idempotent seed
+         script loads it.
      - **Edamam later:**
        - Added as a second provider in the same adapter.
        - Results are matched against foods we already hold (by name and macros) to avoid duplicates.
