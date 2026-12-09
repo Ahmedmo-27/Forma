@@ -5,7 +5,7 @@ const CHANNEL_TYPES = ["whatsapp"];
 const CHANNEL_STATUSES = ["connected", "disconnected"];
 
 /**
- * One connected messaging account in a gym's shared inbox.
+ * One connected messaging account in a user's inbox.
  *
  * - whatsapp: `externalId` is the linked phone. `userId` is the staff member
  *   whose Baileys session carries the traffic (see WhatsAppSession).
@@ -24,7 +24,8 @@ const inboxChannelSchema = new mongoose.Schema(
 );
 
 inboxChannelSchema.plugin(tenantPlugin);
-inboxChannelSchema.index({ tenantId: 1, type: 1, externalId: 1 }, { unique: true });
+inboxChannelSchema.index({ tenantId: 1, type: 1, userId: 1, externalId: 1 }, { unique: true });
+inboxChannelSchema.index({ tenantId: 1, userId: 1, type: 1, status: 1 });
 inboxChannelSchema.index({ type: 1, externalId: 1 });
 
 try {

@@ -1,5 +1,5 @@
 const mongoose = require("mongoose");
-const { AppError, ValidationError } = require("../utils/errors");
+const { AppError, ValidationError, NotFoundError } = require("../utils/errors");
 const { parsePagination, buildPagination } = require("../utils/pagination");
 const { writeAudit } = require("../utils/audit");
 const { invalidateTenantCache } = require("../utils/cacheInvalidator");
@@ -88,6 +88,7 @@ async function auditWhatsAppSend(req, conversation, kind) {
 
 const listConversations = async (req, res, next) => {
     try {
+        tenantIdOf(req);
         const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 30, maxLimit: 100 });
         const { total, items } = await inboxService.listConversations({
             filters: readFilters(req.query),
@@ -103,6 +104,7 @@ const listConversations = async (req, res, next) => {
 
 const getMessages = async (req, res, next) => {
     try {
+        tenantIdOf(req);
         const requested = parseInt(req.query.limit, 10);
         // Matches the inbox UI "Load earlier" window expansion (50 at a time).
         const limit = Math.min(500, Math.max(1, Number.isFinite(requested) ? requested : 50));
@@ -110,6 +112,7 @@ const getMessages = async (req, res, next) => {
             conversationId: req.params.id,
             before: typeof req.query.before === "string" ? req.query.before : undefined,
             limit,
+            userId: req.user.id,
         });
         res.status(200).json(result);
     } catch (error) {
@@ -120,13 +123,18 @@ const getMessages = async (req, res, next) => {
 const sendReply = async (req, res, next) => {
     try {
         const tenantId = tenantIdOf(req);
-        const conversation = await inboxService.getConversationOrThrow(req.params.id);
+        const conversation = await inboxService.getConversationOrThrow(req.params.id, { userId: req.user.id });
         const isWhatsApp = conversation.channelType === "whatsapp";
         // WhatsApp replies count toward the gym's monthly message allowance.
         if (isWhatsApp) await assertMonthlyAllowance(req);
 
         const { text } = req.body;
-        const result = await channelDispatcher.sendReply({ conversation, text, tenantId });
+        const result = await channelDispatcher.sendReply({
+            conversation,
+            text,
+            tenantId,
+            expectedUserId: req.user.id,
+        });
         const message = await inboxService.recordOutbound({
             conversation,
             text,
@@ -161,7 +169,7 @@ const sendImageReply = async (req, res, next) => {
         }
 
         const tenantId = tenantIdOf(req);
-        const conversation = await inboxService.getConversationOrThrow(req.params.id);
+        const conversation = await inboxService.getConversationOrThrow(req.params.id, { userId: req.user.id });
         if (conversation.channelType !== "whatsapp") {
             throw new ValidationError("Image replies are only supported on WhatsApp conversations.");
         }
@@ -177,6 +185,7 @@ const sendImageReply = async (req, res, next) => {
             caption: caption || undefined,
             mimetype: mime,
             tenantId,
+            expectedUserId: req.user.id,
         });
 
         const message = await inboxService.recordOutbound({
@@ -219,7 +228,7 @@ const sendDocumentReply = async (req, res, next) => {
         }
 
         const tenantId = tenantIdOf(req);
-        const conversation = await inboxService.getConversationOrThrow(req.params.id);
+        const conversation = await inboxService.getConversationOrThrow(req.params.id, { userId: req.user.id });
         if (conversation.channelType !== "whatsapp") {
             throw new ValidationError("Document replies are only supported on WhatsApp conversations.");
         }
@@ -237,6 +246,7 @@ const sendDocumentReply = async (req, res, next) => {
             fileName,
             caption: caption || undefined,
             tenantId,
+            expectedUserId: req.user.id,
         });
 
         const message = await inboxService.recordOutbound({
@@ -280,7 +290,7 @@ const sendAudioReply = async (req, res, next) => {
         }
 
         const tenantId = tenantIdOf(req);
-        const conversation = await inboxService.getConversationOrThrow(req.params.id);
+        const conversation = await inboxService.getConversationOrThrow(req.params.id, { userId: req.user.id });
         if (conversation.channelType !== "whatsapp") {
             throw new ValidationError("Voice replies are only supported on WhatsApp conversations.");
         }
@@ -297,6 +307,7 @@ const sendAudioReply = async (req, res, next) => {
             mimetype: sendMime,
             ptt,
             tenantId,
+            expectedUserId: req.user.id,
         });
 
         const message = await inboxService.recordOutbound({
@@ -335,6 +346,23 @@ const getMedia = async (req, res, next) => {
             throw new ValidationError("Invalid media request.");
         }
 
+        const message = await InboxMessage.findOne({
+            _id: messageId,
+            conversationId,
+            tenantId,
+        }).select("attachments channelId conversationId").lean();
+        if (!message || String(message.conversationId) !== String(conversationId)) {
+            throw new NotFoundError("Message not found");
+        }
+
+        const channel = await InboxChannel.findOne({
+            _id: message.channelId,
+            userId: req.user.id,
+        }).select("userId status").lean();
+        if (!channel?.userId || String(channel.userId) !== String(req.user.id)) {
+            throw new NotFoundError("Channel not found");
+        }
+
         const fresh = req.query?.fresh === "1" || req.query?.fresh === "true"
             || req.headers["x-inbox-media-fresh"] === "1";
         if (fresh) clearCachedMedia(messageId, index);
@@ -349,22 +377,12 @@ const getMedia = async (req, res, next) => {
             return res.send(cached.buffer);
         }
 
-        const message = await InboxMessage.findOne({
-            _id: messageId,
-            conversationId,
-            tenantId,
-        }).select("attachments channelId").lean();
         const att = message?.attachments?.[index];
         if (!att?.waMedia) {
             return res.status(404).json({
                 message: "Media keys were not stored for this message. Send/receive a new voice note after reconnecting WhatsApp.",
                 code: "INBOX_MEDIA_MISSING",
             });
-        }
-
-        const channel = await InboxChannel.findById(message.channelId).select("userId status").lean();
-        if (!channel?.userId) {
-            throw new AppError("INBOX_CHANNEL_NOT_CONNECTED");
         }
 
         const { downloadInboxMedia, WhatsAppSessionError } = require("../services/whatsapp/sessionManager");
@@ -452,8 +470,12 @@ const getMedia = async (req, res, next) => {
 const patchConversation = async (req, res, next) => {
     try {
         const tenantId = tenantIdOf(req);
-        const before = await inboxService.getConversationOrThrow(req.params.id);
-        const conversation = await inboxService.updateConversation({ id: req.params.id, patch: req.body });
+        const before = await inboxService.getConversationOrThrow(req.params.id, { userId: req.user.id });
+        const conversation = await inboxService.updateConversation({
+            id: req.params.id,
+            patch: req.body,
+            userId: req.user.id,
+        });
 
         // Sync WhatsApp blue ticks when staff opens / marks the thread read.
         if (req.body?.markRead && before.channelType === "whatsapp") {
@@ -467,6 +489,7 @@ const patchConversation = async (req, res, next) => {
                         conversation: before,
                         tenantId,
                         keys,
+                        expectedUserId: req.user.id,
                     });
                     // Locally mark those inbound rows as read for consistency.
                     await InboxMessage.updateMany(
@@ -545,7 +568,10 @@ const streamEvents = async (req, res, next) => {
 
 const listChannels = async (req, res, next) => {
     try {
-        const channels = await channelService.listChannels();
+        const channels = await channelService.listChannels({
+            tenantId: tenantIdOf(req),
+            userId: req.user.id,
+        });
         res.status(200).json({ channels });
     } catch (error) {
         next(error);
@@ -558,6 +584,7 @@ const disconnectChannel = async (req, res, next) => {
         const channel = await channelService.disconnectChannel({
             channelId: req.params.id,
             tenantId: tenantIdOf(req),
+            userId: req.user.id,
         });
         res.status(200).json({ channel });
     } catch (error) {
@@ -572,6 +599,7 @@ const resyncChats = async (req, res, next) => {
     try {
         const result = await channelService.resyncConnectedChannels({
             tenantId: tenantIdOf(req),
+            userId: req.user.id,
         });
         res.status(200).json(result);
     } catch (error) {
@@ -585,12 +613,18 @@ const resyncChats = async (req, res, next) => {
 const syncConversationHistory = async (req, res, next) => {
     try {
         const tenantId = tenantIdOf(req);
-        const conversation = await inboxService.getConversationOrThrow(req.params.id);
+        const conversation = await inboxService.getConversationOrThrow(req.params.id, { userId: req.user.id });
         if (conversation.channelType !== "whatsapp") {
             throw new ValidationError("History sync is only supported for WhatsApp conversations.");
         }
-        const channel = await InboxChannel.findById(conversation.channelId).select("userId status").lean();
-        if (!channel?.userId || channel.status !== "connected") {
+        const channel = await InboxChannel.findOne({
+            _id: conversation.channelId,
+            userId: req.user.id,
+        }).select("userId status").lean();
+        if (!channel?.userId || String(channel.userId) !== String(req.user.id)) {
+            throw new NotFoundError("Channel not found");
+        }
+        if (channel.status !== "connected") {
             throw new AppError("INBOX_CHANNEL_NOT_CONNECTED");
         }
         const { syncConversationHistory: syncHistory, WhatsAppSessionError } = require("../services/whatsapp/sessionManager");
@@ -598,7 +632,7 @@ const syncConversationHistory = async (req, res, next) => {
         try {
             result = await syncHistory({
                 tenantId: String(tenantId),
-                userId: String(channel.userId),
+                userId: String(req.user.id),
                 conversationId: String(conversation._id),
             });
         } catch (error) {

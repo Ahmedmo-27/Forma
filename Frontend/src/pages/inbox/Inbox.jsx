@@ -26,18 +26,20 @@ import {
   searchMembersQuick,
 } from '../../api/endpoints';
 import { fetchInboxMessageMediaBlobUrl } from '../../api/axios';
+import {
+  getLocalAttachmentPreview,
+  localAttachmentPreviewKey,
+  setLocalAttachmentPreview,
+} from '../../lib/inboxMediaPreviewCache';
 
-/** Survives poll/refetch so outbound media bubbles keep a preview without R2. */
-const localAttachmentPreviews = new Map();
-
-function rememberLocalPreview(messageId, index, blobUrl) {
+function rememberLocalPreview(userId, messageId, index, blobUrl) {
   if (!messageId || !blobUrl) return;
-  localAttachmentPreviews.set(`${messageId}:${index}`, blobUrl);
+  setLocalAttachmentPreview(localAttachmentPreviewKey(userId, `${messageId}:${index}`), blobUrl);
 }
 
-function localPreviewOf(messageId, index) {
+function localPreviewOf(userId, messageId, index) {
   if (!messageId) return null;
-  return localAttachmentPreviews.get(`${messageId}:${index}`) || null;
+  return getLocalAttachmentPreview(localAttachmentPreviewKey(userId, `${messageId}:${index}`));
 }
 
 function attachmentHasRemoteMedia(att) {
@@ -45,18 +47,18 @@ function attachmentHasRemoteMedia(att) {
 }
 
 /** Visual/playable media only — never treat plain-text bubbles as media errors. */
-function attachmentPlayable(att, messageId, index) {
+function attachmentPlayable(att, messageId, index, userId) {
   const kind = att?.type || '';
   const mediaKind = kind === 'voice' || kind === 'audio' || kind === 'image'
     || kind === 'sticker' || kind === 'video' || kind === 'document';
   if (!mediaKind) return false;
   // Voice/audio need real media keys (or a local preview). Thumbnails alone are not playable audio.
   if (kind === 'voice' || kind === 'audio') {
-    return Boolean(att?.localUrl || localPreviewOf(messageId, index) || attachmentHasRemoteMedia(att));
+    return Boolean(att?.localUrl || localPreviewOf(userId, messageId, index) || attachmentHasRemoteMedia(att));
   }
   return Boolean(
     att?.localUrl
-    || localPreviewOf(messageId, index)
+    || localPreviewOf(userId, messageId, index)
     || attachmentHasRemoteMedia(att)
     || att?.thumbnail
   );
@@ -197,8 +199,8 @@ function ConversationRow({ conversation, active, onSelect }) {
   );
 }
 
-function useInboxMediaSrc(message, att, index, conversationId) {
-  const remembered = localPreviewOf(message?._id, index);
+function useInboxMediaSrc(message, att, index, conversationId, userId) {
+  const remembered = localPreviewOf(userId, message?._id, index);
   const [src, setSrc] = useState(att?.localUrl || remembered || null);
   const [failed, setFailed] = useState(false);
   const [errorText, setErrorText] = useState('');
@@ -206,7 +208,7 @@ function useInboxMediaSrc(message, att, index, conversationId) {
   const [generation, setGeneration] = useState(0);
   const threadId = conversationId || message?.conversationId;
   useEffect(() => {
-    const local = att?.localUrl || localPreviewOf(message?._id, index);
+    const local = att?.localUrl || localPreviewOf(userId, message?._id, index);
     if (local) {
       setSrc(local);
       setFailed(false);
@@ -289,11 +291,11 @@ function useInboxMediaSrc(message, att, index, conversationId) {
       controller.abort();
       if (retryTimer) clearTimeout(retryTimer);
       // Keep remembered outbound previews; only revoke proxied fetches.
-      if (blobUrl && blobUrl !== localPreviewOf(message?._id, index)) {
+      if (blobUrl && blobUrl !== localPreviewOf(userId, message?._id, index)) {
         URL.revokeObjectURL(blobUrl);
       }
     };
-  }, [att?.localUrl, att?.media, att?.url, att?.mimeType, att?.type, message?._id, threadId, index, generation]);
+  }, [att?.localUrl, att?.media, att?.url, att?.mimeType, att?.type, message?._id, threadId, index, generation, userId]);
   return {
     src,
     failed,
@@ -310,10 +312,10 @@ function useInboxMediaSrc(message, att, index, conversationId) {
   };
 }
 
-function AttachmentBlock({ message, att, index, outbound, conversationId }) {
+function AttachmentBlock({ message, att, index, outbound, conversationId, userId }) {
   const { t } = useI18n();
   const { src, failed, errorText, sessionHint, generation, retry } = useInboxMediaSrc(
-    message, att, index, conversationId
+    message, att, index, conversationId, userId
   );
   const [decodeFailed, setDecodeFailed] = useState(false);
   const [decodeError, setDecodeError] = useState('');
@@ -323,7 +325,7 @@ function AttachmentBlock({ message, att, index, outbound, conversationId }) {
   const isVideo = kind === 'video';
   const isDocument = kind === 'document';
   const linkColor = outbound ? 'inherit' : 'var(--navy)';
-  const playable = attachmentPlayable(att, message?._id, index);
+  const playable = attachmentPlayable(att, message?._id, index, userId);
   const mediaLike = isAudio || isImage || isVideo || isDocument;
   const failReason = errorText || decodeError;
 
@@ -437,7 +439,7 @@ function AttachmentBlock({ message, att, index, outbound, conversationId }) {
   );
 }
 
-function MessageBubble({ message, conversationId }) {
+function MessageBubble({ message, conversationId, userId }) {
   const { t } = useI18n();
   const { fmtDateTime } = useFormat();
   const out = message.direction === 'outbound';
@@ -462,6 +464,7 @@ function MessageBubble({ message, conversationId }) {
               index={i}
               outbound={out}
               conversationId={conversationId || message.conversationId}
+              userId={userId}
             />
           </div>
         ))}
@@ -621,8 +624,9 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
   }, [pendingFile, pendingKind]);
 
   const messagesQuery = useQuery({
-    queryKey: ['inbox', 'messages', id, limit],
+    queryKey: ['inbox', currentUserId, 'messages', id, limit],
     queryFn: async () => (await getInboxMessages(id, { limit })).data,
+    enabled: Boolean(currentUserId && id),
     refetchInterval: THREAD_POLL_MS,
     staleTime: 0,
     // Keep the open thread visible while "Load earlier" bumps the limit/query key.
@@ -634,7 +638,7 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
   // Pull one older WhatsApp history page after the thread paints so we do not
   // race media proxy + list/message polls on open (that was toast-spamming timeouts).
   useEffect(() => {
-    if (conversation.channelType !== 'whatsapp') return undefined;
+    if (conversation.channelType !== 'whatsapp' || !currentUserId) return undefined;
     let cancelled = false;
     const start = setTimeout(async () => {
       try {
@@ -645,8 +649,8 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
       if (cancelled) return;
       await new Promise((resolve) => setTimeout(resolve, 3500));
       if (cancelled) return;
-      queryClient.invalidateQueries({ queryKey: ['inbox', 'messages', id] });
-      queryClient.invalidateQueries({ queryKey: ['inbox', 'conversations'] });
+      queryClient.invalidateQueries({ queryKey: ['inbox', currentUserId, 'messages', id] });
+      queryClient.invalidateQueries({ queryKey: ['inbox', currentUserId, 'conversations'] });
     }, 1500);
     return () => {
       cancelled = true;
@@ -654,7 +658,7 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
     };
   // Only when the open conversation changes — not on every poll.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, conversation.channelType]);
+  }, [id, conversation.channelType, currentUserId]);
 
   const updateStickToBottom = () => {
     const el = scrollerRef.current;
@@ -676,10 +680,10 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
 
   const refreshAll = async () => {
     // Drop in-flight polls so a stale response cannot wipe a just-sent message.
-    await queryClient.cancelQueries({ queryKey: ['inbox', 'conversations'] });
-    await queryClient.cancelQueries({ queryKey: ['inbox', 'messages', id] });
-    queryClient.invalidateQueries({ queryKey: ['inbox', 'conversations'] });
-    queryClient.invalidateQueries({ queryKey: ['inbox', 'messages', id] });
+    await queryClient.cancelQueries({ queryKey: ['inbox', currentUserId, 'conversations'] });
+    await queryClient.cancelQueries({ queryKey: ['inbox', currentUserId, 'messages', id] });
+    queryClient.invalidateQueries({ queryKey: ['inbox', currentUserId, 'conversations'] });
+    queryClient.invalidateQueries({ queryKey: ['inbox', currentUserId, 'messages', id] });
   };
 
   const patch = useMutation({
@@ -692,11 +696,11 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
     setPendingKind(null);
     if (imageInputRef.current) imageInputRef.current.value = '';
     if (docInputRef.current) docInputRef.current.value = '';
-    await queryClient.cancelQueries({ queryKey: ['inbox', 'messages', id] });
-    await queryClient.cancelQueries({ queryKey: ['inbox', 'conversations'] });
+    await queryClient.cancelQueries({ queryKey: ['inbox', currentUserId, 'messages', id] });
+    await queryClient.cancelQueries({ queryKey: ['inbox', currentUserId, 'conversations'] });
     if (message?._id) {
       // Show the reply immediately; polling/invalidate then reconciles with the server page.
-      queryClient.setQueryData(['inbox', 'messages', id, limit], (old) => {
+      queryClient.setQueryData(['inbox', currentUserId, 'messages', id, limit], (old) => {
         if (!old?.messages) {
           return { messages: [message], hasMore: false };
         }
@@ -706,7 +710,7 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
       const snippet = message.text
         || (message.attachments?.[0] ? `[${message.attachments[0].type || 'attachment'}]` : '');
       // Keep the conversation list snippet/order in sync before the next poll.
-      queryClient.setQueriesData({ queryKey: ['inbox', 'conversations'] }, (old) => {
+      queryClient.setQueriesData({ queryKey: ['inbox', currentUserId, 'conversations'] }, (old) => {
         if (!old?.conversations) return old;
         const next = old.conversations.map((row) => (
           String(row._id) === String(id)
@@ -756,7 +760,7 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
       const message = res?.data?.message;
       if (message && pendingFile) {
         const localUrl = URL.createObjectURL(pendingFile);
-        rememberLocalPreview(message._id, 0, localUrl);
+        rememberLocalPreview(currentUserId, message._id, 0, localUrl);
         const attachments = (message.attachments?.length
           ? message.attachments
           : [{ type: 'image' }]
@@ -780,7 +784,7 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
       const message = res?.data?.message;
       if (message && pendingFile) {
         const localUrl = URL.createObjectURL(pendingFile);
-        rememberLocalPreview(message._id, 0, localUrl);
+        rememberLocalPreview(currentUserId, message._id, 0, localUrl);
         const attachments = (message.attachments?.length
           ? message.attachments
           : [{ type: 'document', name: pendingFile.name }]
@@ -804,7 +808,7 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
       const message = res?.data?.message;
       if (message && pendingFile) {
         const localUrl = URL.createObjectURL(pendingFile);
-        rememberLocalPreview(message._id, 0, localUrl);
+        rememberLocalPreview(currentUserId, message._id, 0, localUrl);
         const attachments = (message.attachments?.length
           ? message.attachments
           : [{ type: 'voice' }]
@@ -1000,7 +1004,7 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
               </div>
             )}
             {messages.map((m) => (
-              <MessageBubble key={m._id} message={m} conversationId={id} />
+              <MessageBubble key={m._id} message={m} conversationId={id} userId={currentUserId} />
             ))}
           </>
         )}
@@ -1231,6 +1235,7 @@ export default function Inbox() {
   const { t } = useI18n();
   usePageTitle(t('Inbox'));
   const { user } = useAuth();
+  const userId = user?._id || user?.id || null;
   const canReply = hasAccess(user, 'inbox_reply');
   const [status, setStatus] = useState('open');
   const [channelType, setChannelType] = useState('');
@@ -1240,7 +1245,12 @@ export default function Inbox() {
   const [selectedId, setSelectedId] = useState(null);
   const [startOpen, setStartOpen] = useState(false);
 
-  useInboxEvents({ enabled: true });
+  useEffect(() => {
+    setSelectedId(null);
+    setStartOpen(false);
+  }, [userId]);
+
+  useInboxEvents({ enabled: Boolean(userId), userId });
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
@@ -1257,8 +1267,9 @@ export default function Inbox() {
 
   const queryClient = useQueryClient();
   const listQuery = useQuery({
-    queryKey: ['inbox', 'conversations', params],
+    queryKey: ['inbox', userId, 'conversations', params],
     queryFn: async () => (await getInboxConversations(params)).data,
+    enabled: Boolean(userId),
     refetchInterval: LIST_POLL_MS,
     staleTime: 0,
   });
@@ -1285,9 +1296,9 @@ export default function Inbox() {
           : t('Re-sync running — reconnecting WhatsApp for recent chat history…')
       );
       // Give Baileys a moment to deliver history chunks, then refresh the list twice.
-      await queryClient.invalidateQueries({ queryKey: ['inbox'] });
-      setTimeout(() => queryClient.invalidateQueries({ queryKey: ['inbox'] }), 4000);
-      setTimeout(() => queryClient.invalidateQueries({ queryKey: ['inbox'] }), 12000);
+      await queryClient.invalidateQueries({ queryKey: ['inbox', userId] });
+      setTimeout(() => queryClient.invalidateQueries({ queryKey: ['inbox', userId] }), 4000);
+      setTimeout(() => queryClient.invalidateQueries({ queryKey: ['inbox', userId] }), 12000);
     },
     onError: (err) => {
       const code = err?.normalized?.code;
@@ -1360,10 +1371,10 @@ export default function Inbox() {
             <div className={selected ? 'inbox-thread' : 'inbox-thread inbox-hide-mobile'} style={{ minHeight: 0, minWidth: 0 }}>
               {selected ? (
                 <Thread
-                  key={selected._id}
+                  key={`${userId || 'anon'}:${selected._id}`}
                   conversation={selected}
                   canReply={canReply}
-                  currentUserId={user?._id}
+                  currentUserId={userId}
                   onBack={() => setSelectedId(null)}
                 />
               ) : (
@@ -1377,7 +1388,7 @@ export default function Inbox() {
         open={startOpen}
         onClose={() => setStartOpen(false)}
         onStarted={(conversation) => {
-          queryClient.invalidateQueries({ queryKey: ['inbox', 'conversations'] });
+          queryClient.invalidateQueries({ queryKey: ['inbox', userId, 'conversations'] });
           if (conversation?._id) setSelectedId(conversation._id);
         }}
       />

@@ -1,4 +1,5 @@
 const { createSessionManager } = require("./sessionManager");
+const { getCachedMedia, clearCachedMedia } = require("../inbox/mediaProxy");
 
 function harness() {
     const handlers = {};
@@ -330,5 +331,135 @@ describe("WhatsApp session manager", () => {
             "send:First",
             "presence:paused:201001234567@s.whatsapp.net",
         ]);
+    });
+
+    it("scopes on-demand history sync flag strictly to the resyncing socket entry", async () => {
+        let clock = 1_000_000;
+        const socketConfigs = [];
+        const manager = createSessionManager({
+            loadBaileys: async () => ({
+                makeWASocket: (opts) => {
+                    const handlers = {};
+                    const sock = {
+                        user: { id: "201001234567:17@s.whatsapp.net" },
+                        ev: {
+                            on: (event, fn) => {
+                                handlers[event] = fn;
+                                if (event === "connection.update") {
+                                    queueMicrotask(() => fn({ connection: "open" }));
+                                }
+                            },
+                            removeAllListeners: () => {},
+                        },
+                        end: vi.fn(),
+                        logout: vi.fn(async () => {}),
+                    };
+                    socketConfigs.push({ opts, sock, handlers });
+                    return sock;
+                },
+                DisconnectReason: { loggedOut: 401, badSession: 500, forbidden: 403, connectionReplaced: 440, restartRequired: 515 },
+                fetchLatestWaWebVersion: async () => ({ version: [2, 3000, 1056491763] }),
+                makeCacheableSignalKeyStore: (keys) => keys,
+                Browsers: { macOS: (name) => ["Mac OS", name, "14.4.1"] },
+                logger: { level: "silent", child() { return this; }, trace() {}, debug() {}, info() {}, warn() {}, error() {} },
+            }),
+            useAuthState: async () => ({
+                state: { creds: { me: { id: "201001234567:17@s.whatsapp.net" } }, keys: { get: async () => ({}), set: async () => {} } },
+                saveCreds: async () => {},
+            }),
+            persistStatus: async () => {},
+            clearAuth: async () => {},
+            hasCreds: async () => true,
+            now: () => clock,
+            sleep: async () => {},
+            cachedWaVersion: [2, 3000, 1056491763],
+            minGapMs: 0,
+        });
+
+        await manager.start({ tenantId: "t1", userId: "u1" });
+        await manager.start({ tenantId: "t1", userId: "u2" });
+        await manager.start({ tenantId: "t2", userId: "u3" });
+        await new Promise((r) => setTimeout(r, 10));
+
+        const u2ShouldSync = socketConfigs[1].opts.shouldSyncHistoryMessage;
+        const u3ShouldSync = socketConfigs[2].opts.shouldSyncHistoryMessage;
+
+        await manager.resyncHistory({ tenantId: "t1", userId: "u1" });
+        const u1ResyncShouldSync = socketConfigs[3].opts.shouldSyncHistoryMessage;
+
+        // Only u1's resyncing socket allows ON_DEMAND (syncType: 6) during the window.
+        expect(u1ResyncShouldSync({ syncType: 6 })).toBe(true);
+        expect(u1ResyncShouldSync({ syncType: 2 })).toBe(false); // FULL remains blocked
+        expect(u2ShouldSync({ syncType: 6 })).toBe(false); // Same tenant, different user
+        expect(u3ShouldSync({ syncType: 6 })).toBe(false); // Different tenant
+
+        // After the 180s window expires, u1's socket also closes ON_DEMAND.
+        clock += 180_001;
+        expect(u1ResyncShouldSync({ syncType: 6 })).toBe(false);
+    });
+
+    it("prefetches live inbound media into mediaProxy using (String(messageId), index)", async () => {
+        const msgId = { toString: () => "507f1f77bcf86cd799439011" };
+        clearCachedMedia(String(msgId), 0);
+        const jpegBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+        const handlers = {};
+        const sock = {
+            user: { id: "201001234567:17@s.whatsapp.net" },
+            ev: {
+                on: (event, fn) => {
+                    handlers[event] = fn;
+                },
+            },
+        };
+        const manager = createSessionManager({
+            loadBaileys: async () => ({
+                makeWASocket: () => sock,
+                DisconnectReason: { restartRequired: 515 },
+                fetchLatestWaWebVersion: async () => ({ version: [2, 3000, 1056491763] }),
+                makeCacheableSignalKeyStore: (keys) => keys,
+                Browsers: { macOS: (name) => ["Mac OS", name, "14.4.1"] },
+                downloadMediaMessage: vi.fn(async () => jpegBytes),
+                BufferJSON: {
+                    replacer: (_k, v) => (Buffer.isBuffer(v) ? { type: "Buffer", data: v.toString("base64") } : v),
+                    reviver: (_k, v) => (v?.type === "Buffer" ? Buffer.from(v.data, "base64") : v),
+                },
+                logger: { level: "silent", child() { return this; }, trace() {}, debug() {}, info() {}, warn() {}, error() {} },
+            }),
+            useAuthState: async () => ({
+                state: { creds: { me: { id: "201001234567:17@s.whatsapp.net" } }, keys: { get: async () => ({}), set: async () => {} } },
+                saveCreds: async () => {},
+            }),
+            persistStatus: async () => {},
+            clearAuth: async () => {},
+            hasCreds: async () => true,
+            sleep: async () => {},
+            cachedWaVersion: [2, 3000, 1056491763],
+            minGapMs: 0,
+            onInbound: async () => ({ message: { _id: msgId } }),
+        });
+
+        await manager.start({ tenantId: "t1", userId: "u1" });
+        await handlers["connection.update"]({ connection: "open" });
+
+        await handlers["messages.upsert"]({
+            type: "notify",
+            messages: [{
+                key: { remoteJid: "201009998877@s.whatsapp.net", id: "WA1", fromMe: false },
+                message: {
+                    imageMessage: {
+                        url: "https://mmg.whatsapp.net/d/f/test.enc",
+                        directPath: "/d/f/test.enc",
+                        mediaKey: Buffer.from("secret-media-key-1234567890123456"),
+                        mimetype: "image/jpeg",
+                    },
+                },
+            }],
+        });
+
+        await vi.waitFor(() => {
+            const cached = getCachedMedia("507f1f77bcf86cd799439011", 0);
+            expect(cached?.buffer).toEqual(jpegBytes);
+        });
+        clearCachedMedia(String(msgId), 0);
     });
 });

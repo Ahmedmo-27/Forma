@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 const require = createRequire(import.meta.url);
 const InboxConversation = require("../../models/InboxConversation");
 const InboxMessage = require("../../models/InboxMessage");
+const InboxChannel = require("../../models/InboxChannel");
 const inboxService = require("../../services/inbox/inboxService");
 const inboxControllerSource = require("node:fs").readFileSync(
     new URL("../../controllers/inboxController.js", import.meta.url),
@@ -81,9 +82,17 @@ describe("getMessages", () => {
     });
 });
 
-describe("listConversations search", () => {
-    it("matches contact name, snippet, and phone", async () => {
-        vi.spyOn(InboxConversation, "updateMany").mockResolvedValue({});
+describe("listConversations search & per-user isolation", () => {
+    function mockOwnedChannels(ids) {
+        const lean = vi.fn().mockResolvedValue(ids.map((_id) => ({ _id })));
+        const select = vi.fn().mockReturnValue({ lean });
+        return vi.spyOn(InboxChannel, "find").mockReturnValue({ select });
+    }
+
+    it("matches contact name, snippet, and phone within owned channels", async () => {
+        const ownedChannelId = new mongoose.Types.ObjectId();
+        mockOwnedChannels([ownedChannelId]);
+        const updateMany = vi.spyOn(InboxConversation, "updateMany").mockResolvedValue({});
         const lean = vi.fn().mockResolvedValue([]);
         const populateMember = vi.fn().mockReturnValue({ lean });
         const populateAssignee = vi.fn().mockReturnValue({ populate: populateMember });
@@ -100,13 +109,93 @@ describe("listConversations search", () => {
             limit: 30,
         });
 
+        expect(updateMany).toHaveBeenCalledWith(
+            expect.objectContaining({ channelId: { $in: [ownedChannelId] } }),
+            expect.any(Object)
+        );
         expect(find).toHaveBeenCalledWith(expect.objectContaining({
+            channelId: { $in: [ownedChannelId] },
             $or: [
                 { contactName: expect.any(Object) },
                 { lastMessageText: expect.any(Object) },
                 { contactExternalId: expect.any(Object) },
             ],
         }));
+    });
+
+    it("returns empty without querying conversations when user has no channels or unowned channelId filter", async () => {
+        const updateMany = vi.spyOn(InboxConversation, "updateMany").mockResolvedValue({});
+        const find = vi.spyOn(InboxConversation, "find");
+
+        const noUser = await inboxService.listConversations({ filters: {}, userId: null });
+        expect(noUser).toEqual({ total: 0, items: [] });
+
+        mockOwnedChannels([]);
+        const noChannels = await inboxService.listConversations({
+            filters: {},
+            userId: new mongoose.Types.ObjectId(),
+        });
+        expect(noChannels).toEqual({ total: 0, items: [] });
+
+        const ownedId = new mongoose.Types.ObjectId();
+        const foreignId = new mongoose.Types.ObjectId();
+        mockOwnedChannels([ownedId]);
+        const foreignFilter = await inboxService.listConversations({
+            filters: { channelId: String(foreignId) },
+            userId: new mongoose.Types.ObjectId(),
+        });
+        expect(foreignFilter).toEqual({ total: 0, items: [] });
+        expect(updateMany).not.toHaveBeenCalled();
+        expect(find).not.toHaveBeenCalled();
+    });
+});
+
+describe("getConversationOrThrow & startConversationByPhone isolation", () => {
+    it("throws 404 when conversation channel is owned by another user or null", async () => {
+        const convId = new mongoose.Types.ObjectId();
+        const channelId = new mongoose.Types.ObjectId();
+        const ownerId = new mongoose.Types.ObjectId();
+        const otherUserId = new mongoose.Types.ObjectId();
+
+        vi.spyOn(InboxConversation, "findById").mockResolvedValue({ _id: convId, channelId });
+        const lean = vi.fn()
+            .mockResolvedValueOnce({ _id: channelId, userId: ownerId })
+            .mockResolvedValueOnce({ _id: channelId, userId: null });
+        vi.spyOn(InboxChannel, "findById").mockReturnValue({ select: () => ({ lean }) });
+
+        await expect(inboxService.getConversationOrThrow(String(convId), { userId: otherUserId }))
+            .rejects.toMatchObject({ status: 404 });
+        await expect(inboxService.getConversationOrThrow(String(convId), { userId: ownerId }))
+            .rejects.toMatchObject({ status: 404 });
+    });
+
+    it("rejects startConversationByPhone for unowned channelId or missing user connected channel", async () => {
+        const userId = new mongoose.Types.ObjectId();
+        const foreignChannelId = new mongoose.Types.ObjectId();
+
+        await expect(inboxService.startConversationByPhone({
+            phone: "+201001234567",
+            userId: null,
+            tenantId: new mongoose.Types.ObjectId(),
+        })).rejects.toMatchObject({ status: 400 });
+
+        vi.spyOn(InboxChannel, "findOne").mockReturnValue({
+            lean: vi.fn().mockResolvedValue(null),
+            sort: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue(null) }),
+        });
+
+        await expect(inboxService.startConversationByPhone({
+            phone: "+201001234567",
+            channelId: String(foreignChannelId),
+            userId,
+            tenantId: new mongoose.Types.ObjectId(),
+        })).rejects.toMatchObject({ status: 404 });
+
+        await expect(inboxService.startConversationByPhone({
+            phone: "+201001234567",
+            userId,
+            tenantId: new mongoose.Types.ObjectId(),
+        })).rejects.toMatchObject({ status: 409, code: "WHATSAPP_NOT_CONNECTED" });
     });
 });
 

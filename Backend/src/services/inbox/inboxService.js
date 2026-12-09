@@ -6,7 +6,7 @@ const Member = require("../../models/Member");
 const User = require("../../models/User");
 const { runWithTenant } = require("../../context/tenantContext");
 const { phoneCandidates } = require("../../utils/identityUniqueness");
-const { NotFoundError, ValidationError } = require("../../utils/errors");
+const { AppError, NotFoundError, ValidationError } = require("../../utils/errors");
 const logger = require("../../utils/logger");
 const { publish: publishInboxEvent } = require("./inboxEvents");
 
@@ -93,12 +93,31 @@ function mergeAttachments(existing = [], incoming = []) {
     return cleanAttachments(merged);
 }
 
-function emitInbox(tenantId, type, payload) {
+function emitInbox(tenantId, type, payload, userId) {
+    if (!tenantId || !userId) return 0;
     try {
-        publishInboxEvent(String(tenantId), type, payload);
+        return publishInboxEvent(String(tenantId), type, payload, { userId: String(userId) });
     } catch (error) {
         logger.warn("inbox", "Could not publish inbox event", { error: error?.message });
+        return 0;
     }
+}
+
+async function getUserOwnedChannelIds(userId) {
+    if (!userId) return [];
+    const rows = await InboxChannel.find({ userId }).select("_id").lean();
+    return rows.map((row) => row._id);
+}
+
+async function assertChannelOwnedByUser(channelId, userId) {
+    if (!userId || !channelId) {
+        throw new NotFoundError("Conversation not found");
+    }
+    const channel = await InboxChannel.findById(channelId).select("userId").lean();
+    if (!channel || !channel.userId || String(channel.userId) !== String(userId)) {
+        throw new NotFoundError("Conversation not found");
+    }
+    return channel;
 }
 
 function escapeRegex(value) {
@@ -332,7 +351,7 @@ async function ingestInTenant(input) {
                             conversationId: String(existing.conversationId || conversation._id),
                             messageId: String(existing._id),
                             reason: "media_merge",
-                        });
+                        }, channel.userId);
                     }
                 }
             }
@@ -382,11 +401,11 @@ async function ingestInTenant(input) {
         messageId: message?._id ? String(message._id) : null,
         direction,
         created: Boolean(upserted.created),
-    });
+    }, channel.userId);
     emitInbox(channel.tenantId, "conversation", {
         conversationId: String(conversation._id),
         reason: upserted.created ? "created" : "updated",
-    });
+    }, channel.userId);
 
     return {
         conversation: refreshed || conversation,
@@ -465,11 +484,11 @@ async function recordOutbound({ conversation, text, userId, externalMessageId, a
         messageId: String(messageId),
         direction: "outbound",
         reason: "sent",
-    });
+    }, userId);
     emitInbox(conversation.tenantId, "conversation", {
         conversationId: String(conversation._id),
         reason: "outbound",
-    });
+    }, userId);
     return publicMessage(row);
 }
 
@@ -482,6 +501,7 @@ async function updateMessageStatusByExternalId({
     channelId,
     externalMessageId,
     status,
+    userId,
 }) {
     if (!externalMessageId || !status || !(status in STATUS_RANK)) return null;
     const nextRank = STATUS_RANK[status];
@@ -511,37 +531,45 @@ async function updateMessageStatusByExternalId({
             messageId: String(updated._id),
             status: updated.status,
             externalMessageId: String(externalMessageId),
-        });
+        }, userId);
         return updated;
     });
 }
 
 /**
  * Start (or reopen) a WhatsApp 1:1 conversation by phone number.
- * Uses a connected WhatsApp channel for the tenant.
+ * Uses a connected WhatsApp channel owned by `userId`.
  */
 async function startConversationByPhone({ phone, channelId, text, userId, tenantId }) {
+    if (!userId) {
+        throw new ValidationError("User context is required.");
+    }
     const { toWhatsAppDigits } = require("../whatsapp/phone");
     const digits = toWhatsAppDigits(phone);
     if (!digits) throw new ValidationError("Enter a valid phone number (include country code when needed).");
 
     let channel;
     if (channelId) {
-        channel = await InboxChannel.findById(channelId).lean();
-        if (!channel || channel.type !== "whatsapp") {
+        if (!mongoose.Types.ObjectId.isValid(channelId)) {
+            throw new NotFoundError("Channel not found");
+        }
+        channel = await InboxChannel.findOne({ _id: channelId, userId }).lean();
+        if (!channel || !channel.userId || String(channel.userId) !== String(userId)) {
+            throw new NotFoundError("Channel not found");
+        }
+        if (channel.type !== "whatsapp") {
             throw new ValidationError("Choose a WhatsApp channel.");
         }
     } else {
-        channel = await InboxChannel.findOne({ type: "whatsapp", status: "connected" })
+        channel = await InboxChannel.findOne({ type: "whatsapp", status: "connected", userId })
             .sort({ updatedAt: -1, createdAt: -1 })
             .lean();
     }
     if (!channel || channel.status !== "connected" || !channel.userId) {
-        throw new ValidationError("Connect WhatsApp before starting a chat.");
+        throw new AppError("WHATSAPP_NOT_CONNECTED", "Connect WhatsApp before starting a chat.");
     }
 
     const { sendText, WhatsAppSessionError } = require("../whatsapp/sessionManager");
-    const { AppError } = require("../../utils/errors");
 
     // Confirm the number is on WhatsApp and get the canonical JID before upserting.
     let sendResult = null;
@@ -617,21 +645,35 @@ async function startConversationByPhone({ phone, channelId, text, userId, tenant
     emitInbox(tenantId, "conversation", {
         conversationId: String(conversation._id),
         reason: "started",
-    });
+    }, userId);
 
     return { conversation: populated, message, created: Boolean(upserted.created) };
 }
 
 async function listConversations({ filters = {}, userId, skip = 0, limit = 30 }) {
+    if (!userId) return { total: 0, items: [] };
+    const ownedChannelIds = await getUserOwnedChannelIds(userId);
+    if (!ownedChannelIds.length) return { total: 0, items: [] };
+
+    const ownedSet = new Set(ownedChannelIds.map((id) => String(id)));
+    if (filters.channelId && !ownedSet.has(String(filters.channelId))) {
+        return { total: 0, items: [] };
+    }
+
     // Snoozes expire lazily so no scheduler is needed.
     await InboxConversation.updateMany(
-        { status: "snoozed", snoozedUntil: { $lte: new Date() } },
+        {
+            channelId: { $in: ownedChannelIds },
+            status: "snoozed",
+            snoozedUntil: { $lte: new Date() },
+        },
         { $set: { status: "open", snoozedUntil: null } }
     );
 
-    const query = {};
+    const query = {
+        channelId: filters.channelId ? filters.channelId : { $in: ownedChannelIds },
+    };
     if (filters.channelType) query.channelType = filters.channelType;
-    if (filters.channelId) query.channelId = filters.channelId;
     if (filters.status) query.status = filters.status;
     if (filters.assignedTo === "me") query.assignedTo = userId;
     else if (filters.assignedTo === "unassigned") query.assignedTo = null;
@@ -660,16 +702,19 @@ async function listConversations({ filters = {}, userId, skip = 0, limit = 30 })
     return { total, items };
 }
 
-async function getConversationOrThrow(id) {
+async function getConversationOrThrow(id, { userId } = {}) {
     if (!mongoose.Types.ObjectId.isValid(id)) throw new NotFoundError("Conversation not found");
     const conversation = await InboxConversation.findById(id);
     if (!conversation) throw new NotFoundError("Conversation not found");
+    if (userId !== undefined) {
+        await assertChannelOwnedByUser(conversation.channelId, userId);
+    }
     return conversation;
 }
 
-async function getMessages({ conversationId, before, limit = 50 }) {
+async function getMessages({ conversationId, before, limit = 50, userId }) {
     const { publicMessage } = require("./mediaProxy");
-    await getConversationOrThrow(conversationId);
+    await getConversationOrThrow(conversationId, userId !== undefined ? { userId } : undefined);
     const query = { conversationId };
     if (before) {
         const date = new Date(before);
@@ -687,8 +732,8 @@ async function getMessages({ conversationId, before, limit = 50 }) {
     return { messages: page.reverse().map(publicMessage), hasMore };
 }
 
-async function updateConversation({ id, patch }) {
-    const conversation = await getConversationOrThrow(id);
+async function updateConversation({ id, patch, userId }) {
+    const conversation = await getConversationOrThrow(id, userId !== undefined ? { userId } : undefined);
     const set = {};
 
     if (patch.assignedTo !== undefined) {
@@ -730,7 +775,7 @@ async function updateConversation({ id, patch }) {
         conversationId: String(conversation._id),
         reason: patch.markRead ? "read" : "patched",
         memberId: updated?.memberId?._id ? String(updated.memberId._id) : (updated?.memberId ? String(updated.memberId) : null),
-    });
+    }, userId);
     return updated;
 }
 
@@ -784,5 +829,7 @@ module.exports = {
     getMessages,
     updateConversation,
     listUnreadInboundKeys,
+    getUserOwnedChannelIds,
+    assertChannelOwnedByUser,
     STATUS_RANK,
 };

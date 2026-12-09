@@ -278,7 +278,7 @@ function createSessionManager(deps = {}) {
                         buffer = prepared.buffer;
                         mimeType = prepared.mimeType;
                     }
-                    setCachedMedia(messageId, index, { buffer, mimeType });
+                    setCachedMedia(String(messageId), index, { buffer, mimeType });
                 })
                 .catch((error) => {
                     logger.warn("whatsapp", "Inbox media prefetch failed", {
@@ -476,17 +476,19 @@ function createSessionManager(deps = {}) {
      * NOT a full WAMessage. Reading nested message.protocolMessage was always
      * undefined — which disabled history processing and marked sync disabled.
      */
-    function shouldSyncHistoryMessage(notification) {
-        const type = notification?.syncType
-            ?? notification?.message?.protocolMessage?.historySyncNotification?.syncType;
-        if (type === HISTORY_SYNC_INITIAL_BOOTSTRAP || type === HISTORY_SYNC_RECENT) return true;
-        // Own-account on-demand only while an inbox Re-sync window is open.
-        // Still refuse FULL (GHSA-qvv5-jq5g-4cgg peer full-history risk).
-        if (type === HISTORY_SYNC_ON_DEMAND) {
-            return [...live.values()].some((entry) => entry.allowOnDemandUntil && now() < entry.allowOnDemandUntil);
-        }
-        if (type === HISTORY_SYNC_FULL) return false;
-        return false;
+    function createShouldSyncHistoryMessage(entry) {
+        return function shouldSyncHistoryMessage(notification) {
+            const type = notification?.syncType
+                ?? notification?.message?.protocolMessage?.historySyncNotification?.syncType;
+            if (type === HISTORY_SYNC_INITIAL_BOOTSTRAP || type === HISTORY_SYNC_RECENT) return true;
+            // Own-account on-demand only while THIS socket's inbox Re-sync window is open.
+            // Still refuse FULL (GHSA-qvv5-jq5g-4cgg peer full-history risk).
+            if (type === HISTORY_SYNC_ON_DEMAND) {
+                return Boolean(entry?.allowOnDemandUntil && now() < entry.allowOnDemandUntil);
+            }
+            if (type === HISTORY_SYNC_FULL) return false;
+            return false;
+        };
     }
 
     async function onChatsUpsert(entry, generation, chats) {
@@ -631,7 +633,7 @@ function createSessionManager(deps = {}) {
             // Do not request multi-year FULL history; only accept RECENT/BOOTSTRAP below.
             syncFullHistory: false,
             // GHSA-qvv5-jq5g-4cgg: never auto-apply ON_DEMAND/FULL peer history payloads.
-            shouldSyncHistoryMessage,
+            shouldSyncHistoryMessage: createShouldSyncHistoryMessage(entry),
             ...(version ? { version } : {}),
         });
         if (entry.generation !== generation || entry.userStopped) {

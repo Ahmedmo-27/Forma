@@ -281,9 +281,9 @@ describe("inbox models", () => {
         expect(InboxChannel.schema.path("pageId")).toBeUndefined();
     });
 
-    it("keeps one channel per gym, type, and linked number", () => {
+    it("keeps one channel per gym, type, user, and linked number", () => {
         const index = InboxChannel.schema.indexes()
             .find(([keys, options]) => options.unique && keys.externalId === 1 && keys.tenantId === 1);
-        expect(index[0]).toEqual({ tenantId: 1, type: 1, externalId: 1 });
+        expect(index[0]).toEqual({ tenantId: 1, type: 1, userId: 1, externalId: 1 });
     });
 });

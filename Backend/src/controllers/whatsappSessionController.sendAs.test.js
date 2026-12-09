@@ -30,6 +30,10 @@ function stubModule(resolvedPath, exports) {
 
 describe("WhatsApp send-as sales rep", () => {
     let sendText;
+    let sendImage;
+    let getSessionStatus;
+    let startSession;
+    let logoutSession;
     let assertMonthlyAllowance;
     let assertDailySessionAllowance;
     let incrementCachedAllowance;
@@ -37,7 +41,11 @@ describe("WhatsApp send-as sales rep", () => {
     let User;
     let WhatsAppSession;
     let WhatsAppTemplate;
+    let getSession;
+    let start;
+    let logout;
     let sendMessage;
+    let sendImageMessage;
     let listSendAsUsers;
     let resolveSendSession;
     let ForbiddenError;
@@ -47,6 +55,10 @@ describe("WhatsApp send-as sales rep", () => {
         vi.resetModules();
 
         sendText = vi.fn().mockResolvedValue({});
+        sendImage = vi.fn().mockResolvedValue({ messageId: "IMG1" });
+        getSessionStatus = vi.fn().mockResolvedValue({ status: "connected", phone: "201001234567", qr: null });
+        startSession = vi.fn().mockResolvedValue({ status: "qr", phone: null, qr: "qr-data" });
+        logoutSession = vi.fn().mockResolvedValue({ status: "disconnected", phone: null, qr: null });
         assertMonthlyAllowance = vi.fn().mockResolvedValue(undefined);
         assertDailySessionAllowance = vi.fn().mockResolvedValue(undefined);
         incrementCachedAllowance = vi.fn();
@@ -74,17 +86,17 @@ describe("WhatsApp send-as sales rep", () => {
                     this.code = code;
                 }
             },
-            getSessionStatus: vi.fn(),
-            startSession: vi.fn(),
-            logoutSession: vi.fn(),
+            getSessionStatus,
+            startSession,
+            logoutSession,
             sendText,
-            sendImage: vi.fn(),
+            sendImage,
         });
 
         stubModule(require.resolve("../utils/whatsappTracking"), {
             assertMonthlyAllowance,
             assertDailySessionAllowance,
-            getDailySessionStatus: vi.fn(),
+            getDailySessionStatus: vi.fn().mockResolvedValue(null),
             incrementCachedAllowance,
         });
 
@@ -99,18 +111,21 @@ describe("WhatsApp send-as sales rep", () => {
             findMemberByIdentifier: vi.fn(),
         });
         stubModule(require.resolve("../utils/fileMagic"), {
-            detectMimeFromBuffer: vi.fn(),
+            detectMimeFromBuffer: vi.fn().mockReturnValue("image/png"),
             IMAGE_ONLY: new Set(["image/png", "image/jpeg", "image/webp"]),
         });
-        stubModule(require.resolve("../utils/accessControl"), {
-            hasAccess: () => true,
-            hasExplicitGrant: () => false,
-        });
+        // Use real accessControl so roleAreaDecision + grants/revokes work faithfully.
+        delete require.cache[require.resolve("../utils/accessControl")];
+        delete require.cache[require.resolve("../middleware/accessMiddleware")];
 
         const controllerPath = require.resolve("./whatsappSessionController");
         delete require.cache[controllerPath];
         ({
+            getSession,
+            start,
+            logout,
             sendMessage,
+            sendImageMessage,
             listSendAsUsers,
             resolveSendSession,
         } = require("./whatsappSessionController"));
@@ -267,5 +282,96 @@ describe("WhatsApp send-as sales rep", () => {
 
         expect(next).toHaveBeenCalled();
         expect(next.mock.calls[0][0]).toBeInstanceOf(ForbiddenError);
+    });
+
+    it("sendMessage blocks Sales Manager when whatsapp area is removed via accessOverrides or Tenant.roleAccess", async () => {
+        const res = mockRes();
+        const next1 = vi.fn();
+        await sendMessage({
+            user: {
+                id: "manager1",
+                tenantId: "tenant1",
+                role: "Sales Manager",
+                accessOverrides: { add: [], remove: ["whatsapp"] },
+            },
+            tenant: { _id: "tenant1" },
+            body: { phone: "201000000000", text: "Hello" },
+        }, res, next1);
+        expect(next1.mock.calls[0][0]).toBeInstanceOf(ForbiddenError);
+        expect(next1.mock.calls[0][0].code).toBe("AUTH_FORBIDDEN");
+        expect(sendText).not.toHaveBeenCalled();
+
+        const next2 = vi.fn();
+        await sendMessage({
+            user: {
+                id: "manager1",
+                tenantId: "tenant1",
+                role: "Sales Manager",
+            },
+            tenant: { _id: "tenant1", roleAccess: { "Sales Manager": ["sales", "members"] } },
+            body: { phone: "201000000000", text: "Hello" },
+        }, res, next2);
+        expect(next2.mock.calls[0][0]).toBeInstanceOf(ForbiddenError);
+        expect(next2.mock.calls[0][0].code).toBe("AUTH_FORBIDDEN");
+        expect(sendText).not.toHaveBeenCalled();
+    });
+
+    it("sendImageMessage preserves MemberQrButton for Receptionist/Coach with customized roleAccess, while enforcing explicit whatsapp denial", async () => {
+        for (const role of ["Receptionist", "Coach", "Head Coach", "Accountant", "Sales Manager"]) {
+            const req = {
+                user: { id: `u_${role}`, tenantId: "tenant1", role },
+                tenant: { _id: "tenant1", roleAccess: { Receptionist: ["members", "checkin"], Coach: ["coaching"] } },
+                file: { buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47]) },
+                body: { phone: "201000000000", caption: "QR" },
+            };
+            const res = mockRes();
+            const next = vi.fn();
+            await sendImageMessage(req, res, next);
+            expect(next, role).not.toHaveBeenCalled();
+            expect(res.statusCode, role).toBe(200);
+        }
+
+        // Explicit removal blocks sendImageMessage with AUTH_FORBIDDEN
+        const deniedRes = mockRes();
+        const deniedNext = vi.fn();
+        await sendImageMessage({
+            user: {
+                id: "rec1",
+                tenantId: "tenant1",
+                role: "Receptionist",
+                accessOverrides: { add: [], remove: ["whatsapp"] },
+            },
+            tenant: { _id: "tenant1" },
+            file: { buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47]) },
+            body: { phone: "201000000000", caption: "QR" },
+        }, deniedRes, deniedNext);
+        expect(deniedNext.mock.calls[0][0]).toBeInstanceOf(ForbiddenError);
+        expect(deniedNext.mock.calls[0][0].code).toBe("AUTH_FORBIDDEN");
+    });
+
+    it("session endpoints enforce explicit whatsapp area denial and preserve Receptionist access", async () => {
+        for (const handler of [getSession, start, logout]) {
+            const nextDenied = vi.fn();
+            await handler({
+                user: {
+                    id: "sales1",
+                    tenantId: "tenant1",
+                    role: "Sales",
+                    accessOverrides: { add: [], remove: ["whatsapp"] },
+                },
+                tenant: { _id: "tenant1" },
+            }, mockRes(), nextDenied);
+            expect(nextDenied.mock.calls[0][0]).toBeInstanceOf(ForbiddenError);
+            expect(nextDenied.mock.calls[0][0].code).toBe("AUTH_FORBIDDEN");
+
+            const nextAllowed = vi.fn();
+            const resAllowed = mockRes();
+            await handler({
+                user: { id: "rec1", tenantId: "tenant1", role: "Receptionist" },
+                tenant: { _id: "tenant1", roleAccess: { Receptionist: ["members", "checkin"] } },
+            }, resAllowed, nextAllowed);
+            expect(nextAllowed).not.toHaveBeenCalled();
+            expect(resAllowed.statusCode).toBe(200);
+        }
     });
 });

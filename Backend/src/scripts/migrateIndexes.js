@@ -42,6 +42,7 @@ const LEGACY_INDEXES_TO_DROP = {
     featuretrialrequests: ["status_1"],
     planprices: ["planId_1"],
     announcements: ["isActive_1"],
+    inboxchannels: ["tenantId_1_type_1_externalId_1"],
     securityevents: [
         "threatJourneyId_1",
         "sessionId_1",

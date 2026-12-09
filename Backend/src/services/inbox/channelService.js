@@ -1,20 +1,24 @@
 const InboxChannel = require("../../models/InboxChannel");
 const { runWithTenant } = require("../../context/tenantContext");
-const { NotFoundError } = require("../../utils/errors");
+const { NotFoundError, ValidationError } = require("../../utils/errors");
 const logger = require("../../utils/logger");
 
 const inTenant = (tenantId, fn) => runWithTenant({ tenantId: String(tenantId) }, fn);
+const maybeInTenant = (tenantId, fn) => (tenantId ? inTenant(tenantId, fn) : fn());
 
 /**
  * Called when a Baileys session reaches "connected". Makes the linked number a
- * channel in the gym's inbox, so it shows up before the first message arrives.
+ * channel in the user's inbox, so it shows up before the first message arrives.
  */
 async function ensureWhatsAppChannel({ tenantId, userId, phone }) {
+    if (!userId) {
+        throw new ValidationError("userId is required to link a WhatsApp channel.");
+    }
     const externalId = String(phone || "").trim();
     if (!externalId) return null;
     return inTenant(tenantId, async () => {
         const channel = await InboxChannel.findOneAndUpdate(
-            { type: "whatsapp", externalId },
+            { type: "whatsapp", userId, externalId },
             {
                 $set: {
                     userId,
@@ -37,6 +41,7 @@ async function ensureWhatsAppChannel({ tenantId, userId, phone }) {
 }
 
 async function markWhatsAppDisconnected({ tenantId, userId }) {
+    if (!userId) return;
     return inTenant(tenantId, async () => {
         await InboxChannel.updateMany(
             { type: "whatsapp", userId, status: "connected" },
@@ -75,85 +80,102 @@ function publicChannel(channel, liveStatus) {
     };
 }
 
-async function listChannels() {
-    const channels = await InboxChannel.find().sort({ createdAt: 1 }).lean();
-    const { getSessionStatus } = require("../whatsapp/sessionManager");
-    const result = [];
-    for (const channel of channels) {
-        let live = null;
-        if (channel.type === "whatsapp" && channel.userId && channel.status === "connected") {
-            try {
-                const session = await getSessionStatus({
-                    tenantId: String(channel.tenantId),
-                    userId: String(channel.userId),
-                });
-                // "qr"/"connecting" mean the number is not usable right now.
-                live = session.status === "connected" ? "connected" : "disconnected";
-            } catch {
-                live = null;
+async function listChannels({ tenantId, userId } = {}) {
+    if (!userId) return [];
+    return maybeInTenant(tenantId, async () => {
+        const channels = await InboxChannel.find({ userId }).sort({ createdAt: 1 }).lean();
+        const { getSessionStatus } = require("../whatsapp/sessionManager");
+        const result = [];
+        for (const channel of channels) {
+            if (!channel?.userId || String(channel.userId) !== String(userId)) continue;
+            let live = null;
+            if (channel.type === "whatsapp" && channel.status === "connected") {
+                try {
+                    const session = await getSessionStatus({
+                        tenantId: String(channel.tenantId || tenantId),
+                        userId: String(userId),
+                    });
+                    // "qr"/"connecting" mean the number is not usable right now.
+                    live = session.status === "connected" ? "connected" : "disconnected";
+                } catch {
+                    live = null;
+                }
             }
+            result.push(publicChannel(channel, live));
         }
-        result.push(publicChannel(channel, live));
-    }
-    return result;
+        return result;
+    });
 }
 
 /**
- * Disconnect a channel. Conversations stay for history.
+ * Disconnect a channel owned by `userId`. Conversations stay for history.
  * WhatsApp: unlink the session.
  */
-async function disconnectChannel({ channelId, tenantId }) {
-    const channel = await InboxChannel.findById(channelId);
-    if (!channel) throw new NotFoundError("Channel not found");
+async function disconnectChannel({ channelId, tenantId, userId }) {
+    if (!userId || !channelId) throw new NotFoundError("Channel not found");
+    return maybeInTenant(tenantId, async () => {
+        const channel = await InboxChannel.findOne({ _id: channelId, userId });
+        if (!channel || !channel.userId || String(channel.userId) !== String(userId)) {
+            throw new NotFoundError("Channel not found");
+        }
 
-    if (channel.type === "whatsapp" && channel.userId) {
-        const { logoutSession } = require("../whatsapp/sessionManager");
-        await logoutSession({ tenantId: String(tenantId), userId: String(channel.userId) });
-    }
+        if (channel.type === "whatsapp") {
+            const { logoutSession } = require("../whatsapp/sessionManager");
+            await logoutSession({
+                tenantId: String(tenantId || channel.tenantId),
+                userId: String(userId),
+            });
+        }
 
-    channel.status = "disconnected";
-    await channel.save();
-    return publicChannel(channel.toObject());
+        channel.status = "disconnected";
+        await channel.save();
+        return publicChannel(channel.toObject());
+    });
 }
 
 /**
- * Soft-reconnect every connected WhatsApp channel so RECENT history is ingested
- * again. Existing messages are not deleted (unique externalMessageId merge).
+ * Soft-reconnect the caller's connected WhatsApp channel so RECENT history is
+ * ingested again. Existing messages are not deleted (unique externalMessageId merge).
  */
-async function resyncConnectedChannels({ tenantId }) {
-    const channels = await InboxChannel.find({
-        type: "whatsapp",
-        status: "connected",
-        userId: { $ne: null },
-    }).lean();
-    if (!channels.length) {
-        const err = new NotFoundError("No connected WhatsApp channel to re-sync.");
-        throw err;
+async function resyncConnectedChannels({ tenantId, userId }) {
+    if (!userId) {
+        throw new NotFoundError("No connected WhatsApp channel to re-sync.");
     }
-
-    const { resyncHistory, WhatsAppSessionError } = require("../whatsapp/sessionManager");
-    const { AppError } = require("../../utils/errors");
-    const results = [];
-    for (const channel of channels) {
-        try {
-            const state = await resyncHistory({
-                tenantId: String(tenantId),
-                userId: String(channel.userId),
-            });
-            results.push({
-                channelId: String(channel._id),
-                status: state?.status || "connecting",
-                phone: state?.phone || channel.externalId || null,
-                resync: state?.resync || null,
-            });
-        } catch (error) {
-            if (error instanceof WhatsAppSessionError) {
-                throw new AppError(error.code, error.message, error.code === "WHATSAPP_NOT_CONNECTED" ? 409 : 502);
-            }
-            throw error;
+    return maybeInTenant(tenantId, async () => {
+        const channels = await InboxChannel.find({
+            type: "whatsapp",
+            status: "connected",
+            userId,
+        }).lean();
+        if (!channels.length) {
+            throw new NotFoundError("No connected WhatsApp channel to re-sync.");
         }
-    }
-    return { synced: results.length, channels: results };
+
+        const { resyncHistory, WhatsAppSessionError } = require("../whatsapp/sessionManager");
+        const { AppError } = require("../../utils/errors");
+        const results = [];
+        for (const channel of channels) {
+            if (!channel?.userId || String(channel.userId) !== String(userId)) continue;
+            try {
+                const state = await resyncHistory({
+                    tenantId: String(tenantId || channel.tenantId),
+                    userId: String(userId),
+                });
+                results.push({
+                    channelId: String(channel._id),
+                    status: state?.status || "connecting",
+                    phone: state?.phone || channel.externalId || null,
+                    resync: state?.resync || null,
+                });
+            } catch (error) {
+                if (error instanceof WhatsAppSessionError) {
+                    throw new AppError(error.code, error.message, error.code === "WHATSAPP_NOT_CONNECTED" ? 409 : 502);
+                }
+                throw error;
+            }
+        }
+        return { synced: results.length, channels: results };
+    });
 }
 
 module.exports = {

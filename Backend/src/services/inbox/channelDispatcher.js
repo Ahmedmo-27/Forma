@@ -1,5 +1,5 @@
 const InboxChannel = require("../../models/InboxChannel");
-const { AppError } = require("../../utils/errors");
+const { AppError, NotFoundError } = require("../../utils/errors");
 
 function statusForWhatsAppError(code) {
     if (code === "WHATSAPP_TIMEOUT" || code === "WHATSAPP_SEND_FAILED") return 502;
@@ -13,9 +13,14 @@ function recipientOf(conversation) {
     return conversation.contactJid || conversation.contactExternalId;
 }
 
-async function withWhatsAppChannel(conversation, tenantId, sendFn) {
+async function withWhatsAppChannel(conversation, tenantId, expectedUserId, sendFn) {
     const { WhatsAppSessionError } = require("../whatsapp/sessionManager");
     const channel = await InboxChannel.findById(conversation.channelId);
+    if (expectedUserId !== undefined) {
+        if (!expectedUserId || !channel?.userId || String(channel.userId) !== String(expectedUserId)) {
+            throw new NotFoundError("Channel not found");
+        }
+    }
     if (!channel || channel.status !== "connected") throw new AppError("INBOX_CHANNEL_NOT_CONNECTED");
     if (!channel.userId) throw new AppError("INBOX_CHANNEL_NOT_CONNECTED");
     try {
@@ -46,9 +51,9 @@ async function withWhatsAppChannel(conversation, tenantId, sendFn) {
  * Send a staff reply on the conversation's own channel. Returns the channel's
  * message id so an echo can be matched to what we already stored.
  */
-async function sendReply({ conversation, text, tenantId }) {
+async function sendReply({ conversation, text, tenantId, expectedUserId }) {
     const { sendReply: sendWhatsAppReply } = require("../whatsapp/sessionManager");
-    return withWhatsAppChannel(conversation, tenantId, ({ to, tenantId: tid, userId }) =>
+    return withWhatsAppChannel(conversation, tenantId, expectedUserId, ({ to, tenantId: tid, userId }) =>
         sendWhatsAppReply({ tenantId: tid, userId, to, text })
     );
 }
@@ -56,9 +61,9 @@ async function sendReply({ conversation, text, tenantId }) {
 /**
  * Send an image reply on the conversation channel (inbox compose attach).
  */
-async function sendImageReply({ conversation, image, caption, mimetype, tenantId }) {
+async function sendImageReply({ conversation, image, caption, mimetype, tenantId, expectedUserId }) {
     const { sendReplyImage } = require("../whatsapp/sessionManager");
-    return withWhatsAppChannel(conversation, tenantId, ({ to, tenantId: tid, userId }) =>
+    return withWhatsAppChannel(conversation, tenantId, expectedUserId, ({ to, tenantId: tid, userId }) =>
         sendReplyImage({
             tenantId: tid,
             userId,
@@ -73,9 +78,9 @@ async function sendImageReply({ conversation, image, caption, mimetype, tenantId
 /**
  * Send a document reply (pdf etc.) on the conversation channel.
  */
-async function sendDocumentReply({ conversation, document, mimetype, fileName, caption, tenantId }) {
+async function sendDocumentReply({ conversation, document, mimetype, fileName, caption, tenantId, expectedUserId }) {
     const { sendReplyDocument } = require("../whatsapp/sessionManager");
-    return withWhatsAppChannel(conversation, tenantId, ({ to, tenantId: tid, userId }) =>
+    return withWhatsAppChannel(conversation, tenantId, expectedUserId, ({ to, tenantId: tid, userId }) =>
         sendReplyDocument({
             tenantId: tid,
             userId,
@@ -91,9 +96,9 @@ async function sendDocumentReply({ conversation, document, mimetype, fileName, c
 /**
  * Send a voice note / audio reply on the conversation channel.
  */
-async function sendAudioReply({ conversation, audio, mimetype, ptt = true, tenantId }) {
+async function sendAudioReply({ conversation, audio, mimetype, ptt = true, tenantId, expectedUserId }) {
     const { sendReplyAudio } = require("../whatsapp/sessionManager");
-    return withWhatsAppChannel(conversation, tenantId, ({ to, tenantId: tid, userId }) =>
+    return withWhatsAppChannel(conversation, tenantId, expectedUserId, ({ to, tenantId: tid, userId }) =>
         sendReplyAudio({
             tenantId: tid,
             userId,
@@ -108,9 +113,14 @@ async function sendAudioReply({ conversation, audio, mimetype, ptt = true, tenan
 /**
  * Mark unread inbound WhatsApp messages as read on the linked device.
  */
-async function markWhatsAppRead({ conversation, tenantId, keys }) {
+async function markWhatsAppRead({ conversation, tenantId, keys, expectedUserId }) {
     const { readMessages, WhatsAppSessionError } = require("../whatsapp/sessionManager");
     const channel = await InboxChannel.findById(conversation.channelId).select("userId status").lean();
+    if (expectedUserId !== undefined) {
+        if (!expectedUserId || !channel?.userId || String(channel.userId) !== String(expectedUserId)) {
+            throw new NotFoundError("Channel not found");
+        }
+    }
     if (!channel?.userId || channel.status !== "connected") return { read: 0 };
     const resolved = (keys || []).map((key) => {
         if (key.remoteJid) return key;

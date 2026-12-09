@@ -7,24 +7,56 @@ import { getTenantBearer } from '../lib/sessionBearer';
  * Subscribe to inbox SSE and invalidate React Query caches on events.
  * Falls back silently if the stream drops; list/thread keep a light poll.
  */
-export default function useInboxEvents({ enabled = true } = {}) {
+export default function useInboxEvents({ enabled = true, userId = null } = {}) {
   const queryClient = useQueryClient();
   const esRef = useRef(null);
   const abortRef = useRef(null);
 
   useEffect(() => {
-    if (!enabled) return undefined;
+    if (!enabled || !userId) {
+      abortRef.current?.abort();
+      try {
+        esRef.current?.close?.();
+      } catch {
+        /* ignore */
+      }
+      esRef.current = null;
+      return undefined;
+    }
 
     let closed = false;
     let retryTimer = null;
+    let activeReader = null;
     let attempt = 0;
 
+    const closeStream = () => {
+      closed = true;
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+      abortRef.current?.abort();
+      try {
+        activeReader?.cancel?.().catch(() => {});
+      } catch {
+        /* ignore */
+      }
+      activeReader = null;
+      try {
+        esRef.current?.close?.();
+      } catch {
+        /* ignore */
+      }
+      esRef.current = null;
+    };
+
     const invalidateFor = (payload) => {
+      if (closed) return;
       const type = payload?.type;
       const conversationId = payload?.conversationId;
       if (type === 'status' && conversationId && payload?.messageId) {
         // Patch message status in open thread caches without a full refetch when possible.
-        queryClient.setQueriesData({ queryKey: ['inbox', 'messages', conversationId] }, (old) => {
+        queryClient.setQueriesData({ queryKey: ['inbox', userId, 'messages', conversationId] }, (old) => {
           if (!old?.messages) return old;
           let changed = false;
           const messages = old.messages.map((row) => {
@@ -36,11 +68,11 @@ export default function useInboxEvents({ enabled = true } = {}) {
           return changed ? { ...old, messages } : old;
         });
       }
-      queryClient.invalidateQueries({ queryKey: ['inbox', 'conversations'] });
+      queryClient.invalidateQueries({ queryKey: ['inbox', userId, 'conversations'] });
       if (conversationId) {
-        queryClient.invalidateQueries({ queryKey: ['inbox', 'messages', conversationId] });
+        queryClient.invalidateQueries({ queryKey: ['inbox', userId, 'messages', conversationId] });
       } else {
-        queryClient.invalidateQueries({ queryKey: ['inbox', 'messages'] });
+        queryClient.invalidateQueries({ queryKey: ['inbox', userId, 'messages'] });
       }
     };
 
@@ -67,11 +99,16 @@ export default function useInboxEvents({ enabled = true } = {}) {
           credentials: 'include',
           signal: controller.signal,
         });
+        if (res.status === 401 || res.status === 403) {
+          closeStream();
+          return;
+        }
         if (!res.ok || !res.body) {
           throw new Error(`SSE HTTP ${res.status}`);
         }
         attempt = 0;
         const reader = res.body.getReader();
+        activeReader = reader;
         const decoder = new TextDecoder();
         let buffer = '';
         while (!closed) {
@@ -99,6 +136,8 @@ export default function useInboxEvents({ enabled = true } = {}) {
         }
       } catch (_err) {
         if (closed || controller.signal.aborted) return;
+      } finally {
+        activeReader = null;
       }
 
       if (closed) return;
@@ -110,14 +149,7 @@ export default function useInboxEvents({ enabled = true } = {}) {
     connect();
 
     return () => {
-      closed = true;
-      if (retryTimer) clearTimeout(retryTimer);
-      abortRef.current?.abort();
-      try {
-        esRef.current?.close?.();
-      } catch {
-        /* ignore */
-      }
+      closeStream();
     };
-  }, [enabled, queryClient]);
+  }, [enabled, userId, queryClient]);
 }

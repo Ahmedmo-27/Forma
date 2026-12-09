@@ -6,6 +6,7 @@ import { PageHeader, Card, Btn, Spinner } from '../../components/ui';
 import { getInboxChannels } from '../../api/endpoints';
 import { useI18n } from '../../i18n/useI18n';
 import { tr } from '../../i18n/translate';
+import { useAuth } from '../../context/AuthContext';
 
 const TYPE_LABELS = { whatsapp: 'WhatsApp' };
 const STATUS_LABELS = {
@@ -24,10 +25,13 @@ export default function ConnectChannels() {
   const { t } = useI18n();
   usePageTitle(t('Connected channels'));
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const userId = user?._id || user?.id || null;
 
   const channelsQuery = useQuery({
-    queryKey: ['inbox', 'channels'],
+    queryKey: ['inbox', userId, 'channels'],
     queryFn: async () => (await getInboxChannels()).data,
+    enabled: Boolean(userId),
     staleTime: 0,
   });
   const channels = channelsQuery.data?.channels || [];
@@ -42,7 +46,7 @@ export default function ConnectChannels() {
         <Card>
           <div data-walkthrough="channels-board" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <p style={{ margin: 0, fontSize: 14, color: 'var(--t3)' }}>
-              {t('Messages sent to these accounts land in one shared inbox for the whole gym.')}
+              {t('Messages sent to your connected accounts land in your personal inbox.')}
             </p>
 
             {channelsQuery.isLoading ? (

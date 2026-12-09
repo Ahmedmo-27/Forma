@@ -1,9 +1,38 @@
 const WhatsAppTemplate = require("../models/WhatsAppTemplate");
 const { parsePagination, buildPagination } = require("../utils/pagination");
 const { writeAudit } = require("../utils/audit");
-const { hasAccess, hasExplicitGrant } = require("../utils/accessControl");
+const { hasAccess, hasExplicitGrant, isRevoked } = require("../utils/accessControl");
+const { roleAreaDecision } = require("../middleware/accessMiddleware");
+const { defaultAreasFor } = require("../config/roleAccess");
+const { getFeature } = require("../config/accessCatalog");
+const { ForbiddenError } = require("../utils/errors");
 const { incrementCachedAllowance } = require("../utils/whatsappTracking");
 const { invalidateTenantCache } = require("../utils/cacheInvalidator");
+
+function hasDefaultWhatsAppArea(role) {
+    return defaultAreasFor(role, (featureKey, roleName) => {
+        const feature = getFeature(featureKey);
+        return Boolean(feature && feature.defaultRoles.includes(roleName));
+    }).includes("whatsapp");
+}
+
+function isWhatsAppAreaDenied(req) {
+    const user = req?.user;
+    if (!user || user.role === "Owner") return false;
+    const remove = Array.isArray(user.accessOverrides?.remove) ? user.accessOverrides.remove : [];
+    if (remove.includes("whatsapp")) return true;
+    return hasDefaultWhatsAppArea(user.role) && roleAreaDecision(req, "whatsapp_send") === "deny";
+}
+
+function isTemplateSendDenied(req) {
+    if (isWhatsAppAreaDenied(req)) return true;
+    const user = req?.user;
+    if (!user) return true;
+    return (
+        (user.role === "Sales" || hasExplicitGrant(user, "whatsapp_send") || isRevoked(user, "whatsapp_send"))
+        && (!hasAccess(user, "whatsapp_send") || roleAreaDecision(req, "whatsapp_send") === "deny")
+    );
+}
 
 const MANAGER_ROLES = new Set(["Owner", "Sales Manager", "Accountant", "Head Coach"]);
 
@@ -135,7 +164,7 @@ const getTemplates = async (req, res) => {
     try {
         const isManager = MANAGER_ROLES.has(req.user.role);
 
-        if ((req.user.role === "Sales" || hasExplicitGrant(req.user, "whatsapp_send")) && !hasAccess(req.user, "whatsapp_send")) {
+        if (isTemplateSendDenied(req)) {
             const { page, limit } = parsePagination(req.query, { defaultLimit: 50 });
             return res.status(200).json({
                 count: 0,
@@ -286,10 +315,10 @@ const deleteTemplate = async (req, res) => {
     }
 };
 
-const logTemplateSend = async (req, res) => {
+const logTemplateSend = async (req, res, next) => {
     try {
-        if ((req.user.role === "Sales" || hasExplicitGrant(req.user, "whatsapp_send")) && !hasAccess(req.user, "whatsapp_send")) {
-            return res.status(403).json({ message: "You are not allowed to send WhatsApp template messages" });
+        if (isTemplateSendDenied(req)) {
+            throw new ForbiddenError("AUTH_FORBIDDEN", "You are not allowed to send WhatsApp template messages");
         }
 
         const { memberId, memberName, templateId } = req.body;
@@ -317,6 +346,13 @@ const logTemplateSend = async (req, res) => {
 
         res.status(200).json({ message: "Logged" });
     } catch (error) {
+        if (error instanceof ForbiddenError || error?.isOperational) {
+            if (typeof next === "function") return next(error);
+            return res.status(error.status || 403).json({
+                code: error.code || "AUTH_FORBIDDEN",
+                message: error.message,
+            });
+        }
         res.status(500).json({ message: error.message });
     }
 };

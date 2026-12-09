@@ -1,7 +1,10 @@
 const User = require("../models/User");
 const WhatsAppSession = require("../models/WhatsAppSession");
 const WhatsAppTemplate = require("../models/WhatsAppTemplate");
-const { hasAccess, hasExplicitGrant } = require("../utils/accessControl");
+const { hasAccess, hasExplicitGrant, isRevoked } = require("../utils/accessControl");
+const { roleAreaDecision } = require("../middleware/accessMiddleware");
+const { defaultAreasFor } = require("../config/roleAccess");
+const { getFeature } = require("../config/accessCatalog");
 const { writeAudit } = require("../utils/audit");
 const { AppError, ForbiddenError } = require("../utils/errors");
 const { detectMimeFromBuffer, IMAGE_ONLY } = require("../utils/fileMagic");
@@ -31,8 +34,35 @@ function actor(req) {
     return { tenantId, userId };
 }
 
-function assertTemplateSendAllowed(user) {
-    if ((user.role === "Sales" || hasExplicitGrant(user, "whatsapp_send")) && !hasAccess(user, "whatsapp_send")) {
+function hasDefaultWhatsAppArea(role) {
+    return defaultAreasFor(role, (featureKey, roleName) => {
+        const feature = getFeature(featureKey);
+        return Boolean(feature && feature.defaultRoles.includes(roleName));
+    }).includes("whatsapp");
+}
+
+function assertWhatsAppAreaNotDenied(req) {
+    const user = req?.user;
+    if (!user || user.role === "Owner") return;
+    const remove = Array.isArray(user.accessOverrides?.remove) ? user.accessOverrides.remove : [];
+    if (remove.includes("whatsapp")) {
+        throw new ForbiddenError("AUTH_FORBIDDEN", "You do not have access to WhatsApp");
+    }
+    if (hasDefaultWhatsAppArea(user.role) && roleAreaDecision(req, "whatsapp_send") === "deny") {
+        throw new ForbiddenError("AUTH_FORBIDDEN", "You do not have access to WhatsApp");
+    }
+}
+
+function assertTemplateSendAllowed(req) {
+    assertWhatsAppAreaNotDenied(req);
+    const user = req?.user;
+    if (!user) {
+        throw new ForbiddenError("AUTH_FORBIDDEN", "You are not allowed to send WhatsApp template messages");
+    }
+    if (
+        (user.role === "Sales" || hasExplicitGrant(user, "whatsapp_send") || isRevoked(user, "whatsapp_send"))
+        && (!hasAccess(user, "whatsapp_send") || roleAreaDecision(req, "whatsapp_send") === "deny")
+    ) {
         throw new ForbiddenError("AUTH_FORBIDDEN", "You are not allowed to send WhatsApp template messages");
     }
 }
@@ -85,12 +115,14 @@ async function resolveSendSession(req) {
 
 const getSession = async (req, res, next) => {
     try {
-        const status = await getSessionStatus(actor(req));
+        assertWhatsAppAreaNotDenied(req);
+        const { tenantId, userId } = actor(req);
+        const status = await getSessionStatus({ tenantId, userId });
         let daily = null;
         try {
             daily = await getDailySessionStatus({
-                tenantId: req.user?.tenantId,
-                userId: req.user?.id,
+                tenantId,
+                userId,
                 timeZone: req.tenant?.settings?.locale?.timezone || "Africa/Cairo",
             });
         } catch {
@@ -104,6 +136,7 @@ const getSession = async (req, res, next) => {
 
 const start = async (req, res, next) => {
     try {
+        assertWhatsAppAreaNotDenied(req);
         const status = await startSession(actor(req));
         res.status(200).json(status);
     } catch (error) {
@@ -113,6 +146,7 @@ const start = async (req, res, next) => {
 
 const logout = async (req, res, next) => {
     try {
+        assertWhatsAppAreaNotDenied(req);
         const status = await logoutSession(actor(req));
         res.status(200).json(status);
     } catch (error) {
@@ -160,7 +194,7 @@ const listSendAsUsers = async (req, res, next) => {
 
 const sendMessage = async (req, res, next) => {
     try {
-        assertTemplateSendAllowed(req.user);
+        assertTemplateSendAllowed(req);
         const { tenantId } = actor(req);
         const { sessionUserId, sendAsUser } = await resolveSendSession(req);
 
@@ -204,6 +238,8 @@ const sendMessage = async (req, res, next) => {
 
 const sendImageMessage = async (req, res, next) => {
     try {
+        assertWhatsAppAreaNotDenied(req);
+        const { tenantId, userId } = actor(req);
         if (!req.file?.buffer) {
             throw new AppError("UPLOAD_INVALID_TYPE", "Choose an image to send.");
         }
@@ -243,14 +279,15 @@ const sendImageMessage = async (req, res, next) => {
         }
 
         const sendResult = await sendImage({
-            ...actor(req),
+            tenantId,
+            userId,
             phone,
             image: req.file.buffer,
             mimetype: mime,
             caption,
         });
-        incrementCachedAllowance(req.user?.tenantId, req.user?.id);
-        invalidateTenantCache(req.user?.tenantId, "tenant");
+        incrementCachedAllowance(tenantId, userId);
+        invalidateTenantCache(tenantId, "tenant");
 
         let lastQrSentAt = null;
         if (memberObj) {
@@ -262,7 +299,7 @@ const sendImageMessage = async (req, res, next) => {
                     memberObj.userlog.push({
                         type: "other",
                         text: `Check-in QR code (${code || memberObj.memberId || ""}) sent via WhatsApp to ${phone}`,
-                        user: req.user?.id || null,
+                        user: userId || null,
                     });
                 }
                 await memberObj.save();
@@ -273,7 +310,7 @@ const sendImageMessage = async (req, res, next) => {
 
         await writeAudit({
             action: isQr ? "whatsapp_qr_sent" : "whatsapp_message_sent",
-            actor: req.user.id,
+            actor: userId,
             actorRole: req.user.role,
             targetType: "member",
             targetId: memberObj?._id ? String(memberObj._id) : (memberId != null ? String(memberId) : null),

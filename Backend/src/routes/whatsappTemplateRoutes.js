@@ -25,7 +25,7 @@ router.use(enforceSubscriptionStatus);
 router.use(requireFeature("whatsapp"));
 router.use(requireAccess("whatsapp"));
 
-router.get("/", cacheResponse({ ttlSeconds: 300, tags: ["whatsapp"] }), getTemplates);
+router.get("/", cacheResponse({ ttlSeconds: 300, tags: ["whatsapp"], scope: "user" }), getTemplates);
 
 router.post(
     "/log-send",

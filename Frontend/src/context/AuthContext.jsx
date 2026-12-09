@@ -11,8 +11,19 @@ import {
 } from '../lib/impersonationSync';
 import { suppressAuthErrorModals } from '../lib/authErrorGate';
 import { subscribeSessionResume } from '../lib/sessionResume';
+import queryClient from '../api/queryClient';
+import { clearLocalAttachmentPreviews } from '../lib/inboxMediaPreviewCache';
 
 import { AuthContext } from './contextObjects';
+
+function userIdOf(u) {
+  return u?._id || u?.id || null;
+}
+
+function clearSessionCaches() {
+  queryClient.clear();
+  clearLocalAttachmentPreviews();
+}
 
 function _parseUser() {
   try {
@@ -23,8 +34,25 @@ function _parseUser() {
   }
 }
 
-function adoptSession(resData, setUser, setChecked, sessionEpoch) {
-  const { user: u } = resData;
+function adoptSession(resData, setUser, setChecked, sessionEpoch, activeUserIdRef) {
+  const u = resData?.user ?? null;
+  const prevUserId = activeUserIdRef?.current ?? userIdOf(_parseUser());
+  const nextUserId = userIdOf(u);
+  if (!nextUserId || String(prevUserId || '') !== String(nextUserId)) {
+    clearSessionCaches();
+  }
+  if (activeUserIdRef) {
+    activeUserIdRef.current = nextUserId;
+  }
+  if (!u) {
+    sessionEpoch.current += 1;
+    localStorage.removeItem('ff_user');
+    localStorage.removeItem('ff_token');
+    clearTenantBearer();
+    setUser(null);
+    setChecked(true);
+    return null;
+  }
   sessionEpoch.current += 1;
   suppressAuthErrorModals(5000);
   adoptTenantAuthTokens(resData);
@@ -45,6 +73,7 @@ export function AuthProvider({ children }) {
   const [tenantSelection, setTenantSelection] = useState(null); // { selectionToken, memberships }
   // Bumped on login so an in-flight boot /users/me 401 cannot wipe a fresh session.
   const sessionEpoch = useRef(0);
+  const activeUserIdRef = useRef(userIdOf(_parseUser()));
 
   // On mount — verify cookie/bearer session via /users/me
   useEffect(() => {
@@ -58,17 +87,25 @@ export function AuthProvider({ children }) {
         const res = await api.get('/users/me', { skipGlobalError: true });
         if (!active || epoch !== sessionEpoch.current) return;
         const u = res.data;
+        const nextUserId = userIdOf(u);
+        if (!nextUserId || String(activeUserIdRef.current || '') !== String(nextUserId)) {
+          clearSessionCaches();
+        }
+        activeUserIdRef.current = nextUserId;
         localStorage.setItem('ff_user', JSON.stringify(u));
         if (u.tenantSlug) localStorage.setItem('ff_tenant_slug', u.tenantSlug);
         setUser(u);
       } catch (err) {
         if (!active || epoch !== sessionEpoch.current) return;
         if (err.response?.status === 401) {
+          clearSessionCaches();
+          activeUserIdRef.current = null;
           localStorage.removeItem('ff_user');
           localStorage.removeItem('ff_token');
           clearTenantBearer();
           setUser(null);
         } else if (cached) {
+          activeUserIdRef.current = userIdOf(cached);
           setUser(cached);
         }
       } finally {
@@ -85,6 +122,8 @@ export function AuthProvider({ children }) {
     if (!user?.isImpersonation) return undefined;
     return subscribeImpersonationGuestExit(() => {
       sessionEpoch.current += 1;
+      clearSessionCaches();
+      activeUserIdRef.current = null;
       localStorage.removeItem('ff_token');
       localStorage.removeItem('ff_user');
       localStorage.removeItem('ff_tenant_slug');
@@ -113,7 +152,7 @@ export function AuthProvider({ children }) {
         return { requiresTenantSelection: true, memberships: res.data.memberships || [] };
       }
       setTenantSelection(null);
-      const u = adoptSession(res.data, setUser, setChecked, sessionEpoch);
+      const u = adoptSession(res.data, setUser, setChecked, sessionEpoch, activeUserIdRef);
       console.info('[auth] Login success', { role: u.role, email: u.email, tenantSlug: u.tenantSlug });
       return u;
     } catch (err) {
@@ -136,7 +175,7 @@ export function AuthProvider({ children }) {
     }
     const res = await selectTenantApi(tenantSelection.selectionToken, tenantId);
     setTenantSelection(null);
-    const u = adoptSession(res.data, setUser, setChecked, sessionEpoch);
+    const u = adoptSession(res.data, setUser, setChecked, sessionEpoch, activeUserIdRef);
     return u;
   }, [tenantSelection]);
 
@@ -151,6 +190,8 @@ export function AuthProvider({ children }) {
       await api.post('/users/logout', {}, { skipGlobalError: true });
     } catch (_) {}
     sessionEpoch.current += 1;
+    clearSessionCaches();
+    activeUserIdRef.current = null;
     localStorage.removeItem('ff_token');
     localStorage.removeItem('ff_user');
     localStorage.removeItem('ff_tenant_slug');
@@ -167,12 +208,17 @@ export function AuthProvider({ children }) {
   // Adopt a fresh session returned by an endpoint (e.g. after changing password).
   const adoptSessionResponse = useCallback((data) => {
     if (!data?.user) return null;
-    return adoptSession(data, setUser, setChecked, sessionEpoch);
+    return adoptSession(data, setUser, setChecked, sessionEpoch, activeUserIdRef);
   }, []);
 
   const refreshUser = useCallback(() => {
     api.get('/users/me', { skipGlobalError: true })
       .then(res => {
+        const nextUserId = userIdOf(res.data);
+        if (!nextUserId || String(activeUserIdRef.current || '') !== String(nextUserId)) {
+          clearSessionCaches();
+        }
+        activeUserIdRef.current = nextUserId;
         localStorage.setItem('ff_user', JSON.stringify(res.data));
         setUser(res.data);
       })
@@ -184,7 +230,20 @@ export function AuthProvider({ children }) {
     return subscribeSessionResume((detail) => {
       if (detail.surface === 'platform') return;
       const u = detail.user;
-      if (!u) return;
+      if (!u) {
+        if (detail.user === null) {
+          clearSessionCaches();
+          activeUserIdRef.current = null;
+          setUser(null);
+        }
+        return;
+      }
+      const prevUserId = activeUserIdRef.current ?? userIdOf(_parseUser());
+      const nextUserId = userIdOf(u);
+      if (!nextUserId || String(prevUserId || '') !== String(nextUserId)) {
+        clearSessionCaches();
+      }
+      activeUserIdRef.current = nextUserId;
       sessionEpoch.current += 1;
       suppressAuthErrorModals(5000);
       adoptTenantAuthTokens(detail.tokens || {});

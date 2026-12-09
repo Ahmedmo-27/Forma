@@ -14,7 +14,7 @@ const AR = {
   // Connected channels
   'Disconnected': 'غير متصل',
   'Open inbox': 'فتح صندوق الوارد',
-  'Messages sent to these accounts land in one shared inbox for the whole gym.': 'تصل الرسائل المرسلة إلى هذه الحسابات إلى صندوق وارد واحد مشترك للجيم بالكامل.',
+  'Messages sent to your connected accounts land in your personal inbox.': 'تصل الرسائل المرسلة إلى حساباتك المتصلة إلى صندوق الوارد الشخصي الخاص بك.',
   'No channels connected yet.': 'لا توجد قنوات متصلة بعد.',
   'Link WhatsApp': 'ربط واتساب',
 
