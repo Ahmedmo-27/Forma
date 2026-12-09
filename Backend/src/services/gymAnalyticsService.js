@@ -498,45 +498,24 @@ function memberModel() {
 
 const MEMBER_FIELDS = "name systemId memberId status source createdAt isMember subscriptions freeze";
 
-async function loadMembers(locationFilter = {}) {
-    return memberModel().find(locationFilter || {}).select(MEMBER_FIELDS).lean();
+/**
+ * Members for subscription analytics. Members are gym-wide; a branch view keeps only
+ * subscriptions sold at that branch (subscriptions.locationId).
+ */
+async function loadMembers(locationScope = null) {
+    const { memberSaleLocationFilter, keepSubscriptionsInLocationScope } = require("../utils/locationScope");
+    const rows = await memberModel()
+        .find(memberSaleLocationFilter(locationScope))
+        .select(MEMBER_FIELDS)
+        .lean();
+    return keepSubscriptionsInLocationScope(rows, locationScope);
 }
 
-/**
- * Prefer stamped check-in locationId; legacy logs without a stamp match member home branch.
- */
+/** Check-ins are stamped with the desk branch (run after $unwind: "$userlog"). */
 function checkInLocationMatchStages(locationFilter = {}) {
-    if (!locationFilter || !Object.keys(locationFilter).length) return [];
-    const clause = locationFilter.locationId;
-    if (!clause) return [{ $match: locationFilter }];
-
-    const stamped = clause.$in
-        ? { "userlog.locationId": { $in: clause.$in } }
-        : { "userlog.locationId": clause };
-    const home = clause.$in
-        ? { locationId: { $in: clause.$in } }
-        : { locationId: clause };
-
-    return [
-        {
-            $match: {
-                $or: [
-                    stamped,
-                    {
-                        $and: [
-                            home,
-                            {
-                                $or: [
-                                    { "userlog.locationId": null },
-                                    { "userlog.locationId": { $exists: false } },
-                                ],
-                            },
-                        ],
-                    },
-                ],
-            },
-        },
-    ];
+    const clause = locationFilter?.locationId;
+    if (!clause) return [];
+    return [{ $match: { "userlog.locationId": clause } }];
 }
 
 async function countCheckIns(from, to, locationFilter = {}) {
@@ -666,20 +645,21 @@ function buildAttendanceSegments({ byType = [], gymMembers = 0, ptMembers = 0 } 
 /** Members holding a regular membership and members holding a PT pack during [from, to]. */
 async function loadAttendanceMemberCounts(from, to, locationFilter = {}) {
     const Member = memberModel();
+    // Branch view: memberships sold at the branch. PT packs are not branch-bound.
+    const saleLocation = locationFilter?.locationId ? { locationId: locationFilter.locationId } : {};
     const [gymMembers, ptMembers] = await Promise.all([
         Member.countDocuments({
-            ...(locationFilter || {}),
             subscriptions: {
                 $elemMatch: {
                     startDate: { $lte: to },
                     endDate: { $gte: from },
                     cancelled: { $ne: true },
                     refunded: { $ne: true },
+                    ...saleLocation,
                 },
             },
         }),
         Member.countDocuments({
-            ...(locationFilter || {}),
             pt_subscriptions: {
                 $elemMatch: {
                     startDate: { $lte: to },
@@ -724,18 +704,18 @@ function attendanceFromBuckets(buckets, from, to, weeks, timeZone, extra = {}) {
     };
 }
 
-async function getChurn({ months = 12, locationFilter = {} } = {}) {
-    const members = await loadMembers(locationFilter);
+async function getChurn({ months = 12, locationScope = null } = {}) {
+    const members = await loadMembers(locationScope);
     return buildChurn(members, new Date(), months);
 }
 
-async function getForecast({ currency = "EGP", locationFilter = {} } = {}) {
-    const members = await loadMembers(locationFilter);
+async function getForecast({ currency = "EGP", locationScope = null } = {}) {
+    const members = await loadMembers(locationScope);
     return buildForecast(members, new Date(), { currency });
 }
 
-async function getCohorts({ months = 12, locationFilter = {} } = {}) {
-    const members = await loadMembers(locationFilter);
+async function getCohorts({ months = 12, locationScope = null } = {}) {
+    const members = await loadMembers(locationScope);
     return buildCohorts(members, new Date(), months);
 }
 
@@ -787,9 +767,9 @@ async function getAttendance({ weeks = 8, from: rangeFrom, to: rangeTo, type, ti
     });
 }
 
-async function getFunnel({ from, to, includeImported = false, currency = "EGP", locationFilter = {} } = {}) {
+async function getFunnel({ from, to, includeImported = false, currency = "EGP", locationScope = null } = {}) {
     const now = new Date();
-    const members = await loadMembers(locationFilter);
+    const members = await loadMembers(locationScope);
     return buildFunnel(members, {
         from: from || startOfMonth(now),
         to: to || endOfDay(now),
@@ -798,9 +778,9 @@ async function getFunnel({ from, to, includeImported = false, currency = "EGP", 
     });
 }
 
-async function getExecutive({ currency = "EGP", locationFilter = {} } = {}) {
+async function getExecutive({ currency = "EGP", locationFilter = {}, locationScope = null } = {}) {
     const now = new Date();
-    const members = await loadMembers(locationFilter);
+    const members = await loadMembers(locationScope);
     const checkInsThisWeek = await countCheckIns(startOfWeekMonday(now), endOfDay(now), locationFilter);
     return buildExecutive(members, checkInsThisWeek, now, { currency });
 }

@@ -23,6 +23,7 @@ const Session = require("../../models/Session");
 const SlotBooking = require("../../models/SlotBooking");
 const MemberOrder = require("../../models/MemberOrder");
 const { isClosedSubscription } = require("../../utils/subscriptionUtils");
+const { subscriptionUsableAtLocation } = require("../../utils/packageLocationEligibility");
 const { packageOpensSession, hasSessionCreditQuota } = require("../../utils/sessionPackageUtils");
 const { allowsSessionDropIns } = require("../../utils/tenantTypeBehavior");
 const { getTenantDropInDefaults, asMoney } = require("../../utils/dropInPricing");
@@ -47,9 +48,9 @@ const isValidId = (value) => mongoose.Types.ObjectId.isValid(String(value || "")
 /**
  * The member's subscription that lets them into this class at `at`, or null.
  * Same rule as a package check-in at the desk: open, running at that time,
- * opens the session, and has session credits left.
+ * opens the session, has session credits left, and is usable at the class's branch.
  */
-function findCoveringSubscription(member, { sessionId, categoryId = null, at }) {
+function findCoveringSubscription(member, { sessionId, categoryId = null, at, locationId = null }) {
     if (!member || member.status !== "active" || member.isBlocked) return null;
     const list = member.subscriptions || [];
     const when = new Date(at);
@@ -60,6 +61,7 @@ function findCoveringSubscription(member, { sessionId, categoryId = null, at }) 
         if (new Date(sub.startDate) > when || new Date(sub.endDate) <= when) continue;
         if (!packageOpensSession(sub, sessionId, categoryId)) continue;
         if (!hasSessionCreditQuota(sub)) continue;
+        if (!subscriptionUsableAtLocation(sub, locationId)) continue;
         return sub;
     }
     return null;
@@ -193,7 +195,12 @@ async function bookSlot({ tenant, member, viewer, config, slotId, paymentMode = 
     }
 
     const covering = viewer === "member"
-        ? findCoveringSubscription(member, { sessionId: slot.sessionId, categoryId: session.categoryId, at: startAt })
+        ? findCoveringSubscription(member, {
+            sessionId: slot.sessionId,
+            categoryId: session.categoryId,
+            at: startAt,
+            locationId: slot.locationId,
+        })
         : null;
     let dropInPrice = null;
     let dropInMode = null;

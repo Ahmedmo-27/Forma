@@ -64,6 +64,9 @@ const {
     filterUsersByLocationScope,
     userVisibleInLocationScope,
     resolveAllowedLocationIds,
+    memberSaleLocationFilter,
+    subscriptionInLocationScope,
+    keepSubscriptionsInLocationScope,
 } = require("../utils/locationScope");
 
 const FINANCE_ROLES = ["Sales Manager", "Owner", "General Manager", "Accountant"];
@@ -623,12 +626,13 @@ const getSalesRevenue = async (req, res) => {
                     { "subscriptions.salesManager": req.user.id },
                     { "subscriptions.createdBy": req.user.id },
                 ],
-                ...(req.locationFilter || {}),
+                ...memberSaleLocationFilter(req.locationScope),
             })
                 // assignedSales is needed to attribute desk-assigned contracts.
                 .select("subscriptions status createdAt assignedSales")
                 .populate("subscriptions.package", "name price duration")
-                .lean(),
+                .lean()
+                .then((rows) => keepSubscriptionsInLocationScope(rows, req.locationScope)),
             loadAttributableDropIns({ locationFilter: req.locationFilter || {}, sellerId: req.user.id }),
         ]);
         const currentYear = now.getFullYear();
@@ -725,12 +729,13 @@ const getSalesManagerRevenue = async (req, res) => {
         const selectedDate = req.query.date  || null; // YYYY-MM-DD  – specific day filter
         const currentYear  = Number(dayKey(now).slice(0, 4));
 
-        const memberQuery = { ...(req.locationFilter || {}) };
+        const memberQuery = memberSaleLocationFilter(req.locationScope);
         const [members, reps] = await Promise.all([
             Member.find(memberQuery)
-                .select("subscriptions assignedSales status locationId")
+                .select("subscriptions assignedSales status")
                 .populate("subscriptions.package", "name price")
-                .lean(),
+                .lean()
+                .then((rows) => keepSubscriptionsInLocationScope(rows, req.locationScope)),
             User.find({ role: "Sales" }).select("name email _id monthlyTarget").lean(),
         ]);
         // Build monthly map for the past 12 months
@@ -909,10 +914,11 @@ const getSalesTeam = async (req, res) => {
                 .select("name email role monthlyTarget abilities createdAt allowedLocationIds canAccessAllLocations")
                 .sort({ name: 1 })
                 .lean(),
-            Member.find({ ...(req.locationFilter || {}) })
+            Member.find(memberSaleLocationFilter(req.locationScope))
                 .select("assignedSales status subscriptions createdAt")
                 .populate("subscriptions.package", "name price duration")
-                .lean(),
+                .lean()
+                .then((rows) => keepSubscriptionsInLocationScope(rows, req.locationScope)),
             loadAttributableDropIns({ from: dropInWindowStart(now), locationFilter: req.locationFilter || {} }),
         ]);
 
@@ -960,7 +966,9 @@ const getSalesProfile = async (req, res) => {
         }
 
         const now = new Date();
+        // Drop-ins are stamped with their branch; package sales use the sale branch.
         const locationFilter = req.locationFilter || {};
+        const saleFilter = memberSaleLocationFilter(req.locationScope);
         const isManager = user.role === "Sales Manager";
         const salesRepsPromise = isManager
             ? User.find({ role: "Sales" }).select("_id").lean()
@@ -969,20 +977,22 @@ const getSalesProfile = async (req, res) => {
         // Book = members assigned to this person. Revenue also needs contracts this
         // person sold on other reps' books (and, for a manager, the whole team's sales).
         const [members, revenueMembers, dropIns, salesReps] = await Promise.all([
-            Member.find({ assignedSales: user._id, ...locationFilter })
+            // The book is gym-wide: members are not tied to a branch.
+            Member.find({ assignedSales: user._id })
                 .select("systemId memberId name phones photo status isMember subscriptions assignedSales source createdAt")
                 .populate("subscriptions.package", "name price duration activityType"),
-            Member.find(isManager ? { ...locationFilter } : {
+            Member.find(isManager ? { ...saleFilter } : {
                 $or: [
                     { assignedSales: user._id },
                     { "subscriptions.salesManager": user._id },
                     { "subscriptions.createdBy": user._id },
                 ],
-                ...locationFilter,
+                ...saleFilter,
             })
                 .select("assignedSales status subscriptions")
                 .populate("subscriptions.package", "name price duration")
-                .lean(),
+                .lean()
+                .then((rows) => keepSubscriptionsInLocationScope(rows, req.locationScope)),
             loadAttributableDropIns({ from: dropInWindowStart(now), locationFilter }),
             salesRepsPromise,
         ]);
@@ -1383,7 +1393,7 @@ const getSubscriptionsByDate = async (req, res) => {
 
         const filter = {
             "subscriptions.startDate": { $gte: dayStart, $lte: dayEnd },
-            ...(req.locationFilter || {}),
+            ...memberSaleLocationFilter(req.locationScope),
         };
         if (salesRepId) {
             filter.assignedSales = salesRepId;
@@ -1394,6 +1404,7 @@ const getSubscriptionsByDate = async (req, res) => {
             .populate("assignedSales", "name role")
             .populate("createdBy", "name role")
             .lean();
+        keepSubscriptionsInLocationScope(members, req.locationScope);
 
         // Flatten to one entry per matching subscription
         const entries = [];
@@ -1476,7 +1487,7 @@ const getSalesMySubscriptions = async (req, res) => {
                 { assignedSales: req.user.id },
             ],
             "subscriptions.startDate": { $gte: dayStart, $lte: dayEnd },
-            ...(req.locationFilter || {}),
+            ...memberSaleLocationFilter(req.locationScope),
         })
             .populate("subscriptions.package", "name price duration activityType")
             .populate("assignedSales", "name role");
@@ -1484,6 +1495,7 @@ const getSalesMySubscriptions = async (req, res) => {
         const entries = [];
         members.forEach((member) => {
             member.subscriptions.forEach((sub) => {
+                if (!subscriptionInLocationScope(sub, req.locationScope)) return;
                 const sd = new Date(sub.startDate);
                 if (sd < dayStart || sd > dayEnd) return;
                 if (subscriptionSellerId(sub, member) !== salesUserId) return;
@@ -1603,7 +1615,6 @@ const getCoachTeam = async (req, res) => {
                     { current_couch: { $ne: null } },
                     { userlog: { $elemMatch: { type: "pt-session", createdAt: { $gte: monthStart } } } },
                 ],
-                ...(req.locationFilter || {}),
             })
                 .select("current_couch couch_subscription_status PT_sessions used_PT_sessions userlog.type userlog.createdAt userlog.coachId userlog.sessionCount")
                 .lean(),
@@ -1657,7 +1668,6 @@ const getCoachProfile = async (req, res) => {
         const [assignedMembers, ptLogMembers] = await Promise.all([
             Member.find({
                 current_couch: user._id,
-                ...(req.locationFilter || {}),
             })
                 .select("name systemId memberId phones couch_subscription_status PT_sessions used_PT_sessions current_couch userlog.type userlog.createdAt userlog.coachId userlog.sessionCount")
                 .lean(),
@@ -1670,7 +1680,6 @@ const getCoachProfile = async (req, res) => {
                         createdAt: { $gte: monthStart },
                     },
                 },
-                ...(req.locationFilter || {}),
             })
                 .select("current_couch userlog.type userlog.createdAt userlog.coachId userlog.sessionCount")
                 .lean(),
@@ -1710,7 +1719,6 @@ const getMyCoachStats = async (req, res) => {
                     },
                 },
             ],
-            ...(req.locationFilter || {}),
         })
             .select("current_couch couch_subscription_status PT_sessions used_PT_sessions userlog.type userlog.createdAt userlog.coachId userlog.sessionCount")
             .lean();

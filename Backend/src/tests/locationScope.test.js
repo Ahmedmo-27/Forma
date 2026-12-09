@@ -5,10 +5,9 @@ import {
     userCanAccessLocation,
     userVisibleInLocationScope,
     filterUsersByLocationScope,
-    memberLocationFilter,
-    mergeLocationIntoFilter,
-    memberMatchesLocationFilter,
-    forbidIfOutOfLocationScope,
+    memberSaleLocationFilter,
+    subscriptionInLocationScope,
+    keepSubscriptionsInLocationScope,
     locationFilterIsActive,
 } from "../utils/locationScope";
 
@@ -56,53 +55,37 @@ describe("locationScope helpers", () => {
         expect(resolveAllowedLocationIds(user, { roleLocationAccess: {} })).toBeNull();
     });
 
-    it("builds member location filters for one / subset / none", () => {
-        const one = memberLocationFilter({
-            mode: "one",
-            locationId: "dddddddddddddddddddddddd",
-        });
-        expect(one.$or).toHaveLength(2);
-        expect(String(one.$or[0].locationId)).toBe("dddddddddddddddddddddddd");
-        expect(String(one.$or[1].locationIds)).toBe("dddddddddddddddddddddddd");
+    it("scopes member reports by the branch each subscription was sold at", () => {
+        const one = memberSaleLocationFilter({ mode: "one", locationId: "dddddddddddddddddddddddd" });
+        expect(String(one["subscriptions.locationId"])).toBe("dddddddddddddddddddddddd");
 
-        const subset = memberLocationFilter({
+        const subset = memberSaleLocationFilter({
             mode: "subset",
             locationIds: ["eeeeeeeeeeeeeeeeeeeeeeee", "ffffffffffffffffffffffff"],
         });
-        expect(subset.$or[0].locationId.$in).toHaveLength(2);
-        expect(subset.$or[1].locationIds.$in).toHaveLength(2);
+        expect(subset["subscriptions.locationId"].$in).toHaveLength(2);
 
-        const none = memberLocationFilter({ mode: "none" });
-        expect(none.locationId.$in).toEqual([]);
-
-        const open = memberLocationFilter({ mode: "unrestricted" });
-        expect(open).toEqual({});
+        expect(memberSaleLocationFilter({ mode: "none" })["subscriptions.locationId"].$in).toEqual([]);
+        expect(memberSaleLocationFilter({ mode: "unrestricted" })).toEqual({});
+        expect(memberSaleLocationFilter(undefined)).toEqual({});
     });
 
-    it("merges location filter into an existing member filter", () => {
-        const merged = mergeLocationIntoFilter(
-            { status: "active" },
-            { mode: "one", locationId: "dddddddddddddddddddddddd" }
-        );
-        expect(merged.status).toBe("active");
-        expect(merged.$and).toHaveLength(1);
-        expect(merged.$and[0].$or).toHaveLength(2);
-    });
-
-    it("matches members against locationFilter and forbids out-of-scope access", () => {
+    it("keeps only subscriptions sold in scope on loaded members", () => {
         expect(locationFilterIsActive({})).toBe(false);
         const loc = "dddddddddddddddddddddddd";
         const other = "eeeeeeeeeeeeeeeeeeeeeeee";
-        const filter = memberLocationFilter({ mode: "one", locationId: loc });
-        expect(memberMatchesLocationFilter({ locationId: loc }, filter)).toBe(true);
-        expect(memberMatchesLocationFilter({ locationId: other, locationIds: [loc] }, filter)).toBe(true);
-        expect(memberMatchesLocationFilter({ locationId: other }, filter)).toBe(false);
-        expect(forbidIfOutOfLocationScope({ locationFilter: {} }, { locationId: loc })).toBeNull();
-        expect(forbidIfOutOfLocationScope({ locationFilter: filter }, { locationId: loc })).toBeNull();
-        expect(forbidIfOutOfLocationScope(
-            { locationFilter: filter },
-            { locationId: other }
-        )?.code).toBe("MEMBER_LOCATION_FORBIDDEN");
+        const scope = { mode: "one", locationId: loc };
+        expect(subscriptionInLocationScope({ locationId: loc }, scope)).toBe(true);
+        expect(subscriptionInLocationScope({ locationId: other }, scope)).toBe(false);
+        expect(subscriptionInLocationScope({ locationId: null }, scope)).toBe(false);
+        expect(subscriptionInLocationScope({ locationId: other }, { mode: "unrestricted" })).toBe(true);
+
+        const members = [{ subscriptions: [{ locationId: loc }, { locationId: other }] }];
+        keepSubscriptionsInLocationScope(members, scope);
+        expect(members[0].subscriptions).toHaveLength(1);
+        const untouched = [{ subscriptions: [{ locationId: loc }, { locationId: other }] }];
+        keepSubscriptionsInLocationScope(untouched, { mode: "unrestricted" });
+        expect(untouched[0].subscriptions).toHaveLength(2);
     });
 
     it("filters staff lists by branch grants", () => {

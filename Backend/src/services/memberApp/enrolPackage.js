@@ -20,8 +20,6 @@ const { calcEndDate } = require("../../utils/packageDuration");
 const { buildPackageSnapshot } = require("../../utils/packageSnapshot");
 const { validateNoOverlappingSubscription, resolveNextPackageStart } = require("../../utils/subscriptionUtils");
 const { fulfillPackagePromotions, enrichPromotionNames } = require("../../utils/packagePromotionFulfillment");
-const { memberLinkedLocationIds } = require("../../utils/memberLocations");
-const { packageEligibleForMemberLocations } = require("../../utils/packageLocationEligibility");
 const { buildFullPaymentPlan } = require("../billing/memberPaymentPlan");
 const { orderHistory } = require("./orderNumbers");
 
@@ -44,6 +42,7 @@ async function addSubscriptionToMember(member, {
     startsNowOrPast,
     freePtSessions = 0,
     logText,
+    locationId = null,
 }) {
     const subscriptionId = await sequence.nextSubscriptionId();
 
@@ -64,6 +63,7 @@ async function addSubscriptionToMember(member, {
         packageSnapshot: snapshot,
         startDate,
         endDate,
+        locationId: locationId || null,
         pricePaid,
         discountPercent: Number(discountPercent) || 0,
         sessionsUsed: 0,
@@ -129,9 +129,6 @@ async function activatePaidPackageOrder({ order, actorId, now = new Date() }) {
     const basePkg = await Package.findById(order.item?.refId);
     if (!basePkg || !basePkg.isActive || basePkg.hasException) return problem("PACKAGE_UNAVAILABLE");
     if (basePkg.isShared) return problem("SHARED_PACKAGE");
-    if (!packageEligibleForMemberLocations(basePkg, memberLinkedLocationIds(member), member.locationId)) {
-        return problem("BRANCH_NOT_ELIGIBLE");
-    }
 
     const activityType = basePkg.activityType || "gym";
     const categoryId = activityType === "sessions" ? basePkg.categoryId || null : null;

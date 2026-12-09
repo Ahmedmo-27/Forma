@@ -1,6 +1,6 @@
 const mongoose = require("mongoose");
 const Location = require("../models/Location");
-const Member = require("../models/Member");
+const Package = require("../models/Package");
 const TenantUsage = require("../models/TenantUsage");
 const { getEffectiveLimits, getEffectiveFeatures } = require("../models/Tenant");
 const { nextSequence } = require("../utils/sequence");
@@ -206,13 +206,17 @@ const deleteLocation = async (req, res) => {
             });
         }
 
-        const { memberLinkedToLocationsClause } = require("../utils/memberLocations");
-        const memberCount = await Member.countDocuments(memberLinkedToLocationsClause([location._id]));
-        if (memberCount > 0) {
+        // Members are gym-wide, so they never block a branch delete. Packages limited
+        // to this branch would be left pointing at nothing, so those must be edited first.
+        const packageCount = await Package.countDocuments({
+            locationScope: "branches",
+            eligibleLocationIds: location._id,
+        });
+        if (packageCount > 0) {
             return res.status(400).json({
-                message: `Reassign ${memberCount} member(s) before deleting this location`,
-                code: "LOCATION_HAS_MEMBERS",
-                memberCount,
+                message: `Remove this branch from ${packageCount} package(s) before deleting it`,
+                code: "LOCATION_HAS_PACKAGES",
+                packageCount,
             });
         }
 

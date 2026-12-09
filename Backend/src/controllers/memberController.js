@@ -14,7 +14,7 @@ const {
     isPackageSessionLog,
 } = require("../utils/sessionSlotAttendance");
 const { findMemberByIdentifier, buildMemberFilter } = require("../utils/memberLookup");
-const { userCanAccessLocation, forbidIfOutOfLocationScope } = require("../utils/locationScope");
+const { userCanAccessLocation } = require("../utils/locationScope");
 const { calcEndDate } = require("../utils/packageDuration");
 
 const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -48,16 +48,14 @@ function resolveCheckInBoardWindow(query = {}) {
 }
 
 /**
- * Load member by id/systemId/memberId and enforce navbar/grant location scope.
- * Returns { member } or { error: { status, code, message } }.
+ * Load member by id/systemId/memberId. Members are gym-wide (not tied to a branch),
+ * so any staff branch may open them. Returns { member } or { error: { status, message } }.
  */
 async function findScopedMember(req, identifier) {
     const member = await findMemberByIdentifier(identifier);
     if (!member) {
         return { error: { status: 404, message: "Member not found" } };
     }
-    const forbidden = forbidIfOutOfLocationScope(req, member);
-    if (forbidden) return { error: forbidden };
     return { member };
 }
 
@@ -88,12 +86,6 @@ const {
     manualMemberIdErrorPayload,
 } = require("../utils/manualMemberId");
 const { normalizePhone, assertPhoneAvailable, findPhoneConflict, replyIfConflict } = require("../utils/identityUniqueness");
-const {
-    applyMemberLocations,
-    memberHasLocation,
-    memberLinkedLocationIds,
-    linkMemberToDeskLocation,
-} = require("../utils/memberLocations");
 const { startMemberImport, getMemberImport } = require("../services/memberImportRunner");
 const { remainingCapacity, planLimitPayload } = require("../services/planLimitService");
 const { resolveSalesAssignee, ensureSalesManagerAssignments } = require("../utils/salesAssignment");
@@ -156,6 +148,15 @@ const { tenantAllowsSessions } = require("../utils/tenantTypeBehavior");
 const { applyMemberFreeze, FreezeError } = require("../utils/memberFreeze");
 const { fulfilPackageOrder } = require("../services/memberApp/orders");
 const { addSubscriptionToMember } = require("../services/memberApp/enrolPackage");
+const {
+    subscriptionUsableAtLocation,
+    subscriptionUsableAtLocationMongoCond,
+} = require("../utils/packageLocationEligibility");
+
+const PACKAGE_NOT_VALID_AT_BRANCH = {
+    code: "PACKAGE_NOT_VALID_AT_BRANCH",
+    message: "Cannot check in — this member's package can't be used at this branch",
+};
 const Tenant = require("../models/Tenant");
 const Session = require("../models/Session");
 const SessionSlot = require("../models/SessionSlot");
@@ -219,7 +220,7 @@ async function recordSessionAttendance(req, res, { query, deskLoc, now }) {
         const { activeSessionPackageOptions } = require("../utils/checkInOptions");
         const { expandSessionPackageOptions } = require("../utils/sessionPackageUtils");
         const sessionPackages = await expandSessionPackageOptions(
-            activeSessionPackageOptions(member, now),
+            activeSessionPackageOptions(member, now, deskLoc.locationId),
             Session
         );
         return res.status(400).json({
@@ -237,12 +238,15 @@ async function recordSessionAttendance(req, res, { query, deskLoc, now }) {
     }
 
     const currentSub = findActiveSessionSubscription(
-        member.subscriptions,
+        (member.subscriptions || []).filter((sub) => subscriptionUsableAtLocation(sub, deskLoc.locationId)),
         sessionId,
         cls.categoryId || null,
         now
     );
     if (!currentSub) {
+        if (findActiveSessionSubscription(member.subscriptions, sessionId, cls.categoryId || null, now)) {
+            return res.status(400).json(PACKAGE_NOT_VALID_AT_BRANCH);
+        }
         return res.status(400).json({
             message: "Cannot check in — this member has no active package that opens this session",
         });
@@ -429,7 +433,6 @@ const hydrateMemberRefs = async (member, { userlogLimit = null, summary = false 
         }
         for (const note of member.notes || []) addUser(note.createdBy);
         for (const note of member.couch_notes || []) addUser(note.createdBy);
-        for (const comment of member.comments || []) addUser(comment.createdBy);
         for (const alert of member.alert || []) addUser(alert.createdBy);
         for (const freeze of member.freeze || []) {
             addUser(freeze.createdBy);
@@ -440,26 +443,30 @@ const hydrateMemberRefs = async (member, { userlogLimit = null, summary = false 
         for (const log of logs) addUser(log.createdBy);
     }
 
-    const locationRef = refId(member.locationId);
-    const [users, packages, locationDoc] = await Promise.all([
+    const locationIds = new Set();
+    for (const sub of member.subscriptions || []) {
+        if (sub.locationId) locationIds.add(refId(sub.locationId));
+    }
+    const [users, packages, locations] = await Promise.all([
         userIds.size ? User.find({ _id: { $in: [...userIds] } }).select("name email role").lean() : [],
         packageIds.size
             ? Package.find({ _id: { $in: [...packageIds] } })
                 .select("name duration activityType categoryId price freezeLimitDays invitationLimit renewalDiscountPercent hasException")
                 .lean()
             : [],
-        locationRef
-            ? Location.findById(locationRef).select("name locationId branch_location").lean()
-            : null,
+        locationIds.size
+            ? Location.find({ _id: { $in: [...locationIds] } }).select("name").lean()
+            : [],
     ]);
     const usersById = new Map(users.map((user) => [String(user._id), user]));
     const packagesById = new Map(packages.map((pkg) => [String(pkg._id), pkg]));
     const fillUser = (value) => usersById.get(refId(value)) || value;
 
     member.assignedSales = fillUser(member.assignedSales);
-    if (locationDoc) member.locationId = locationDoc;
+    const locationsById = new Map(locations.map((loc) => [String(loc._id), loc]));
     for (const sub of member.subscriptions || []) {
         sub.package = packagesById.get(refId(sub.package)) || sub.package;
+        if (sub.locationId) sub.locationId = locationsById.get(refId(sub.locationId)) || sub.locationId;
     }
     if (summary) return member;
 
@@ -473,7 +480,6 @@ const hydrateMemberRefs = async (member, { userlogLimit = null, summary = false 
     }
     for (const note of member.notes || []) note.createdBy = fillUser(note.createdBy);
     for (const note of member.couch_notes || []) note.createdBy = fillUser(note.createdBy);
-    for (const comment of member.comments || []) comment.createdBy = fillUser(comment.createdBy);
     for (const alert of member.alert || []) alert.createdBy = fillUser(alert.createdBy);
     for (const freeze of member.freeze || []) {
         freeze.createdBy = fillUser(freeze.createdBy);
@@ -517,48 +523,34 @@ const findMember = async (id, req = null) => {
     const query = buildMemberFilter(id);
     if (!query) return null;
     const member = await Member.findOne(query).populate("subscriptions.package");
-    if (!member || !req) return member;
-    if (forbidIfOutOfLocationScope(req, member)) return null;
     return member;
 };
 
 // ─── 1. Add Person (guest or member) ─────────────────────────────────────────
 const Location = require("../models/Location");
 
-async function resolveMemberLocationId(req, explicitLocationId) {
+/**
+ * Desk branch a sale is recorded at (reporting only — never ties the member to it).
+ * Explicit body branch first, else the navbar single-branch scope, else none.
+ */
+async function resolveSaleLocationId(req, explicitLocationId) {
     const raw = explicitLocationId || req.locationScope?.locationId || null;
-    if (raw) {
-        if (!userCanAccessLocation(req.user, req.tenant, raw) && req.user.role !== "Owner") {
-            return { error: "You do not have access to this location", status: 403 };
-        }
-        const exists = await Location.findById(raw).select("_id").lean();
-        if (!exists) return { error: "Location not found", status: 404 };
-        return { locationId: exists._id };
+    if (!raw) return { locationId: null };
+    if (!mongoose.Types.ObjectId.isValid(String(raw))) {
+        return { error: "Invalid location id", status: 400 };
     }
-
-    // Fallback: first location in tenant (Main)
-    const first = await Location.findOne({}).sort({ createdAt: 1 }).select("_id").lean();
-    if (!first) {
-        const { ensureMainLocation } = require("./locationController");
-        const main = await ensureMainLocation(req.user.tenantId);
-        return { locationId: main._id };
+    if (!userCanAccessLocation(req.user, req.tenant, raw) && req.user.role !== "Owner") {
+        return { error: "You do not have access to this location", status: 403 };
     }
-    return { locationId: first._id };
+    const exists = await Location.findById(raw).select("_id").lean();
+    if (!exists) return { error: "Location not found", status: 404 };
+    return { locationId: exists._id };
 }
 
-async function existingMemberConflictPayload(memberDoc) {
-    const locationId = memberDoc.locationId || null;
-    let locationName = null;
-    if (locationId) {
-        const loc = await Location.findById(locationId).select("name").lean();
-        locationName = loc?.name || null;
-    }
+function existingMemberConflictPayload(memberDoc) {
     return {
         systemId: memberDoc.systemId,
         name: memberDoc.name,
-        locationId,
-        locationName,
-        locationIds: memberLinkedLocationIds(memberDoc),
     };
 }
 
@@ -572,7 +564,9 @@ const createMember = async (req, res) => {
         } = req.body;
         const hasManualSystemId = Number.isInteger(manualSystemId);
 
-        const loc = await resolveMemberLocationId(req, bodyLocationId);
+        const loc = packageId
+            ? await resolveSaleLocationId(req, bodyLocationId)
+            : { locationId: null };
         if (loc.error) {
             return res.status(loc.status || 400).json({ message: loc.error });
         }
@@ -584,20 +578,12 @@ const createMember = async (req, res) => {
         // Staff User phones elsewhere (or here) do not block member create.
         if (conflict.kind === "member") {
             // Same-tenant only — cross-tenant member phones are allowed as independent records.
-            const existing = await existingMemberConflictPayload(conflict.doc);
-            if (memberHasLocation(conflict.doc, loc.locationId)) {
-                return res.status(409).json({
-                    code: "MEMBER_EXISTS_HERE",
-                    message: "This member is already registered at this branch.",
-                    field: "phone",
-                    member: existing,
-                });
-            }
+            // Members are gym-wide: one record serves every branch.
             return res.status(409).json({
-                code: "MEMBER_EXISTS_OTHER_LOCATION",
-                message: "This phone belongs to an existing member at another branch.",
+                code: "MEMBER_EXISTS_HERE",
+                message: "This phone already belongs to a member of this gym.",
                 field: "phone",
-                existing,
+                member: existingMemberConflictPayload(conflict.doc),
             });
         }
         const phoneKey = conflict.phoneKey;
@@ -636,8 +622,6 @@ const createMember = async (req, res) => {
             assignedSales: salesAssignee,
             current_couch: coachAssigneeId || null,
             couch_subscription_status: coachAssigneeId ? "active" : undefined,
-            locationId:    loc.locationId,
-            locationIds:   [loc.locationId],
             createdBy:     req.user.id
         };
 
@@ -663,6 +647,7 @@ const createMember = async (req, res) => {
                     packageSnapshot: buildPackageSnapshot(pkg),
                     startDate,
                     endDate,
+                    locationId:      loc.locationId,
                     pricePaid:       pkg.price,
                     discountPercent: 0,
                     isRenewal:       false,
@@ -809,7 +794,6 @@ const getAllMembers = async (req, res) => {
             transferType:    req.query.transferType,
             source:          req.query.source,
             activityType:    req.query.activityType || req.query.type,
-            locationFilter:  req.locationFilter,
         });
 
         const statsFilter = statsFilterFromListFilter(filter);
@@ -933,10 +917,6 @@ const getMemberProfile = async (req, res) => {
             return res.status(404).json({ message: "Member not found" });
         }
 
-        const profileForbidden = forbidIfOutOfLocationScope(req, member);
-        if (profileForbidden) {
-            return sendMemberScopeError(res, profileForbidden);
-        }
 
         const checkInCount = member._checkInCount || 0;
         const ptCount = member._ptCount || 0;
@@ -1013,10 +993,6 @@ const getMemberSessionActivity = async (req, res) => {
             return res.status(404).json({ message: "Member not found" });
         }
 
-        const activityForbidden = forbidIfOutOfLocationScope(req, member);
-        if (activityForbidden) {
-            return sendMemberScopeError(res, activityForbidden);
-        }
 
         const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 100));
 
@@ -1328,7 +1304,7 @@ async function recordFrontDeskPtSession(req, res, { query, deskLoc, now }) {
 
 // Mongo cond for an open unlimited subscription covering `now`.
 // Session packages are excluded so the fast path never burns visits — they use the slow path.
-function activeSubscriptionMongoCond(now, activityType = null) {
+function activeSubscriptionMongoCond(now, activityType = null, locationId = null) {
     const parts = [
         { $lte: ["$$sub.startDate", now] },
         { $gt: ["$$sub.endDate", now] },
@@ -1347,6 +1323,9 @@ function activeSubscriptionMongoCond(now, activityType = null) {
             $eq: [{ $ifNull: ["$$sub.packageSnapshot.activityType", "gym"] }, activityType],
         });
     }
+    // Branch-limited packages only work at their branches
+    const locationCond = subscriptionUsableAtLocationMongoCond(locationId);
+    if (locationCond) parts.push(locationCond);
     return { $and: parts };
 }
 
@@ -1514,7 +1493,7 @@ const checkInMember = async (req, res) => {
                                 $filter: {
                                     input: { $ifNull: ["$subscriptions", []] },
                                     as: "sub",
-                                    cond: activeSubscriptionMongoCond(now, membershipType),
+                                    cond: activeSubscriptionMongoCond(now, membershipType, deskLoc.locationId),
                                 },
                             },
                         },
@@ -1567,6 +1546,7 @@ const checkInMember = async (req, res) => {
                 dayStart: cairoDayBounds().start,
                 ptEnabled,
                 sessionsEnabled,
+                locationId: deskLoc.locationId,
             });
             const choices = checkInChoiceKeys(options);
             if (choices.length > 1) {
@@ -1590,9 +1570,22 @@ const checkInMember = async (req, res) => {
             lazyExpireSubscription(sub, now);
         }
 
+        // Only packages usable at this desk branch can be checked in here.
+        const usableSubs = (member.subscriptions || [])
+            .filter((sub) => subscriptionUsableAtLocation(sub, deskLoc.locationId));
+        const blockedAtBranch = usableSubs.length < (member.subscriptions || []).length
+            && !findActiveSubscription(usableSubs, now)
+            && Boolean(findActiveSubscription(member.subscriptions, now));
+        if (blockedAtBranch) {
+            return res.status(400).json(PACKAGE_NOT_VALID_AT_BRANCH);
+        }
+
         if (membershipType) {
-            const typedSub = findActiveSubscription(member.subscriptions, now, membershipType);
+            const typedSub = findActiveSubscription(usableSubs, now, membershipType);
             if (!typedSub) {
+                if (findActiveSubscription(member.subscriptions, now, membershipType)) {
+                    return res.status(400).json(PACKAGE_NOT_VALID_AT_BRANCH);
+                }
                 return res.status(400).json({
                     message: `Cannot check in — this member has no active ${membershipType} package`,
                 });
@@ -1606,11 +1599,11 @@ const checkInMember = async (req, res) => {
 
         const hasSubscriptions = Array.isArray(member.subscriptions) && member.subscriptions.length > 0;
         let currentSub = membershipType
-            ? findActiveSubscription(member.subscriptions, now, membershipType)
-            : findActiveSubscription(member.subscriptions, now);
+            ? findActiveSubscription(usableSubs, now, membershipType)
+            : findActiveSubscription(usableSubs, now);
         // Prefer an open-gym-capable subscription when type was not forced.
         if (currentSub && !includesOpenGym(currentSub) && !membershipType) {
-            currentSub = findActiveSubscriptionsOpenGym(member.subscriptions, now);
+            currentSub = findActiveSubscriptionsOpenGym(usableSubs, now);
         }
         const currentPkg = currentSub?.packageSnapshot || currentSub?.package || null;
 
@@ -1755,8 +1748,6 @@ const assignSalesman = async (req, res) => {
         if (!memberDoc) {
             return res.status(404).json({ message: "Member not found" });
         }
-        const memberForbidden = forbidIfOutOfLocationScope(req, memberDoc);
-        if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
         const member = memberDoc;
 
         // Receptionist can only assign if member has no sales rep yet
@@ -1802,8 +1793,6 @@ const freezeMember = async (req, res) => {
         if (!memberDoc) {
             return res.status(404).json({ message: "Member not found" });
         }
-        const memberForbidden = forbidIfOutOfLocationScope(req, memberDoc);
-        if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
         const member = memberDoc;
 
         let freezeResult;
@@ -1880,7 +1869,6 @@ const getMembers = async (req, res) => {
         if (req.user.role === "Coach") {
             const coachFilter = {
                 current_couch: req.user.id,
-                ...(req.locationFilter || {}),
             };
             const members = await Member.find(coachFilter)
                 .select(MEMBER_LIST_SELECT)
@@ -1914,7 +1902,6 @@ const getMembers = async (req, res) => {
             transferType: req.query.transferType,
             source: req.query.source,
             activityType: req.query.activityType || req.query.type,
-            locationFilter: req.locationFilter,
         });
 
         const statsFilter = statsFilterFromListFilter(filter);
@@ -1962,10 +1949,6 @@ const getMemberById = async (req, res) => {
             return res.status(404).json({ message: "Member not found" });
         }
 
-        const byIdForbidden = forbidIfOutOfLocationScope(req, member);
-        if (byIdForbidden) {
-            return sendMemberScopeError(res, byIdForbidden);
-        }
 
         await hydrateMemberRefs(member, { summary: true });
 
@@ -1988,7 +1971,7 @@ const addNote = async (req, res) => {
             return res.status(400).json({ message: "Note text is required" });
         }
 
-        if ((req.user.role === "Sales" || hasExplicitGrant(req.user, "comments")) && !hasAccess(req.user, "comments")) {
+        if ((["Sales", "Receptionist"].includes(req.user.role) || hasExplicitGrant(req.user, "comments")) && !hasAccess(req.user, "comments")) {
             return res.status(403).json({ message: "You are not allowed to comment on members" });
         }
 
@@ -2000,28 +1983,6 @@ const addNote = async (req, res) => {
         member.notes.push({ text: sanitizePlainText(text), createdBy: req.user.id });
         await member.save();
         res.status(201).json({ message: "Note added successfully", member });
-    } catch (error) {
-        res.status(500).json({ message: "Server error", error: error.message });
-    }
-};
-
-////////////// add staff comment /////////////////////////
-const addComment = async (req, res) => {
-    try {
-        const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
-        if (!text) {
-            return res.status(400).json({ message: "Comment text is required" });
-        }
-
-        const identifier = req.params.memberId || req.params.id;
-        const scoped = await findScopedMember(req, identifier);
-        if (scoped.error) return sendMemberScopeError(res, scoped.error);
-        const member = scoped.member;
-
-        if (!Array.isArray(member.comments)) member.comments = [];
-        member.comments.push({ text: sanitizePlainText(text), createdBy: req.user.id });
-        await member.save();
-        res.status(201).json({ message: "Comment added successfully" });
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
     }
@@ -2322,11 +2283,6 @@ const addInvitation = async (req, res) => {
             if (req.file?.path) fs.unlink(req.file.path, () => {});
             return res.status(404).json({ message: "Member not found" });
         }
-        const inviteForbidden = forbidIfOutOfLocationScope(req, memberDoc);
-        if (inviteForbidden) {
-            if (req.file?.path) fs.unlink(req.file.path, () => {});
-            return sendMemberScopeError(res, inviteForbidden);
-        }
         const member = memberDoc;
 
         // Must have an active subscription with invitation slots
@@ -2391,56 +2347,21 @@ const addInvitation = async (req, res) => {
 const getTodayCheckIns = async (req, res) => {
     try {
         const { start, end, from, to } = resolveCheckInBoardWindow(req.query);
-        const { checkInLocationElemMatch, memberLocationFilter } = require("../utils/locationScope");
+        const { checkInLocationElemMatch } = require("../utils/locationScope");
+        // Check-ins are stamped with the desk branch; members carry no branch of their own.
         const elem = checkInLocationElemMatch(req.locationScope, { start, end });
-        const homeFilter = memberLocationFilter(req.locationScope);
-
-        // Prefer stamped check-in locationId; legacy logs without locationId match via member home/linked branches.
-        const dateElem = {
-            type: "check-in",
-            createdAt: { $gte: start, $lte: end },
-        };
-        let match;
-        const scopedLocationIds = (() => {
-            if (homeFilter.locationId && !homeFilter.$or) {
-                const clause = homeFilter.locationId;
-                if (clause?.$in) return clause.$in;
-                return [clause];
-            }
-            if (Array.isArray(homeFilter.$or)) {
-                const ids = [];
-                for (const part of homeFilter.$or) {
-                    if (part.locationId?.$in) ids.push(...part.locationId.$in);
-                    else if (part.locationId) ids.push(part.locationId);
-                    if (part.locationIds?.$in) ids.push(...part.locationIds.$in);
-                    else if (part.locationIds) ids.push(part.locationIds);
-                }
-                return ids;
-            }
-            return null;
-        })();
-
-        if (scopedLocationIds?.length) {
-            const stamped = { ...dateElem, locationId: { $in: scopedLocationIds } };
-            const legacy = {
-                ...dateElem,
-                $or: [{ locationId: null }, { locationId: { $exists: false } }],
-            };
-            match = {
-                $or: [
-                    { userlog: { $elemMatch: stamped } },
-                    { ...homeFilter, userlog: { $elemMatch: legacy } },
-                ],
-            };
-        } else {
-            match = { userlog: { $elemMatch: elem } };
-        }
+        const match = { userlog: { $elemMatch: elem } };
+        const logLocationCond = elem.locationId
+            ? (elem.locationId.$in
+                ? { $in: ["$$log.locationId", elem.locationId.$in] }
+                : { $eq: ["$$log.locationId", elem.locationId] })
+            : null;
 
         // Project log entries in the selected window only. Populating userlog.createdBy
         // loaded every historical author for each member who checked in.
         const { withQueryMaxTime: withQueryMaxTimeCheckins } = require("../config/queryBudgets");
         const members = await withQueryMaxTimeCheckins(Member.aggregate([
-            { $match: Object.keys(match).length ? match : { userlog: { $elemMatch: elem } } },
+            { $match: match },
             {
                 $project: {
                     name: 1,
@@ -2466,6 +2387,7 @@ const getTodayCheckIns = async (req, res) => {
                                     { $eq: ["$$log.type", "check-in"] },
                                     { $gte: ["$$log.createdAt", start] },
                                     { $lte: ["$$log.createdAt", end] },
+                                    ...(logLocationCond ? [logLocationCond] : []),
                                 ],
                             },
                         },
@@ -2547,7 +2469,6 @@ const getAllNotes = async (req, res) => {
         const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 10 });
         const match = {
             "notes.0": { $exists: true },
-            ...(req.locationFilter || {}),
         };
 
         // Sales reps are always scoped to their own notes — ignore any createdBy param they pass
@@ -2792,23 +2713,17 @@ const assignPackage = async (req, res) => {
             return res.status(idErr.statusCode).json(manualMemberIdErrorPayload(idErr));
         }
 
-        // Selling at a desk branch enrolls the member there so check-in/profile
-        // under that navbar scope succeeds (guests often start at another home).
-        const deskLocationRaw = req.body?.locationId || req.locationScope?.locationId || null;
-        let linkedDeskLocation = false;
-        if (deskLocationRaw) {
-            if (!userCanAccessLocation(req.user, req.tenant, deskLocationRaw) && req.user.role !== "Owner") {
-                return res.status(403).json({
-                    code: "LOCATION_FORBIDDEN",
-                    message: "You do not have access to this location",
-                });
-            }
-            const linkResult = linkMemberToDeskLocation(member, deskLocationRaw);
-            linkedDeskLocation = linkResult.linked;
+        // The desk branch is recorded on the sale for reporting only. It does not tie
+        // the member to a branch; the package decides where it can be used.
+        const saleLoc = await resolveSaleLocationId(req, req.body?.locationId);
+        if (saleLoc.error) {
+            return res.status(saleLoc.status || 400).json({
+                code: saleLoc.status === 403 ? "LOCATION_FORBIDDEN" : undefined,
+                message: saleLoc.error,
+            });
         }
+        const deskLocationRaw = saleLoc.locationId;
 
-        const memberForbidden = forbidIfOutOfLocationScope(req, member);
-        if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
 
         if (member.isBlocked) {
             return res.status(403).json({ message: "Cannot assign package — member is blocked" });
@@ -2845,19 +2760,6 @@ const assignPackage = async (req, res) => {
             const needed = sharedMemberCount - 1;
             return res.status(400).json({
                 message: `Shared packages require exactly ${needed} share partner${needed === 1 ? "" : "s"}`,
-            });
-        }
-
-        const { packageEligibleForMemberLocations } = require("../utils/packageLocationEligibility");
-        const preferredLocationId = deskLocationRaw || member.locationId;
-        if (!packageEligibleForMemberLocations(
-            basePkg,
-            memberLinkedLocationIds(member),
-            preferredLocationId
-        )) {
-            return res.status(400).json({
-                code: "PACKAGE_NOT_ELIGIBLE_FOR_BRANCH",
-                message: "This package is not eligible for the member's branch",
             });
         }
 
@@ -3106,7 +3008,6 @@ const assignPackage = async (req, res) => {
                         createMemberRecord,
                         generateSystemId,
                         assertPhoneAvailable,
-                        applyMemberLocations,
                         resolveSalesAssignee,
                     },
                 });
@@ -3116,10 +3017,6 @@ const assignPackage = async (req, res) => {
 
             for (const partnerResult of partnerResults) {
                 const secondaryMember = partnerResult.partner;
-                const secondaryForbidden = forbidIfOutOfLocationScope(req, secondaryMember);
-                if (secondaryForbidden && !partnerResult.created) {
-                    return sendMemberScopeError(res, secondaryForbidden);
-                }
                 const secondaryOverlap = upgrading
                     ? null
                     : validateNoOverlappingSubscription(
@@ -3165,16 +3062,8 @@ const assignPackage = async (req, res) => {
                 startsNowOrPast,
                 generateMemberId,
                 generateBarcode,
+                locationId: deskLocationRaw,
             });
-
-            if (linkedDeskLocation) {
-                member.userlog.push({
-                    type: "other",
-                    text: "Linked to an additional branch",
-                    createdBy: req.user.id,
-                    locationId: deskLocationRaw,
-                });
-            }
             const partnerNames = secondaryMembers
                 .map((p) => `${p.name} (S${p.systemId})`)
                 .join(", ");
@@ -3195,15 +3084,8 @@ const assignPackage = async (req, res) => {
             }
             member.PT_sessions = (member.PT_sessions || 0) + (basePkg.free_pt_sessions || 0);
         } else {
-            if (linkedDeskLocation) {
-                member.userlog.push({
-                    type: "other",
-                    text: "Linked to an additional branch",
-                    createdBy: req.user.id,
-                    locationId: deskLocationRaw,
-                });
-            }
             await addSubscriptionToMember(member, {
+                locationId: deskLocationRaw,
                 packageId: packageToAssign,
                 snapshot,
                 startDate: start,
@@ -3359,8 +3241,6 @@ const updateSubscription = async (req, res) => {
         if (!memberDoc) {
             return res.status(404).json({ message: "Member not found" });
         }
-        const memberForbidden = forbidIfOutOfLocationScope(req, memberDoc);
-        if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
         const member = memberDoc;
 
         const ref = String(req.params.subscriptionId);
@@ -3611,8 +3491,6 @@ const reviewSubscription = async (req, res) => {
         if (!memberDoc) {
             return res.status(404).json({ message: "Member not found" });
         }
-        const memberForbidden = forbidIfOutOfLocationScope(req, memberDoc);
-        if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
         const member = memberDoc;
 
         const ref = String(req.params.subscriptionId);
@@ -4112,8 +3990,6 @@ const assignCoach = async (req, res) => {
         if (!memberDoc) {
             return res.status(404).json({ message: "Member not found" });
         }
-        const memberForbidden = forbidIfOutOfLocationScope(req, memberDoc);
-        if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
         const member = memberDoc;
 
         member.current_couch = coachId;
@@ -4262,8 +4138,6 @@ const addPT_sessions = async (req, res) => {
         if (!memberDoc) {
             return res.status(404).json({ message: "Member not found" });
         }
-        const memberForbidden = forbidIfOutOfLocationScope(req, memberDoc);
-        if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
         const member = memberDoc;
 
         const sessions = Number(numberOfSessions);
@@ -4438,7 +4312,6 @@ const getTodayCoachTransfers = async (req, res) => {
                     createdAt: { $gte: today, $lte: tomorrow },
                 },
             },
-            ...(req.locationFilter || {}),
         };
 
         // Coach only sees members currently assigned to them
@@ -4510,8 +4383,6 @@ const refund = async (req, res) => {
             });
         }
 
-        const refundForbidden = forbidIfOutOfLocationScope(req, member);
-        if (refundForbidden) return sendMemberScopeError(res, refundForbidden);
 
         if (member.subscriptions.length === 0) {
             return res.status(400).json({
@@ -4638,8 +4509,6 @@ const cancelPackage = async (req, res) => {
             return res.status(404).json({ message: "Invalid member ID" });
         }
 
-        const cancelForbidden = forbidIfOutOfLocationScope(req, member);
-        if (cancelForbidden) return sendMemberScopeError(res, cancelForbidden);
 
         if (!member.subscriptions?.length) {
             return res.status(400).json({ message: "Member has no subscriptions" });
@@ -4783,8 +4652,6 @@ const transferPackage = async (req, res) => {
         if (!donor) {
             return res.status(404).json({ message: "Invalid member ID" });
         }
-        const donorForbidden = forbidIfOutOfLocationScope(req, donor);
-        if (donorForbidden) return sendMemberScopeError(res, donorForbidden);
         if (donor.isBlocked) {
             return res.status(403).json({ message: "Cannot transfer a package — member is blocked" });
         }
@@ -4827,7 +4694,6 @@ const transferPackage = async (req, res) => {
                 phoneKey,
                 gender,
                 birthdate: req.body?.birthdate || null,
-                locationId: donor.locationId || null,
                 createdBy: req.user.id,
                 assignedSales: salesAssignee,
                 status: "guest",
@@ -4835,9 +4701,6 @@ const transferPackage = async (req, res) => {
                 subscriptions: [],
                 userlog: [],
             };
-            if (donor.locationId) {
-                applyMemberLocations(personData, { primaryLocationId: donor.locationId });
-            }
             recipient = await createMemberRecord(personData);
             createdRecipientId = recipient._id;
         } else {
@@ -4845,8 +4708,6 @@ const transferPackage = async (req, res) => {
             if (!recipient) {
                 return res.status(404).json({ message: "No person found with that system ID" });
             }
-            const recipientForbidden = forbidIfOutOfLocationScope(req, recipient);
-            if (recipientForbidden) return sendMemberScopeError(res, recipientForbidden);
             if (String(recipient._id) === String(donor._id)) {
                 return res.status(400).json({ message: "Choose a different person" });
             }
@@ -4898,6 +4759,7 @@ const transferPackage = async (req, res) => {
             isUpgrade: false,
             createdBy: req.user.id,
             approvedBy: req.user.id,
+            locationId: target.locationId || null,
             transferredFrom: donor._id,
             transferredFromName: donor.name,
             transferredAt: now,
@@ -5032,8 +4894,6 @@ const refundPT_Sessions = async (req, res) => {
             return res.status(404).json({ message: "Invalid member ID" });
         }
 
-        const ptRefundForbidden = forbidIfOutOfLocationScope(req, member);
-        if (ptRefundForbidden) return sendMemberScopeError(res, ptRefundForbidden);
 
         if (member.pt_subscriptions.length === 0) {
             return res.status(400).json({ message: "Member has no PT subscriptions" });
@@ -5139,37 +4999,19 @@ const updateMember = async (req, res) => {
         if (!memberDoc) {
             return res.status(404).json({ message: "Member not found" });
         }
-        const memberForbidden = forbidIfOutOfLocationScope(req, memberDoc);
-        if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
         const member = memberDoc;
 
-        const { name, phones, gender, birthdate, source, locationId } = req.body;
+        const { name, phones, gender, birthdate, source } = req.body;
         const canFullEdit = hasAccess(req.user, "edit_member_profile");
-        const hasLocationUpdate = locationId !== undefined && locationId !== null && locationId !== "";
-        const hasPersonalUpdate =
-            name !== undefined
-            || phones !== undefined
-            || gender !== undefined
-            || birthdate !== undefined
-            || source !== undefined;
-
         const canEditNameGender = hasAccess(req.user, "edit_member_name_gender");
         const hasOtherPersonalUpdate =
             phones !== undefined
             || birthdate !== undefined
             || source !== undefined;
 
-        // Name & gender only (no phone/birthdate/source). Sales may also move home branch.
-        const salesLocationOk = !hasLocationUpdate || req.user.role === "Sales";
-        if (!canFullEdit && canEditNameGender && !hasOtherPersonalUpdate && salesLocationOk
+        // Name & gender only (no phone/birthdate/source).
+        if (!canFullEdit && canEditNameGender && !hasOtherPersonalUpdate
             && (name !== undefined || gender !== undefined)) {
-            if (hasLocationUpdate) {
-                const loc = await resolveMemberLocationId(req, locationId);
-                if (loc.error) {
-                    return res.status(loc.status || 400).json({ message: loc.error });
-                }
-                applyMemberLocations(member, { primaryLocationId: loc.locationId });
-            }
             if (name !== undefined) {
                 if (!String(name).trim()) {
                     return res.status(400).json({ message: "Name is required" });
@@ -5192,21 +5034,7 @@ const updateMember = async (req, res) => {
         }
 
         if (!canFullEdit) {
-            if (req.user.role !== "Sales" || hasPersonalUpdate || !hasLocationUpdate) {
-                return res.status(403).json({ message: "Not allowed to edit member profile" });
-            }
-            const loc = await resolveMemberLocationId(req, locationId);
-            if (loc.error) {
-                return res.status(loc.status || 400).json({ message: loc.error });
-            }
-            applyMemberLocations(member, { primaryLocationId: loc.locationId });
-            member.userlog.push({
-                type: "other",
-                text: "Member home branch updated",
-                createdBy: req.user.id,
-            });
-            await member.save();
-            return res.json({ message: "Member updated" });
+            return res.status(403).json({ message: "Not allowed to edit member profile" });
         }
 
         if (!name || !String(name).trim()) {
@@ -5230,17 +5058,6 @@ const updateMember = async (req, res) => {
         member.birthdate = birthdate || null;
         member.source = source || null;
 
-        if (hasLocationUpdate) {
-            const loc = await resolveMemberLocationId(req, locationId);
-            if (loc.error) {
-                return res.status(loc.status || 400).json({ message: loc.error });
-            }
-            // Change primary home branch and keep prior branches linked
-            applyMemberLocations(member, { primaryLocationId: loc.locationId });
-        } else {
-            applyMemberLocations(member);
-        }
-
         member.userlog.push({
             type: "other",
             text: "Personal information updated",
@@ -5251,55 +5068,6 @@ const updateMember = async (req, res) => {
         res.json({ message: "Member updated" });
     } catch (error) {
         if (replyIfConflict(res, error)) return;
-        res.status(500).json({ message: error.message });
-    }
-};
-
-const assignMemberLocation = async (req, res) => {
-    try {
-        // Lookup without home-branch scope so staff at branch B can link a member whose home is A
-        const memberDoc = await findMemberByIdentifier(req.params.memberId);
-        if (!memberDoc) {
-            return res.status(404).json({ message: "Member not found" });
-        }
-
-        const loc = await resolveMemberLocationId(req, req.body.locationId);
-        if (loc.error) {
-            return res.status(loc.status || 400).json({ message: loc.error });
-        }
-
-        if (!userCanAccessLocation(req.user, req.tenant, loc.locationId) && req.user.role !== "Owner") {
-            return res.status(403).json({
-                code: "LOCATION_FORBIDDEN",
-                message: "You do not have access to this location",
-            });
-        }
-
-        if (memberHasLocation(memberDoc, loc.locationId)) {
-            return res.json({ message: "Member already linked to this branch", member: memberDoc });
-        }
-
-        applyMemberLocations(memberDoc, { addLocationId: loc.locationId });
-        memberDoc.userlog.push({
-            type: "other",
-            text: "Linked to an additional branch",
-            createdBy: req.user.id,
-            locationId: loc.locationId,
-        });
-        await memberDoc.save();
-
-        await writeAudit({
-            action: "member_location_linked",
-            actor: req.user.id,
-            actorRole: req.user.role,
-            targetType: "member",
-            targetId: memberDoc._id,
-            meta: { systemId: memberDoc.systemId, locationId: loc.locationId, action: "link_branch" },
-            req,
-        });
-
-        res.json({ message: "Member linked to branch", member: memberDoc });
-    } catch (error) {
         res.status(500).json({ message: error.message });
     }
 };
@@ -5338,8 +5106,6 @@ const extendDepositSettleBy = async (req, res) => {
         const { settleBy, periodDays, dueAt, installmentIndex } = req.body || {};
         const memberDoc = await findMember(req.params.memberId);
         if (!memberDoc) return res.status(404).json({ message: "Member not found" });
-        const memberForbidden = forbidIfOutOfLocationScope(req, memberDoc);
-        if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
 
         const sub = findSubscriptionOnMember(memberDoc, req.params.subscriptionId);
         if (!sub) return res.status(404).json({ message: "Subscription not found" });
@@ -5401,8 +5167,6 @@ const settleMemberDeposit = async (req, res) => {
 
         const memberDoc = await findMember(req.params.memberId);
         if (!memberDoc) return res.status(404).json({ message: "Member not found" });
-        const memberForbidden = forbidIfOutOfLocationScope(req, memberDoc);
-        if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
 
         const sub = findSubscriptionOnMember(memberDoc, req.params.subscriptionId);
         if (!sub) return res.status(404).json({ message: "Subscription not found" });
@@ -5549,8 +5313,6 @@ const adjustMemberInstallment = async (req, res) => {
         const { installmentIndex, agreedAmount, reason } = req.body || {};
         const memberDoc = await findMember(req.params.memberId);
         if (!memberDoc) return res.status(404).json({ message: "Member not found" });
-        const memberForbidden = forbidIfOutOfLocationScope(req, memberDoc);
-        if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
 
         const sub = findSubscriptionOnMember(memberDoc, req.params.subscriptionId);
         if (!sub) return res.status(404).json({ message: "Subscription not found" });
@@ -5588,8 +5350,6 @@ const terminateDepositPackage = async (req, res) => {
         const { reason } = req.body || {};
         const memberDoc = await findMember(req.params.memberId);
         if (!memberDoc) return res.status(404).json({ message: "Member not found" });
-        const memberForbidden = forbidIfOutOfLocationScope(req, memberDoc);
-        if (memberForbidden) return sendMemberScopeError(res, memberForbidden);
 
         const sub = findSubscriptionOnMember(memberDoc, req.params.subscriptionId);
         if (!sub) return res.status(404).json({ message: "Subscription not found" });
@@ -5626,7 +5386,6 @@ const terminateDepositPackage = async (req, res) => {
 module.exports = {
     createMember,
     updateMember,
-    assignMemberLocation,
     getAllMembers,
     getMemberProfile,
     getMemberSessionActivity,
@@ -5636,7 +5395,6 @@ module.exports = {
     getMembers,
     getMemberById,
     addNote,
-    addComment,
     addAlert,
     deactivateAlert,
     switchSalesRep,

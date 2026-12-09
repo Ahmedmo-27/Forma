@@ -275,3 +275,30 @@ describe("checkInOptions", () => {
         expect(options.sessionPackages).toEqual([]);
     });
 });
+
+describe("checkInOptions — package branches", () => {
+    const branchA = "aaaaaaaaaaaaaaaaaaaaaaaa";
+    const branchB = "bbbbbbbbbbbbbbbbbbbbbbbb";
+    const branchOnly = (ids) => sub(new Date(2026, 9, 1), new Date(2026, 11, 1), {
+        packageSnapshot: {
+            activityType: "gym",
+            name: "Branch A only",
+            duration: "1 month",
+            price: 1000,
+            locationScope: "branches",
+            eligibleLocationIds: ids,
+        },
+    });
+
+    it("offers a branch-limited package only at its branches", () => {
+        const m = member({ subscriptions: [branchOnly([branchA])] });
+        expect(checkInOptions(m, { now: NOW, dayStart: DAY_START, locationId: branchA }).gym).toBe(true);
+        expect(checkInOptions(m, { now: NOW, dayStart: DAY_START, locationId: branchB }).gym).toBe(false);
+    });
+
+    it("never blocks an all-branch package, or any package when no desk branch is set", () => {
+        expect(checkInOptions(member(), { now: NOW, dayStart: DAY_START, locationId: branchB }).gym).toBe(true);
+        const m = member({ subscriptions: [branchOnly([branchA])] });
+        expect(checkInOptions(m, { now: NOW, dayStart: DAY_START }).gym).toBe(true);
+    });
+});

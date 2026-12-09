@@ -37,9 +37,8 @@ const MUST_USE_LOCATION = new Set([
     "gymAnalyticsController",
     "biController",
     "contractController",
-    "taskController",
-    "salesRequestController",
-    "coachRequestController",
+    // taskController, salesRequestController, coachRequestController are gym-wide on purpose:
+    // they list members, and members are never tied to a branch.
     "packageExceptionController",
     "maintenanceController",
     "retailController",

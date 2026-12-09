@@ -1,11 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
-import { Modal, Input, Select, Btn, Spinner, ConfirmDialog } from './ui';
+import { Modal, Input, Select, Btn, Spinner } from './ui';
 import {
   createMember,
   getSalesUsers,
   getCoachTeam,
-  assignMemberLocation,
   getPackages,
   assignPackage,
   createPackageException,
@@ -66,7 +65,6 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
   const [coaches, setCoaches] = useState([]);
   const [step, setStep] = useState('details'); // details | package
   const [memberRef, setMemberRef] = useState(null); // { systemId, name }
-  const [existingConfirm, setExistingConfirm] = useState(null); // soft conflict payload
   const [packages, setPackages] = useState([]);
   const [pkgForm, setPkgForm] = useState(EMPTY_PKG);
   const [pkgErrors, setPkgErrors] = useState({});
@@ -98,7 +96,6 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
     setErrors({});
     setStep('details');
     setMemberRef(null);
-    setExistingConfirm(null);
     setPkgForm(EMPTY_PKG);
   }, [defaultLoc]);
 
@@ -113,7 +110,6 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
     setErrors({});
     setStep('details');
     setMemberRef(null);
-    setExistingConfirm(null);
     setPkgForm(EMPTY_PKG);
   }, [open, selectedLocationId, locations]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -200,7 +196,6 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
         source: form.source || null,
         assignedSales: form.assignedSales || defaultSalesRep || null,
         coachId: form.coachId || null,
-        locationId: form.locationId || null,
         ...(manualSystemId != null ? { systemId: manualSystemId } : {}),
       }, { skipGlobalError: true });
       goToPackageStep(res.data?.member);
@@ -209,11 +204,10 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
       const data = e.response?.data || {};
       if (code === 'SYSTEM_ID_TAKEN') {
         setErrors({ systemId: t('System ID S{id} is already in use', { id: manualSystemId }) });
-      } else if (code === 'MEMBER_EXISTS_OTHER_LOCATION' && data.existing) {
-        setExistingConfirm(data.existing);
       } else if (code === 'MEMBER_EXISTS_HERE' && (data.member || data.existing)) {
+        // Members are gym-wide: the same person is used at every branch.
         const member = data.member || data.existing;
-        toast.error(t('This member is already registered at this branch.'));
+        toast.error(t('This person is already registered at this gym.'));
         finishSuccess(member.systemId);
         onClose?.();
       } else if (e.normalized?.code === 'VALIDATION_FAILED' && e.normalized.fieldErrors) {
@@ -222,23 +216,6 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
       } else if (e.normalized?.status !== 429) {
         toast.error(e.normalized?.message || data.message || t('Failed to add member.'));
       }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleConfirmExisting = async () => {
-    if (!existingConfirm?.systemId) return;
-    setLoading(true);
-    try {
-      const res = await assignMemberLocation(memberLookupId(existingConfirm), {
-        locationId: form.locationId || null,
-      });
-      toast.success(t('Member linked to this branch.'));
-      setExistingConfirm(null);
-      goToPackageStep(res.data?.member || existingConfirm);
-    } catch (e) {
-      toast.error(e.normalized?.message || e.response?.data?.message || t('Failed to link member to branch.'));
     } finally {
       setLoading(false);
     }
@@ -398,13 +375,6 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
     onClose?.();
   };
 
-  const confirmMessage = existingConfirm
-    ? t('Is this {name} from {location}?', {
-      name: existingConfirm.name || t('this member'),
-      location: existingConfirm.locationName || t('another branch'),
-    })
-    : '';
-
   return (
     <>
       <Modal
@@ -432,10 +402,24 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
         {step === 'package' ? (
           <div>
             <p style={{ fontSize: 13, color: 'var(--t2)', marginBottom: 12 }}>
-              {t('Assign a package for {name} at this branch, or skip for now.', {
+              {t('Assign a package for {name}, or skip for now.', {
                 name: memberRef?.name || t('this member'),
               })}
             </p>
+            {multiEnabled && locations.length > 1 && (
+              <div style={{ marginBottom: 12 }}>
+                <Select
+                  label={t('Sold at branch')}
+                  value={form.locationId}
+                  onChange={(e) => set('locationId', e.target.value)}
+                  hint={t('For sales reports only. Where the package can be used is set on the package.')}
+                >
+                  {locations.map((loc) => (
+                    <option key={loc._id} value={loc._id}>{loc.name}</option>
+                  ))}
+                </Select>
+              </div>
+            )}
             <Select
               label={t('Package')}
               value={pkgForm.packageId}
@@ -512,15 +496,6 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
                 hint={t('Leave blank to assign the next ID automatically (from S500)')}
               />
             </div>
-            {multiEnabled && locations.length > 0 && (
-              <div style={{ marginTop: 12 }}>
-                <Select label={t('Location')} value={form.locationId} onChange={e => set('locationId', e.target.value)}>
-                  {locations.map((loc) => (
-                    <option key={loc._id} value={loc._id}>{loc.name}</option>
-                  ))}
-                </Select>
-              </div>
-            )}
             <div className="grid-2-form" style={{ marginTop: 12 }}>
               <Select label={t('Assign Sales Rep')} value={form.assignedSales} onChange={e => set('assignedSales', e.target.value)}>
                 <option value="">{t('— None —')}</option>
@@ -536,16 +511,6 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
           </>
         )}
       </Modal>
-
-      <ConfirmDialog
-        open={Boolean(existingConfirm)}
-        onClose={() => !loading && setExistingConfirm(null)}
-        onConfirm={handleConfirmExisting}
-        loading={loading}
-        title={t('Member already exists')}
-        message={confirmMessage}
-        confirmLabel={t('Yes, link to this branch')}
-      />
     </>
   );
 }

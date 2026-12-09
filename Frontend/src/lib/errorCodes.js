@@ -173,6 +173,12 @@ export const ERROR_CODES = {
     category: "front_desk",
     retryable: false,
   },
+  PACKAGE_NOT_VALID_AT_BRANCH: {
+    code: "PACKAGE_NOT_VALID_AT_BRANCH",
+    status: 400,
+    category: "front_desk",
+    retryable: false,
+  },
   CHECKIN_NO_SESSIONS_LEFT: {
     code: "CHECKIN_NO_SESSIONS_LEFT",
     status: 400,
@@ -238,12 +244,6 @@ export const ERROR_CODES = {
   },
   CONFLICT_DUPLICATE: {
     code: "CONFLICT_DUPLICATE",
-    status: 409,
-    category: "data",
-    retryable: true,
-  },
-  MEMBER_EXISTS_OTHER_LOCATION: {
-    code: "MEMBER_EXISTS_OTHER_LOCATION",
     status: 409,
     category: "data",
     retryable: true,

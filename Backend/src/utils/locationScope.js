@@ -1,8 +1,4 @@
 const mongoose = require("mongoose");
-const {
-    memberLinkedLocationIds,
-    memberLinkedToLocationsClause,
-} = require("./memberLocations");
 
 /**
  * Owner always has all-location access. GM (and others) use canAccessAllLocations
@@ -88,24 +84,48 @@ function filterUsersByLocationScope(users, tenant, locationScope) {
     return users.filter((user) => userVisibleInLocationScope(user, tenant, locationScope));
 }
 
+function toObjectIds(ids) {
+    return [...new Set((ids || []).map((id) => String(id?._id || id || "")).filter(Boolean))]
+        .filter((id) => mongoose.Types.ObjectId.isValid(id))
+        .map((id) => new mongoose.Types.ObjectId(id));
+}
+
 /**
- * Build a Mongo filter fragment for members linked to the active branch scope
- * (primary locationId or any entry in locationIds).
+ * Members are not tied to a branch. Branch-scoped member reports use the branch each
+ * subscription was sold at (subscriptions.locationId).
+ * Mongo fragment for members holding at least one subscription sold in the active scope.
  * Empty object = no restriction.
  */
-function memberLocationFilter(scope) {
-    if (!scope || scope.mode === "unrestricted") return {};
-    if (scope.mode === "one" && scope.locationId) {
-        return memberLinkedToLocationsClause([scope.locationId]);
+function memberSaleLocationFilter(scope) {
+    const ids = scopeLocationIdStrings(scope);
+    if (ids === null) return {};
+    const oids = toObjectIds(ids);
+    if (!oids.length) return { "subscriptions.locationId": { $in: [] } };
+    return oids.length === 1
+        ? { "subscriptions.locationId": oids[0] }
+        : { "subscriptions.locationId": { $in: oids } };
+}
+
+/** Whether a subscription was sold in the active branch scope. */
+function subscriptionInLocationScope(sub, scope) {
+    const ids = scopeLocationIdStrings(scope);
+    if (ids === null) return true;
+    if (!sub?.locationId) return false;
+    return ids.includes(String(sub.locationId._id || sub.locationId));
+}
+
+/**
+ * Keep only subscriptions sold in the active branch scope on loaded member docs (mutates).
+ * Use after a memberSaleLocationFilter query so other-branch sales are not counted.
+ */
+function keepSubscriptionsInLocationScope(members, scope) {
+    if (scopeLocationIdStrings(scope) === null || !Array.isArray(members)) return members;
+    for (const member of members) {
+        if (Array.isArray(member?.subscriptions)) {
+            member.subscriptions = member.subscriptions.filter((sub) => subscriptionInLocationScope(sub, scope));
+        }
     }
-    if (scope.mode === "subset" && Array.isArray(scope.locationIds) && scope.locationIds.length) {
-        return memberLinkedToLocationsClause(scope.locationIds);
-    }
-    if (scope.mode === "none") {
-        // No granted locations — match nothing
-        return { locationId: { $in: [] } };
-    }
-    return {};
+    return members;
 }
 
 /**
@@ -132,19 +152,6 @@ function checkInLocationElemMatch(scope, dateRange) {
         return { ...base, locationId: { $in: [] } };
     }
     return base;
-}
-
-function mergeLocationIntoFilter(filter, scope) {
-    const loc = memberLocationFilter(scope);
-    if (!Object.keys(loc).length) return filter;
-    // $or location clauses must go under $and so they do not clobber other filters
-    if (loc.$or) {
-        const next = { ...filter };
-        if (!next.$and) next.$and = [];
-        next.$and.push(loc);
-        return next;
-    }
-    return { ...filter, ...loc };
 }
 
 function locationFilterIsActive(locationFilter) {
@@ -187,41 +194,6 @@ function extractLocationIdsFromFilter(locationFilter) {
     return [...targets];
 }
 
-/**
- * Whether a member's linked branches intersect req.locationFilter.
- */
-function memberMatchesLocationFilter(member, locationFilter) {
-    if (!locationFilterIsActive(locationFilter)) return true;
-    if (!member) return false;
-    const memberIds = memberLinkedLocationIds(member);
-    if (!memberIds.length) return false;
-
-    const targets = extractLocationIdsFromFilter(locationFilter);
-    if (!targets.length) return true;
-    return memberIds.some((id) => targets.includes(id));
-}
-
-/**
- * 403 payload when member is outside the active navbar/grant scope; null if allowed.
- */
-function forbidIfOutOfLocationScope(req, member) {
-    if (!locationFilterIsActive(req?.locationFilter)) return null;
-    if (memberMatchesLocationFilter(member, req.locationFilter)) return null;
-    return {
-        status: 403,
-        code: "MEMBER_LOCATION_FORBIDDEN",
-        message: "This member is outside the selected branch scope",
-    };
-}
-
-/**
- * Distinct member ObjectIds matching a location filter (empty filter → null = no restriction).
- */
-async function memberIdsMatchingLocationFilter(locationFilter, MemberModel) {
-    if (!locationFilterIsActive(locationFilter)) return null;
-    return MemberModel.find(locationFilter).distinct("_id");
-}
-
 function serializeLocation(doc) {
     if (!doc) return null;
     return {
@@ -242,14 +214,12 @@ module.exports = {
     scopeLocationIdStrings,
     userVisibleInLocationScope,
     filterUsersByLocationScope,
-    memberLocationFilter,
+    memberSaleLocationFilter,
+    subscriptionInLocationScope,
+    keepSubscriptionsInLocationScope,
     checkInLocationElemMatch,
-    mergeLocationIntoFilter,
     locationFilterIsActive,
     extractLocationIdsFromFilter,
-    memberMatchesLocationFilter,
-    forbidIfOutOfLocationScope,
-    memberIdsMatchingLocationFilter,
     serializeLocation,
     toIdStrings,
 };

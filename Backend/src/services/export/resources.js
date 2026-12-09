@@ -5,7 +5,11 @@ const SalesRepRequest = require("../../models/SalesRepRequest");
 const PackageExceptionRequest = require("../../models/PackageExceptionRequest");
 const { buildMemberListFilter } = require("../../utils/memberFilters");
 const { redactMemberForViewer } = require("../../utils/memberPrivacy");
-const { filterUsersByLocationScope, memberIdsMatchingLocationFilter } = require("../../utils/locationScope");
+const {
+    filterUsersByLocationScope,
+    memberSaleLocationFilter,
+    subscriptionInLocationScope,
+} = require("../../utils/locationScope");
 const { findStaffInTenant, withMembershipContext } = require("../../utils/staffMembership");
 const { formatUserResponse } = require("../../utils/userAbilities");
 const { resolveContractMeta } = require("../../controllers/contractController");
@@ -118,7 +122,6 @@ function memberListQuery(req) {
         transferType: req.query.transferType,
         source: req.query.source,
         activityType: req.query.activityType || req.query.type,
-        locationFilter: req.locationFilter,
     };
 }
 
@@ -221,7 +224,7 @@ async function fetchContracts(req, page = {}) {
     const typeFilter = ["subscription", "drop_in"].includes(req.query.type) ? req.query.type : null;
     const memberFilter = {
         "subscriptions.0": { $exists: true },
-        ...(req.locationFilter || {}),
+        ...memberSaleLocationFilter(req.locationScope),
     };
 
     const [members, acceptedRequests, financeUsers] = await Promise.all([
@@ -241,6 +244,7 @@ async function fetchContracts(req, page = {}) {
 
     for (const member of members) {
         for (const sub of member.subscriptions || []) {
+            if (!subscriptionInLocationScope(sub, req.locationScope)) continue;
             const meta = resolveContractMeta(sub, member._id, acceptedRequests, financeUserIds, timeZone);
             if (!meta) continue;
             const addedAt = sub.createdAt ?? sub.startDate;
@@ -326,9 +330,6 @@ async function fetchRequests(req, { offset = 0, limit = EXPORT_MAX_ROWS } = {}) 
         else filter.status = req.query.status;
     }
     if (req.query.requestedBy) filter.requestedBy = req.query.requestedBy;
-
-    const scopedMemberIds = await memberIdsMatchingLocationFilter(req.locationFilter, Member);
-    if (scopedMemberIds) filter.member = { $in: scopedMemberIds };
 
     const [total, requests] = await Promise.all([
         SalesRepRequest.countDocuments(filter),

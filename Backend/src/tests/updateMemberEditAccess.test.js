@@ -5,7 +5,6 @@ import Location from "../models/Location";
 import { updateMember } from "../controllers/memberController";
 
 describe("updateMember edit_member_profile access", () => {
-    const locationA = new mongoose.Types.ObjectId();
     const locationB = new mongoose.Types.ObjectId();
     const tenantId = new mongoose.Types.ObjectId().toString();
 
@@ -19,8 +18,6 @@ describe("updateMember edit_member_profile access", () => {
             gender: "female",
             birthdate: null,
             source: "Walk in",
-            locationId: locationA,
-            locationIds: [locationA],
             userlog: [],
             toObject() {
                 return { ...this };
@@ -61,20 +58,19 @@ describe("updateMember edit_member_profile access", () => {
         });
     });
 
-    it("lets Sales change home branch without edit_member_profile", async () => {
+    it("never stores a branch on the member, even when one is sent", async () => {
+        const member = makeMember();
+        Member.findOne.mockReturnValue({ populate: vi.fn().mockResolvedValue(member) });
         const { req, res } = makeReqRes({
-            role: "Sales",
-            body: { locationId: String(locationB) },
+            role: "Owner",
+            body: { name: "Nour Mahmoud", locationId: String(locationB) },
         });
 
         await updateMember(req, res);
 
-        expect(res.status).not.toHaveBeenCalled();
         expect(res.json).toHaveBeenCalledWith({ message: "Member updated" });
-        const member = await Member.findOne().populate();
-        expect(member.save).toHaveBeenCalled();
-        expect(String(member.locationId)).toBe(String(locationB));
-        expect(member.name).toBe("Nour Mahmoud");
+        expect(member).not.toHaveProperty("locationId");
+        expect(member).not.toHaveProperty("locationIds");
     });
 
     it("lets every role edit name and gender by default (edit_member_name_gender)", async () => {

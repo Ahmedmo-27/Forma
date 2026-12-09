@@ -309,11 +309,11 @@ describe("updateMemberSchema", () => {
         expect(result.success).toBe(false);
     });
 
-    it("accepts location-only updates without a name", () => {
-        const result = updateMemberSchema.safeParse({ locationId: "507f1f77bcf86cd799439011" });
+    it("ignores a branch on member updates (members are not tied to a branch)", () => {
+        const result = updateMemberSchema.safeParse({ name: "Nour", locationId: "507f1f77bcf86cd799439011" });
         expect(result.success).toBe(true);
-        expect(result.data.locationId).toBe("507f1f77bcf86cd799439011");
-        expect(result.data.name).toBeUndefined();
+        expect(result.data.locationId).toBeUndefined();
+        expect(updateMemberSchema.safeParse({ locationId: "507f1f77bcf86cd799439011" }).success).toBe(false);
     });
 
     it("requires a name when personal fields are sent", () => {

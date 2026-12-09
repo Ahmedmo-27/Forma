@@ -6,6 +6,7 @@ const {
     subscriptionSessionsLeft,
 } = require("./subscriptionUtils");
 const { isMemberRestricted } = require("./memberRestriction");
+const { subscriptionUsableAtLocation } = require("./packageLocationEligibility");
 const {
     includesOpenGym,
     opensAllSessions,
@@ -67,11 +68,20 @@ function sessionOptionFromSub(sub) {
     };
 }
 
+/**
+ * Active subscriptions whose package may be used at the desk branch. Members are not tied
+ * to a branch; a package limited to some branches only works there. No branch = no limit.
+ */
+function activeSubscriptionsAtLocation(member, now = new Date(), locationId = null) {
+    return findActiveSubscriptions(member?.subscriptions, now)
+        .filter((sub) => subscriptionUsableAtLocation(sub, locationId));
+}
+
 /** One entry per active membership category that still includes open-gym access. */
-function activePackageOptions(member, now = new Date()) {
+function activePackageOptions(member, now = new Date(), locationId = null) {
     if (!member?.isMember) return [];
     const byType = new Map();
-    for (const sub of findActiveSubscriptions(member.subscriptions, now)) {
+    for (const sub of activeSubscriptionsAtLocation(member, now, locationId)) {
         if (!includesOpenGym(sub)) continue;
         const activityType = subscriptionActivityType(sub);
         if (byType.has(activityType)) continue;
@@ -95,10 +105,10 @@ function activePackageOptions(member, now = new Date()) {
 }
 
 /** Active session-capable packages (may or may not also include open gym). */
-function activeSessionPackageOptions(member, now = new Date()) {
+function activeSessionPackageOptions(member, now = new Date(), locationId = null) {
     if (!member?.isMember) return [];
     const out = [];
-    for (const sub of findActiveSubscriptions(member.subscriptions, now)) {
+    for (const sub of activeSubscriptionsAtLocation(member, now, locationId)) {
         const option = sessionOptionFromSub(sub);
         if (option) out.push(option);
     }
@@ -118,7 +128,7 @@ function checkInChoiceKeys(options) {
  * packages = open-gym membership categories. session = any package with session credits.
  * pt = an active PT pack with sessions left.
  */
-function checkInOptions(member, { now = new Date(), dayStart, ptEnabled = true, sessionsEnabled = false } = {}) {
+function checkInOptions(member, { now = new Date(), dayStart, ptEnabled = true, sessionsEnabled = false, locationId = null } = {}) {
     if (!member || isMemberRestricted(member)) {
         return {
             gym: false,
@@ -129,8 +139,8 @@ function checkInOptions(member, { now = new Date(), dayStart, ptEnabled = true, 
             ptSessionsLeft: ptSessionsLeft(member),
         };
     }
-    const packages = activePackageOptions(member, now);
-    const sessionPackages = sessionsEnabled ? activeSessionPackageOptions(member, now) : [];
+    const packages = activePackageOptions(member, now, locationId);
+    const sessionPackages = sessionsEnabled ? activeSessionPackageOptions(member, now, locationId) : [];
     const gym = packages.length > 0;
     const sessionChoice = sessionPackages.length > 0;
     const exp = member.PT_sessions_expDate ? new Date(member.PT_sessions_expDate) : null;
@@ -159,6 +169,7 @@ module.exports = {
     normalizeCheckInType,
     isMembershipCheckInType,
     ptSessionsLeft,
+    activeSubscriptionsAtLocation,
     activePackageOptions,
     activeSessionPackageOptions,
     checkInChoiceKeys,

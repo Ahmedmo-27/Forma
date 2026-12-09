@@ -37,7 +37,7 @@ function funnelRange(query) {
 const getChurn = async (req, res) => {
     try {
         const months = clampInt(req.query.months, 12, 1, 24);
-        res.json(await analytics.getChurn({ months, locationFilter: req.locationFilter || {} }));
+        res.json(await analytics.getChurn({ months, locationScope: req.locationScope }));
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
     }
@@ -46,7 +46,7 @@ const getChurn = async (req, res) => {
 const getForecast = async (req, res) => {
     try {
         const currency = req.tenant?.settings?.locale?.currency || "EGP";
-        res.json(await analytics.getForecast({ currency, locationFilter: req.locationFilter || {} }));
+        res.json(await analytics.getForecast({ currency, locationScope: req.locationScope }));
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
     }
@@ -55,7 +55,7 @@ const getForecast = async (req, res) => {
 const getCohorts = async (req, res) => {
     try {
         const months = clampInt(req.query.months, 12, 1, 24);
-        res.json(await analytics.getCohorts({ months, locationFilter: req.locationFilter || {} }));
+        res.json(await analytics.getCohorts({ months, locationScope: req.locationScope }));
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
     }
@@ -84,7 +84,7 @@ const getFunnel = async (req, res) => {
         res.json(await analytics.getFunnel({
             ...funnelRange(req.query),
             currency,
-            locationFilter: req.locationFilter || {},
+            locationScope: req.locationScope,
         }));
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
@@ -97,6 +97,7 @@ const getExecutive = async (req, res) => {
         res.json(await analytics.getExecutive({
             currency,
             locationFilter: req.locationFilter || {},
+            locationScope: req.locationScope,
         }));
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });

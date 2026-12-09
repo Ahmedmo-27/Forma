@@ -205,6 +205,7 @@ async function createGiftPackageSubscriptions({
     primarySubscriptionId,
     startDate,
     actorId,
+    locationId = null,
 }) {
     const giftedSubscriptionIds = [];
     if (!packageLines.length) return giftedSubscriptionIds;
@@ -237,6 +238,7 @@ async function createGiftPackageSubscriptions({
                 packageSnapshot: giftSnapshot,
                 startDate,
                 endDate,
+                locationId: locationId || null,
                 pricePaid: 0,
                 discountPercent: 0,
                 sessionsUsed: 0,
@@ -294,6 +296,7 @@ async function fulfillPackagePromotions({
         primarySubscriptionId: primarySubscription.subscriptionId,
         startDate: startDate || primarySubscription.startDate || new Date(),
         actorId,
+        locationId: locationId || primarySubscription.locationId || null,
     });
 
     const sales = await createPromotionProductSale({

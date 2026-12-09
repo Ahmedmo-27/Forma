@@ -53,8 +53,11 @@ async function resolveDropInGuest(req) {
     return { pendingGuest: { name, phones: phone, phoneKey: conflict.phoneKey } };
 }
 
-/** Create the guest Member record for a drop-in at `locationId`. */
-async function createDropInGuest(req, pendingGuest, locationId, maxAttempts = 5) {
+/**
+ * Create the guest Member record for a drop-in. Guests are gym-wide like members;
+ * the branch of the visit lives on the drop-in itself.
+ */
+async function createDropInGuest(req, pendingGuest, maxAttempts = 5) {
     const assignedSales = await salesAssignment.resolveSalesAssignee(
         SELLER_ROLES.includes(req.user.role) ? req.user.id : null
     );
@@ -69,8 +72,6 @@ async function createDropInGuest(req, pendingGuest, locationId, maxAttempts = 5)
         assignedSales,
         current_couch: coachId || null,
         couch_subscription_status: coachId ? "active" : undefined,
-        locationId: locationId || null,
-        locationIds: locationId ? [locationId] : [],
         createdBy: req.user.id,
         status: "guest",
         isMember: false,

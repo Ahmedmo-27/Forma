@@ -170,7 +170,7 @@ async function findPhoneConflict(phone, {
             memberQuery.tenantId = tenantId;
         }
         const member = await Member.findOne(memberQuery)
-            .select("_id tenantId systemId name locationId locationIds phones phoneKey");
+            .select("_id tenantId systemId name phones phoneKey");
         if (member) {
             return { kind: "member", phoneKey, doc: member, tenantId: member.tenantId || null };
         }

@@ -201,21 +201,9 @@ function buildMemberListFilter({
     transferType,
     source,
     activityType,
-    locationId,
-    locationFilter,
 }) {
+    // No branch filter: members and guests belong to the gym, not to a branch.
     const filter = {};
-
-    if (locationFilter && typeof locationFilter === "object" && Object.keys(locationFilter).length) {
-        if (locationFilter.$or) {
-            pushAnd(filter, locationFilter);
-        } else {
-            Object.assign(filter, locationFilter);
-        }
-    } else if (locationId && locationId !== "all") {
-        const { memberLinkedToLocationsClause } = require("./memberLocations");
-        pushAnd(filter, memberLinkedToLocationsClause([locationId]));
-    }
 
     if (status === "blocked") {
         filter.isBlocked = true;

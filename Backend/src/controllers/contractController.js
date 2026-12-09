@@ -9,6 +9,7 @@ const { isSameDay, zonedMidnightUtc, addLocalDays, CAIRO_ZONE, subscriptionSaleP
 const { resolveSubscriptionPackage } = require("../utils/packageSnapshot");
 const { isForfeitedCancellation, getReviewStatus } = require("../utils/subscriptionUtils");
 const { loadDropInContracts } = require("../utils/dropInContracts");
+const { memberSaleLocationFilter, subscriptionInLocationScope } = require("../utils/locationScope");
 
 const FINANCE_ROLES = ["Accountant", "Owner", "General Manager", "Sales Manager"];
 
@@ -144,9 +145,10 @@ const getContracts = async (req, res) => {
             ? (req.user.id?.toString() || req.user._id?.toString() || null)
             : null;
 
+        // Contracts belong to the branch they were sold at (members are gym-wide).
         const memberFilter = {
             "subscriptions.0": { $exists: true },
-            ...(req.locationFilter || {}),
+            ...memberSaleLocationFilter(req.locationScope),
         };
 
         const [members, acceptedRequests, financeUsers, dropInRows] = await Promise.all([
@@ -177,6 +179,7 @@ const getContracts = async (req, res) => {
         let pendingReviewCount = 0;
         members.forEach((member) => {
             member.subscriptions.forEach((sub) => {
+                if (!subscriptionInLocationScope(sub, req.locationScope)) return;
                 const meta = resolveContractMeta(sub, member._id, acceptedRequests, financeUserIds, timeZone);
                 if (!meta) return;
                 if (salesScoped && !isSalesOwnContract(sub, meta, salesUserId)) return;

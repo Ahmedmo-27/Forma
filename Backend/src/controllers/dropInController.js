@@ -241,7 +241,7 @@ const recordOpenGymDropIn = async (req, res) => {
 
         let guestCreated = false;
         if (!member && person.pendingGuest) {
-            member = await createDropInGuest(req, person.pendingGuest, locationId);
+            member = await createDropInGuest(req, person.pendingGuest);
             guestCreated = true;
         }
 
@@ -374,7 +374,7 @@ const recordSessionDropIn = async (req, res) => {
 
         let guestCreated = false;
         if (!member && person.pendingGuest) {
-            member = await createDropInGuest(req, person.pendingGuest, slot.locationId);
+            member = await createDropInGuest(req, person.pendingGuest);
             guestCreated = true;
         }
 

@@ -151,7 +151,6 @@ export const getMemberSessionActivity = (id, params) =>
   api.get(`/members/${id}/session-activity`, { params });
 export const createMember      = (data, config) => api.post('/members', data, config);
 export const updateMember      = (id, data) => api.patch(`/members/${id}`, data);
-export const assignMemberLocation = (id, data) => api.post(`/members/${id}/locations`, data);
 export const assignSales       = (id, salesId) =>
   api.patch(`/members/${id}/assign-sales`, { salesId });
 export const bulkTransferSalesReps = (data) =>
@@ -183,8 +182,6 @@ export const uploadNationalId = (id, formData) =>
   });
 export const addNote           = (id, text) =>
   api.post(`/members/${id}/notes`, { text });
-export const addMemberComment  = (id, text) =>
-  api.post(`/members/${id}/comments`, { text });
 export const addAlert          = (id, text) =>
   api.post(`/members/${id}/alerts`, { text });
 export const deactivateAlert   = (id, alertId) =>

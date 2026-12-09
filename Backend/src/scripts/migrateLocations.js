@@ -2,9 +2,9 @@
  * Multi-branch locations migration
  *
  * 1. For every tenant, ensure a Main location (LOC-001) exists
- * 2. Backfill members missing locationId → Main
- * 3. Set Owner + General Manager canAccessAllLocations = true
- * 4. Sync TenantUsage.branchCount
+ * 2. Set Owner + General Manager canAccessAllLocations = true
+ * 3. Sync TenantUsage.branchCount
+ * (Members are gym-wide and get no branch — see migrateMembersOffBranches.js.)
  *
  * Usage:
  *   node src/scripts/migrateLocations.js [--dry-run]
@@ -24,7 +24,6 @@ async function migrateLocations(options = {}) {
 
     const Tenant = require("../models/Tenant");
     const Location = require("../models/Location");
-    const Member = require("../models/Member");
     const User = require("../models/User");
     const TenantUsage = require("../models/TenantUsage");
     const Counter = require("../models/Counter");
@@ -34,7 +33,6 @@ async function migrateLocations(options = {}) {
         console.log(`Found ${tenants.length} tenant(s)`);
 
         let createdLocations = 0;
-        let backfilledMembers = 0;
         let updatedUsers = 0;
 
         for (const tenant of tenants) {
@@ -61,26 +59,6 @@ async function migrateLocations(options = {}) {
                     createdLocations += 1;
                 } else {
                     console.log(`  Existing first location: ${main.name} (${main.locationId})`);
-                }
-
-                if (!main && isDryRun) {
-                    // Dry-run without a real location id — skip member backfill counts accurately
-                    console.log("  [dry-run] Would backfill members without locationId");
-                } else if (main) {
-                    const missingFilter = {
-                        tenantId,
-                        $or: [{ locationId: null }, { locationId: { $exists: false } }],
-                    };
-                    const missingCount = await Member.countDocuments(missingFilter);
-                    console.log(`  Members missing locationId: ${missingCount}`);
-                    if (missingCount && !isDryRun) {
-                        const result = await Member.updateMany(missingFilter, {
-                            $set: { locationId: main._id },
-                        });
-                        backfilledMembers += result.modifiedCount || 0;
-                    } else {
-                        backfilledMembers += missingCount;
-                    }
                 }
 
                 const userFilter = {
@@ -113,9 +91,8 @@ async function migrateLocations(options = {}) {
 
         console.log(`\nDone.`);
         console.log(`  Locations created: ${createdLocations}`);
-        console.log(`  Members backfilled: ${backfilledMembers}`);
         console.log(`  Users updated: ${updatedUsers}`);
-        return { createdLocations, backfilledMembers, updatedUsers };
+        return { createdLocations, updatedUsers };
     });
 }
 

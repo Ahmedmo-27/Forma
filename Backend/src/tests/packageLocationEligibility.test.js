@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import mongoose from "mongoose";
 import {
-    packageEligibleForLocation,
+    packageUsableAtLocation,
+    subscriptionUsableAtLocation,
+    subscriptionUsableAtLocationMongoCond,
     packageListLocationFilter,
     normalizeLocationEligibility,
 } from "../utils/packageLocationEligibility";
@@ -11,22 +13,38 @@ const locB = new mongoose.Types.ObjectId().toString();
 const locC = new mongoose.Types.ObjectId().toString();
 
 describe("packageLocationEligibility", () => {
-    it("treats missing/all scope as available everywhere", () => {
-        expect(packageEligibleForLocation({ name: "Gold" }, locA)).toBe(true);
-        expect(packageEligibleForLocation({ locationScope: "all" }, locA)).toBe(true);
-        expect(packageEligibleForLocation({ locationScope: "all", eligibleLocationIds: [locA] }, locB)).toBe(true);
+    it("treats missing/all scope as usable at every branch", () => {
+        expect(packageUsableAtLocation({ name: "Gold" }, locA)).toBe(true);
+        expect(packageUsableAtLocation({ locationScope: "all" }, locA)).toBe(true);
+        expect(packageUsableAtLocation({ locationScope: "all", eligibleLocationIds: [locA] }, locB)).toBe(true);
     });
 
-    it("restricts branches scope to eligible ids (one or many)", () => {
+    it("limits branches scope to its eligible ids (one or many)", () => {
         const one = { locationScope: "branches", eligibleLocationIds: [locA] };
-        expect(packageEligibleForLocation(one, locA)).toBe(true);
-        expect(packageEligibleForLocation(one, locB)).toBe(false);
-        expect(packageEligibleForLocation(one, null)).toBe(false);
+        expect(packageUsableAtLocation(one, locA)).toBe(true);
+        expect(packageUsableAtLocation(one, locB)).toBe(false);
+        // No desk branch (single-branch gym) never blocks a package
+        expect(packageUsableAtLocation(one, null)).toBe(true);
 
         const many = { locationScope: "branches", eligibleLocationIds: [locA, locB] };
-        expect(packageEligibleForLocation(many, locA)).toBe(true);
-        expect(packageEligibleForLocation(many, locB)).toBe(true);
-        expect(packageEligibleForLocation(many, locC)).toBe(false);
+        expect(packageUsableAtLocation(many, locA)).toBe(true);
+        expect(packageUsableAtLocation(many, locB)).toBe(true);
+        expect(packageUsableAtLocation(many, locC)).toBe(false);
+    });
+
+    it("reads a subscription's branch terms from its package snapshot", () => {
+        const sub = { packageSnapshot: { locationScope: "branches", eligibleLocationIds: [locA] } };
+        expect(subscriptionUsableAtLocation(sub, locA)).toBe(true);
+        expect(subscriptionUsableAtLocation(sub, locB)).toBe(false);
+        expect(subscriptionUsableAtLocation({ packageSnapshot: { name: "Legacy" } }, locB)).toBe(true);
+        expect(subscriptionUsableAtLocation({ package: new mongoose.Types.ObjectId() }, locB)).toBe(true);
+    });
+
+    it("builds a $filter condition only when a desk branch is given", () => {
+        expect(subscriptionUsableAtLocationMongoCond(null)).toBeNull();
+        const cond = subscriptionUsableAtLocationMongoCond(locA);
+        expect(cond.$or).toHaveLength(2);
+        expect(String(cond.$or[1].$in[0])).toBe(locA);
     });
 
     it("rejects branches scope without ids on normalize", () => {

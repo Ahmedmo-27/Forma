@@ -332,11 +332,6 @@ async function upsertMember({
                 member.couch_subscription_status = "active";
                 dirty = true;
             }
-            if (locationObjectId && !member.locationId) {
-                member.locationId = locationObjectId;
-                member.locationIds = [locationObjectId];
-                dirty = true;
-            }
             if (dirty) await member.save();
             counters.updatedMembers += 1;
             return member;
@@ -369,8 +364,6 @@ async function upsertMember({
         assignedSales: assigneeId || null,
         current_couch: coachId || null,
         couch_subscription_status: coachId ? "active" : null,
-        locationId: locationObjectId || null,
-        locationIds: locationObjectId ? [locationObjectId] : [],
         createdBy: userId,
     });
     counters.createdMembers += 1;
@@ -400,8 +393,6 @@ async function findOrCreateCoHolder(name, { userId, locationObjectId, assigneeId
         isMember: false,
         source: "data entry",
         assignedSales: assigneeId || null,
-        locationId: locationObjectId || null,
-        locationIds: locationObjectId ? [locationObjectId] : [],
         createdBy: userId,
     });
     counters.createdMembers += 1;
@@ -492,6 +483,7 @@ async function attachSubscription(member, {
                 generateBarcode,
                 // Revenue is dated by when the contract was sold, not when it was imported.
                 soldAt: start,
+                locationId: locationObjectId || null,
             });
 
             member.userlog.push({
@@ -532,6 +524,8 @@ async function attachSubscription(member, {
         packageSnapshot: snapshot,
         startDate: start,
         endDate,
+        // Branch column of the sheet = where the sale happened (members stay gym-wide).
+        locationId: locationObjectId || null,
         pricePaid,
         discountPercent: Math.min(100, Math.max(0, Number(row.discountPercent) || 0)),
         sessionsUsed: 0,

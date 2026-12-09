@@ -6,7 +6,6 @@ import { toWhatsAppUrl, WhatsAppBtn } from '../../../utils/whatsapp';
 import WhatsAppTemplateSendModal from '../../../components/WhatsAppTemplateSendModal';
 import { mapFieldErrors, focusFirstInvalidField } from '../../../lib/formErrors';
 import { isValidPhone, isDateInFuture } from '../../../lib/validation';
-import { useLocationScope } from '../../../context/LocationContext';
 import { useTenant } from '../../../context/TenantContext';
 import { hasAccess } from '../../../lib/access';
 import { useI18n } from '../../../i18n/useI18n';
@@ -40,7 +39,6 @@ export default function PersonalTab({ member, user, onRefresh }) {
   const { t } = useI18n();
   const { fmtDate } = useMemberDates();
   const { hasFeature } = useTenant();
-  const { multiEnabled, locations } = useLocationScope();
   const coachingEnabled = hasFeature('coaching');
   const [showAssign, setShowAssign] = useState(false);
   const [showAssignCoach, setShowAssignCoach] = useState(false);
@@ -63,9 +61,8 @@ export default function PersonalTab({ member, user, onRefresh }) {
   const canFullEdit = hasAccess(user, EDIT_MEMBER_PROFILE_ACCESS);
   // Name & gender only (no phone, birthdate, source)
   const canEditNameGender = !canFullEdit && hasAccess(user, EDIT_MEMBER_NAME_GENDER_ACCESS);
-  const canEditLocation = user?.role === 'Sales' && !canFullEdit && multiEnabled;
-  const canEditLocationOnly = canEditLocation && !canEditNameGender;
-  const canEdit = canFullEdit || canEditNameGender || canEditLocationOnly;
+  // Members and guests are gym-wide; no branch is kept on the person.
+  const canEdit = canFullEdit || canEditNameGender;
   const canEditPhone = Boolean(member.phones && member.phones !== 'hidden');
 
   // Phone visibility
@@ -127,14 +124,10 @@ export default function PersonalTab({ member, user, onRefresh }) {
   };
 
   const openEdit = () => {
-    const locId = member.locationId?._id || member.locationId || '';
-    if (canEditLocationOnly) {
-      setEditForm({ locationId: locId ? String(locId) : '' });
-    } else if (canEditNameGender) {
+    if (canEditNameGender) {
       setEditForm({
         name: member.name || '',
         gender: member.gender || '',
-        locationId: locId ? String(locId) : '',
       });
     } else {
       setEditForm({
@@ -143,7 +136,6 @@ export default function PersonalTab({ member, user, onRefresh }) {
         gender: member.gender || '',
         birthdate: toDateInput(member.birthdate),
         source: member.source || '',
-        locationId: locId ? String(locId) : '',
       });
     }
     setEditErrors({});
@@ -157,19 +149,13 @@ export default function PersonalTab({ member, user, onRefresh }) {
     const errors = {};
     let payload;
 
-    if (canEditLocationOnly) {
-      if (!editForm.locationId) errors.locationId = t('Location is required');
-      setEditErrors(errors);
-      if (Object.keys(errors).length) return;
-      payload = { locationId: editForm.locationId };
-    } else if (canEditNameGender) {
+    if (canEditNameGender) {
       const name = editForm.name.trim();
       if (!name) errors.name = t('Name is required');
       else if (name.length > 120) errors.name = t('Name must not exceed 120 characters');
       setEditErrors(errors);
       if (Object.keys(errors).length) return;
       payload = { name, gender: editForm.gender || null };
-      if (canEditLocation && editForm.locationId) payload.locationId = editForm.locationId;
     } else {
       const name = editForm.name.trim();
       if (!name) errors.name = t('Name is required');
@@ -192,13 +178,12 @@ export default function PersonalTab({ member, user, onRefresh }) {
         source: editForm.source || null,
       };
       if (canEditPhone) payload.phones = editForm.phones.trim();
-      if (multiEnabled && editForm.locationId) payload.locationId = editForm.locationId;
     }
 
     setSaving(true);
     try {
       await updateMember(memberLookupId(member), payload);
-      toast.success(canEditLocationOnly ? t('Member location saved.') : t('Member details saved.'));
+      toast.success(t('Member details saved.'));
       setShowEdit(false);
       onRefresh();
     } catch (e) {
@@ -271,16 +256,6 @@ export default function PersonalTab({ member, user, onRefresh }) {
         <InfoRow label={t('Gender')}            value={GENDER_LABEL[member.gender] ? t(GENDER_LABEL[member.gender]) : member.gender} />
         <InfoRow label={t('Birthdate')}         value={fmtDate(member.birthdate)} />
         <InfoRow label={t('Source')}            value={member.source ? t(member.source) : member.source} />
-        {multiEnabled && (
-          <InfoRow
-            label={t('Location')}
-            value={
-              member.locationId?.name
-              || locations.find((l) => String(l._id) === String(member.locationId?._id || member.locationId))?.name
-              || '—'
-            }
-          />
-        )}
         <InfoRow label={t('System ID')}         value={<bdi dir="ltr">{`#${member.systemId}`}</bdi>} />
         <InfoRow label={t('Member ID')}         value={member.memberId ? <bdi dir="ltr">{'M' + member.memberId}</bdi> : '—'} />
         <InfoRow label={t('Status')}            value={<Badge status={member.status} />} />
@@ -293,7 +268,7 @@ export default function PersonalTab({ member, user, onRefresh }) {
       <Modal
         open={showEdit}
         onClose={() => setShowEdit(false)}
-        title={canEditLocationOnly ? t('Edit location') : t('Edit personal information')}
+        title={t('Edit personal information')}
         footer={(
           <>
             <Btn variant="ghost" size="sm" onClick={() => setShowEdit(false)}>{t('Cancel')}</Btn>
@@ -302,19 +277,7 @@ export default function PersonalTab({ member, user, onRefresh }) {
         )}
       >
         {editForm && (
-          canEditLocationOnly ? (
-            <Select
-              label={t('Location')}
-              value={editForm.locationId || ''}
-              onChange={(e) => setEdit('locationId', e.target.value)}
-              error={editErrors.locationId}
-            >
-              <option value="">{t('— Select —')}</option>
-              {locations.map((loc) => (
-                <option key={loc._id} value={loc._id}>{loc.name}</option>
-              ))}
-            </Select>
-          ) : canEditNameGender ? (
+          canEditNameGender ? (
             <div className="grid-2-form">
               <Input label={t('Full Name *')} value={editForm.name} onChange={(e) => setEdit('name', e.target.value)} error={editErrors.name} />
               <Select label={t('Gender')} value={editForm.gender} onChange={(e) => setEdit('gender', e.target.value)}>
@@ -322,13 +285,6 @@ export default function PersonalTab({ member, user, onRefresh }) {
                 <option value="male">{t('Male')}</option>
                 <option value="female">{t('Female')}</option>
               </Select>
-              {canEditLocation && locations.length > 0 && (
-                <Select label={t('Location')} value={editForm.locationId || ''} onChange={(e) => setEdit('locationId', e.target.value)}>
-                  {locations.map((loc) => (
-                    <option key={loc._id} value={loc._id}>{loc.name}</option>
-                  ))}
-                </Select>
-              )}
             </div>
           ) : (
             <div className="grid-2-form">
@@ -348,13 +304,6 @@ export default function PersonalTab({ member, user, onRefresh }) {
                 <option value="">{t('— Select —')}</option>
                 {SOURCES.map((source) => <option key={source} value={source}>{t(source)}</option>)}
               </Select>
-              {multiEnabled && locations.length > 0 && (
-                <Select label={t('Location')} value={editForm.locationId || ''} onChange={(e) => setEdit('locationId', e.target.value)}>
-                  {locations.map((loc) => (
-                    <option key={loc._id} value={loc._id}>{loc.name}</option>
-                  ))}
-                </Select>
-              )}
             </div>
           )
         )}

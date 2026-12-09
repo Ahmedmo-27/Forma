@@ -319,6 +319,13 @@ const subscriptionSchema = new mongoose.Schema({
         type: Date,
         required: true
     },
+    // Branch the sale was made at (reporting only). Null when sold without a desk branch
+    // (single-branch gyms, member app). Does not limit where the package is used.
+    locationId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Location",
+        default: null,
+    },
     // Cash collected so far for this subscription (member revenue = pricePaid only)
     pricePaid: {
         type: Number,
@@ -521,18 +528,9 @@ const memberSchema = new mongoose.Schema({
         default: null
     },
 
-    // Home / primary branch for this member
-    locationId: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Location",
-        default: null,
-    },
-
-    // All branches this member belongs to (includes locationId)
-    locationIds: [{
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Location",
-    }],
+    // Members and guests belong to the gym, never to a branch. Where a package can be
+    // used is set on the package (locationScope / eligibleLocationIds); the branch a
+    // sale happened at is stamped on each subscription (subscriptions.locationId).
 
     createdBy: {
         type: mongoose.Schema.Types.ObjectId,
@@ -654,8 +652,6 @@ const memberSchema = new mongoose.Schema({
     },
 
     notes:       [noteSchema],
-    // Staff comments (Owner, Receptionist): separate from the sales call-center notes.
-    comments:    [noteSchema],
     alert:       [alertSchema],
     couch_notes: [noteSchema],
     freeze:      [freezeSchema],
@@ -692,9 +688,7 @@ memberSchema.index(
     { tenantId: 1, phoneKey: 1 },
     { unique: true, partialFilterExpression: { phoneKey: { $gt: "" } } }
 );
-memberSchema.index({ tenantId: 1, locationId: 1 });
-memberSchema.index({ tenantId: 1, locationId: 1, status: 1 });
-memberSchema.index({ tenantId: 1, locationIds: 1 });
+memberSchema.index({ tenantId: 1, "subscriptions.locationId": 1 });
 memberSchema.index({ tenantId: 1, createdAt: -1, _id: -1 });
 memberSchema.index({ tenantId: 1, "subscriptions.endDate": 1 });
 memberSchema.index({ tenantId: 1, "userlog.type": 1, "userlog.createdAt": -1 });

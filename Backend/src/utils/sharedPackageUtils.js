@@ -467,7 +467,6 @@ async function resolveSharePartner(sharePartner, {
         createMemberRecord,
         generateSystemId,
         assertPhoneAvailable,
-        applyMemberLocations,
         resolveSalesAssignee,
     } = helpers;
 
@@ -525,7 +524,6 @@ async function resolveSharePartner(sharePartner, {
             phoneKey,
             gender: null,
             birthdate: null,
-            locationId: primaryMember.locationId || null,
             createdBy: actorId,
             assignedSales: salesAssignee,
             status: "guest",
@@ -533,9 +531,6 @@ async function resolveSharePartner(sharePartner, {
             subscriptions: [],
             userlog: [],
         };
-        if (primaryMember.locationId && applyMemberLocations) {
-            applyMemberLocations(personData, { primaryLocationId: primaryMember.locationId });
-        }
         const partner = await createMemberRecord(personData);
         return { partner, created: true };
     }
@@ -630,6 +625,7 @@ async function enrollSharedOnMembers({
     startsNowOrPast = true,
     generateMemberId,
     generateBarcode,
+    locationId = null,
     /** Sale date for back-dated records (imports). Defaults to now via timestamps. */
     soldAt = null,
 } = {}) {
@@ -720,6 +716,7 @@ async function enrollSharedOnMembers({
         createdBy,
         approvedBy: approvedBy || createdBy,
         sharedGroupId: group._id,
+        locationId: locationId || null,
         ...(soldAt ? { createdAt: soldAt, updatedAt: soldAt } : {}),
     };
 

@@ -310,6 +310,7 @@ async function listCatalogSchedule({ tenant, memberId, showPrices, from, days, d
             sessionId: slot.sessionId,
             categoryId: session.categoryId,
             at: slot.startAt,
+            locationId: slot.locationId,
         });
         if (covered) return "package";
         if (booking.dropIns && dropInPrices.has(String(slot.sessionId))) return "drop_in";

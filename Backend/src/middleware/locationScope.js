@@ -22,7 +22,9 @@ function headerLocationId(req) {
  *     locationIds?: string[],
  *     selected: 'all' | string,
  *   }
- *   req.locationFilter = Mongo fragment for Member.locationId
+ *   req.locationFilter = Mongo fragment on `locationId` for branch-stamped records
+ *     (drop-ins, retail sales, check-in logs, maintenance). Never apply it to Member:
+ *     members are not tied to a branch — use memberSaleLocationFilter(req.locationScope).
  */
 async function locationScope(req, res, next) {
     try {

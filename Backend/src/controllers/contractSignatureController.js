@@ -2,7 +2,6 @@ const crypto = require("crypto");
 const ContractSignature = require("../models/ContractSignature");
 const Tenant = require("../models/Tenant");
 const { findMemberByIdentifier } = require("../utils/memberLookup");
-const { forbidIfOutOfLocationScope } = require("../utils/locationScope");
 const { resolveSubscriptionPackage } = require("../utils/packageSnapshot");
 const { sanitizePlainText } = require("../utils/sanitizeText");
 const { runAsPlatform } = require("../context/tenantContext");
@@ -40,8 +39,6 @@ async function loadTenant(tenantId) {
 async function loadContract(req) {
     const member = await findMemberByIdentifier(req.params.memberId);
     if (!member) return { status: 404, message: "Member not found" };
-    const forbidden = forbidIfOutOfLocationScope(req, member);
-    if (forbidden) return { status: forbidden.status, message: forbidden.message, code: forbidden.code };
 
     await member.populate("subscriptions.package", "name duration activityType categoryId price");
     const ref = String(req.params.subscriptionId);

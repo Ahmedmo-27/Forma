@@ -6,31 +6,24 @@ const require = createRequire(import.meta.url);
 const User = require("../models/User");
 const Member = require("../models/Member");
 const { findPhoneConflict } = require("../utils/identityUniqueness");
-const { memberHasLocation } = require("../utils/memberLocations");
 
 /**
  * Mirrors createMember phone-conflict branching after the staff/member coexistence change.
  * Staff User phones must not produce CONFLICT_DUPLICATE on the member path.
  */
-async function memberCreatePhoneDecision(phones, { tenantId, locationId }) {
+async function memberCreatePhoneDecision(phones, { tenantId }) {
     const conflict = await findPhoneConflict(phones, {
         for: "member",
         tenantId,
     });
     // Staff User phones are ignored on the member path (for: "member" skips User lookup).
+    // Members are gym-wide (no branch), so any same-gym member phone is the same person.
     if (conflict.kind === "member") {
-        if (memberHasLocation(conflict.doc, locationId)) {
-            return {
-                status: 409,
-                code: "MEMBER_EXISTS_HERE",
-                field: "phone",
-                member: { systemId: conflict.doc.systemId, name: conflict.doc.name },
-            };
-        }
         return {
             status: 409,
-            code: "MEMBER_EXISTS_OTHER_LOCATION",
+            code: "MEMBER_EXISTS_HERE",
             field: "phone",
+            member: { systemId: conflict.doc.systemId, name: conflict.doc.name },
         };
     }
     return { status: 201, phoneKey: conflict.phoneKey };
@@ -63,50 +56,22 @@ describe("createMember phone decision (staff coexistence)", () => {
         expect(decision.code).not.toBe("CONFLICT_DUPLICATE");
     });
 
-    it("returns MEMBER_EXISTS_HERE for same-tenant same-branch member", async () => {
+    it("returns MEMBER_EXISTS_HERE for any same-gym member, whatever branch the desk is at", async () => {
         const tenantId = new mongoose.Types.ObjectId();
-        const locationId = new mongoose.Types.ObjectId();
         mockFindOneSelect(Member, {
             _id: new mongoose.Types.ObjectId(),
             systemId: 55,
             name: "Already Here",
-            locationId,
-            locationIds: [locationId],
             tenantId,
         });
 
-        const decision = await memberCreatePhoneDecision("01012345678", { tenantId, locationId });
+        const decision = await memberCreatePhoneDecision("01012345678", { tenantId });
 
         expect(decision).toMatchObject({
             status: 409,
             code: "MEMBER_EXISTS_HERE",
             field: "phone",
             member: { systemId: 55, name: "Already Here" },
-        });
-    });
-
-    it("returns MEMBER_EXISTS_OTHER_LOCATION for same-tenant other-branch member", async () => {
-        const tenantId = new mongoose.Types.ObjectId();
-        const here = new mongoose.Types.ObjectId();
-        const there = new mongoose.Types.ObjectId();
-        mockFindOneSelect(Member, {
-            _id: new mongoose.Types.ObjectId(),
-            systemId: 77,
-            name: "Other Branch",
-            locationId: there,
-            locationIds: [there],
-            tenantId,
-        });
-
-        const decision = await memberCreatePhoneDecision("01012345678", {
-            tenantId,
-            locationId: here,
-        });
-
-        expect(decision).toMatchObject({
-            status: 409,
-            code: "MEMBER_EXISTS_OTHER_LOCATION",
-            field: "phone",
         });
     });
 });

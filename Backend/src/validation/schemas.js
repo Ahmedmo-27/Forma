@@ -184,6 +184,7 @@ const createMemberSchema = z.object({
     packageId: nullableObjectId,
     assignedSales: nullableObjectId,
     coachId: nullableObjectId,
+    // Desk branch the starting package is sold at (reporting only; members are gym-wide).
     locationId: nullableObjectId,
     // Optional hand-entered System ID (S-number). Blank = next automatic id (500+).
     systemId: optionalManualId("System ID"),
@@ -195,26 +196,20 @@ const updateMemberSchema = z.object({
     gender: z.preprocess(emptyToNull, z.enum(["male", "female"]).nullable().optional()),
     birthdate: z.preprocess(emptyToNull, z.string().max(40).nullable().optional()),
     source: z.preprocess(emptyToNull, memberSource.nullable().optional()),
-    locationId: nullableObjectId,
 }).superRefine((data, ctx) => {
-    const hasLocation = data.locationId !== undefined && data.locationId !== null && data.locationId !== "";
     const hasPersonal =
         data.name !== undefined
         || data.phones !== undefined
         || data.gender !== undefined
         || data.birthdate !== undefined
         || data.source !== undefined;
-    if (!hasLocation && !hasPersonal) {
+    if (!hasPersonal) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, message: "At least one field is required", path: ["name"] });
         return;
     }
     if (hasPersonal && (data.name === undefined || data.name === null || String(data.name).trim() === "")) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Name is required", path: ["name"] });
     }
-});
-
-const assignMemberLocationSchema = z.object({
-    locationId: objectId,
 });
 
 const freezeMemberSchema = z.object({
@@ -1393,7 +1388,6 @@ module.exports = {
     forgotPasswordSchema,
     createMemberSchema,
     updateMemberSchema,
-    assignMemberLocationSchema,
     freezeMemberSchema,
     blockMemberSchema,
     suspendMemberSchema,

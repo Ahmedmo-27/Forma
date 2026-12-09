@@ -33,6 +33,7 @@
     "migrate:locations": "node src/scripts/migrateLocations.js",
     "migrate:assign-sales-manager": "node src/scripts/migrateAssignUnassignedMembersToSalesManager.js",
     "migrate:imported-subscription-dates": "node src/scripts/backfillImportedSubscriptionDates.js",
+    "migrate:members-off-branches": "node src/scripts/migrateMembersOffBranches.js",
     "migrate:head-coach": "node src/scripts/migrateCoachManagerToHeadCoach.js",
     "migrate:activity-categories": "node src/scripts/migrateActivityTypesToCategories.js",
     "migrate:activity-categories:prod": "node src/scripts/migrateActivityTypesToCategories.js --prod",

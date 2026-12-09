@@ -1,18 +1,6 @@
 const Task = require("../models/Task");
 const Member = require("../models/Member");
 const { parsePagination, buildPagination } = require("../utils/pagination");
-const {
-    memberIdsMatchingLocationFilter,
-    memberMatchesLocationFilter,
-} = require("../utils/locationScope");
-
-async function applyTaskMemberLocationScope(filter, req) {
-    const scopedMemberIds = await memberIdsMatchingLocationFilter(req.locationFilter, Member);
-    if (scopedMemberIds) {
-        filter["members.member"] = { $in: scopedMemberIds };
-    }
-    return filter;
-}
 
 // 1. Get tasks created by the current user (or all created tasks for Owner / GM)
 const getCreatedTasks = async (req, res) => {
@@ -53,7 +41,6 @@ const getCreatedTasks = async (req, res) => {
             }
         }
 
-        await applyTaskMemberLocationScope(filter, req);
 
         const tasks = await Task.find(filter)
             .populate("createdBy", "name role")
@@ -81,7 +68,6 @@ const getAssignedTasks = async (req, res) => {
             filter.status = req.query.status;
         }
 
-        await applyTaskMemberLocationScope(filter, req);
 
         const tasks = await Task.find(filter)
             .populate("createdBy", "name role")
@@ -108,7 +94,6 @@ const getAssignedHistory = async (req, res) => {
             : req.user.id;
 
         const filter = { assignedTo: targetUserId };
-        await applyTaskMemberLocationScope(filter, req);
 
         const tasks = await Task.find(filter)
             .populate("createdBy", "name role")
@@ -125,9 +110,6 @@ const getAssignedHistory = async (req, res) => {
         tasks.forEach((task) => {
             (task.members || []).forEach((item) => {
                 const memberRef = item.member && typeof item.member === "object" ? item.member : null;
-                if (memberRef && !memberMatchesLocationFilter(memberRef, req.locationFilter)) {
-                    return;
-                }
                 const sub = memberRef?.subscriptions && memberRef.subscriptions.length
                     ? memberRef.subscriptions[memberRef.subscriptions.length - 1]
                     : null;
@@ -198,7 +180,6 @@ const getAssigningOverview = async (req, res) => {
             filter.createdBy = req.user.id;
         }
 
-        await applyTaskMemberLocationScope(filter, req);
 
         const tasks = await Task.find(filter)
             .select("status totalCount completedCount assignedTo targetRole createdAt");

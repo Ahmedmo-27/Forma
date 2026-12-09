@@ -215,6 +215,12 @@ export const ERROR_MESSAGES = {
     primaryAction: { label: tr("Renew Package"), action: "renew_package" },
     secondaryAction: { label: tr("Dismiss"), action: "dismiss" },
   },
+  PACKAGE_NOT_VALID_AT_BRANCH: {
+    title: tr("Package not valid at this branch"),
+    message: tr("Cannot check in — this member's package can't be used at this branch"),
+    severity: "warning",
+    presentation: "inline",
+  },
   CHECKIN_NO_SESSIONS_LEFT: {
     title: tr("No Remaining Sessions"),
     message: tr("Member has zero remaining sessions available on this package."),
@@ -295,15 +301,9 @@ export const ERROR_MESSAGES = {
     presentation: "inline",
     primaryAction: { label: tr("Review Value"), action: "retry" },
   },
-  MEMBER_EXISTS_OTHER_LOCATION: {
-    title: tr("Member already exists"),
-    message: tr("This phone belongs to an existing member at another branch."),
-    severity: "warning",
-    presentation: "silent",
-  },
   MEMBER_EXISTS_HERE: {
     title: tr("Member already exists"),
-    message: tr("This member is already registered at this branch."),
+    message: tr("This person is already registered at this gym."),
     severity: "warning",
     presentation: "silent",
   },

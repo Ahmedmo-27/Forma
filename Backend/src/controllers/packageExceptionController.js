@@ -26,7 +26,6 @@ const { buildPackageSnapshot } = require("../utils/packageSnapshot");
 const { resolveNextPackageStart, validateNoOverlappingSubscription } = require("../utils/subscriptionUtils");
 const { nextMemberId, nextSubscriptionId, nextSystemId } = require("../utils/sequence");
 const { userCanAccessLocation } = require("../utils/locationScope");
-const { linkMemberToDeskLocation, applyMemberLocations } = require("../utils/memberLocations");
 const { assertPhoneAvailable } = require("../utils/identityUniqueness");
 const { resolveSalesAssignee } = require("../utils/salesAssignment");
 const {
@@ -328,7 +327,6 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
                 createMemberRecord,
                 generateSystemId,
                 assertPhoneAvailable,
-                applyMemberLocations,
                 resolveSalesAssignee,
             },
         });
@@ -381,6 +379,7 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
             startsNowOrPast,
             generateMemberId,
             generateBarcode,
+            locationId: request.locationId || null,
         });
         member.PT_sessions = (member.PT_sessions || 0) + freePtSessions;
         for (const secondaryMember of secondaryMembers) {
@@ -400,6 +399,7 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
             packageSnapshot: snapshot,
             startDate,
             endDate,
+            locationId: request.locationId || null,
             pricePaid: cashPaid,
             discountPercent: request.discountPercent ?? 0,
             sessionsUsed: 0,
@@ -441,19 +441,6 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
             startDate,
             note: `Package promotion · ${packageName}`,
         });
-    }
-
-    const deskLocationId = request.locationId || null;
-    if (deskLocationId) {
-        const linkResult = linkMemberToDeskLocation(member, deskLocationId);
-        if (linkResult.linked) {
-            member.userlog.push({
-                type: "other",
-                text: "Linked to an additional branch",
-                createdBy: reviewerId,
-                locationId: deskLocationId,
-            });
-        }
     }
 
     const partnerNames = secondaryMembers.map((p) => p.name).filter(Boolean).join(", ");
@@ -953,17 +940,16 @@ const getExceptions = async (req, res) => {
             }
         }
 
+        // Scoped by the desk branch the request was raised at (members carry no branch).
         const locFilter = req.locationFilter || {};
-        if (Object.keys(locFilter).length > 0) {
-            const Member = require("../models/Member");
-            const memberIds = await Member.find(locFilter).distinct("_id");
-            filter.member = { $in: memberIds };
+        if (locFilter.locationId) {
+            filter.locationId = locFilter.locationId;
         }
 
         const [total, requests] = await Promise.all([
             PackageExceptionRequest.countDocuments(filter),
             PackageExceptionRequest.find(filter)
-                .populate("member", "name systemId memberId status locationId")
+                .populate("member", "name systemId memberId status")
                 .populate("basePackage", "name duration price activityType categoryId")
                 .populate("proposedBy", "name email")
                 .populate("reviewedBy", "name")
