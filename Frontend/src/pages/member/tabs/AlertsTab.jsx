@@ -14,7 +14,7 @@ export default function AlertsTab({ member, user, onRefresh }) {
   const [adding, setAdding]   = useState(false);
   const [dismissing, setDismissing] = useState(null);
 
-  const canAdd = ['Receptionist', 'Sales', 'Sales Manager'].includes(user?.role);
+  const canAdd = ['Owner', 'Receptionist', 'Sales', 'Sales Manager'].includes(user?.role);
   const alerts = member.alert || [];
   const activeAlerts   = alerts.filter(a => a?.active);
   const inactiveAlerts = alerts.filter(a => !a?.active);
