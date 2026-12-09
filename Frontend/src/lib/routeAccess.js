@@ -34,6 +34,8 @@ function accessList(value) {
 /** True when PrivateRoute would render the page. Plan features stay on FeatureGate. */
 export function canEnterRoute(user, { roles, access } = {}) {
   if (!user) return false;
+  // Owner is the highest tenant role: every page (plan features stay on FeatureGate).
+  if (user.role === 'Owner') return true;
   const needed = accessList(access);
   const known = Array.isArray(user.access);
   if (needed.length && known) {

@@ -44,6 +44,8 @@ function roleAreaDecision(req, featureKey) {
 }
 
 function featureDecision(req, featureKey, roles) {
+    // Owner is the highest tenant role: every feature, regardless of route role lists.
+    if (req.user?.role === "Owner") return "allow";
     if (isRevoked(req.user, featureKey)) return "deny";
     const gate = roleAreaDecision(req, featureKey);
     if (gate === "deny") return "deny";
@@ -128,7 +130,9 @@ function requireAccess(area) {
  * so an extra given on the access page is not refused one layer down.
  */
 function hasExtraAccess(req, featureKey) {
-    if (!req?.user || isRevoked(req.user, featureKey)) return false;
+    if (!req?.user) return false;
+    if (req.user.role === "Owner") return true;
+    if (isRevoked(req.user, featureKey)) return false;
     const gate = roleAreaDecision(req, featureKey);
     if (gate === "deny") return false;
     return gate === "allow" || hasExplicitGrant(req.user, featureKey);

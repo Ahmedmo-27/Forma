@@ -25,6 +25,8 @@ describe("Feature grants and revokes", () => {
     it("revokes a default feature before the general manager area bypass", () => {
         for (const feature of ACCESS_CATALOG) {
             for (const role of GYM_ROLES) {
+                // Owner is the highest tenant role and ignores revokes.
+                if (role === "Owner") continue;
                 if (!resolveEffectiveKeys(staff(role)).has(feature.key)) continue;
                 const user = staff(role, { featureAccess: { grants: [], revokes: [feature.key] } });
                 expect(resolveEffectiveKeys(user).has(feature.key), `${role} ${feature.key}`).toBe(false);

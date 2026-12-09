@@ -71,7 +71,7 @@ describe("canSeeRoute", () => {
         expect(canSeeRoute(owner, () => true, "/retail/pos")).toBe(true);
         expect(canSeeRoute(owner, (key) => key !== "retail", "/retail/pos")).toBe(false);
         expect(canSeeRoute(null, () => true, "/retail/pos")).toBe(false);
-        const noAccess = { role: "Owner", access: [] };
+        const noAccess = { role: "General Manager", access: [] };
         expect(canSeeRoute(noAccess, () => true, "/retail/pos")).toBe(false);
     });
 

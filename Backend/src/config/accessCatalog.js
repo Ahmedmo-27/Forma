@@ -489,6 +489,18 @@ const ACCESS_CATALOG = [
         nav: { to: "/coach/checkin", label: "Check In" },
     },
     {
+        key: "class_checkin",
+        label: "Class Check In",
+        description: "Check members into the scheduled classes they coach",
+        icon: "CalendarCheck",
+        group: "Coach",
+        domain: "coach",
+        defaultRoles: ["Coach", "Head Coach"],
+        planFeature: "packages",
+        path: "/coach/classes",
+        nav: { to: "/coach/classes", label: "Classes" },
+    },
+    {
         key: "assign_pt",
         label: "Assign PT Sessions",
         description: "Add private training sessions to a member",
@@ -692,6 +704,12 @@ for (const feature of ACCESS_CATALOG) {
     if (include && !feature.defaultRoles.includes("General Manager")) {
         feature.defaultRoles.push("General Manager");
     }
+}
+
+// Owner is the highest tenant role: every feature is on by default. This runs
+// after the General Manager pass so the GM defaults above stay unchanged.
+for (const feature of ACCESS_CATALOG) {
+    if (!feature.defaultRoles.includes("Owner")) feature.defaultRoles.push("Owner");
 }
 
 const BY_KEY = new Map(ACCESS_CATALOG.map((feature) => [feature.key, feature]));

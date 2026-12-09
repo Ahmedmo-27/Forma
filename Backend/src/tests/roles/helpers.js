@@ -8,7 +8,9 @@ import { memberListDecision, resolveEffectiveKeys, roleDefaults } from "../../ut
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
-export function gmAreaBypass(role, feature) {
+/** Owner passes every route; a General Manager passes any route inside an area. */
+export function roleBypass(role, feature) {
+    if (role === "Owner") return true;
     if (role !== "General Manager") return false;
     const area = featureArea(feature);
     return Boolean(area && AREA_KEYS.includes(area));

@@ -167,6 +167,18 @@ function confirm(actor, user, enabledKeys) {
     return diff;
 }
 
+describe("owner is the highest tenant role", () => {
+    it("has every catalog feature by default and ignores stored revokes", () => {
+        const user = blankUser("Owner");
+        user.featureAccess = { grants: [], revokes: ["owner_dashboard", "settings", "members"] };
+        user.abilities = { canCommentOnMembers: false };
+        for (const feature of ACCESS_CATALOG) {
+            expect(hasAccess(user, feature.key), feature.key).toBe(true);
+            expect(isRevoked(user, feature.key), feature.key).toBe(false);
+        }
+    });
+});
+
 describe("every role can lose a default and gain an outside feature", () => {
     const cases = [
         { role: "Receptionist", actor: owner, revoke: "check_in", grant: "sales_dashboard" },
@@ -176,7 +188,6 @@ describe("every role can lose a default and gain an outside feature", () => {
         { role: "Accountant", actor: owner, revoke: "refunds", grant: "my_call_center" },
         { role: "Coach", actor: owner, revoke: "coach_notes", grant: "check_in" },
         { role: "Head Coach", actor: owner, revoke: "coach_team", grant: "packages" },
-        { role: "Owner", actor: otherOwner, revoke: "owner_dashboard", grant: "coach_notes" },
     ];
 
     it.each(cases)("$actor.role turns off $revoke and turns on $grant for $role, then reverses both", ({ role, actor, revoke, grant }) => {

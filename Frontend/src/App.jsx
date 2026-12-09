@@ -69,6 +69,7 @@ import ContractHistory    from './pages/accounting/ContractHistory';
 import CoachDashboard     from './pages/coach/CoachDashboard';
 import CoachMembers       from './pages/coach/CoachMembers';
 import CoachCheckin       from './pages/coach/CoachCheckin';
+import CoachClasses       from './pages/coach/CoachClasses';
 import CoachStaff         from './pages/coach/CoachStaff';
 import CoachTransfers     from './pages/coach/CoachTransfers';
 import CoachTargets       from './pages/coach/CoachTargets';
@@ -149,6 +150,7 @@ const PAGES = {
   CoachDashboard,
   CoachMembers,
   CoachCheckin,
+  CoachClasses,
   AttendanceReport,
   CoachStaff,
   CoachTargets,

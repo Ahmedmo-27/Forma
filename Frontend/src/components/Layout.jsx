@@ -461,9 +461,11 @@ function DrawerItem({ item, active, onNavigate }) {
 }
 
 // ── Main layout ───────────────────────────────────────────────────────────────
+const SESSION_SCHEDULE_PATHS = new Set(['/coach/classes']);
+
 export default function Layout({ children }) {
   const { user, signOut, refreshUser, adoptSessionResponse } = useAuth();
-  const { tenant, branding, hasFeature, showOutOfPlanFeatures } = useTenant();
+  const { tenant, branding, hasFeature, showOutOfPlanFeatures, hasSessions } = useTenant();
   const { version: locationVersion } = useLocationScope();
   const { t, isRtl } = useI18n();
   const navigate = useNavigate();
@@ -479,8 +481,10 @@ export default function Layout({ children }) {
   const dropRef         = useRef(null);
 
   const items = useMemo(
-    () => visibleNavItems(user, hasFeature, showOutOfPlanFeatures),
-    [user, hasFeature, showOutOfPlanFeatures],
+    // Class check-in only exists for gyms that run a session schedule.
+    () => visibleNavItems(user, hasFeature, showOutOfPlanFeatures)
+      .filter((item) => hasSessions || !SESSION_SCHEDULE_PATHS.has(item.to)),
+    [user, hasFeature, showOutOfPlanFeatures, hasSessions],
   );
   const bottomNavItems = useMemo(
     () => bottomNavFor(user?.role, user, hasFeature, showOutOfPlanFeatures),

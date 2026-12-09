@@ -218,6 +218,11 @@ export const getSessionSlot = (id) => api.get(`/schedule/slots/${id}`);
 export const createSessionSlot = (data) => api.post('/schedule/slots', data);
 export const updateSessionSlot = (id, data) => api.patch(`/schedule/slots/${id}`, data);
 export const cancelSessionSlot = (id) => api.delete(`/schedule/slots/${id}`);
+// Per-class check-in (desk staff for any class, coaches for their own classes)
+export const getMyClasses = (params) => api.get('/schedule/my-classes', { params });
+export const getSlotRoster = (id) => api.get(`/schedule/slots/${id}/roster`);
+export const lookupSlotMembers = (id, q) => api.get(`/schedule/slots/${id}/check-in/lookup`, { params: { q } });
+export const checkInToSlot = (id, member) => api.post(`/schedule/slots/${id}/check-in`, { member });
 
 // ── Drop-ins ──────────────────────────────────────────────────────────────────
 export const getDropInPricing = () => api.get('/drop-ins/pricing');

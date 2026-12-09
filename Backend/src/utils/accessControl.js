@@ -60,6 +60,8 @@ function areaContext(user, context) {
 
 function resolveEffectiveKeys(user, context, options = {}) {
     const role = user?.role;
+    // Owner is the highest tenant role: every feature, never revoked.
+    if (role === "Owner") return new Set(ACCESS_CATALOG.map((feature) => feature.key));
     const { grants, revokes, empty } = storedLists(user);
     const revokeSet = new Set(revokes);
     // A save computes access from grants and revokes only, then rewrites the
@@ -173,6 +175,7 @@ function hasAccess(user, featureKey) {
 function isRevoked(user, featureKey) {
     const feature = getFeature(featureKey);
     if (!feature || !user) return false;
+    if (user.role === "Owner") return false;
     const { revokes, empty } = storedLists(user);
     if (revokes.includes(featureKey)) return true;
     if (empty && legacyRevokeSet(user).has(featureKey) && feature.defaultRoles.includes(user.role)) {
@@ -259,6 +262,7 @@ function canEditFeature(actor, feature) {
 }
 
 function lockReason(actor, target, feature) {
+    if (target?.role === "Owner") return "The owner always has full access";
     if (!canEditTarget(actor, target)) return "You cannot edit this user";
     if (feature.exclusive && !feature.defaultRoles.includes(target.role)) return "This role only";
     if (!canEditFeature(actor, feature)) {
@@ -518,6 +522,7 @@ function isTaskAssignmentSource(body = {}) {
 
 function memberListDecision(user, context) {
     const role = user?.role;
+    if (role === "Owner") return "all";
     if (context) {
         const ctx = areaContext(user, context);
         const areas = new Set(resolveEffectiveAreas(ctx));

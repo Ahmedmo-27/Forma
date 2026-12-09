@@ -69,8 +69,8 @@ const REVIEWED = {
     "userRoutes.js GET /sales": ["Coach"],
     "userRoutes.js GET /sales-reps": ["Accountant"],
     // Managers' dashboards use the manager revenue endpoints instead.
-    "userRoutes.js GET /my-subscriptions": ["Owner", "Sales Manager"],
-    "userRoutes.js GET /sales-revenue": ["Owner", "Sales Manager"],
+    "userRoutes.js GET /my-subscriptions": ["Sales Manager"],
+    "userRoutes.js GET /sales-revenue": ["Sales Manager"],
     // Sales and Head Coach have no revenue screens; the Targets page needs `targets`.
     "userRoutes.js GET /sales-manager/revenue": ["Sales", "Head Coach"],
     "userRoutes.js GET /sales-manager/subscriptions": ["Sales", "Head Coach"],

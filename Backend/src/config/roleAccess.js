@@ -62,6 +62,7 @@ const FEATURE_AREA = {
     coach_dashboard: "coaching",
     coach_members: "coaching",
     coach_checkin: "coaching",
+    class_checkin: "coaching",
     assign_pt: "coaching",
     my_transfers: "coaching",
     coach_notes: "coaching",

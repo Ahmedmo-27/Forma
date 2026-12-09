@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { AREA_KEYS } from "../../config/roleAccess.js";
 import { GYM_ROLES } from "./expectedAccess.js";
-import { decide, gmAreaBypass } from "./helpers.js";
+import { decide, roleBypass } from "./helpers.js";
 import { loadRouteCalls } from "./routeScan.js";
 
 function roleOnAllowList(call, role) {
-    return call.roles.includes(role) || call.features.some((feature) => gmAreaBypass(role, feature));
+    return call.roles.includes(role) || call.features.some((feature) => roleBypass(role, feature));
 }
 
 describe("Route allowRoles matrix", () => {

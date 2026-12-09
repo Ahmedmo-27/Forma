@@ -5,7 +5,6 @@ import {
     checklist,
     expectAllowed,
     expectAreas,
-    expectDenied,
     expectKeys,
     expectList,
     readSource,
@@ -46,10 +45,18 @@ describe("Owner", () => {
         expectAllowed("management", ["Owner", "Sales Manager", "Head Coach", "General Manager"], owner());
     });
 
-    it("cannot check in a personal-training session or open a rep call queue", () => {
+    it("passes routes whose role list leaves the owner out", () => {
         const user = owner();
-        expectDenied("coach_checkin", ["Coach", "Head Coach"], user);
-        expectDenied("my_call_center", ["Sales"], user);
+        expectAllowed("coach_checkin", ["Coach", "Head Coach"], user);
+        expectAllowed("my_call_center", ["Sales"], user);
+    });
+
+    it("keeps every feature when a revoke is stored", () => {
+        const user = staff("Owner", { featureAccess: { grants: [], revokes: ["settings", "members", "owner_dashboard"] } });
+        expectAllowed("settings", ["Owner"], user);
+        expectAllowed("members", ["Owner"], user);
+        expectAllowed("owner_dashboard", ["Owner"], user);
+        expectList("Owner", "all");
     });
 
     it("keeps gym settings when a checklist tries to clear them", () => {

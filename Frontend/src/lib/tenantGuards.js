@@ -58,6 +58,7 @@ export const TENANT_GUARDS = [
   { path: '/coach/dashboard', roles: ['Coach', 'Head Coach'], feature: 'coaching', access: 'coach_dashboard', page: 'CoachDashboard' },
   { path: '/coach/members', roles: ['Coach', 'Head Coach'], feature: 'coaching', access: 'coach_members', page: 'CoachMembers' },
   { path: '/coach/checkin', roles: ['Coach', 'Head Coach'], feature: 'pt_tracking', access: 'coach_checkin', page: 'CoachCheckin' },
+  { path: '/coach/classes', roles: ['Coach', 'Head Coach'], feature: 'packages', access: 'class_checkin', page: 'CoachClasses' },
   { path: '/coach/attendance', roles: ['Head Coach', 'Owner'], feature: 'coaching', access: 'coach_attendance', page: 'AttendanceReport' },
   { path: '/coach/staff', roles: ['Head Coach'], feature: 'staff_management', access: 'coach_staff', page: 'CoachStaff' },
   { path: '/coach/targets', roles: ['Head Coach'], feature: 'coaching', access: 'coach_targets', page: 'CoachTargets' },

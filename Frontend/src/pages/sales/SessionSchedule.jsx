@@ -14,6 +14,7 @@ import {
   Input, Select, EmptyState, Table,
 } from '../../components/ui';
 import DatePicker from '../../components/DatePicker';
+import ClassCheckInModal from '../../components/ClassCheckInModal';
 import {
   getSchedule, getSessionSeries, getSessionSlot, getAppBookings,
   createSessionSeries, updateSessionSeries, deleteSessionSeries,
@@ -106,6 +107,7 @@ export default function SessionSchedule() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteSlotTarget, setDeleteSlotTarget] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [checkInSlotId, setCheckInSlotId] = useState(null);
 
   const selectedKey = dateKey(selectedDate);
   const scopeLocationId = selectedLocationId && selectedLocationId !== ALL_LOCATIONS
@@ -384,6 +386,7 @@ export default function SessionSchedule() {
 
   const renderSlotActions = (slot) => (
     <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+      <Btn variant="success" size="xs" onClick={() => setCheckInSlotId(slot._id)}>{t('Check in')}</Btn>
       <Btn variant="outline" size="xs" onClick={() => openAttendance(slot)}>{t('Attendance')}</Btn>
       <Btn variant="outline" size="xs" onClick={() => openEditSlot(slot)}>{t('Edit')}</Btn>
       <Btn variant="danger" size="xs" onClick={() => setDeleteSlotTarget(slot)}>{t('Delete')}</Btn>
@@ -818,6 +821,13 @@ export default function SessionSchedule() {
           </div>
         )}
       </Modal>
+
+      <ClassCheckInModal
+        slotId={checkInSlotId}
+        open={Boolean(checkInSlotId)}
+        onClose={() => setCheckInSlotId(null)}
+        onChanged={load}
+      />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

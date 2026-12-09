@@ -23,7 +23,17 @@ const {
     updateSlot,
     cancelSlot,
 } = require("../controllers/scheduleController");
+const {
+    getMyClasses,
+    getSlotRoster,
+    lookupForSlot,
+    checkInToSlot,
+} = require("../controllers/classCheckInController");
 const { locationScopeOptional } = require("../middleware/locationScope");
+
+// Per-class check-in: desk staff (check_in) for any class in their branches,
+// coaches (class_checkin) for the classes they teach. The controller enforces
+// the coach assignment, the check-in window and the member's package rules.
 
 router.use(protect);
 router.use(enforceSubscriptionStatus);
@@ -58,6 +68,55 @@ router.get(
         "Sales"
     ),
     getSlot
+);
+
+router.get(
+    "/my-classes",
+    allowRoles("class_checkin", "Coach", "Head Coach"),
+    getMyClasses
+);
+router.get(
+    "/slots/:id/roster",
+    allowAnyFeature(
+        ["check_in", "class_checkin"],
+        "Owner",
+        "General Manager",
+        "Sales Manager",
+        "Receptionist",
+        "Sales",
+        "Head Coach",
+        "Coach"
+    ),
+    getSlotRoster
+);
+router.get(
+    "/slots/:id/check-in/lookup",
+    allowAnyFeature(
+        ["check_in", "class_checkin"],
+        "Owner",
+        "General Manager",
+        "Sales Manager",
+        "Receptionist",
+        "Sales",
+        "Head Coach",
+        "Coach"
+    ),
+    lookupForSlot
+);
+router.post(
+    "/slots/:id/check-in",
+    allowAnyFeature(
+        ["check_in", "class_checkin"],
+        "Owner",
+        "General Manager",
+        "Sales Manager",
+        "Receptionist",
+        "Sales",
+        "Head Coach",
+        "Coach"
+    ),
+    autoInvalidate(["schedule", "checkins", "members"]),
+    checkInToSlot
 );
 
 router.get(

@@ -20,6 +20,7 @@ describe("Coach", () => {
             "coach_dashboard",
             "coach_members",
             "coach_checkin",
+            "class_checkin",
             "assign_pt",
             "my_transfers",
             "coach_notes",

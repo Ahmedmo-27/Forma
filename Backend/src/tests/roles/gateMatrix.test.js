@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { allowAnyFeature } from "../../middleware/accessMiddleware.js";
 import { authorizeRoles } from "../../middleware/authMiddleware.js";
 import { GYM_ROLES } from "./expectedAccess.js";
-import { gmAreaBypass, staff } from "./helpers.js";
+import { roleBypass, staff } from "./helpers.js";
 import { loadRouteCalls } from "./routeScan.js";
 
 function respond() {
@@ -49,7 +49,7 @@ function runAuthorize(call, role) {
 }
 
 function anyAllowed(call, role) {
-    return call.features.some((feature) => call.roles.includes(role) || gmAreaBypass(role, feature));
+    return call.features.some((feature) => call.roles.includes(role) || roleBypass(role, feature));
 }
 
 describe("allowAnyFeature and authorizeRoles", () => {

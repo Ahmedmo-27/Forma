@@ -91,6 +91,8 @@ const EQUIVALENT_NAV = {
   owner_dashboard: ["/owner/dashboard"],
   check_in: ["/checkin", "/coach/checkin"],
   coach_checkin: ["/checkin", "/coach/checkin"],
+  // Staff check members into a class from its row on the schedule.
+  class_checkin: ["/coach/classes", "/sales/schedule", "/management"],
   my_call_center: ["/sales/my-callcenter", "/sales/callcenter"],
   manager_call_center: ["/sales/callcenter", "/sales/my-callcenter"],
   coach_targets: ["/coach/team", "/coach/targets", "/management"],
@@ -130,13 +132,18 @@ function canOpen(role, access, path) {
   return canEnterRoute(u, guard) && canSeeRoute(u, on, path);
 }
 
-/** Primary audience = catalog defaultRoles, GM≈Owner tools, or any hub-card key. */
+/**
+ * Primary audience = catalog defaultRoles or any hub-card key. The Owner holds
+ * every feature by default, so its primary audience is the General Manager set
+ * plus the owner-group tools; role-specific pages (a coach's own queue) need not
+ * sit in the owner's sidebar.
+ */
 function requiresDiscoverability(role, key) {
   if (MANAGEMENT_CARD_BY_KEY[key] || MANAGEMENT_ACCESS_KEYS.includes(key)) return true;
-  const defaults = catalogEntry(key)?.defaultRoles || [];
-  if (defaults.includes(role)) return true;
-  if (role === "General Manager" && defaults.includes("Owner")) return true;
-  return false;
+  const entry = catalogEntry(key);
+  const defaults = entry?.defaultRoles || [];
+  if (role === "Owner") return defaults.includes("General Manager") || entry?.group === "Owner";
+  return defaults.includes(role);
 }
 
 function isDiscoverable(role, access, key, path) {

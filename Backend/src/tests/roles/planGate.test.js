@@ -4,7 +4,7 @@ import { requireAccess } from "../../middleware/accessMiddleware.js";
 import { requireFeature } from "../../middleware/featureGating.js";
 import { allowAnyFeature } from "../../middleware/accessMiddleware.js";
 import { GYM_ROLES } from "./expectedAccess.js";
-import { decide, gmAreaBypass, staff } from "./helpers.js";
+import { decide, roleBypass, staff } from "./helpers.js";
 import { loadRouteCalls } from "./routeScan.js";
 
 function planRequest(role, features) {
@@ -58,9 +58,9 @@ function runArea(area, user, tenant = null) {
 
 function roleAllowed(call, role) {
     if (call.kind === "allowRoles") {
-        return call.roles.includes(role) || gmAreaBypass(role, call.feature);
+        return call.roles.includes(role) || roleBypass(role, call.feature);
     }
-    return call.features.some((feature) => call.roles.includes(role) || gmAreaBypass(role, feature));
+    return call.features.some((feature) => call.roles.includes(role) || roleBypass(role, feature));
 }
 
 function runRoleGate(call, role) {

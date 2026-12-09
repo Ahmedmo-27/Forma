@@ -145,6 +145,7 @@ const {
     classAccessTerms,
 } = require("../utils/sessionPackageUtils");
 const { tenantAllowsSessions } = require("../utils/tenantTypeBehavior");
+const { endFreezeOnCheckIn } = require("../utils/classCheckIn");
 const { applyMemberFreeze, FreezeError } = require("../utils/memberFreeze");
 const { fulfilPackageOrder } = require("../services/memberApp/orders");
 const { addSubscriptionToMember } = require("../services/memberApp/enrolPackage");
@@ -252,45 +253,10 @@ async function recordSessionAttendance(req, res, { query, deskLoc, now }) {
         });
     }
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    if (member.status === "frozen") {
-        const activeFreeze = member.freeze
-            ?.slice().reverse()
-            .find((f) => new Date(f.endDate) > today);
-        if (activeFreeze) {
-            const freezeStart = new Date(activeFreeze.startDate);
-            freezeStart.setHours(0, 0, 0, 0);
-            const originalEnd = new Date(activeFreeze.endDate);
-            const actualFrozenDays = Math.ceil((today - freezeStart) / 86400000);
-            const daysSaved = Math.ceil((originalEnd - today) / 86400000);
-            activeFreeze.endDate = today;
-            activeFreeze.endedBy = req.user.id;
-            const previousDays = (member.freeze || [])
-                .filter((f) => f !== activeFreeze)
-                .reduce((sum, f) => sum + Math.ceil(
-                    (new Date(f.endDate) - new Date(f.startDate)) / 86400000
-                ), 0);
-            member.freezeDaysUsed = previousDays + actualFrozenDays;
-            if (currentSub && daysSaved > 0) {
-                const newEnd = new Date(currentSub.endDate);
-                newEnd.setDate(newEnd.getDate() + daysSaved);
-                currentSub.endDate = newEnd;
-            }
-            member.userlog.push({
-                type: "other",
-                text: `Freeze ended early on session check-in. Actual freeze: ${actualFrozenDays} day(s). Subscription extended by ${daysSaved} day(s).`,
-                createdBy: req.user.id,
-            });
-        }
-        if (currentSub && new Date(currentSub.endDate) < now) {
-            member.status = "expired";
-            await member.save();
-            return res.status(400).json({ message: "Cannot check in — this member has an expired package" });
-        }
-        member.status = "active";
-    } else if (member.status === "expired") {
-        member.status = "active";
+    const freezeOutcome = endFreezeOnCheckIn(member, currentSub, req.user.id, now);
+    if (freezeOutcome.expired) {
+        await member.save();
+        return res.status(400).json({ message: "Cannot check in — this member has an expired package" });
     }
 
     const sharedSessionBurn = await burnSharedSessionCredit(member, currentSub);
