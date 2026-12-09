@@ -402,6 +402,7 @@ describe("migration commit & storage gap behaviors", () => {
                             packageKey: "k-shared",
                             amount: 4000,
                             salesman: "Mona",
+                            date: "2025-03-14",
                         },
                         {
                             line: 2,
@@ -412,6 +413,7 @@ describe("migration commit & storage gap behaviors", () => {
                             offerKind: "deposit",
                             packageKey: "k-dep",
                             amount: 500,
+                            date: "2025-02-02",
                         },
                     ],
                 },
@@ -464,5 +466,9 @@ describe("migration commit & storage gap behaviors", () => {
         expect(depositSaved.subscriptions[0].paymentPlan.mode).toBe("deposit");
         expect(depositSaved.subscriptions[0].paymentPlan.amountPaidTotal).toBe(500);
         expect(depositSaved.subscriptions[0].paymentPlan.balanceDue).toBe(1500);
+
+        // Revenue is dated by the sheet's sale date, not by when the import ran.
+        expect(new Date(primarySaved.subscriptions[0].createdAt).toISOString().slice(0, 10)).toBe("2025-03-14");
+        expect(new Date(depositSaved.subscriptions[0].createdAt).toISOString().slice(0, 10)).toBe("2025-02-02");
     });
 });

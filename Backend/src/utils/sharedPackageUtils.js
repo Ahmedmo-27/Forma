@@ -630,6 +630,8 @@ async function enrollSharedOnMembers({
     startsNowOrPast = true,
     generateMemberId,
     generateBarcode,
+    /** Sale date for back-dated records (imports). Defaults to now via timestamps. */
+    soldAt = null,
 } = {}) {
     let partners = Array.isArray(secondaryMembers) && secondaryMembers.length > 0
         ? secondaryMembers
@@ -718,6 +720,7 @@ async function enrollSharedOnMembers({
         createdBy,
         approvedBy: approvedBy || createdBy,
         sharedGroupId: group._id,
+        ...(soldAt ? { createdAt: soldAt, updatedAt: soldAt } : {}),
     };
 
     primaryMember.subscriptions = primaryMember.subscriptions || [];

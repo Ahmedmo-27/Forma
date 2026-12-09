@@ -490,6 +490,8 @@ async function attachSubscription(member, {
                 startsNowOrPast: true,
                 generateMemberId: nextMemberId,
                 generateBarcode,
+                // Revenue is dated by when the contract was sold, not when it was imported.
+                soldAt: start,
             });
 
             member.userlog.push({
@@ -540,6 +542,10 @@ async function attachSubscription(member, {
         createdBy: userId,
         approvedBy: userId,
         salesManager: assigneeId || null,
+        // Revenue and "added on" reports read createdAt: stamp the sale date,
+        // not the moment the sheet was imported.
+        createdAt: start,
+        updatedAt: start,
     };
     if (paymentPlan) subDoc.paymentPlan = paymentPlan;
 
