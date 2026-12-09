@@ -459,7 +459,29 @@ const getMigrationDraft = async (req, res) => {
     }
 };
 
-const patchMigrationDraft = async (req, res) => {
+/**
+ * Every draft PATCH reads all stored rows, edits them and writes them all back.
+ * Two PATCHes on the same draft at once (e.g. skipping several rows quickly)
+ * would each start from the same rows and the last write would erase the other
+ * edits. Run them one after another per draft.
+ */
+const draftPatchQueues = new Map();
+
+function withDraftLock(draftId, task) {
+    const key = String(draftId);
+    const previous = draftPatchQueues.get(key) || Promise.resolve();
+    const run = previous.catch(() => {}).then(task);
+    const tail = run.catch(() => {});
+    draftPatchQueues.set(key, tail);
+    tail.then(() => {
+        if (draftPatchQueues.get(key) === tail) draftPatchQueues.delete(key);
+    });
+    return run;
+}
+
+const patchMigrationDraft = (req, res) => withDraftLock(req.params.draftId, () => applyMigrationDraftPatch(req, res));
+
+const applyMigrationDraftPatch = async (req, res) => {
     try {
         const draft = await MigrationDraft.findById(req.params.draftId);
         if (!draft) return res.status(404).json({ message: "Draft not found" });
@@ -619,7 +641,9 @@ const patchMigrationDraft = async (req, res) => {
     }
 };
 
-const confirmMigrationDraft = async (req, res) => {
+const confirmMigrationDraft = (req, res) => withDraftLock(req.params.draftId, () => applyMigrationDraftConfirm(req, res));
+
+const applyMigrationDraftConfirm = async (req, res) => {
     try {
         const draft = await MigrationDraft.findById(req.params.draftId);
         if (!draft) return res.status(404).json({ message: "Draft not found" });

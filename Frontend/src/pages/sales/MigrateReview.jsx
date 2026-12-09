@@ -154,6 +154,80 @@ function confidenceColor(level) {
   return 'var(--red)';
 }
 
+const rowKey = (sectionId, line) => `row:${sectionId}:${line}`;
+const sectionKey = (sectionId) => `section:${sectionId}`;
+
+const NEW_ROW_KIND = {
+  contracts: 'membership', packages: 'membership', members: 'guest', staff: 'staff', locations: 'location',
+  sessions: 'session', products: 'product', dropins: 'dropin',
+};
+
+/** Apply row patches to a section the way the server will, for an instant UI. */
+function applyRowPatches(section, patches) {
+  let rows = [...(section.rows || [])];
+  for (const patch of patches) {
+    if (patch.isNew) {
+      rows.push({
+        line: patch.line,
+        include: true,
+        status: 'needs_review',
+        confidence: 'medium',
+        issues: [],
+        offerKind: NEW_ROW_KIND[section.entityType] || 'unknown',
+      });
+      continue;
+    }
+    const { line, ...fields } = patch;
+    rows = rows.map((r) => {
+      if (r.line !== line) return r;
+      const next = { ...r, ...fields };
+      if (fields.include === false) next.status = 'excluded';
+      else if (fields.include === true && r.status === 'excluded') next.status = 'needs_review';
+      return next;
+    });
+  }
+  return { ...section, rows };
+}
+
+/** Optimistic version of a draft patch body. Rebuilds (entity/columns) only update the controls. */
+function applyPatchLocally(draft, patch) {
+  if (!draft) return draft;
+  let next = draft;
+  if (patch.assigneeUserId !== undefined) next = { ...next, assigneeUserId: patch.assigneeUserId };
+  if (patch.sectionId) {
+    next = {
+      ...next,
+      sections: (next.sections || []).map((s) => {
+        if (s.id !== patch.sectionId) return s;
+        let sec = s;
+        if (patch.include != null) sec = { ...sec, include: Boolean(patch.include) };
+        if (patch.entityType) sec = { ...sec, entityType: patch.entityType };
+        if (Array.isArray(patch.columns)) sec = { ...sec, columns: patch.columns };
+        if (Array.isArray(patch.branchMap)) sec = { ...sec, branchMap: patch.branchMap };
+        if (Array.isArray(patch.packageMap)) sec = { ...sec, packageMap: patch.packageMap };
+        if (Array.isArray(patch.rows)) sec = applyRowPatches(sec, patch.rows);
+        return sec;
+      }),
+    };
+  }
+  return next;
+}
+
+/** Re-apply fields the user is still typing so a server reply doesn't wipe them. */
+function overlayDirty(draft, dirty) {
+  if (!draft || !dirty.size) return draft;
+  return {
+    ...draft,
+    sections: (draft.sections || []).map((s) => {
+      const rows = (s.rows || []).map((r) => {
+        const fields = dirty.get(rowKey(s.id, r.line));
+        return fields ? { ...r, ...fields } : r;
+      });
+      return { ...s, rows };
+    }),
+  };
+}
+
 function jobStepState(job, key) {
   if (!job) return key === 'validating' ? 'active' : 'waiting';
   const done = job.status === 'completed' || job.status === 'failed';
@@ -181,13 +255,20 @@ export default function MigrateReview() {
   const [coaches, setCoaches] = useState([]);
   const [assigneeLocked, setAssigneeLocked] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  // key -> number of unanswered requests touching it (row:<section>:<line>, section:<id>, assignee)
+  const [pending, setPending] = useState({});
   const [confirming, setConfirming] = useState(false);
   const [filter, setFilter] = useState('needs_review');
   const [activeSectionId, setActiveSectionId] = useState(null);
   const [job, setJob] = useState(null);
   const [acceptLowConfidence, setAcceptLowConfidence] = useState(false);
   const pollRef = useRef(null);
+  const queueRef = useRef(Promise.resolve());
+  const inFlightRef = useRef(0);
+  const latestServerDraftRef = useRef(null);
+  const needsResyncRef = useRef(false);
+  // rowKey -> fields edited locally and not yet sent (sent on blur)
+  const dirtyRef = useRef(new Map());
 
   const loadDraft = useCallback(async () => {
     const res = await getMigrationDraft(draftId);
@@ -247,38 +328,97 @@ export default function MigrateReview() {
     tick();
   };
 
-  const savePatch = async (patch) => {
-    setSaving(true);
-    try {
-      const res = await patchMigrationDraft(draftId, patch);
-      setDraft(res.data);
-      if (patch.entityType || patch.columns) {
-        toast.success(t('Rebuilt rows for this section'));
+  const markPending = (keys, delta) => {
+    if (!keys.length) return;
+    setPending((prev) => {
+      const next = { ...prev };
+      for (const key of keys) {
+        const n = (next[key] || 0) + delta;
+        if (n > 0) next[key] = n; else delete next[key];
       }
-      return res.data;
-    } catch (err) {
-      toast.error(err.response?.data?.message || t('Could not save changes'));
-      throw err;
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const updateLocalRow = (line, fields) => {
-    setDraft((prev) => {
-      if (!prev) return prev;
-      const targetId = activeSectionId || prev.sections?.[0]?.id;
-      if (!targetId) return prev;
-      const sections = (prev.sections || []).map((s) => {
-        if (s.id !== targetId) return s;
-        return {
-          ...s,
-          rows: (s.rows || []).map((r) => (r.line === line ? { ...r, ...fields } : r)),
-        };
-      });
-      return { ...prev, sections };
+      return next;
     });
   };
+
+  /**
+   * Every draft change goes through here: the UI updates at once, the request
+   * joins a queue (one at a time, so the server never sees two edits racing),
+   * and the server's answer is only applied once the queue is empty, so a
+   * reply can't undo an edit made after it was sent. A failure resyncs from
+   * the server once the queue drains.
+   */
+  const mutateDraft = (patch, { keys = [], successMessage = null } = {}) => {
+    setDraft((prev) => applyPatchLocally(prev, patch));
+    markPending(keys, 1);
+    inFlightRef.current += 1;
+
+    const run = queueRef.current.then(async () => {
+      try {
+        const res = await patchMigrationDraft(draftId, patch);
+        latestServerDraftRef.current = res.data;
+        if (successMessage) toast.success(successMessage);
+      } catch (err) {
+        needsResyncRef.current = true;
+        toast.error(err.response?.data?.message || t('Could not save changes'));
+      } finally {
+        inFlightRef.current -= 1;
+        markPending(keys, -1);
+        if (inFlightRef.current === 0) {
+          if (needsResyncRef.current) {
+            needsResyncRef.current = false;
+            latestServerDraftRef.current = null;
+            try {
+              const res = await getMigrationDraft(draftId);
+              // A newer edit started meanwhile: its own reply will bring fresh data.
+              if (inFlightRef.current === 0) setDraft(overlayDirty(res.data, dirtyRef.current));
+            } catch {
+              // keep what is on screen; the next edit will try again
+            }
+          } else if (latestServerDraftRef.current) {
+            const serverDraft = latestServerDraftRef.current;
+            latestServerDraftRef.current = null;
+            setDraft(overlayDirty(serverDraft, dirtyRef.current));
+          }
+        }
+      }
+    });
+    queueRef.current = run;
+    return run;
+  };
+
+  const patchRow = (sectionId, line, fields) => mutateDraft(
+    { sectionId, rows: [{ line, ...fields }] },
+    { keys: [rowKey(sectionId, line)] },
+  );
+
+  /** Typing: local only, remembered as dirty until the field is left. */
+  const updateLocalRow = (sectionId, line, fields) => {
+    const key = rowKey(sectionId, line);
+    dirtyRef.current.set(key, { ...(dirtyRef.current.get(key) || {}), ...fields });
+    setDraft((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        sections: (prev.sections || []).map((s) => (
+          s.id !== sectionId ? s : { ...s, rows: (s.rows || []).map((r) => (r.line === line ? { ...r, ...fields } : r)) }
+        )),
+      };
+    });
+  };
+
+  /** Leaving a field: send it only if it was actually edited. */
+  const commitLocalRow = (sectionId, line, field, value) => {
+    const key = rowKey(sectionId, line);
+    const dirty = dirtyRef.current.get(key);
+    if (!dirty || !(field in dirty)) return;
+    const { [field]: _sent, ...rest } = dirty;
+    if (Object.keys(rest).length) dirtyRef.current.set(key, rest);
+    else dirtyRef.current.delete(key);
+    patchRow(sectionId, line, { [field]: value });
+  };
+
+  const isPending = (key) => Boolean(pending[key]);
+  const anyPending = Object.keys(pending).length > 0;
 
   const section = useMemo(
     () => (draft?.sections || []).find((s) => s.id === activeSectionId) || draft?.sections?.[0] || null,
@@ -325,6 +465,7 @@ export default function MigrateReview() {
 
   const canConfirm = draft
     && draft.status === 'review'
+    && !anyPending
     && includedNeedsReview === 0
     && (draft.sections || []).some((s) => s.include)
     && (!needsAssignee || Boolean(draft.assigneeUserId))
@@ -335,6 +476,7 @@ export default function MigrateReview() {
     if (!canConfirm) return;
     setConfirming(true);
     try {
+      await queueRef.current;
       const res = await confirmMigrationDraft(draftId, {
         acceptLowConfidenceColumns: acceptLowConfidence,
         acceptLowConfidenceSections: acceptLowConfidence,
@@ -375,7 +517,7 @@ export default function MigrateReview() {
       'sales_ledger', 'members', 'contracts', 'packages', 'locations', 'staff',
       'dropins', 'products', 'retail_sales', 'sessions', 'unknown',
     ]));
-  const rowRevision = `${section?.id || ''}-${draft.updatedAt || draft.createdAt || ''}`;
+  const sectionBusy = section ? isPending(sectionKey(section.id)) : false;
 
   return (
     <Layout>
@@ -503,7 +645,7 @@ export default function MigrateReview() {
                       {t('Assignee')}
                       <select
                         value={draft.assigneeUserId || ''}
-                        onChange={(e) => savePatch({ assigneeUserId: e.target.value || null })}
+                        onChange={(e) => mutateDraft({ assigneeUserId: e.target.value || null }, { keys: ['assignee'] })}
                         style={{
                           fontFamily: 'inherit', fontSize: 13, padding: '6px 10px',
                           borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--t1)',
@@ -514,12 +656,13 @@ export default function MigrateReview() {
                           <option key={a._id} value={a._id}>{a.name} ({a.role})</option>
                         ))}
                       </select>
+                      {isPending('assignee') && <Spinner size="sm" />}
                     </label>
                   )}
                   {assigneeLocked && <span style={{ fontSize: 12, color: 'var(--t3)' }}>{t('Assigned to you')}</span>}
-                  <Btn size="md" disabled={!canConfirm || confirming || saving} onClick={handleConfirm}>
-                    {confirming ? <Spinner size="sm" /> : null}
-                    {t('Confirm import')}
+                  <Btn size="md" disabled={!canConfirm || confirming} onClick={handleConfirm}>
+                    {confirming || anyPending ? <Spinner size="sm" /> : null}
+                    {anyPending && !confirming ? t('Saving changes…') : t('Confirm import')}
                   </Btn>
                 </div>
               </div>
@@ -543,7 +686,10 @@ export default function MigrateReview() {
                       <input
                         type="checkbox"
                         checked={Boolean(section.include)}
-                        onChange={(e) => savePatch({ sectionId: section.id, include: e.target.checked })}
+                        onChange={(e) => mutateDraft(
+                          { sectionId: section.id, include: e.target.checked },
+                          { keys: [sectionKey(section.id)] },
+                        )}
                       />
                       {t('Include this section')}
                     </label>
@@ -551,7 +697,10 @@ export default function MigrateReview() {
                       {t('Entity type')}
                       <select
                         value={section.entityType}
-                        onChange={(e) => savePatch({ sectionId: section.id, entityType: e.target.value, include: e.target.value !== 'unknown' })}
+                        onChange={(e) => mutateDraft(
+                          { sectionId: section.id, entityType: e.target.value, include: e.target.value !== 'unknown' },
+                          { keys: [sectionKey(section.id)], successMessage: t('Rebuilt rows for this section') },
+                        )}
                         style={{ fontFamily: 'inherit', padding: '6px 8px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)' }}
                       >
                         {entityTypes.map((et) => (
@@ -562,6 +711,11 @@ export default function MigrateReview() {
                     <span style={{ fontSize: 12, color: 'var(--t4)' }}>
                       {section.detection} · {t('rows {start}–{end}', { start: section.startRow, end: section.endRow })}
                     </span>
+                    {sectionBusy && (
+                      <span role="status" style={{ fontSize: 12, color: 'var(--t3)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <Spinner size="sm" /> {t('Saving…')}
+                      </span>
+                    )}
                   </div>
 
                   <h3 style={{ fontSize: 14, fontWeight: 700, marginBottom: 10 }}>{t('Column mapping')}</h3>
@@ -591,7 +745,7 @@ export default function MigrateReview() {
                         </div>
                         <select
                           value={col.role}
-                          onChange={async (e) => {
+                          onChange={(e) => {
                             const role = e.target.value;
                             const nextColumns = section.columns.map((c) => (
                               c.index === col.index
@@ -600,11 +754,11 @@ export default function MigrateReview() {
                             )).map((c) => (
                               c.index === col.index && role !== 'ignore' ? { ...c, excluded: false } : c
                             ));
-                            await savePatch({
+                            mutateDraft({
                               sectionId: section.id,
                               columns: nextColumns,
                               forceIncludeColumns: role !== 'ignore' ? [col.index] : [],
-                            });
+                            }, { keys: [sectionKey(section.id)], successMessage: t('Rebuilt rows for this section') });
                           }}
                           style={{
                             fontFamily: 'inherit', fontSize: 12, padding: '6px 8px',
@@ -634,11 +788,11 @@ export default function MigrateReview() {
                               <strong style={{ minWidth: 120 }}>{b.sheetValue}</strong>
                               <select
                                 value={b.action}
-                                onChange={async (e) => {
+                                onChange={(e) => {
                                   const branchMap = section.branchMap.map((row, i) => (
                                     i === idx ? { ...row, action: e.target.value } : row
                                   ));
-                                  await savePatch({ sectionId: section.id, branchMap });
+                                  mutateDraft({ sectionId: section.id, branchMap }, { keys: [sectionKey(section.id)] });
                                 }}
                                 style={{ fontFamily: 'inherit', padding: '6px 8px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)' }}
                               >
@@ -660,11 +814,11 @@ export default function MigrateReview() {
                               <strong style={{ minWidth: 180 }}>{p.label}</strong>
                               <select
                                 value={p.action}
-                                onChange={async (e) => {
+                                onChange={(e) => {
                                   const packageMap = section.packageMap.map((row, i) => (
                                     i === idx ? { ...row, action: e.target.value } : row
                                   ));
-                                  await savePatch({ sectionId: section.id, packageMap });
+                                  mutateDraft({ sectionId: section.id, packageMap }, { keys: [sectionKey(section.id)] });
                                 }}
                                 style={{ fontFamily: 'inherit', padding: '6px 8px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--bg)' }}
                               >
@@ -687,10 +841,14 @@ export default function MigrateReview() {
                       <Btn
                         size="xs"
                         variant="outline"
-                        disabled={saving}
-                        onClick={async () => {
+                        onClick={() => {
                           setFilter('all');
-                          await savePatch({ sectionId: section.id, rows: [{ isNew: true, include: true }] });
+                          // Same line number the server would pick, so the new row shows up at once.
+                          const line = (section.rows || []).reduce((m, r) => Math.max(m, Number(r.line) || 0), 0) + 1;
+                          mutateDraft(
+                            { sectionId: section.id, rows: [{ isNew: true, include: true, line }] },
+                            { keys: [rowKey(section.id, line)] },
+                          );
                         }}
                       >
                         <Plus size={12} aria-hidden /> {t('Add row')}
@@ -727,7 +885,7 @@ export default function MigrateReview() {
                       borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)',
                     };
                     return (
-                      <div style={{ overflowX: 'auto' }}>
+                      <div style={{ overflowX: 'auto', opacity: sectionBusy ? 0.6 : 1, transition: 'opacity 0.15s' }} aria-busy={sectionBusy}>
                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, minWidth: 760 }}>
                           <thead>
                             <tr style={{ textAlign: 'start', color: 'var(--t4)', borderBottom: '1px solid var(--border)' }}>
@@ -750,17 +908,12 @@ export default function MigrateReview() {
                           </thead>
                           <tbody>
                             {filteredRows.map((row) => (
-                              <tr key={`${rowRevision}-${row.line}`} style={{ borderBottom: '1px solid var(--border)' }}>
+                              <tr key={`${section.id}-${row.line}`} aria-busy={isPending(rowKey(section.id, row.line))} style={{ borderBottom: '1px solid var(--border)' }}>
                                 <td style={{ padding: '6px' }}>
                                   <input
                                     type="checkbox"
                                     checked={row.include !== false && row.status !== 'excluded'}
-                                    onChange={async (e) => {
-                                      await savePatch({
-                                        sectionId: section.id,
-                                        rows: [{ line: row.line, include: e.target.checked }],
-                                      });
-                                    }}
+                                    onChange={(e) => patchRow(section.id, row.line, { include: e.target.checked })}
                                   />
                                 </td>
                                 <td style={{ padding: '6px', color: 'var(--t4)' }}>{row.line}</td>
@@ -771,15 +924,11 @@ export default function MigrateReview() {
                                         <select
                                           value={row.salesmanId || ''}
                                           disabled={assigneeLocked}
-                                          onChange={async (e) => {
+                                          onChange={(e) => {
                                             const picked = assignees.find((a) => a._id === e.target.value);
-                                            await savePatch({
-                                              sectionId: section.id,
-                                              rows: [{
-                                                line: row.line,
-                                                salesmanId: e.target.value || null,
-                                                salesman: picked ? picked.name : row.salesman,
-                                              }],
+                                            patchRow(section.id, row.line, {
+                                              salesmanId: e.target.value || null,
+                                              salesman: picked ? picked.name : row.salesman,
                                             });
                                           }}
                                           style={{ ...cellInputStyle, maxWidth: 150 }}
@@ -797,15 +946,11 @@ export default function MigrateReview() {
                                       <td key={col.key} style={{ padding: '6px' }}>
                                         <select
                                           value={row.coachId || ''}
-                                          onChange={async (e) => {
+                                          onChange={(e) => {
                                             const picked = coaches.find((c) => c._id === e.target.value);
-                                            await savePatch({
-                                              sectionId: section.id,
-                                              rows: [{
-                                                line: row.line,
-                                                coachId: e.target.value || null,
-                                                coach: picked ? picked.name : '',
-                                              }],
+                                            patchRow(section.id, row.line, {
+                                              coachId: e.target.value || null,
+                                              coach: picked ? picked.name : '',
                                             });
                                           }}
                                           style={{ ...cellInputStyle, maxWidth: 150 }}
@@ -823,12 +968,7 @@ export default function MigrateReview() {
                                       <td key={col.key} style={{ padding: '6px' }}>
                                         <select
                                           value={row.offerKind || 'unknown'}
-                                          onChange={async (e) => {
-                                            await savePatch({
-                                              sectionId: section.id,
-                                              rows: [{ line: row.line, offerKind: e.target.value }],
-                                            });
-                                          }}
+                                          onChange={(e) => patchRow(section.id, row.line, { offerKind: e.target.value })}
                                           style={cellInputStyle}
                                         >
                                           <option value="membership">{t('membership')}</option>
@@ -850,12 +990,7 @@ export default function MigrateReview() {
                                         <input
                                           type="checkbox"
                                           checked={Boolean(row[col.key])}
-                                          onChange={async (e) => {
-                                            await savePatch({
-                                              sectionId: section.id,
-                                              rows: [{ line: row.line, [col.key]: e.target.checked }],
-                                            });
-                                          }}
+                                          onChange={(e) => patchRow(section.id, row.line, { [col.key]: e.target.checked })}
                                         />
                                       </td>
                                     );
@@ -865,12 +1000,7 @@ export default function MigrateReview() {
                                       <td key={col.key} style={{ padding: '6px' }}>
                                         <select
                                           value={row[col.key] ?? ''}
-                                          onChange={async (e) => {
-                                            await savePatch({
-                                              sectionId: section.id,
-                                              rows: [{ line: row.line, [col.key]: e.target.value }],
-                                            });
-                                          }}
+                                          onChange={(e) => patchRow(section.id, row.line, { [col.key]: e.target.value })}
                                           style={cellInputStyle}
                                         >
                                           {col.options.map((opt) => (
@@ -887,13 +1017,8 @@ export default function MigrateReview() {
                                         <input
                                           type="date"
                                           value={rawVal}
-                                          onChange={(e) => updateLocalRow(row.line, { [col.key]: e.target.value })}
-                                          onBlur={async (e) => {
-                                            await savePatch({
-                                              sectionId: section.id,
-                                              rows: [{ line: row.line, [col.key]: e.target.value || null }],
-                                            });
-                                          }}
+                                          onChange={(e) => updateLocalRow(section.id, row.line, { [col.key]: e.target.value })}
+                                          onBlur={(e) => commitLocalRow(section.id, row.line, col.key, e.target.value || null)}
                                           style={cellInputStyle}
                                         />
                                       </td>
@@ -905,15 +1030,12 @@ export default function MigrateReview() {
                                         <input
                                           type="number"
                                           value={row[col.key] ?? ''}
-                                          onChange={(e) => updateLocalRow(row.line, {
+                                          onChange={(e) => updateLocalRow(section.id, row.line, {
                                             [col.key]: e.target.value === '' ? null : Number(e.target.value),
                                           })}
-                                          onBlur={async (e) => {
-                                            await savePatch({
-                                              sectionId: section.id,
-                                              rows: [{ line: row.line, [col.key]: e.target.value === '' ? null : Number(e.target.value) }],
-                                            });
-                                          }}
+                                          onBlur={(e) => commitLocalRow(
+                                            section.id, row.line, col.key, e.target.value === '' ? null : Number(e.target.value),
+                                          )}
                                           style={{ ...cellInputStyle, width: col.width || 85 }}
                                         />
                                       </td>
@@ -924,22 +1046,23 @@ export default function MigrateReview() {
                                       <input
                                         value={row[col.key] ?? ''}
                                         dir={col.dir}
-                                        onChange={(e) => updateLocalRow(row.line, { [col.key]: e.target.value })}
-                                        onBlur={async (e) => {
-                                          await savePatch({
-                                            sectionId: section.id,
-                                            rows: [{ line: row.line, [col.key]: e.target.value }],
-                                          });
-                                        }}
+                                        onChange={(e) => updateLocalRow(section.id, row.line, { [col.key]: e.target.value })}
+                                        onBlur={(e) => commitLocalRow(section.id, row.line, col.key, e.target.value)}
                                         style={{ ...cellInputStyle, minWidth: col.minWidth || 110 }}
                                       />
                                     </td>
                                   );
                                 })}
                                 <td style={{ padding: '6px' }}>
-                                  <span style={{ color: confidenceColor(row.status === 'ready' ? 'high' : 'low'), fontWeight: 700 }}>
-                                    {row.status}
-                                  </span>
+                                  {isPending(rowKey(section.id, row.line)) ? (
+                                    <span role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--t3)', fontWeight: 600 }}>
+                                      <Spinner size="sm" /> {t('Saving…')}
+                                    </span>
+                                  ) : (
+                                    <span style={{ color: confidenceColor(row.status === 'ready' ? 'high' : 'low'), fontWeight: 700 }}>
+                                      {row.status}
+                                    </span>
+                                  )}
                                   {row.issues?.[0] && (
                                     <div style={{ color: 'var(--t4)', marginTop: 2 }}>{row.issues[0]}</div>
                                   )}

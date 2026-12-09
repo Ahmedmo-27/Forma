@@ -354,6 +354,7 @@ const AR = {
   'Import finished': 'اكتمل الاستيراد',
   'Could not save changes': 'تعذر حفظ التغييرات',
   'Rebuilt rows for this section': 'تمت إعادة بناء صفوف هذا القسم',
+  'Saving changes…': 'جارٍ حفظ التغييرات…',
   'Import started': 'بدأ الاستيراد',
   'Could not confirm import': 'تعذر تأكيد الاستيراد',
   'Import': 'استيراد',
