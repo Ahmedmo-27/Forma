@@ -284,3 +284,36 @@ describe("inbox message limit", () => {
         expect(inboxControllerSource).not.toMatch(/Math\.min\(100,\s*Math\.max\(1,\s*Number\.isFinite\(requested\)/);
     });
 });
+
+describe("clearLoadedChats", () => {
+    it("returns zeros without deleting when user owns no channels", async () => {
+        const lean = vi.fn().mockResolvedValue([]);
+        const select = vi.fn().mockReturnValue({ lean });
+        vi.spyOn(InboxChannel, "find").mockReturnValue({ select });
+        const delMsg = vi.spyOn(InboxMessage, "deleteMany");
+        const delConv = vi.spyOn(InboxConversation, "deleteMany");
+
+        const result = await inboxService.clearLoadedChats({ userId: "u1", tenantId: "t1" });
+
+        expect(result).toEqual({ deletedConversations: 0, deletedMessages: 0 });
+        expect(delMsg).not.toHaveBeenCalled();
+        expect(delConv).not.toHaveBeenCalled();
+    });
+
+    it("deletes messages and conversations only for channels owned by the user", async () => {
+        const ch1 = new mongoose.Types.ObjectId();
+        const ch2 = new mongoose.Types.ObjectId();
+        const lean = vi.fn().mockResolvedValue([{ _id: ch1 }, { _id: ch2 }]);
+        const select = vi.fn().mockReturnValue({ lean });
+        vi.spyOn(InboxChannel, "find").mockReturnValue({ select });
+        const delMsg = vi.spyOn(InboxMessage, "deleteMany").mockResolvedValue({ deletedCount: 14 });
+        const delConv = vi.spyOn(InboxConversation, "deleteMany").mockResolvedValue({ deletedCount: 3 });
+
+        const result = await inboxService.clearLoadedChats({ userId: "u1", tenantId: "t1" });
+
+        expect(InboxChannel.find).toHaveBeenCalledWith({ userId: "u1" });
+        expect(delMsg).toHaveBeenCalledWith({ channelId: { $in: [ch1, ch2] } });
+        expect(delConv).toHaveBeenCalledWith({ channelId: { $in: [ch1, ch2] } });
+        expect(result).toEqual({ deletedConversations: 3, deletedMessages: 14 });
+    });
+});

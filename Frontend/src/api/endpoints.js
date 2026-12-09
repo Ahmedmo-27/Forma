@@ -282,6 +282,7 @@ export const startInboxConversation = (data) =>
 export const updateInboxConversation = (id, data) => api.patch(`/inbox/conversations/${id}`, data);
 export const getInboxChannels = () => api.get('/inbox/channels');
 export const resyncInboxChats = () => api.post('/inbox/resync', null, { timeout: 70000 });
+export const clearInboxChats = () => api.delete('/inbox/conversations');
 export const disconnectInboxChannel = (id) => api.delete(`/inbox/channels/${id}`);
 /** Absolute-ish URL for inbox SSE (dev uses Vite `/api` proxy). */
 export const inboxEventsUrl = () => `${apiBaseURL}/inbox/events`;

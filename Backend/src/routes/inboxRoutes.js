@@ -32,6 +32,7 @@ const {
     listChannels,
     disconnectChannel,
     resyncChats,
+    clearChats,
     syncConversationHistory,
 } = require("../controllers/inboxController");
 
@@ -48,6 +49,11 @@ router.get(
     "/conversations",
     allowRoles("inbox_view", "Owner", "General Manager", "Sales Manager", "Sales"),
     listConversations
+);
+router.delete(
+    "/conversations",
+    allowRoles("inbox_reply", "Owner", "General Manager", "Sales Manager", "Sales"),
+    clearChats
 );
 router.post(
     "/conversations",

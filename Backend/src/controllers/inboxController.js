@@ -608,6 +608,21 @@ const resyncChats = async (req, res, next) => {
 };
 
 /**
+ * Clear all loaded conversations and messages for the current user's channels.
+ */
+const clearChats = async (req, res, next) => {
+    try {
+        const result = await inboxService.clearLoadedChats({
+            tenantId: tenantIdOf(req),
+            userId: req.user.id,
+        });
+        res.status(200).json(result);
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
  * Request an on-demand history page for one conversation (fills toward phone history).
  */
 const syncConversationHistory = async (req, res, next) => {
@@ -661,5 +676,6 @@ module.exports = {
     listChannels,
     disconnectChannel,
     resyncChats,
+    clearChats,
     syncConversationHistory,
 };

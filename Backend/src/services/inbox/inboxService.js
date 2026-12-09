@@ -816,6 +816,28 @@ async function listUnreadInboundKeys({ conversationId, limit = 40 }) {
     }).filter((key) => key.id);
 }
 
+/**
+ * Remove all loaded conversations and messages for channels owned by `userId`.
+ */
+async function clearLoadedChats({ userId, tenantId } = {}) {
+    if (!userId) return { deletedConversations: 0, deletedMessages: 0 };
+    const ownedChannelIds = await getUserOwnedChannelIds(userId);
+    if (!ownedChannelIds.length) {
+        return { deletedConversations: 0, deletedMessages: 0 };
+    }
+
+    const [msgResult, convResult] = await Promise.all([
+        InboxMessage.deleteMany({ channelId: { $in: ownedChannelIds } }),
+        InboxConversation.deleteMany({ channelId: { $in: ownedChannelIds } }),
+    ]);
+
+    emitInbox(tenantId, "chats.cleared", {}, userId);
+    return {
+        deletedConversations: convResult?.deletedCount || 0,
+        deletedMessages: msgResult?.deletedCount || 0,
+    };
+}
+
 module.exports = {
     toDate,
     snippetOf,
@@ -829,6 +851,7 @@ module.exports = {
     getMessages,
     updateConversation,
     listUnreadInboundKeys,
+    clearLoadedChats,
     getUserOwnedChannelIds,
     assertChannelOwnedByUser,
     STATUS_RANK,

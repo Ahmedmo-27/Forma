@@ -245,6 +245,12 @@ const AR = {
   '{reason} (HTTP {status})': '{reason} (HTTP {status})',
   'Exporting…': 'جارٍ التصدير…',
   'Export failed': 'فشل التصدير',
+  'Clear chats': 'مسح المحادثات',
+  'Clearing…': 'جارٍ المسح…',
+  'Clear loaded chats': 'مسح المحادثات المحمّلة',
+  'This will remove all loaded conversations and messages from your inbox. You can re-sync chats from WhatsApp at any time.': 'سيؤدي هذا إلى إزالة جميع المحادثات والرسائل المحمّلة من صندوق الوارد. يمكنك إعادة مزامنة المحادثات من واتساب في أي وقت.',
+  'Loaded chats cleared': 'تم مسح المحادثات المحمّلة',
+  'Could not clear chats': 'تعذر مسح المحادثات',
 };
 
 export default AR;

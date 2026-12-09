@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowLeft, FileText, ImagePlus, Link2, MessageSquare, Mic, Plus, RefreshCw, Send, Square, Unlink, X,
+  ArrowLeft, FileText, ImagePlus, Link2, MessageSquare, Mic, Plus, RefreshCw, Send, Square, Trash2, Unlink, X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Layout from '../../components/Layout';
@@ -10,7 +10,7 @@ import usePageTitle from '../../hooks/usePageTitle';
 import useInboxEvents from '../../hooks/useInboxEvents';
 import { useAuth } from '../../context/AuthContext';
 import { hasAccess } from '../../lib/access';
-import { PageHeader, Card, Btn, Spinner, EmptyState, FilterTabs, SearchInput, Avatar, CAIRO_ZONE } from '../../components/ui';
+import { PageHeader, Card, Btn, Spinner, EmptyState, FilterTabs, SearchInput, Avatar, ConfirmDialog, CAIRO_ZONE } from '../../components/ui';
 import ExportExcelButton from '../../components/ExportExcelButton';
 import {
   getInboxConversations,
@@ -22,11 +22,13 @@ import {
   startInboxConversation,
   updateInboxConversation,
   resyncInboxChats,
+  clearInboxChats,
   syncInboxConversationHistory,
   searchMembersQuick,
 } from '../../api/endpoints';
 import { fetchInboxMessageMediaBlobUrl } from '../../api/axios';
 import {
+  clearLocalAttachmentPreviews,
   getLocalAttachmentPreview,
   localAttachmentPreviewKey,
   setLocalAttachmentPreview,
@@ -1244,10 +1246,12 @@ export default function Inbox() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedId, setSelectedId] = useState(null);
   const [startOpen, setStartOpen] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
 
   useEffect(() => {
     setSelectedId(null);
     setStartOpen(false);
+    setClearOpen(false);
   }, [userId]);
 
   useInboxEvents({ enabled: Boolean(userId), userId });
@@ -1308,6 +1312,28 @@ export default function Inbox() {
     },
   });
 
+  const clearChats = useMutation({
+    mutationFn: () => clearInboxChats(),
+    onSuccess: async () => {
+      setClearOpen(false);
+      setSelectedId(null);
+      clearLocalAttachmentPreviews(userId);
+      await queryClient.cancelQueries({ queryKey: ['inbox', userId] });
+      queryClient.removeQueries({ queryKey: ['inbox', userId, 'messages'] });
+      queryClient.setQueriesData({ queryKey: ['inbox', userId, 'conversations'] }, (old) => (
+        old ? { ...old, conversations: [] } : { conversations: [] }
+      ));
+      await queryClient.invalidateQueries({ queryKey: ['inbox', userId] });
+      toast.success(t('Loaded chats cleared'));
+    },
+    onError: (err) => {
+      const code = err?.normalized?.code;
+      const presentation = (ERROR_MESSAGES[code] || ERROR_MESSAGES.INTERNAL_ERROR).presentation;
+      if (presentation === 'toast' || presentation === 'modal' || presentation === 'banner') return;
+      toast.error(err?.normalized?.message || err?.response?.data?.message || t('Could not clear chats'));
+    },
+  });
+
   return (
     <Layout>
       <div style={{ maxWidth: 1200, margin: '0 auto', padding: '16px 0' }}>
@@ -1331,11 +1357,20 @@ export default function Inbox() {
                 <Btn
                   size="sm"
                   variant="outline"
-                  disabled={resync.isPending}
+                  disabled={resync.isPending || clearChats.isPending}
                   onClick={() => resync.mutate()}
                 >
                   <RefreshCw size={14} style={{ marginInlineEnd: 6, verticalAlign: 'text-bottom' }} />
                   {resync.isPending ? t('Re-syncing…') : t('Re-sync chats')}
+                </Btn>
+                <Btn
+                  size="sm"
+                  variant="outline"
+                  disabled={clearChats.isPending || resync.isPending}
+                  onClick={() => setClearOpen(true)}
+                >
+                  <Trash2 size={14} style={{ marginInlineEnd: 6, verticalAlign: 'text-bottom' }} />
+                  {clearChats.isPending ? t('Clearing…') : t('Clear chats')}
                 </Btn>
               </>
             )}
@@ -1391,6 +1426,16 @@ export default function Inbox() {
           queryClient.invalidateQueries({ queryKey: ['inbox', userId, 'conversations'] });
           if (conversation?._id) setSelectedId(conversation._id);
         }}
+      />
+      <ConfirmDialog
+        open={clearOpen}
+        onClose={() => !clearChats.isPending && setClearOpen(false)}
+        onConfirm={() => clearChats.mutate()}
+        title={t('Clear loaded chats')}
+        message={t('This will remove all loaded conversations and messages from your inbox. You can re-sync chats from WhatsApp at any time.')}
+        confirmLabel={t('Clear chats')}
+        danger
+        loading={clearChats.isPending}
       />
       {/* i18n-ignore */}
       <style>{`
