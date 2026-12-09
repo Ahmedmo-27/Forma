@@ -88,7 +88,7 @@ for p in json.load(open(os.path.join(WORK, "off_egypt.json"), encoding="utf-8"))
     off.append({
         "sourceRef": {"source": "off", "externalId": p["code"],
                       "url": f"https://world.openfoodfacts.org/product/{p['code']}"},
-        "name": {"en": p["en"] or p["ar"], "ar": p["ar"]},
+        "name": {"en": p["en"], "ar": p["ar"]},  # either may be null; never copy one script into the other
         "aliases": {"ar": [], "en": []},
         "brand": p["brand"], "category": (p["categories"][0][3:] if p["categories"] else "packaged"),
         "per100g": clean(p["per100g"]), "servings": servings,
