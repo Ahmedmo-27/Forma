@@ -37,9 +37,9 @@ function sellerUser(dropIn) {
 function dropInLabel(dropIn) {
     if (dropIn.kind === "session") {
         const sessionName = dropIn.sessionId?.name || "Session";
-        return `Drop-in · ${sessionName}`;
+        return `Class drop-in · ${sessionName}`;
     }
-    return "Drop-in · Open gym";
+    return "Gym drop-in · Open gym";
 }
 
 function toContractRow(dropIn) {
@@ -106,14 +106,57 @@ function toContractRow(dropIn) {
  * salesUserId (Sales role) limits rows to drop-ins that rep is credited for
  * or recorded themselves, mirroring isSalesOwnContract for packages.
  */
-async function loadDropInContracts({
-    dateFrom, dateTo, timeZone = CAIRO_ZONE, locationFilter = {}, salesUserId = null,
-} = {}) {
-    const filter = {};
-    // A drop-in belongs to the branch it happened at.
-    if (locationFilterIsActive(locationFilter)) {
-        filter.locationId = { $in: extractLocationIdsFromFilter(locationFilter).map((id) => new mongoose.Types.ObjectId(id)) };
+/** Mongo filter limiting drop-ins to the branches in scope (a drop-in belongs to the branch it happened at). */
+function dropInLocationFilter(locationFilter = {}) {
+    if (!locationFilterIsActive(locationFilter)) return {};
+    return {
+        locationId: { $in: extractLocationIdsFromFilter(locationFilter).map((id) => new mongoose.Types.ObjectId(id)) },
+    };
+}
+
+/** "gym" → open-gym drop-ins only, "class" → session drop-ins only, anything else → both. */
+function dropInKindFilter(kind) {
+    if (kind === "gym") return { kind: "open_gym" };
+    if (kind === "class") return { kind: "session" };
+    return {};
+}
+
+/**
+ * Contracts-page `type` query: "subscription" | "drop_in" (both kinds) |
+ * "drop_in_gym" (open gym) | "drop_in_class" (class sessions); anything else = everything.
+ */
+function parseContractTypeFilter(type) {
+    switch (type) {
+        case "subscription": return { includeSubscriptions: true, includeDropIns: false, dropInKind: null };
+        case "drop_in": return { includeSubscriptions: false, includeDropIns: true, dropInKind: null };
+        case "drop_in_gym": return { includeSubscriptions: false, includeDropIns: true, dropInKind: "gym" };
+        case "drop_in_class": return { includeSubscriptions: false, includeDropIns: true, dropInKind: "class" };
+        default: return { includeSubscriptions: true, includeDropIns: true, dropInKind: null };
     }
+}
+
+/** Count + revenue of drop-in contract rows, split into open gym and classes. */
+function summarizeDropInRows(rows = []) {
+    const summary = { count: 0, revenue: 0, gymCount: 0, gymRevenue: 0, classCount: 0, classRevenue: 0 };
+    for (const row of rows) {
+        const amount = Number(row.netPaid) || 0;
+        summary.count += 1;
+        summary.revenue += amount;
+        if (row.dropIn?.kind === "session") {
+            summary.classCount += 1;
+            summary.classRevenue += amount;
+        } else {
+            summary.gymCount += 1;
+            summary.gymRevenue += amount;
+        }
+    }
+    return summary;
+}
+
+async function loadDropInContracts({
+    dateFrom, dateTo, timeZone = CAIRO_ZONE, locationFilter = {}, salesUserId = null, kind = null,
+} = {}) {
+    const filter = { ...dropInLocationFilter(locationFilter), ...dropInKindFilter(kind) };
     const range = createdAtRange(dateFrom, dateTo, timeZone);
     if (range) filter.createdAt = range;
 
@@ -142,4 +185,12 @@ async function loadDropInContracts({
     return rows;
 }
 
-module.exports = { loadDropInContracts, toContractRow, dropInLabel };
+module.exports = {
+    loadDropInContracts,
+    toContractRow,
+    dropInLabel,
+    dropInLocationFilter,
+    dropInKindFilter,
+    parseContractTypeFilter,
+    summarizeDropInRows,
+};

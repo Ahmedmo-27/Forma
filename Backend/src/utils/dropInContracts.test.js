@@ -49,7 +49,7 @@ describe("drop-ins as contract rows", () => {
         expect(String(row.salesManager._id)).toBe(String(otherRep._id));
         expect(row.salesManager.name).toBe("Other");
         expect(row.netPaid).toBe(150);
-        expect(row.package.name).toBe("Drop-in · Yoga Flow");
+        expect(row.package.name).toBe("Class drop-in · Yoga Flow");
         expect(row.approvedBy.name).toBe("Desk");
     });
 
@@ -64,7 +64,7 @@ describe("drop-ins as contract rows", () => {
         const row = toContractRow(dropIn({ memberId: null, guestName: "Old walk-in", kind: "open_gym" }));
         expect(row.salesManager).toBeNull();
         expect(row.member.name).toBe("Old walk-in");
-        expect(row.package.name).toBe("Drop-in · Open gym");
+        expect(row.package.name).toBe("Gym drop-in · Open gym");
     });
 
     it("shows a Sales rep only the drop-ins credited to them or recorded by them", async () => {

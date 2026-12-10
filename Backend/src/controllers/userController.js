@@ -54,7 +54,6 @@ const { respondIfRoleNotInPlan } = require("../middleware/tenantStatus");
 const {
     monthKey,
     dayKey,
-    isSameDay,
     buildMonthlyMap,
     cairoDayBounds,
     subscriptionSalePrice,
@@ -725,73 +724,43 @@ const getSalesManagerRevenue = async (req, res) => {
         const Member = require("../models/Member");
         require("../models/Package");
 
+        const DropIn = require("../models/DropIn");
+        const { dropInLocationFilter } = require("../utils/dropInContracts");
+        const { buildRevenueBreakdown, revenueWindowStart } = require("../utils/revenueBreakdown");
+
         const now          = new Date();
-        const selectedDate = req.query.date  || null; // YYYY-MM-DD  – specific day filter
-        const currentYear  = Number(dayKey(now).slice(0, 4));
+        const timeZone     = req.tenant?.settings?.locale?.timezone || "Africa/Cairo";
+        const selectedDate = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date || "") ? req.query.date : null;
+
+        // Drop-ins: the 12-month window, reaching back further when a past date is picked.
+        let dropInFrom = revenueWindowStart(now, timeZone);
+        if (selectedDate) {
+            const picked = cairoDayBounds(selectedDate, selectedDate, timeZone).start;
+            if (picked < dropInFrom) dropInFrom = picked;
+        }
 
         const memberQuery = memberSaleLocationFilter(req.locationScope);
-        const [members, reps] = await Promise.all([
+        const [members, dropIns] = await Promise.all([
             Member.find(memberQuery)
                 .select("subscriptions assignedSales status")
                 .populate("subscriptions.package", "name price")
                 .lean()
                 .then((rows) => keepSubscriptionsInLocationScope(rows, req.locationScope)),
-            User.find({ role: "Sales" }).select("name email _id monthlyTarget").lean(),
+            DropIn.find({
+                ...dropInLocationFilter(req.locationFilter || {}),
+                createdAt: { $gte: dropInFrom },
+            })
+                .select("amount kind createdAt")
+                .lean(),
         ]);
-        // Build monthly map for the past 12 months
-        const monthlyMap = buildMonthlyMap(12, now);
-
-        let todayRevenue         = 0;
-        let selectedDateRevenue  = 0;
-        let currentYearRevenue   = 0;
-
-        // Iterate every subscription of every member for accurate per-date attribution
-        members.forEach((member) => {
-            if (!member.subscriptions?.length) return;
-
-            member.subscriptions.forEach((sub) => {
-                const price = subscriptionSalePrice(sub);
-                if (!price) return;
-
-                // startDate is the actual sale date — never use createdAt for revenue
-                const saleDate = sub.startDate;
-                if (!saleDate) return;
-
-                const key = monthKey(saleDate);
-
-                if (monthlyMap[key]) {
-                    monthlyMap[key].revenue    += price;
-                    monthlyMap[key].salesCount += 1;
-                }
-
-                if (isSameDay(saleDate, now)) todayRevenue += price;
-
-                const saleYear = Number(dayKey(saleDate).slice(0, 4));
-                if (saleYear === currentYear) {
-                    currentYearRevenue += price;
-                }
-
-                if (selectedDate && dayKey(saleDate) === selectedDate) {
-                    selectedDateRevenue += price;
-                }
-            });
-        });
-
-        // Monthly totals sorted newest → oldest for the 12-month window
-        const monthlyBreakdown = Object.values(monthlyMap).reverse();
 
         const currency = req.tenant?.settings?.locale?.currency || "EGP";
-        const timeZone = req.tenant?.settings?.locale?.timezone || "Africa/Cairo";
 
+        // Totals include subscriptions + gym drop-ins + class drop-ins; each
+        // bucket also carries the split so the page can filter by source.
         res.json({
             currency,
-            today:              dayKey(now, timeZone),
-            todayRevenue,
-            currentYear,
-            currentYearRevenue,
-            selectedDate,
-            selectedDateRevenue,
-            monthlyBreakdown,   // [{month, revenue, salesCount}]
+            ...buildRevenueBreakdown({ members, dropIns, now, selectedDate, timeZone }),
         });
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });

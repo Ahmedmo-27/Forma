@@ -8,7 +8,7 @@ const { parsePagination, buildPagination } = require("../utils/pagination");
 const { isSameDay, zonedMidnightUtc, addLocalDays, CAIRO_ZONE, subscriptionSalePrice } = require("../utils/revenueUtils");
 const { resolveSubscriptionPackage } = require("../utils/packageSnapshot");
 const { isForfeitedCancellation, getReviewStatus } = require("../utils/subscriptionUtils");
-const { loadDropInContracts } = require("../utils/dropInContracts");
+const { loadDropInContracts, parseContractTypeFilter, summarizeDropInRows } = require("../utils/dropInContracts");
 const { memberSaleLocationFilter, subscriptionInLocationScope } = require("../utils/locationScope");
 
 const FINANCE_ROLES = ["Accountant", "Owner", "General Manager", "Sales Manager"];
@@ -135,11 +135,11 @@ const getContracts = async (req, res) => {
         const timeZone = req.tenant?.settings?.locale?.timezone || CAIRO_ZONE;
         const { page, limit, skip } = parsePagination(req.query);
         const { dateFrom, dateTo, reviewStatus: reviewStatusFilter } = req.query;
-        // type: "subscription" | "drop_in" (omit for both)
-        const typeFilter = ["subscription", "drop_in"].includes(req.query.type) ? req.query.type : null;
-        const includeSubscriptions = typeFilter !== "drop_in";
+        // type: "subscription" | "drop_in" | "drop_in_gym" | "drop_in_class" (omit for all)
+        const typeScope = parseContractTypeFilter(req.query.type);
+        const { includeSubscriptions } = typeScope;
         // Drop-ins have no review step, so a review filter shows packages only.
-        const includeDropIns = typeFilter !== "subscription" && !reviewStatusFilter;
+        const includeDropIns = typeScope.includeDropIns && !reviewStatusFilter;
         const salesScoped = req.user?.role === "Sales";
         const salesUserId = salesScoped
             ? (req.user.id?.toString() || req.user._id?.toString() || null)
@@ -169,6 +169,7 @@ const getContracts = async (req, res) => {
                     timeZone,
                     locationFilter: req.locationFilter || {},
                     salesUserId,
+                    kind: typeScope.dropInKind,
                 })
                 : Promise.resolve([]),
         ]);
@@ -261,7 +262,7 @@ const getContracts = async (req, res) => {
 
         const total = contracts.length;
         const totalRevenue = contracts.reduce((sum, c) => sum + (c.netPaid || 0), 0);
-        const dropInRevenue = dropInRows.reduce((sum, c) => sum + (c.netPaid || 0), 0);
+        const dropInSummary = summarizeDropInRows(dropInRows);
         const pageItems = contracts.slice(skip, skip + limit);
         const signatures = pageItems.length
             ? await ContractSignature.find({
@@ -410,8 +411,12 @@ const getContracts = async (req, res) => {
             count: total,
             pendingReviewCount,
             totalRevenue,
-            dropInCount: dropInRows.length,
-            dropInRevenue,
+            dropInCount: dropInSummary.count,
+            dropInRevenue: dropInSummary.revenue,
+            gymDropInCount: dropInSummary.gymCount,
+            gymDropInRevenue: dropInSummary.gymRevenue,
+            classDropInCount: dropInSummary.classCount,
+            classDropInRevenue: dropInSummary.classRevenue,
             currency,
             pagination: buildPagination(page, limit, total),
         });

@@ -13,7 +13,7 @@ const {
 const { findStaffInTenant, withMembershipContext } = require("../../utils/staffMembership");
 const { formatUserResponse } = require("../../utils/userAbilities");
 const { resolveContractMeta } = require("../../controllers/contractController");
-const { loadDropInContracts } = require("../../utils/dropInContracts");
+const { loadDropInContracts, parseContractTypeFilter } = require("../../utils/dropInContracts");
 const { resolveSubscriptionPackage } = require("../../utils/packageSnapshot");
 const { isForfeitedCancellation } = require("../../utils/subscriptionUtils");
 const {
@@ -221,14 +221,14 @@ async function fetchContracts(req, page = {}) {
     const FINANCE_ROLES = ["Accountant", "Owner", "General Manager", "Sales Manager"];
     const PACKAGE_FIELDS = "name duration activityType categoryId price freezeLimitDays invitationLimit renewalDiscountPercent hasException description";
 
-    const typeFilter = ["subscription", "drop_in"].includes(req.query.type) ? req.query.type : null;
+    const typeScope = parseContractTypeFilter(req.query.type);
     const memberFilter = {
         "subscriptions.0": { $exists: true },
         ...memberSaleLocationFilter(req.locationScope),
     };
 
     const [members, acceptedRequests, financeUsers] = await Promise.all([
-        Member.find(typeFilter === "drop_in" ? { _id: null } : memberFilter)
+        Member.find(typeScope.includeSubscriptions ? memberFilter : { _id: null })
             .populate("subscriptions.package", PACKAGE_FIELDS)
             .populate("subscriptions.createdBy", "name email role")
             .populate("subscriptions.approvedBy", "name email role")
@@ -273,15 +273,16 @@ async function fetchContracts(req, page = {}) {
         }
     }
 
-    const dropIns = typeFilter === "subscription" ? [] : await loadDropInContracts({
+    const dropIns = !typeScope.includeDropIns ? [] : await loadDropInContracts({
         dateFrom,
         dateTo,
         timeZone,
         locationFilter: req.locationFilter || {},
+        kind: typeScope.dropInKind,
     });
     for (const row of dropIns) {
         allRows.push({
-            type: "Drop-in",
+            type: row.dropIn?.kind === "session" ? "Class drop-in" : "Gym drop-in",
             memberName: row.member?.name || "",
             systemId: row.member?.systemId != null ? systemIdLabel(row.member.systemId) : "",
             memberId: row.member?.memberId ?? "",
