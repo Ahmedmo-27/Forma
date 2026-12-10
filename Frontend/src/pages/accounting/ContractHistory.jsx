@@ -43,9 +43,9 @@ const TODAY = toLocalDateString();
 
 function dropInName(c, t) {
   if (c.dropIn?.kind === 'session') {
-    return t('Drop-in · {name}', { name: c.dropIn.sessionName || t('Session') });
+    return t('Class drop-in · {name}', { name: c.dropIn.sessionName || t('Session') });
   }
-  return t('Drop-in · Open gym');
+  return t('Gym drop-in · Open gym');
 }
 
 export default function ContractHistory() {
@@ -62,7 +62,7 @@ export default function ContractHistory() {
   const [contracts, setContracts] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0, limit: PAGE_SIZE });
   const [totalRevenue, setTotalRevenue] = useState(0);
-  const [dropInStats, setDropInStats] = useState({ count: 0, revenue: 0 });
+  const [dropInStats, setDropInStats] = useState({ gymCount: 0, gymRevenue: 0, classCount: 0, classRevenue: 0 });
   const [typeFilter, setTypeFilter] = useState('');
   const [page, setPage] = useState(1);
   const [dateFrom, setDateFrom] = useState(thirtyDaysAgo());
@@ -82,7 +82,12 @@ export default function ContractHistory() {
       setContracts(list);
       setPagination(res.data.pagination ?? { page: 1, totalPages: 1, total: 0, limit: PAGE_SIZE });
       setTotalRevenue(res.data.totalRevenue ?? 0);
-      setDropInStats({ count: res.data.dropInCount ?? 0, revenue: res.data.dropInRevenue ?? 0 });
+      setDropInStats({
+        gymCount: res.data.gymDropInCount ?? 0,
+        gymRevenue: res.data.gymDropInRevenue ?? 0,
+        classCount: res.data.classDropInCount ?? 0,
+        classRevenue: res.data.classDropInRevenue ?? 0,
+      });
       setSelected((cur) => (
         cur ? list.find((item) => String(item._id) === String(cur._id)) ?? null : null
       ));
@@ -161,7 +166,9 @@ export default function ContractHistory() {
               >
                 <option value="">{t('All types')}</option>
                 <option value="subscription">{t('Packages')}</option>
-                <option value="drop_in">{t('Drop-ins')}</option>
+                <option value="drop_in">{t('All drop-ins')}</option>
+                <option value="drop_in_gym">{t('Gym drop-ins')}</option>
+                <option value="drop_in_class">{t('Class drop-ins')}</option>
               </Select>
             </div>
             <button
@@ -180,16 +187,23 @@ export default function ContractHistory() {
               <StatCardSkeleton />
               <StatCardSkeleton />
               <StatCardSkeleton />
+              <StatCardSkeleton />
             </>
           ) : (
             [
               { label: t('Contracts'), value: pagination.total, color: 'var(--blue)', accent: 'var(--blue)' },
               { label: t('Total Revenue'), value: `${fmt(totalRevenue)} ${currency}`, color: 'var(--green)', accent: 'var(--green)' },
               {
-                label: t('Drop-ins'),
-                value: `${fmt(dropInStats.count)} · ${fmt(dropInStats.revenue)} ${currency}`,
+                label: t('Gym drop-ins'),
+                value: `${fmt(dropInStats.gymCount)} · ${fmt(dropInStats.gymRevenue)} ${currency}`,
                 color: 'var(--t1)',
                 accent: 'var(--amber)',
+              },
+              {
+                label: t('Class drop-ins'),
+                value: `${fmt(dropInStats.classCount)} · ${fmt(dropInStats.classRevenue)} ${currency}`,
+                color: 'var(--t1)',
+                accent: 'var(--sky)',
               },
             ].map((s) => (
               <div key={s.label} style={{ background: 'var(--card)', border: '1px solid var(--border)', borderInlineStart: `3px solid ${s.accent}`, borderRadius: 8, padding: '12px 14px' }}>
@@ -220,10 +234,12 @@ export default function ContractHistory() {
                     <td style={{ padding: '10px 14px', fontSize: 11, color: 'var(--t4)', fontFamily: 'monospace' }}>
                       {c.type === 'drop_in' ? (
                         <span style={{
-                          fontFamily: 'inherit', fontSize: 10, fontWeight: 700, color: 'var(--amber)',
-                          border: '1px solid var(--amber)', borderRadius: 4, padding: '1px 6px', whiteSpace: 'nowrap',
+                          fontFamily: 'inherit', fontSize: 10, fontWeight: 700,
+                          color: c.dropIn?.kind === 'session' ? 'var(--sky)' : 'var(--amber)',
+                          border: `1px solid ${c.dropIn?.kind === 'session' ? 'var(--sky)' : 'var(--amber)'}`,
+                          borderRadius: 4, padding: '1px 6px', whiteSpace: 'nowrap',
                         }}>
-                          {t('Drop-in')}
+                          {c.dropIn?.kind === 'session' ? t('Class drop-in') : t('Gym drop-in')}
                         </span>
                       ) : (c.subscriptionId ?? '—')}
                     </td>

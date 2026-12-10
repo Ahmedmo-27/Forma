@@ -56,6 +56,79 @@ function Stat({ label, value, sub, color = 'var(--t1)', accent }) {
   );
 }
 
+// ── Income source filter ──────────────────────────────────────────────────────
+// The revenue API returns each bucket with a total plus a per-source split
+// (subscriptions, gym drop-ins, class drop-ins); the filter picks one.
+const SOURCE_KEYS = { subscriptions: 'subscriptions', gym: 'gymDropIns', class: 'classDropIns' };
+
+function pickRevenue(bucket, source) {
+  if (!bucket) return 0;
+  return source === 'all' ? (bucket.revenue ?? 0) : (bucket[`${SOURCE_KEYS[source]}Revenue`] ?? 0);
+}
+
+function pickCount(bucket, source) {
+  if (!bucket) return 0;
+  return source === 'all' ? (bucket.salesCount ?? 0) : (bucket[`${SOURCE_KEYS[source]}Count`] ?? 0);
+}
+
+/** The revenue payload narrowed to one income source, in the shape the tabs read. */
+function viewForSource(data, source) {
+  if (!data) return data;
+  return {
+    ...data,
+    todayRevenue: pickRevenue(data.todayBreakdown, source),
+    currentYearRevenue: pickRevenue(data.currentYearBreakdown, source),
+    selectedDateRevenue: pickRevenue(data.selectedDateBreakdown, source),
+    monthlyBreakdown: (data.monthlyBreakdown ?? []).map((m) => ({
+      ...m,
+      revenue: pickRevenue(m, source),
+      salesCount: pickCount(m, source),
+    })),
+  };
+}
+
+function SourceFilter({ value, onChange }) {
+  const { t } = useI18n();
+  const options = [
+    { id: 'all', label: t('All income') },
+    { id: 'subscriptions', label: t('Subscriptions') },
+    { id: 'gym', label: t('Gym drop-ins') },
+    { id: 'class', label: t('Class drop-ins') },
+  ];
+  return (
+    <div role="radiogroup" aria-label={t('Income source')} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 16 }}>
+      {options.map((o) => {
+        const active = value === o.id;
+        return (
+          <button
+            key={o.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(o.id)}
+            style={{
+              padding: '6px 14px', fontSize: 12, fontWeight: 600, borderRadius: 6, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap',
+              border: `1px solid ${active ? 'var(--navy)' : 'var(--border-md)'}`,
+              background: active ? 'var(--navy)' : 'transparent',
+              color: active ? '#fff' : 'var(--t2)',
+            }}
+          >{o.label}</button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Where the money in a bucket came from, as one short line. */
+function sourceSplitLine(bucket, t, fmt) {
+  if (!bucket) return '';
+  return t('Subscriptions {subs} · Gym drop-ins {gym} · Class drop-ins {cls}', {
+    subs: fmt(bucket.subscriptionsRevenue),
+    gym: fmt(bucket.gymDropInsRevenue),
+    cls: fmt(bucket.classDropInsRevenue),
+  });
+}
+
 // ── Inner tab bar ─────────────────────────────────────────────────────────────
 function TabBar({ tabs, active, onChange }) {
   return (
@@ -84,7 +157,7 @@ function TabBar({ tabs, active, onChange }) {
 }
 
 // ── Tab: Today ────────────────────────────────────────────────────────────────
-function TodayTab({ data, selectedDate, setSelectedDate, loading }) {
+function TodayTab({ data, selectedDate, setSelectedDate, loading, source }) {
   const { t } = useI18n();
   const { fmt } = useLocaleFmt();
   return (
@@ -102,14 +175,14 @@ function TodayTab({ data, selectedDate, setSelectedDate, loading }) {
             <Stat
               label={t("Today's Revenue")}
               value={`${fmt(data?.todayRevenue)} EGP`}
-              sub={data?.today}
+              sub={source === 'all' && data?.todayBreakdown ? `${data?.today} · ${sourceSplitLine(data.todayBreakdown, t, fmt)}` : data?.today}
               accent="var(--blue)"
               color="var(--blue)"
             />
             <Stat
               label={t("This Year's Revenue")}
               value={`${fmt(data?.currentYearRevenue)} EGP`}
-              sub={String(data?.currentYear ?? '')}
+              sub={source === 'all' && data?.currentYearBreakdown ? `${data?.currentYear} · ${sourceSplitLine(data.currentYearBreakdown, t, fmt)}` : String(data?.currentYear ?? '')}
               accent="var(--green)"
               color="var(--green)"
             />
@@ -154,6 +227,9 @@ function TodayTab({ data, selectedDate, setSelectedDate, loading }) {
             </div>
             {data?.selectedDateRevenue === 0 && (
               <div style={{ fontSize: 12, color: 'var(--t4)', marginTop: 4 }}>{t('No revenue recorded on this date.')}</div>
+            )}
+            {source === 'all' && data?.selectedDateRevenue > 0 && data?.selectedDateBreakdown && (
+              <div style={{ fontSize: 12, color: 'var(--t3)', marginTop: 4 }}>{sourceSplitLine(data.selectedDateBreakdown, t, fmt)}</div>
             )}
           </div>
         )}
@@ -227,7 +303,7 @@ function MonthlyTab({ data, loading }) {
       <Card noPad>
         <CardHeader title={t('Month-by-Month Breakdown')} />
         {loading ? (
-          <Table loading skeletonRows={6} headers={[t('Month'), t('Revenue (EGP)'), t('Subscriptions'), t('Share')]} />
+          <Table loading skeletonRows={6} headers={[t('Month'), t('Revenue (EGP)'), t('Sales'), t('Share')]} />
         ) : months.length === 0 ? (
           <EmptyState message={t('No data available')} />
         ) : (
@@ -235,7 +311,7 @@ function MonthlyTab({ data, loading }) {
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border)', background: 'var(--bg)' }}>
-                {[t('Month'), t('Revenue (EGP)'), t('Subscriptions'), t('Share')].map(h => (
+                {[t('Month'), t('Revenue (EGP)'), t('Sales'), t('Share')].map(h => (
                   <th key={h} style={{ padding: '8px 16px', textAlign: 'start', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--t3)' }}>{h}</th>
                 ))}
               </tr>
@@ -311,7 +387,7 @@ function AnnualTab({ data, loading }) {
         ) : (
           <>
             <Stat label={t('{year} Revenue', { year: data?.currentYear })} value={`${fmt(yearTotal)} EGP`} accent="var(--navy)" color="var(--navy)" />
-            <Stat label={t('Subscriptions This Year')} value={yearSales} accent="var(--blue)" color="var(--blue)" />
+            <Stat label={t('Sales This Year')} value={yearSales} accent="var(--blue)" color="var(--blue)" />
             <Stat label={t('Best Month')} value={bestMonth ? `${bestMonth.month}` : '—'} sub={bestMonth ? `${fmt(bestMonth.revenue)} EGP` : ''} accent="var(--green)" color="var(--green)" />
             <Stat label={t('Monthly Average')} value={yearMonths.length > 0 ? `${fmt(Math.round(yearTotal / yearMonths.length))} EGP` : '—'} accent="var(--amber)" color="var(--amber)" />
           </>
@@ -321,7 +397,7 @@ function AnnualTab({ data, loading }) {
       <Card noPad>
         <CardHeader title={t('{year} Monthly Breakdown', { year: data?.currentYear ?? '' })} />
         {loading ? (
-          <Table loading skeletonRows={6} headers={[t('Month'), t('Revenue (EGP)'), t('Subscriptions')]} />
+          <Table loading skeletonRows={6} headers={[t('Month'), t('Revenue (EGP)'), t('Sales')]} />
         ) : yearMonths.length === 0 ? (
           <EmptyState message={t('No data for this year')} />
         ) : (
@@ -329,7 +405,7 @@ function AnnualTab({ data, loading }) {
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border)', background: 'var(--bg)' }}>
-                {[t('Month'), t('Revenue (EGP)'), t('Subscriptions')].map(h => (
+                {[t('Month'), t('Revenue (EGP)'), t('Sales')].map(h => (
                   <th key={h} style={{ padding: '8px 16px', textAlign: 'start', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--t3)' }}>{h}</th>
                 ))}
               </tr>
@@ -892,6 +968,8 @@ export default function TargetDashboard() {
   const [loading,      setLoading]      = useState(true);
   const [tab,          setTab]          = useState('today');
   const [selectedDate, setSelectedDate] = useState('');
+  const [source,       setSource]       = useState('all');
+  const view = viewForSource(data, source);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -939,9 +1017,10 @@ export default function TargetDashboard() {
           <DashboardSkeleton stats={4} listRows={6} />
         ) : (
           <>
-            {tab === 'today'         && <TodayTab         data={data} selectedDate={selectedDate} setSelectedDate={setSelectedDate} loading={loading} />}
-            {tab === 'monthly'       && <MonthlyTab       data={data} loading={loading || !data} />}
-            {tab === 'annual'        && <AnnualTab        data={data} loading={loading || !data} />}
+            <SourceFilter value={source} onChange={setSource} />
+            {tab === 'today'         && <TodayTab         data={view} selectedDate={selectedDate} setSelectedDate={setSelectedDate} loading={loading} source={source} />}
+            {tab === 'monthly'       && <MonthlyTab       data={view} loading={loading || !data} />}
+            {tab === 'annual'        && <AnnualTab        data={view} loading={loading || !data} />}
           </>
         )}
       </div>

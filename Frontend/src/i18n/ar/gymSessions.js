@@ -292,6 +292,17 @@ const AR = {
   'Each check-in uses one class session from the member’s package': 'كل تسجيل حضور يستهلك حصة واحدة من باقة العضو',
   'Checked in ({count})': 'سجلوا الحضور ({count})',
   'No one checked in yet': 'لم يسجل أحد حضوره بعد',
+  'Class drop-in · {name}': 'حصة لمرة واحدة · {name}',
+  'Gym drop-in · Open gym': 'زيارة جيم لمرة واحدة · صالة مفتوحة',
+  'All drop-ins': 'كل الزيارات لمرة واحدة',
+  'Gym drop-ins': 'زيارات الجيم لمرة واحدة',
+  'Class drop-ins': 'حصص لمرة واحدة',
+  'Class drop-in': 'حصة لمرة واحدة',
+  'Gym drop-in': 'زيارة جيم لمرة واحدة',
+  'All income': 'كل الإيرادات',
+  'Income source': 'مصدر الإيراد',
+  'Sales This Year': 'مبيعات هذا العام',
+  'Subscriptions {subs} · Gym drop-ins {gym} · Class drop-ins {cls}': 'اشتراكات {subs} · زيارات جيم {gym} · حصص لمرة واحدة {cls}',
 };
 
 export default AR;
