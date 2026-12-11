@@ -170,6 +170,7 @@ const AR = {
   'This person is already registered at this gym.': 'هذا الشخص مسجّل بالفعل في هذا الجيم.',
   'Assign a package for {name}, or skip for now.': 'عيّن باقة لـ {name}، أو تخطَّ الآن.',
   'Sold at branch': 'فرع البيع',
+  'Select the branch this sale is for.': 'اختر الفرع الذي تمت فيه عملية البيع.',
   'For sales reports only. Where the package can be used is set on the package.': 'لتقارير المبيعات فقط. أماكن استخدام الباقة تُحدَّد من إعدادات الباقة.',
   'Package not valid at this branch': 'الباقة غير صالحة في هذا الفرع',
   "Cannot check in — this member's package can't be used at this branch": 'لا يمكن تسجيل الدخول — باقة هذا العضو لا تُستخدم في هذا الفرع',

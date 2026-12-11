@@ -29,6 +29,12 @@ const {
     lookupForSlot,
     checkInToSlot,
 } = require("../controllers/classCheckInController");
+const {
+    getSlotWaitlist,
+    addToSlotWaitlist,
+    removeFromSlotWaitlist,
+    promoteSlotWaitlistEntry,
+} = require("../controllers/scheduleWaitlistController");
 const { locationScopeOptional } = require("../middleware/locationScope");
 
 // Per-class check-in: desk staff (check_in) for any class in their branches,
@@ -118,6 +124,21 @@ router.post(
     autoInvalidate(["schedule", "checkins", "members"]),
     checkInToSlot
 );
+
+// Class waitlist: the desk and managers see and run the queue of a full class.
+const waitlistDesk = allowAnyFeature(
+    ["check_in", "packages"],
+    "Owner",
+    "General Manager",
+    "Sales Manager",
+    "Receptionist",
+    "Sales",
+    "Head Coach"
+);
+router.get("/slots/:id/waitlist", waitlistDesk, getSlotWaitlist);
+router.post("/slots/:id/waitlist", waitlistDesk, autoInvalidate(["schedule"]), addToSlotWaitlist);
+router.delete("/slots/:id/waitlist/:entryId", waitlistDesk, autoInvalidate(["schedule"]), removeFromSlotWaitlist);
+router.post("/slots/:id/waitlist/:entryId/promote", waitlistDesk, autoInvalidate(["schedule"]), promoteSlotWaitlistEntry);
 
 router.get(
     "/series",

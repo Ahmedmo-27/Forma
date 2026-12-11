@@ -14,10 +14,12 @@ import {
   bulkImportMembers,
   downloadMigrationTemplate,
   getMemberImportJob,
+  listUndoableImports,
 } from '../../api/endpoints';
+import UndoImportModal from '../../components/UndoImportModal';
 import { validateFile } from '../../lib/validation';
 import {
-  AlertTriangle, BarChart3, Check, Circle, CircleDot, Download, FileSpreadsheet, FolderOpen, Lock, X,
+  AlertTriangle, BarChart3, Check, Circle, CircleDot, Download, FileSpreadsheet, FolderOpen, Lock, Undo2, X,
 } from 'lucide-react';
 
 const ROLE_ENTITY_ALLOW = {
@@ -80,6 +82,8 @@ export default function ImportMembers() {
   const [uploading, setUploading] = useState(false);
   const [job, setJob] = useState(null);
   const [dragOver, setDragOver] = useState(false);
+  const [undoList, setUndoList] = useState(null);
+  const [loadingUndo, setLoadingUndo] = useState(false);
 
   const allowedTables = new Set(ROLE_ENTITY_ALLOW[user?.role] || []);
   const selectedTableCount = Object.values(tableFiles).filter(Boolean).length;
@@ -161,6 +165,23 @@ export default function ImportMembers() {
       return next;
     });
     if (multiRefs.current[tableKey]) multiRefs.current[tableKey].value = '';
+  };
+
+  const openUndo = async () => {
+    setLoadingUndo(true);
+    try {
+      const res = await listUndoableImports();
+      const imports = res.data?.imports || [];
+      if (!imports.length) {
+        toast(t('You have no imports to undo'));
+        return;
+      }
+      setUndoList(imports);
+    } catch (err) {
+      toast.error(err.response?.data?.message || t('Could not load your imports'));
+    } finally {
+      setLoadingUndo(false);
+    }
   };
 
   const handleDownloadTemplate = async (tableKey) => {
@@ -295,15 +316,21 @@ export default function ImportMembers() {
                     </div>
                   </div>
                 </div>
-                <Btn
-                  size="sm"
-                  variant="primary"
-                  disabled={downloadingTemplate === 'guide'}
-                  onClick={() => handleDownloadTemplate('guide')}
-                >
-                  <Download size={14} aria-hidden />
-                  {downloadingTemplate === 'guide' ? t('…') : t('Download Import Guide')}
-                </Btn>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <Btn size="sm" variant="outline" disabled={loadingUndo || uploading} onClick={openUndo}>
+                    {loadingUndo ? <Spinner size="sm" /> : <Undo2 size={14} aria-hidden />}
+                    {t('Undo latest import')}
+                  </Btn>
+                  <Btn
+                    size="sm"
+                    variant="primary"
+                    disabled={downloadingTemplate === 'guide'}
+                    onClick={() => handleDownloadTemplate('guide')}
+                  >
+                    <Download size={14} aria-hidden />
+                    {downloadingTemplate === 'guide' ? t('…') : t('Download Import Guide')}
+                  </Btn>
+                </div>
               </div>
             </Card>
 
@@ -625,6 +652,12 @@ export default function ImportMembers() {
           </>
         )}
       </div>
+      <UndoImportModal
+        open={Boolean(undoList)}
+        imports={undoList || []}
+        onClose={() => setUndoList(null)}
+        onUndone={() => setUndoList(null)}
+      />
     </Layout>
   );
 }

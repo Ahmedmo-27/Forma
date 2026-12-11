@@ -15,7 +15,6 @@ const identity = require("./identityUniqueness");
 const salesAssignment = require("./salesAssignment");
 const coachAssignment = require("./coachAssignment");
 
-const SELLER_ROLES = ["Sales", "Sales Manager"];
 
 function badRequest(message, code) {
     return { status: 400, code, message };
@@ -59,7 +58,7 @@ async function resolveDropInGuest(req) {
  */
 async function createDropInGuest(req, pendingGuest, maxAttempts = 5) {
     const assignedSales = await salesAssignment.resolveSalesAssignee(
-        SELLER_ROLES.includes(req.user.role) ? req.user.id : null
+        salesAssignment.SALES_ASSIGNEE_ROLES.includes(req.user.role) ? req.user.id : null
     );
     const coachId = await coachAssignment.resolveCoachAssignee(null);
 

@@ -22,8 +22,9 @@ const { OPEN_ORDER_STATUSES } = require("../../models/MemberOrder");
 const { asMoney } = require("../../utils/dropInPricing");
 const { publishLive } = require("../../utils/liveEvents");
 const { createWithOrderNo, orderHistory } = require("./orderNumbers");
-const { releaseSeat } = require("./booking");
+const { releaseSeatAndPromote } = require("./booking");
 const { DEFAULT_PROOF_HOURS, ONLINE_HOLD_MINUTES } = require("./config");
+const push = require("../push/memberPush");
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -184,6 +185,7 @@ async function cancelOrder({ orderId, memberId = null, by = "member", userId = n
         { new: true }
     ).exec();
     if (!order) throw new OrderError(409, "ORDER_NOT_OPEN", "This order can no longer be cancelled.");
+    if (by !== "member") push.notifyMember(order.memberId, "order_cancelled", push.orderParams(order));
 
     if (order.bookingId) {
         const booking = await SlotBooking.findOneAndUpdate(
@@ -191,7 +193,7 @@ async function cancelOrder({ orderId, memberId = null, by = "member", userId = n
             { $set: { status: "cancelled", active: false, cancelledAt: now, cancelledBy: by, cancelledByUser: userId || null } },
             { new: true }
         ).exec();
-        if (booking) await releaseSeat(booking.slotId);
+        if (booking) await releaseSeatAndPromote(booking.slotId);
     }
     return order;
 }
@@ -272,6 +274,11 @@ async function verifyPaymentProof({ orderId, decision, reason = "", userId = nul
     }
     const order = await MemberOrder.findOneAndUpdate(filter, update, { new: true }).exec();
     if (!order) throw new OrderError(409, "ORDER_NOT_AWAITING_VERIFICATION", "This payment is no longer waiting for a check.");
+    if (decision === "approve") {
+        push.notifyMember(order.memberId, "instapay_approved", push.orderParams(order));
+    } else {
+        push.notifyMember(order.memberId, "instapay_rejected", push.orderParams(order, { reason: order.rejectionReason }));
+    }
     return order;
 }
 
@@ -282,7 +289,7 @@ async function verifyPaymentProof({ orderId, decision, reason = "", userId = nul
  */
 async function fulfilPackageOrder({ orderId, memberId, subscriptionId = null, userId = null, now = new Date() }) {
     if (!isValidId(orderId)) return null;
-    return MemberOrder.findOneAndUpdate(
+    const order = await MemberOrder.findOneAndUpdate(
         { _id: orderId, memberId, kind: "package", status: { $in: OPEN_ORDER_STATUSES } },
         {
             $set: {
@@ -295,6 +302,8 @@ async function fulfilPackageOrder({ orderId, memberId, subscriptionId = null, us
         },
         { new: true }
     ).exec();
+    if (order) push.notifyMember(order.memberId, "package_active", push.orderParams(order));
+    return order;
 }
 
 /**
@@ -342,7 +351,7 @@ async function fulfilDropInOrder({ orderId, dropInId, userId = null, now = new D
 /** Expire unpaid orders past their hold time (runs inside one tenant's context). */
 async function expireUnpaidOrders(now = new Date()) {
     const stale = await MemberOrder.find({ status: "pending_payment", expiresAt: { $lt: now } })
-        .select("_id bookingId paymentMode")
+        .select("_id bookingId paymentMode memberId orderNo item.name")
         .limit(1000)
         .lean()
         .exec();
@@ -354,6 +363,10 @@ async function expireUnpaidOrders(now = new Date()) {
         ).exec();
         if (res.modifiedCount !== 1) continue;
         expired += 1;
+        // An unpaid at-gym class drop-in lapses when the class ends: no push for that.
+        if (!row.bookingId || row.paymentMode === "online") {
+            push.notifyMember(row.memberId, "order_expired", push.orderParams(row));
+        }
         if (row.bookingId) {
             // A card payment that never came frees the seat before the class;
             // an at-gym drop-in lapses when the class ends (a no-show).
@@ -365,7 +378,7 @@ async function expireUnpaidOrders(now = new Date()) {
                 { $set: closed },
                 { new: true }
             ).exec();
-            if (booking) await releaseSeat(booking.slotId);
+            if (booking) await releaseSeatAndPromote(booking.slotId);
         }
     }
     return expired;

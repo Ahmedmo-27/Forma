@@ -116,7 +116,7 @@ describe('tutorial guide plan gating', () => {
     };
     expectId('General Manager', 'report-guests');
     expectId('Sales', 'contracts');
-    expectId('Coach', 'sales-requests');
+    expectId('Sales', 'sales-requests');
     expectId('Owner', 'coach-attendance');
     expectId('Sales Manager', 'report-imported');
   });
@@ -225,12 +225,14 @@ describe('tutorial task assign guide gating', () => {
     return roles.sort();
   }
 
-  it('shows assign-tasks and task-filter to Accountant when route access allows', () => {
+  // The task assign API (taskRoutes assigningGuard) refuses Accountant, so neither the
+  // page nor its guide opens for them (QA 2026-12-11 H18).
+  it('hides assign-tasks and task-filter from Accountant, whom the task API refuses', () => {
     const accountant = { role: 'Accountant', access: EXPECTED_KEYS.Accountant };
-    expect(canEnterRoute(accountant, assignGuard)).toBe(true);
-    expect(canEnterRoute(accountant, filterGuard)).toBe(true);
-    expect(visibleSteps(findTutorialScenario('assign-tasks'), accountant, hasFeature).length).toBeGreaterThan(0);
-    expect(visibleSteps(findTutorialScenario('task-filter'), accountant, hasFeature).length).toBeGreaterThan(0);
+    expect(canEnterRoute(accountant, assignGuard)).toBe(false);
+    expect(canEnterRoute(accountant, filterGuard)).toBe(false);
+    expect(visibleSteps(findTutorialScenario('assign-tasks'), accountant, hasFeature).length).toBe(0);
+    expect(visibleSteps(findTutorialScenario('task-filter'), accountant, hasFeature).length).toBe(0);
   });
 
   it('matches assign-tasks visibility to roles that can open /tasks/assign', () => {

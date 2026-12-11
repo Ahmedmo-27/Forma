@@ -8,6 +8,7 @@ import SessionCategory from "../models/SessionCategory";
 import User from "../models/User";
 import Tenant from "../models/Tenant";
 import SlotBooking from "../models/SlotBooking";
+import WaitlistEntry from "../models/WaitlistEntry";
 import {
     scheduleWindow,
     listCatalogPackages,
@@ -290,6 +291,8 @@ describe("catalog schedule", () => {
             },
         ]);
         stubFind(SlotBooking, [{ _id: oid(), slotId: bookedSlot, status: "confirmed", coveredBy: "package" }]);
+        vi.spyOn(WaitlistEntry, "aggregate").mockImplementation(() => query([]));
+        stubFind(WaitlistEntry, []);
         const member = {
             status: "active",
             subscriptions: [{
@@ -306,6 +309,49 @@ describe("catalog schedule", () => {
         const [spinSlot, pilatesSlot] = out.slots;
         expect(spinSlot).toMatchObject({ seatsLeft: 1, mine: true, bookable: null, booking: { status: "confirmed" } });
         expect(pilatesSlot).toMatchObject({ seatsLeft: 2, mine: false, bookable: "package" });
+    });
+
+    it("shows the waitlist on full classes and lets a held seat be booked", async () => {
+        const later = new Date(Date.now() + 2 * 86400000);
+        const fullSlot = oid();
+        const heldSlot = oid();
+        stubSchedule([
+            {
+                _id: fullSlot, sessionId: spin._id, locationId: branch._id, coachIds: [],
+                startAt: later, endAt: later, capacity: 2, bookedCount: 2, attendees: [],
+            },
+            {
+                _id: heldSlot, sessionId: pilates._id, locationId: branch._id, coachIds: [],
+                startAt: later, endAt: later, capacity: 1, bookedCount: 1, attendees: [],
+            },
+        ]);
+        stubFind(SlotBooking, []);
+        const expires = new Date(Date.now() + 20 * 60000);
+        vi.spyOn(WaitlistEntry, "aggregate").mockImplementation(() => query([{ _id: fullSlot, n: 3 }]));
+        stubFind(WaitlistEntry, [{
+            _id: oid(), slotId: heldSlot, sessionId: pilates._id, locationId: branch._id, memberId: me,
+            status: "NOTIFIED", position: 1, reservationExpiresAt: expires, startAt: later,
+        }]);
+        const member = {
+            status: "active",
+            subscriptions: [{
+                startDate: new Date(Date.now() - 86400000),
+                endDate: new Date(Date.now() + 30 * 86400000),
+                packageSnapshot: { opensAllSessions: true, sessionCredits: 9999 },
+            }],
+        };
+        const out = await listCatalogSchedule({
+            tenant: fullGym, memberId: String(me), showPrices: true,
+            booking: { enabled: true, dropIns: true, windowDays: 7, member },
+        });
+        const [full, held] = out.slots;
+        expect(full).toMatchObject({
+            seatsLeft: 0, bookable: null, waitlistCount: 3, waitlistJoinable: true, waitlistStatus: null,
+        });
+        expect(held).toMatchObject({
+            seatsLeft: 0, bookable: "package", waitlistJoinable: false, waitlistStatus: "NOTIFIED",
+        });
+        expect(held.reservationExpiresAt).toEqual(expires);
     });
 
     it("ignores a branch filter that is not one of the gym's branches", async () => {

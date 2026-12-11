@@ -184,6 +184,13 @@ function pushSubscriptionConstraints(filter, {
     pushAnd(filter, { subscriptions: { $elemMatch: elem } });
 }
 
+function parseExpiryWindowDays(value) {
+    if (value === undefined || value === null || value === "") return null;
+    const days = parseInt(value, 10);
+    if (!Number.isFinite(days) || days < 1) return null;
+    return Math.min(days, 90);
+}
+
 function buildMemberListFilter({
     status,
     search,
@@ -192,6 +199,7 @@ function buildMemberListFilter({
     transferred,
     recent,
     expiringSoon,
+    expiringWithinDays,
     currentCouch,
     dateFrom,
     dateTo,
@@ -302,21 +310,24 @@ function buildMemberListFilter({
         filter["subscriptions.createdAt"] = { $gte: start, $lt: end };
     }
 
-    if (expiringSoon === "true" || expiringSoon === true) {
+    // expiringSoon keeps its 7-day window; expiringWithinDays sets any window (1–90).
+    const expiryWindowDays = parseExpiryWindowDays(expiringWithinDays)
+        ?? ((expiringSoon === "true" || expiringSoon === true) ? 7 : null);
+    if (expiryWindowDays) {
         const startOfToday = new Date();
         startOfToday.setHours(0, 0, 0, 0);
-        const endOf7thDay = new Date(startOfToday);
-        endOf7thDay.setDate(endOf7thDay.getDate() + 7);
-        endOf7thDay.setHours(23, 59, 59, 999);
+        const windowEnd = new Date(startOfToday);
+        windowEnd.setDate(windowEnd.getDate() + expiryWindowDays);
+        windowEnd.setHours(23, 59, 59, 999);
         if (!filter.status) filter.status = "active";
         stashSubscriptionPeriodKeys(filter);
-        // Last open subscription ending within 7 days (same row the UI shows)
+        // Last open subscription ending within the window (same row the UI shows)
         pushAnd(filter, { "subscriptions.0": { $exists: true } });
         pushAnd(filter, {
             $expr: {
                 $and: [
                     { $gte: [lastSubPath("endDate"), startOfToday] },
-                    { $lte: [lastSubPath("endDate"), endOf7thDay] },
+                    { $lte: [lastSubPath("endDate"), windowEnd] },
                     { $ne: [{ $ifNull: [lastSubPath("refunded"), false] }, true] },
                     { $ne: [{ $ifNull: [lastSubPath("cancelled"), false] }, true] },
                 ],

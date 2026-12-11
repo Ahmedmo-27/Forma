@@ -286,6 +286,45 @@ async function notifyStaffIdentityResolved({
     );
 }
 
+/** A PT client logged an InBody entry in the member app: tell their coach. */
+async function notifyCoachingMeasurementLogged({ recipientId, member, measurement }) {
+    if (!recipientId || !member) return null;
+    const memberName = member.name || "A member";
+    const weight = Number(measurement?.weightKg);
+    const weightText = Number.isFinite(weight) ? ` (${weight} kg)` : "";
+    return Notification.create({
+        recipient: recipientId,
+        type: "coaching_measurement_logged",
+        title: "New body measurement",
+        message: `${memberName} logged a body measurement${weightText}`,
+        member: member._id,
+        metadata: {
+            memberName,
+            weightKg: Number.isFinite(weight) ? weight : null,
+            measurementId: measurement?._id ? String(measurement._id) : null,
+        },
+    });
+}
+
+/**
+ * A PT client has not logged anything for `days` days: tell their coach. `dedupeKey` keeps re-runs from repeating it.
+ */
+async function notifyCoachingInactiveClient({ recipientId, member, days, lastActivity, dedupeKey }) {
+    if (!recipientId || !member) return null;
+    const memberName = member.name || "A member";
+    return Notification.create({
+        recipient: recipientId,
+        type: "coaching_inactive_client",
+        title: "Client inactive",
+        message: lastActivity
+            ? `${memberName} has not logged a workout or meal for ${days} days`
+            : `${memberName} has not logged a workout or meal yet`,
+        member: member._id,
+        metadata: { memberName, days, lastActivity: lastActivity || null },
+        ...(dedupeKey ? { dedupeKey } : {}),
+    });
+}
+
 module.exports = {
     notifyMemberAssigned,
     notifyTaskAssigned,
@@ -297,4 +336,6 @@ module.exports = {
     notifyTaskAssignmentResolved,
     notifyStaffIdentityResolved,
     revokeStaleMemberAssignedNotifications,
+    notifyCoachingMeasurementLogged,
+    notifyCoachingInactiveClient,
 };

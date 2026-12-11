@@ -74,6 +74,7 @@ const AR = {
   "{name}'s package is now {package}": 'أصبحت باقة {name}: {package}',
   'none': 'لا شيء',
   'Select which branch this check-in is for': 'اختر الفرع الذي يخصه تسجيل الحضور هذا',
+  'Select which branch this sale is for': 'اختر الفرع الذي تخصه عملية البيع هذه',
   'Check-in recorded': 'تم تسجيل الحضور',
   'Check-in failed.': 'فشل تسجيل الحضور.',
   'Member not found.': 'لم يتم العثور على العضو.',

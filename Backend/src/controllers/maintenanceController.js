@@ -192,7 +192,7 @@ const createItems = async (req, res) => {
             intervalValue,
             intervalUnit,
             active: true,
-            createdBy: req.user._id,
+            createdBy: req.user.id,
         }));
 
         const created = await MaintenanceItem.insertMany(docs);
@@ -275,7 +275,7 @@ const copyItem = async (req, res) => {
             intervalValue: item.intervalValue,
             intervalUnit: item.intervalUnit,
             active: true,
-            createdBy: req.user._id,
+            createdBy: req.user.id,
         }));
         const created = await MaintenanceItem.insertMany(docs);
         res.status(201).json({ items: created.map((doc) => serializeItem(doc.toObject ? doc.toObject() : doc)) });
@@ -336,7 +336,7 @@ const completeItem = async (req, res) => {
         const log = await MaintenanceLog.create({
             itemId: item._id,
             locationId: item.locationId,
-            completedBy: req.user._id,
+            completedBy: req.user.id,
             completedAt: new Date(),
             notes,
         });

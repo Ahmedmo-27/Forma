@@ -55,8 +55,14 @@ export default function PersonalTab({ member, user, onRefresh }) {
   const [loading, setLoading]       = useState(false);
   const [coachLoading, setCoachLoading] = useState(false);
 
+  // A General Manager works members like a sales rep: they can take any member,
+  // even one held by a Sales Manager, but only for themselves.
+  const isGm = user?.role === 'General Manager';
+  const assignedSalesId = member.assignedSales?._id ?? member.assignedSales ?? null;
+  const isAssignedToMe = Boolean(user?._id) && String(assignedSalesId) === String(user._id);
   const canAssign = user?.role === 'Sales Manager' || user?.role === 'Owner' ||
     (user?.role === 'Receptionist' && !member.assignedSales);
+  const canAssignToMe = isGm && Boolean(user?._id) && !isAssignedToMe;
   const canAssignCoach = coachingEnabled && ASSIGN_COACH_ROLES.includes(user?.role);
   const canFullEdit = hasAccess(user, EDIT_MEMBER_PROFILE_ACCESS);
   // Name & gender only (no phone, birthdate, source)
@@ -67,7 +73,7 @@ export default function PersonalTab({ member, user, onRefresh }) {
 
   // Phone visibility
   const isSalesManager = user?.role === 'Sales Manager';
-  const isAssignedSales = user?.role === 'Sales' && member.assignedSales?._id === user?._id;
+  const isAssignedSales = (user?.role === 'Sales' || isGm) && isAssignedToMe;
   const isAssignedCoach = user?.role === 'Coach' && (
     member.current_couch?._id === user?._id || member.current_couch === user?._id
   );
@@ -198,6 +204,13 @@ export default function PersonalTab({ member, user, onRefresh }) {
     }
   };
 
+  const handleAssignToMe = async () => {
+    setLoading(true);
+    try { await assignSales(memberLookupId(member), user._id); toast.success(t('Member assigned to you.')); onRefresh(); }
+    catch (e) { toast.error(e.response?.data?.message ?? t('Failed.')); }
+    finally { setLoading(false); }
+  };
+
   const handleAssign = async () => {
     if (!selected) { toast.error(t('Select a salesperson.')); return; }
     setLoading(true);
@@ -244,6 +257,11 @@ export default function PersonalTab({ member, user, onRefresh }) {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {canEdit && <Btn variant="outline" size="sm" onClick={openEdit}>{t('Edit')}</Btn>}
             {canAssign && <Btn variant="outline" size="sm" onClick={openAssign}>{t('Assign Sales Rep')}</Btn>}
+            {canAssignToMe && (
+              <Btn variant="outline" size="sm" onClick={handleAssignToMe} disabled={loading}>
+                {loading ? <Spinner size="sm" /> : t('Assign to me')}
+              </Btn>
+            )}
             {canAssignCoach && (
               <Btn variant="outline" size="sm" onClick={openAssignCoach}>
                 {member.current_couch ? t('Switch Coach') : t('Assign Coach')}

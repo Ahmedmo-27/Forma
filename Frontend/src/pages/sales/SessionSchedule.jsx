@@ -15,6 +15,7 @@ import {
 } from '../../components/ui';
 import DatePicker from '../../components/DatePicker';
 import ClassCheckInModal from '../../components/ClassCheckInModal';
+import SlotWaitlistPanel from '../../components/SlotWaitlistPanel';
 import {
   getSchedule, getSessionSeries, getSessionSlot, getAppBookings,
   createSessionSeries, updateSessionSeries, deleteSessionSeries,
@@ -782,6 +783,10 @@ export default function SessionSchedule() {
                   </div>
                 ))}
               </div>
+            )}
+
+            {hasFeature?.('mobile_app') && attendanceSlot.status !== 'cancelled' && attendanceSlot._id && (
+              <SlotWaitlistPanel slotId={attendanceSlot._id} onChanged={load} />
             )}
 
             {attendanceLoading ? (

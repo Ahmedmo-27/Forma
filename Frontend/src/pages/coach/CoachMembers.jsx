@@ -138,8 +138,8 @@ export default function CoachMembers() {
                   <td style={{ padding: '10px 14px' }}><Badge status={m.couch_subscription_status || 'guest'} /></td>
                   <td style={{ padding: '10px 14px', fontSize: 13, fontWeight: 700, color: 'var(--blue)' }}>{m.PT_sessions || 0}</td>
                   <td style={{ padding: '10px 14px', fontSize: 13, color: 'var(--t2)' }}>{m.used_PT_sessions || 0}</td>
-                  <td style={{ padding: '10px 14px', fontSize: 13, fontWeight: 700, color: (m.PT_sessions - m.used_PT_sessions) > 0 ? 'var(--green)' : 'var(--red)' }}>
-                    {(m.PT_sessions || 0) - (m.used_PT_sessions || 0)}
+                  <td style={{ padding: '10px 14px', fontSize: 13, fontWeight: 700, color: ((Number(m.PT_sessions) || 0) - (Number(m.used_PT_sessions) || 0)) > 0 ? 'var(--green)' : 'var(--red)' }}>
+                    {Math.max(0, (Number(m.PT_sessions) || 0) - (Number(m.used_PT_sessions) || 0))}
                   </td>
                 </tr>
               ))}

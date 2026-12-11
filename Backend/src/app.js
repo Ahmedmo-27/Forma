@@ -167,6 +167,9 @@ const globalLimiter = rateLimit(withRateLimitStore({
     },
 }));
 app.use("/api", globalLimiter);
+// Cookie-authenticated mutations must come from an allowed Origin/Referer (CSRF).
+// Bearer-token callers (mobile app, server-to-server) and cookieless requests pass.
+app.use("/api", require("./middleware/csrfOrigin").csrfOrigin);
 app.use(maintenanceGuard);
 
 app.get("/", (req, res) => {
@@ -175,6 +178,9 @@ app.get("/", (req, res) => {
 
 // Public probe for Render / load balancers — outside /api so it bypasses rate limits
 app.get("/health", getHealth);
+
+// Public exercise library photos; outside /api so thumbnails don't use the API rate limit.
+app.use("/media", require("./routes/mediaRoutes"));
 
 app.use("/api/users", userRoutes);
 app.use("/api/members", membersRoutes);
@@ -186,6 +192,7 @@ app.use("/api/session-categories", require("./routes/sessionCategoryRoutes"));
 app.use("/api/schedule", scheduleRoutes);
 app.use("/api/drop-ins", dropInRoutes);
 app.use("/api/app-inbox", require("./routes/appInboxRoutes"));
+app.use("/api/app-notifications", require("./routes/appNotificationRoutes"));
 app.use("/api/package-exceptions", packageExceptionRoutes);
 app.use("/api/whatsapp-templates", whatsappTemplateRoutes);
 app.use("/api/whatsapp", whatsappSessionRoutes);
@@ -195,6 +202,15 @@ app.use("/api/requests", salesRequestRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/announcements", announcementRoutes);
 app.use("/api/coach-requests", coachRequestRoutes);
+app.use("/api/foods", require("./routes/foodRoutes"));
+app.use("/api/exercises", require("./routes/exerciseRoutes"));
+// Coaching plans (docs/COACHING_PLANS_PLAN.md)
+app.use("/api/coaching/plans", require("./routes/coachingPlanRoutes"));
+app.use("/api/coaching/workout-plans", require("./routes/workoutPlanRoutes"));
+app.use("/api/coaching/nutrition-plans", require("./routes/nutritionPlanRoutes"));
+app.use("/api/coaching/clients", require("./routes/coachingClientRoutes"));
+app.use("/api/coaching/measurements", require("./routes/bodyMeasurementRoutes"));
+app.use("/api/coaching/oversight", require("./routes/coachingOversightRoutes"));
 app.use("/api/tenant", tenantRoutes);
 app.use("/api/feature-trials", featureTrialRoutes);
 app.use("/api/staff-identity-requests", staffIdentityRequestRoutes);

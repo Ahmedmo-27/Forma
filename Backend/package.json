@@ -37,7 +37,7 @@
     "migrate:head-coach": "node src/scripts/migrateCoachManagerToHeadCoach.js",
     "migrate:activity-categories": "node src/scripts/migrateActivityTypesToCategories.js",
     "migrate:activity-categories:prod": "node src/scripts/migrateActivityTypesToCategories.js --prod",
-    "test:isolation": "vitest --run src/plugins/tenantPlugin.test.js src/tests/isolationProperty.test.js src/tests/multitenancy.test.js src/tests/locationScope.test.js src/tests/locationScopeWiring.test.js src/tests/userLocationAccess.test.js src/tests/inbox src/services/maintenanceReminders.test.js src/tests/retail.test.js",
+    "test:isolation": "vitest --run src/plugins/tenantPlugin.test.js src/tests/isolationProperty.test.js src/tests/multitenancy.test.js src/tests/locationScope.test.js src/tests/locationScopeWiring.test.js src/tests/userLocationAccess.test.js src/tests/inbox src/services/maintenanceReminders.test.js src/tests/retail.test.js src/tests/accessCards.test.js src/tests/waitlist.test.js",
     "test:grants": "vitest --run src/tests/access src/tests/roles/extraAccess.test.js src/tests/roles/grantMatrix.test.js ../Frontend/src/lib/access.test.js ../Frontend/src/lib/memberLookupId.test.js",
     "test:access": "vitest --run ../Frontend/src/lib/roleFrontendAccess.audit.test.js ../Frontend/src/lib/tenantNav.test.js ../Frontend/src/lib/routeAccess.test.js ../Frontend/src/lib/canSeeRoute.test.js src/tests/roles",
     "clean:photos": "node src/scripts/cleanMissingPhotos.js",
@@ -54,6 +54,7 @@
     "@aws-sdk/client-s3": "^3.1163.0",
     "@aws-sdk/s3-request-presigner": "^3.1163.0",
     "@sentry/node": "^11.17.0",
+    "@tesseract.js-data/eng": "^1.0.0",
     "@whiskeysockets/baileys": "^7.0.1",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
@@ -64,6 +65,7 @@
     "express": "^5.3.0",
     "express-mongo-sanitize": "^2.2.0",
     "express-rate-limit": "^8.7.4",
+    "firebase-admin": "^14.6.0",
     "helmet": "^8.2.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.12.1",
@@ -73,6 +75,8 @@
     "rate-limit-redis": "^6.0.2",
     "redis": "^6.4.0",
     "sharp": "^0.35.5",
+    "tesseract.js": "^7.0.0",
+    "unpdf": "^3.0.0",
     "zod": "^4.6.6"
   },
   "devDependencies": {

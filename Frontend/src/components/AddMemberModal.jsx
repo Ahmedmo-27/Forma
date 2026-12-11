@@ -50,10 +50,12 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
   const { hasFeature } = useTenant();
   const { multiEnabled, locations, selectedLocationId } = useLocationScope();
   const coachingEnabled = hasFeature('coaching');
+  // In "All branches" with several branches the seller picks the sale branch (no default).
   const defaultLoc =
     selectedLocationId && selectedLocationId !== ALL_LOCATIONS
       ? selectedLocationId
-      : (locations[0]?._id || '');
+      : (locations.length === 1 ? locations[0]._id : '');
+  const mustPickSaleBranch = multiEnabled && locations.length > 1;
   const init = {
     name: '', phones: initialPhone, gender: '', birthdate: '', source: '',
     assignedSales: '', coachId: '', locationId: defaultLoc, systemId: '',
@@ -105,7 +107,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
     const loc =
       selectedLocationId && selectedLocationId !== ALL_LOCATIONS
         ? selectedLocationId
-        : (locations[0]?._id || '');
+        : (locations.length === 1 ? locations[0]._id : '');
     setForm({ ...init, phones: initialPhone, locationId: loc });
     setErrors({});
     setStep('details');
@@ -257,6 +259,11 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
       toast.error(t('Select a package.'));
       return;
     }
+    if (mustPickSaleBranch && !form.locationId) {
+      setErrors((prev) => ({ ...prev, locationId: t('Select the branch this sale is for.') }));
+      toast.error(t('Select the branch this sale is for.'));
+      return;
+    }
     if (!pkgForm.name?.trim()) {
       toast.error(t('Package name is required.'));
       return;
@@ -340,6 +347,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
           discountPercent: payload.discountPercent,
           reason: null,
           paymentPlan,
+          locationId: form.locationId || undefined,
           ...(manualMemberId != null ? { manualMemberId } : {}),
         });
         toast.success(t('Package request sent for Owner, GM, or Accountant approval.'));
@@ -406,14 +414,19 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
                 name: memberRef?.name || t('this member'),
               })}
             </p>
-            {multiEnabled && locations.length > 1 && (
+            {mustPickSaleBranch && (
               <div style={{ marginBottom: 12 }}>
                 <Select
                   label={t('Sold at branch')}
                   value={form.locationId}
-                  onChange={(e) => set('locationId', e.target.value)}
+                  onChange={(e) => {
+                    set('locationId', e.target.value);
+                    setErrors((prev) => ({ ...prev, locationId: undefined }));
+                  }}
+                  error={errors.locationId}
                   hint={t('For sales reports only. Where the package can be used is set on the package.')}
                 >
+                  <option value="">{t('Select branch')}</option>
                   {locations.map((loc) => (
                     <option key={loc._id} value={loc._id}>{loc.name}</option>
                   ))}

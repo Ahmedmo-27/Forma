@@ -14,6 +14,7 @@ import { memberStatusBadge, isMemberSuspended, checkInRestrictionMessage } from 
 import ProfilePhotoUpload from '../../components/ProfilePhotoUpload';
 import MemberQrButton from '../../components/MemberQrButton';
 import MemberPortalAccessButton from '../../components/MemberPortalAccessButton';
+import MemberAccessCardButton from '../../components/MemberAccessCardButton';
 import CheckInTypeModal from '../../components/CheckInTypeModal';
 import { isCheckInTypeRequired } from '../../lib/checkInType';
 import { formatSystemId } from '../../lib/systemId';
@@ -31,6 +32,8 @@ import OthersTab      from './tabs/OthersTab';
 import FilesTab       from './tabs/FilesTab';
 import AlertsTab      from './tabs/AlertsTab';
 import DashboardTab   from './tabs/DashboardTab';
+import PlansTab       from './tabs/PlansTab';
+import ProgressTab    from './tabs/ProgressTab';
 import { memberLookupId } from '../../lib/memberLookupId';
 import {
   AlertTriangle,
@@ -74,6 +77,9 @@ const TABS = [
   { id: 'invitations', label: tr('Invitations') },
   { id: 'checkins',    label: tr('Check-In History'), feature: 'checkin' },
   { id: 'sessionActivity', label: tr('Sessions & Drop-ins'), feature: 'packages', sessionsOnly: true },
+  // Coaching (docs/COACHING_PLANS_PLAN.md). Who may act on which member is checked again by the API.
+  { id: 'plans',       label: tr('Plans'), feature: ['coaching_workouts', 'coaching_nutrition'], roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'] },
+  { id: 'progress',    label: tr('Progress'), feature: 'coaching_progress', roles: ['Coach', 'Head Coach', 'Owner', 'General Manager', 'Receptionist'] },
   { id: 'others',      label: tr('Others') },
 ];
 
@@ -191,6 +197,7 @@ export default function MemberProfile() {
     const tab = TABS.find((tb) => tb.id === tabId);
     if (!tab) return false;
     if (tab.sessionsOnly && !hasSessions) return false;
+    if (tab.roles && !tab.roles.includes(user?.role)) return false;
     return featureAllowed(hasFeature, tab.feature);
   };
   const visibleTabs = TABS.filter((tb) => tabAllowed(tb.id));
@@ -213,6 +220,10 @@ export default function MemberProfile() {
               (members always; guests while the gym allows guests in Member App settings). */}
           {member && ['Receptionist', 'Owner', 'General Manager', 'Sales', 'Sales Manager'].includes(user?.role) && (
             <MemberPortalAccessButton member={member} />
+          )}
+          {/* Physical access card (RFID / NFC) for branches in access-card check-in mode. */}
+          {member && canUseCheckIn && ['Receptionist', 'Owner', 'General Manager', 'Sales', 'Sales Manager'].includes(user?.role) && (
+            <MemberAccessCardButton member={member} />
           )}
           {member && canUseCheckIn && ['Receptionist', 'Owner', 'Sales Manager'].includes(user?.role) && (
             <Btn variant={canCheckIn ? 'success' : 'outline'} size="sm"
@@ -290,6 +301,8 @@ export default function MemberProfile() {
               {shownTab === 'invitations' && <InvitationsTab member={member} user={user} onRefresh={fetchProfile} />}
               {shownTab === 'checkins'    && <CheckInsTab    checkIns={data?.checkIns ?? []} ptSessions={data?.ptSessions ?? []} stats={data?.stats} member={member} />}
               {shownTab === 'sessionActivity' && <SessionActivityTab memberId={member._id || id} memberName={member.name} isBlocked={Boolean(member.isBlocked)} />}
+              {shownTab === 'plans'       && <PlansTab       member={member} user={user} hasFeature={hasFeature} />}
+              {shownTab === 'progress'    && <ProgressTab    member={member} user={user} />}
               {shownTab === 'others'      && <OthersTab      profileViews={data?.profileViews ?? []} member={member} user={user} />}
             </div>
           </>

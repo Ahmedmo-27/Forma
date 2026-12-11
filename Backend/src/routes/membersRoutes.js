@@ -15,6 +15,15 @@ const { locationScopeOptional } = require("../middleware/locationScope");
 const { getContractSignature, signContract } = require("../controllers/contractSignatureController");
 const { getPortalAccessStatus, issuePortalAccess, revokePortalAccess } = require("../controllers/memberPortalController");
 const {
+    listMemberCards,
+    issueMemberCard,
+    revokeMemberCard,
+    cardCheckIn,
+    resolveCardEntry,
+    cancelCardEntry,
+    listCardEntries,
+} = require("../controllers/accessCardController");
+const {
     createMemberSchema,
     updateMemberSchema,
     freezeMemberSchema,
@@ -94,6 +103,8 @@ router.post("/bulk-transfer-coach", protect, allowRoles("coach_transfer", "Head 
 // Front desk only. Body `type` is "gym" or "pt"; coaches check in PT sessions through POST /members/PTcheckin.
 router.post("/check-in", allowAnyFeature(["check_in"], "Receptionist", "Owner", "Sales Manager", "Sales"), requireFeature("checkin"), autoInvalidate(["checkins", "members", "schedule", "users"]), (req, res, next) => {
     req.params.memberId = req.body.identifier;
+    // Scanner check-ins read the member's QR / barcode: refused at access-card branches.
+    req.checkInSource = "qr";
     checkInMember(req, res, next);
 });
 
@@ -113,6 +124,18 @@ router.get("/all", protect, allowAnyFeature(["member_profile", "retail_pos"], "R
 
 router.get("/all-notes", protect, allowRoles("comments", "Sales", "Sales Manager", "Owner", "Head Coach"), cacheResponse({ ttlSeconds: 60, tags: ["members"] }), getAllNotes);
 router.get("/live", allowRoles("check_in", "Receptionist", "Owner", "Sales", "Sales Manager"), liveStream);
+// Physical access cards (branches in ACCESS_CARD check-in mode). Desk taps and
+// staff answers; the member answers in the app (member-portal routes).
+const cardDesk = [allowAnyFeature(["check_in"], "Receptionist", "Owner", "General Manager", "Sales Manager", "Sales"), requireFeature("checkin")];
+router.post("/card-checkin", ...cardDesk, autoInvalidate(["checkins", "members", "schedule", "users"]), cardCheckIn);
+router.get("/card-checkin/entries", ...cardDesk, listCardEntries);
+router.post("/card-checkin/:entryId/resolve", ...cardDesk, autoInvalidate(["checkins", "members", "schedule", "users"]), resolveCardEntry);
+router.post("/card-checkin/:entryId/cancel", ...cardDesk, cancelCardEntry);
+const cardAdmin = [allowAnyFeature(["check_in"], "Receptionist", "Owner", "General Manager", "Sales Manager", "Sales"), requireFeature("checkin")];
+router.get("/:memberId/access-cards", ...cardAdmin, listMemberCards);
+router.post("/:memberId/access-cards", ...cardAdmin, issueMemberCard);
+router.post("/:memberId/access-cards/:cardId/revoke", ...cardAdmin, revokeMemberCard);
+
 router.get("/today-checkins", protect, allowAnyFeature(
     ["check_in", "coach_attendance", "reports", "member_detail_columns"],
     "Receptionist", "Owner", "Sales", "Sales Manager", "Head Coach", "General Manager", "Accountant",
@@ -145,7 +168,7 @@ router.put("/:memberId/sales-rep", protect, allowRoles("transfer", "Sales Manage
 router.post("/:memberId/alerts", protect, allowRoles("members", "Receptionist", "Sales", "Sales Manager", "Owner", "General Manager"), validate(addAlertSchema), autoInvalidate(["members"]), addAlert);
 router.post("/:memberId/checkin", allowAnyFeature(["check_in"], "Receptionist", "Owner", "Sales Manager", "Sales"), requireFeature("checkin"), autoInvalidate(["checkins", "members", "schedule", "users"]), checkInMember);
 router.patch("/:memberId/alerts/:alertId/deactivate", protect, allowRoles("members", "Receptionist", "Sales", "Sales Manager", "Owner"), autoInvalidate(["members"]), deactivateAlert);
-router.patch("/:memberId/assign-sales", allowRoles("members", "Receptionist", "Owner", "Sales Manager", "Sales"), autoInvalidate(["members", "revenue"]), assignSalesman);
+router.patch("/:memberId/assign-sales", allowRoles("members", "Receptionist", "Owner", "General Manager", "Sales Manager", "Sales"), autoInvalidate(["members", "revenue"]), assignSalesman);
 router.patch("/:memberId/freeze", allowRoles("members", "Receptionist", "Owner", "Sales", "Sales Manager"), validate(freezeMemberSchema), autoInvalidate(["members"]), freezeMember);
 router.patch("/:memberId/block", protect, allowRoles("management", "Owner", "Sales Manager", "Head Coach", "General Manager"), validate(blockMemberSchema), autoInvalidate(["members"]), blockMember);
 router.patch("/:memberId/suspend", protect, allowRoles("management", "Owner", "General Manager", "Sales Manager", "Head Coach"), validate(suspendMemberSchema), autoInvalidate(["members"]), suspendMember);

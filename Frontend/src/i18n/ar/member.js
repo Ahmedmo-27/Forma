@@ -121,6 +121,7 @@ const AR = {
   'Select a coach': 'اختر مدربًا',
   'Select a salesperson.': 'اختر مندوب مبيعات.',
   'Sales rep assigned.': 'تم تعيين مندوب المبيعات.',
+  'Member assigned to you.': 'تم تعيين العضو لك.',
   'Coach assigned': 'تم تعيين المدرب',
   'Failed to load coaches.': 'تعذر تحميل المدربين.',
   'Failed to assign coach.': 'تعذر تعيين المدرب.',

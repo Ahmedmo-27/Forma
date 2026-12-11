@@ -13,6 +13,7 @@ const Member = require("../models/Member");
 const SessionSlot = require("../models/SessionSlot");
 const Location = require("../models/Location");
 const SlotBooking = require("../models/SlotBooking");
+const WaitlistEntry = require("../models/WaitlistEntry");
 const { ACTIVE_BOOKING_STATUSES } = require("../models/SlotBooking");
 const { allowsSessionsAndSchedule, loadTenantBehavior } = require("../utils/tenantTypeBehavior");
 const { dateKeyInZone } = require("../utils/scheduleTime");
@@ -24,15 +25,17 @@ const { maybeClearExpiredSuspension } = require("../utils/memberRestriction");
 const { lazyExpireSubscription } = require("../utils/subscriptionUtils");
 const { burnSessionCredit, sessionCreditsLeft, sessionCreditLimit, UNLIMITED_SESSION_CREDITS } = require("../utils/sessionPackageUtils");
 const { burnSharedSessionCredit } = require("../utils/sharedPackageUtils");
-const { markBookingAttended } = require("../services/memberApp/booking");
+const { markBookingAttended, hasActiveBooking } = require("../services/memberApp/booking");
 const {
     slotCheckInState,
     evaluateClassEligibility,
     eligibilityView,
     endFreezeOnCheckIn,
+    resumeFrozenMember,
     isCoach,
 } = require("../utils/classCheckIn");
 const { publishLive } = require("../utils/liveEvents");
+const { qrCheckInBlocked } = require("../utils/checkInMode");
 const logger = require("../utils/logger");
 
 const LOOKUP_LIMIT = 8;
@@ -266,11 +269,13 @@ const lookupForSlot = async (req, res) => {
         if (!ors.length) return res.json({ results: [] });
 
         const members = await loadMembersForEligibility({ $or: ors }, LOOKUP_LIMIT);
-        const bookedIds = new Set(
-            (await SlotBooking.find({ slotId: slot._id, active: true }).select("memberId").lean())
-                .map((b) => String(b.memberId))
-        );
         const now = new Date();
+        // Members whose seat is already counted: app bookings and live waitlist holds.
+        const [bookedRows, heldRows] = await Promise.all([
+            SlotBooking.find({ slotId: slot._id, active: true }).select("memberId").lean(),
+            WaitlistEntry.find({ slotId: slot._id, status: "NOTIFIED", reservationExpiresAt: { $gt: now } }).select("memberId").lean(),
+        ]);
+        const bookedIds = new Set([...bookedRows, ...heldRows].map((b) => String(b.memberId)));
         const results = members.map((member) => ({
             member: memberCard(member),
             booked: bookedIds.has(String(member._id)),
@@ -308,6 +313,10 @@ const checkInToSlot = async (req, res) => {
             return res.status(400).json({ code: "SESSION_INACTIVE", message: "This class's session is no longer active" });
         }
 
+        // Access-card branches refuse a scan of the member's QR code (staff may override).
+        const modeBlock = await qrCheckInBlocked(req, { locationId: slot.locationId || null });
+        if (modeBlock) return res.status(403).json(modeBlock);
+
         const identifier = String(req.body?.member || req.body?.memberId || "").trim();
         const filter = identifier ? buildMemberFilter(identifier) : null;
         if (!filter) return res.status(404).json({ code: "MEMBER_NOT_FOUND", message: "Member not found" });
@@ -315,9 +324,15 @@ const checkInToSlot = async (req, res) => {
         if (!member) return res.status(404).json({ code: "MEMBER_NOT_FOUND", message: "Member not found" });
 
         await maybeClearExpiredSuspension(member);
+        // End a freeze before picking a package: the package may have "ended" during the freeze.
+        if (resumeFrozenMember(member, req.user.id, now, "class check-in").expired) {
+            await member.save();
+            return res.status(400).json({ code: "PACKAGE_EXPIRED", message: "This member's package for this class has expired" });
+        }
         for (const sub of member.subscriptions || []) lazyExpireSubscription(sub, now);
 
-        const hasOwnBooking = Boolean(await SlotBooking.exists({ slotId: slot._id, memberId: member._id, active: true }));
+        // An app booking or a waitlist hold: the member's seat is already counted.
+        const hasOwnBooking = await hasActiveBooking({ slotId: slot._id, memberId: member._id, now });
         const verdict = evaluateClassEligibility({ member, slot, session, now, hasOwnBooking });
         if (!verdict.ok) {
             return res.status(errorStatus(verdict.code)).json({

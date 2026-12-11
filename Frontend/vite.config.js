@@ -81,6 +81,7 @@ export default defineConfig(({ mode }) => {
               cookieDomainRewrite: '',
             },
             '/health': { target: backendOrigin, changeOrigin: true },
+            '/media': { target: backendOrigin, changeOrigin: true },
           },
         }
       : undefined,

@@ -69,4 +69,17 @@ describe("drop-in guest records", () => {
         expect(guest).not.toHaveProperty("locationId");
         expect(guest).not.toHaveProperty("locationIds");
     });
+
+    it("assigns a guest a General Manager records to that GM", async () => {
+        vi.spyOn(salesAssignment, "resolveSalesAssignee").mockImplementation(async (id) => id);
+        vi.spyOn(coachAssignment, "resolveCoachAssignee").mockResolvedValue(null);
+        vi.spyOn(sequence, "nextSystemId").mockResolvedValue(502);
+        vi.spyOn(Member, "create").mockImplementation(async (doc) => ({ _id: "new", ...doc }));
+
+        const guest = await createDropInGuest(
+            req({}, "General Manager"),
+            { name: "Nour", phones: "01000000002", phoneKey: "201000000002" },
+        );
+        expect(guest.assignedSales).toBe(userId);
+    });
 });

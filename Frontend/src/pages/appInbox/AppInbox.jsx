@@ -192,7 +192,7 @@ function VerifyPaymentModal({ order, onClose, onDone }) {
 }
 
 /**
- * Give a card payment back in full, through the gym's own Paymob account.
+ * Give a card payment back in full, through the gym's own payment provider (Paymob or Geidea).
  * The package it bought is closed, or the class booking cancelled.
  */
 function RefundModal({ order, onClose, onDone }) {

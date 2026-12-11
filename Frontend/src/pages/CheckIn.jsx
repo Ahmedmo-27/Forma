@@ -8,7 +8,10 @@ import { Badge, Avatar, Spinner, Pagination, CardListSkeleton, MenuSelect, Btn }
 import DateRangePicker from '../components/DateRangePicker';
 import { formatSystemId } from '../lib/systemId';
 import { packageDurationLabel } from '../lib/packageDuration';
-import { checkInByBarcode, checkInMember, getMemberProfile, getTodayCheckIns, searchMembersQuick, getAppInboxSummary } from '../api/endpoints';
+import { checkInByBarcode, checkInMember, getMemberProfile, getTodayCheckIns, searchMembersQuick, getAppInboxSummary, cardCheckIn } from '../api/endpoints';
+import CardTapsPanel from '../components/CardTapsPanel';
+import CheckInModeSwitch from '../components/CheckInModeSwitch';
+import { canEditCheckInMode } from '../lib/checkInMode';
 import { subscribeLiveEvents } from '../api/live';
 import QrCheckInCamera from '../components/QrCheckInCamera';
 import CheckInTypeModal from '../components/CheckInTypeModal';
@@ -121,6 +124,7 @@ export default function CheckIn() {
     locations,
     canAccessAllLocations,
     selectedLocationId,
+    refreshLocations,
   } = useLocationScope();
 
   const needsDeskPicker = multiEnabled && (canAccessAllLocations || locations.length > 1);
@@ -223,6 +227,38 @@ export default function CheckIn() {
       || '';
     return id ? { locationId: id } : {};
   }, [multiEnabled, deskLocationId, selectedLocationId, locations]);
+
+  // The branch this desk checks in at decides QR vs access-card check-in.
+  const modeBranch = useMemo(() => {
+    const id = checkInPayload().locationId || (locations[0] && String(locations[0]._id)) || '';
+    return locations.find((loc) => String(loc._id) === String(id)) || null;
+  }, [checkInPayload, locations]);
+  const cardMode = modeBranch?.checkInMode === 'ACCESS_CARD';
+  const canSwitchMode = canEditCheckInMode(user) && Boolean(modeBranch);
+
+  /** A card number from the reader (or typed): record the tap at this branch. */
+  const handleCardTap = useCallback(async (code) => {
+    if (!modeBranch?._id) return;
+    try {
+      const res = await cardCheckIn(code, modeBranch._id);
+      const data = res.data || {};
+      const name = data.entry?.member?.name || '';
+      if (data.outcome === 'RECORDED') {
+        toast.success(name ? t('{name} checked in', { name }) : t('Check-in recorded'));
+        playCheckInSound('success');
+      } else {
+        toast(name
+          ? t('{name} has more than one option. Waiting for their choice.', { name })
+          : t('Waiting for the member to choose.'));
+      }
+    } catch (err) {
+      const msg = err.response?.data?.message || t('Card check-in failed');
+      toast.error(msg);
+      playCheckInSound('error');
+    }
+  }, [modeBranch, t]);
+  const cardTapRef = useRef(null);
+  useEffect(() => { cardTapRef.current = cardMode ? handleCardTap : null; }, [cardMode, handleCardTap]);
 
   const deskLocationName = useMemo(() => {
     if (!deskLocationId) return '';
@@ -377,6 +413,12 @@ export default function CheckIn() {
   useEffect(() => {
     const stop = subscribeLiveEvents((event) => {
       if (!event || event.type === 'ready') return;
+      if (event.type === 'waitlist-manual-no-package') {
+        // A walk-in added to a class waitlist got a held spot but has no package: call them.
+        announce(`waitlist:${event.entryId}`, t('{name} has a held spot but no active package. Contact them before the hold ends.', { name: event.memberName || t('A member') }), <AlertTriangle size={16} />);
+        return;
+      }
+      if (event.type === 'waitlist-joined') return;
       if (typeof event.type === 'string' && event.type.startsWith('app-')) {
         // Something new from the member app: refresh the inbox badge only.
         refreshAppInbox();
@@ -411,13 +453,14 @@ export default function CheckIn() {
       refreshBoard({ notify: true });
     }, 4000);
     return () => { stop(); clearInterval(poll); };
-  }, [announce, refreshBoard]);
+  }, [announce, refreshBoard, t]);
 
   const showMemberAlerts = (profileMember) => {
     const alerts = (profileMember?.alert || []).filter(a => a?.active);
     if (alerts.length) { setAlertPopup(alerts.map(a => a.text)); setTimeout(() => setAlertPopup(null), 5000); }
   };
 
+  const overrideScanRef = useRef(null);
   const submitScan = useCallback(async (identifier, type, extra = {}) => {
     setSearching(true);
     setMember(null);
@@ -470,6 +513,13 @@ export default function CheckIn() {
         setSessionPrompt({ source: 'scan', identifier, allowedSessionIds, data: err.response.data });
         return;
       }
+      if (err.response?.data?.code === 'CHECKIN_MODE_ACCESS_CARD' && !extra.override) {
+        // Access-card branch: the member should tap their card; staff may still check them in.
+        if (window.confirm(t('This branch uses access cards. Check this member in anyway?'))) {
+          setTimeout(() => overrideScanRef.current?.(identifier, type, { ...extra, override: true }), 0);
+          return;
+        }
+      }
       const msg = err.normalized?.message || err.response?.data?.message || t('Check-in failed.');
       setResult({ ok: false, msg });
       toast.error(msg);
@@ -491,6 +541,7 @@ export default function CheckIn() {
       }
     }
   }, [activeTab, refreshBoard, needsDeskPicker, checkInPayload, t]);
+  useEffect(() => { overrideScanRef.current = submitScan; }, [submitScan]);
 
   const recordScan = useCallback(async (raw, sourceRaw, mode = 'auto') => {
     const identifier = parseScannedIdentifier(raw, mode);
@@ -501,6 +552,11 @@ export default function CheckIn() {
   // Global hardware scanner listener: automatically detects scans from any USB / Bluetooth barcode & QR scanner
   useHardwareScanner({
     onScan: (scannedCode) => {
+      // At an access-card branch the reader types the card number like a scanner.
+      if (cardTapRef.current) {
+        cardTapRef.current(String(scannedCode || '').trim());
+        return;
+      }
       recordScan(scannedCode, scannedCode, 'auto');
     },
     enabled: true,
@@ -717,6 +773,28 @@ export default function CheckIn() {
                       <p style={{ fontSize: 12, color: 'var(--t4)', margin: '2px 0 0' }}>{todayLabel}</p>
                     </div>
                   </div>
+
+                  {(canSwitchMode || cardMode) && modeBranch && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--t3)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                        {t('Check-in mode')}
+                      </span>
+                      <CheckInModeSwitch
+                        compact
+                        location={modeBranch}
+                        canEdit={canSwitchMode}
+                        onChanged={() => refreshLocations?.()}
+                      />
+                    </div>
+                  )}
+
+                  {cardMode && modeBranch && (
+                    <CardTapsPanel
+                      locationId={modeBranch._id}
+                      branchName={modeBranch.name}
+                      onTap={handleCardTap}
+                    />
+                  )}
 
                   {(hasSessions || needsDeskPicker || showAppInbox) && (
                     <div

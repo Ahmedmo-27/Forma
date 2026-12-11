@@ -115,6 +115,19 @@ describe("API Caching Architecture", () => {
             expect(keyRep1).not.toEqual(keyRep2);
         });
 
+        it("isolates same-role users in one tenant (per-user branch access / phone masking)", () => {
+            const req = (id) => ({
+                baseUrl: "/api/members",
+                path: "/all",
+                query: {},
+                headers: {},
+                locationScope: { selected: "all" },
+                user: { tenantId: "gym_1", role: "Receptionist", id },
+            });
+            expect(buildCacheKey(req("rec_1"))).not.toEqual(buildCacheKey(req("rec_2")));
+            expect(buildCacheKey(req("rec_1"), "tenant")).not.toEqual(buildCacheKey(req("rec_2"), "tenant"));
+        });
+
         it("differs cache keys by X-Location-Id / locationScope.selected", () => {
             const base = {
                 baseUrl: "/api/members",

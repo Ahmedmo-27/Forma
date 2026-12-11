@@ -111,7 +111,7 @@ router.patch("/:id/lock", protect, authorizeRoles("Owner", "General Manager"), r
 router.patch("/:id/suspend", protect, authorizeRoles("Owner", "General Manager"), requireFeature("staff_management"), validate(suspendStaffSchema), autoInvalidate(["users"]), suspendStaffUser);
 router.patch("/:id/unlock", protect, authorizeRoles("Owner", "General Manager"), requireFeature("staff_management"), autoInvalidate(["users"]), unlockStaffUser);
 router.get("/receptionist-team", protect, allowRoles("sales_team", "Sales Manager", "Owner", "Accountant"), cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getReceptionistTeam);
-router.get("/changerole/:id/:new_role", protect, allowRoles("change_role", "Owner", "General Manager", "Sales Manager"), requireFeature("staff_management"), autoInvalidate(["users"]), change_Role);
+router.patch("/changerole/:id/:new_role", protect, allowRoles("change_role", "Owner", "General Manager", "Sales Manager"), requireFeature("staff_management"), autoInvalidate(["users"]), change_Role);
 router.get("/allTeams", protect, allowRoles("teams_overview", "Owner"), requireFeature("staff_management"), cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getTeamsPage);
 router.get("/:id/access", allowRoles("access_control", "Owner", "General Manager", "Sales Manager", "Head Coach"), requireFeature("access_control"), getUserAccess);
 router.put("/:id/access", allowRoles("access_control", "Owner", "General Manager", "Sales Manager", "Head Coach"), requireFeature("access_control"), autoInvalidate(["users"]), updateUserAccess);

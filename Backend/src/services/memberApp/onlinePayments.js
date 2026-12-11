@@ -20,9 +20,10 @@ const { publishLive } = require("../../utils/liveEvents");
 const logger = require("../../utils/logger");
 const { closeRefundedSubscription, settleMembershipAfterPackageClose } = require("../../utils/subscriptionUtils");
 const { orderHistory } = require("./orderNumbers");
-const { releaseSeat } = require("./booking");
+const { releaseSeatAndPromote } = require("./booking");
 const { ONLINE_HOLD_MINUTES } = require("./config");
-const { providerCredentials, adapterFor } = require("./payments");
+const push = require("../push/memberPush");
+const { providerCredentials, adapterFor, providerLabel } = require("./payments");
 // Called through the module so tests can stand in for it.
 const enrol = require("./enrolPackage");
 
@@ -164,6 +165,7 @@ async function confirmPaidDropIn({ order, actorId, now = new Date() }) {
         },
         { new: true }
     ).exec();
+    if (fulfilled) push.notifyMember(fulfilled.memberId, "class_paid", push.orderParams(fulfilled));
     await Member.updateOne(
         { _id: order.memberId },
         { $push: { userlog: { type: "other", text: `Class paid by card in the app: ${order.item?.name || ""} (${order.orderNo})`, createdBy: actorId } } }
@@ -197,7 +199,7 @@ async function recordProviderEvent({ tenant, event, now = new Date() }) {
 
     const expectedCents = toCents(order.amount);
     const mismatch = event.amountCents !== expectedCents || (event.currency && event.currency !== "EGP")
-        ? `Paid ${event.amountCents / 100} ${event.currency || ""} but the order is ${order.amount} EGP. Check it in Paymob.`
+        ? `Paid ${event.amountCents / 100} ${event.currency || ""} but the order is ${order.amount} EGP. Check it in ${providerLabel(event.provider)}.`
         : null;
 
     const claimed = await MemberOrder.findOneAndUpdate(
@@ -208,6 +210,7 @@ async function recordProviderEvent({ tenant, event, now = new Date() }) {
                 expiresAt: null,
                 "online.provider": event.provider,
                 "online.transactionId": event.transactionId,
+                "online.providerOrderId": event.providerOrderId || null,
                 "online.paidAt": now,
                 "online.amountCents": event.amountCents,
                 "online.cardLast4": event.cardLast4,
@@ -226,7 +229,7 @@ async function recordProviderEvent({ tenant, event, now = new Date() }) {
         logger.warn("member_app", "second card payment for one order", { orderId: String(order._id), transactionId: event.transactionId });
         await MemberOrder.updateOne(
             { _id: order._id },
-            { $push: { history: orderHistory(current?.status || "paid", { by: "system", note: `A second card payment (${event.transactionId}) came in. Refund it in Paymob.` }) } }
+            { $push: { history: orderHistory(current?.status || "paid", { by: "system", note: `A second card payment (${event.transactionId}) came in. Refund it in ${providerLabel(event.provider)}.` }) } }
         ).exec();
         return { outcome: "second_payment", order: current };
     }
@@ -341,6 +344,8 @@ async function refundOnlineOrder({ tenant, orderId, userId, reason = "", now = n
         refund = await adapter.refund({
             credentials: resolved.credentials,
             transactionId: order.online.transactionId,
+            providerOrderId: order.online.providerOrderId || null,
+            currency: "EGP",
             amountCents: order.online.amountCents || toCents(order.amount),
         });
     } catch (error) {
@@ -364,6 +369,7 @@ async function refundOnlineOrder({ tenant, orderId, userId, reason = "", now = n
         },
         { new: true }
     ).exec();
+    if (refunded) push.notifyMember(refunded.memberId, "order_refunded", push.orderParams(refunded));
 
     // Undo what the payment gave. The money is already back, so a failure
     // here is logged for staff rather than failing the refund.
@@ -379,7 +385,7 @@ async function refundOnlineOrder({ tenant, orderId, userId, reason = "", now = n
                     { $set: { status: "cancelled", active: false, cancelledAt: now, cancelledBy: "staff", cancelledByUser: userId || null } },
                     { new: true }
                 ).exec();
-                if (closed) await releaseSeat(closed.slotId);
+                if (closed) await releaseSeatAndPromote(closed.slotId);
             }
             await Member.updateOne(
                 { _id: order.memberId },

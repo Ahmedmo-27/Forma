@@ -30,6 +30,7 @@ const { getTenantDropInDefaults, asMoney } = require("../../utils/dropInPricing"
 const { publishLive } = require("../../utils/liveEvents");
 const { createWithOrderNo, orderHistory } = require("./orderNumbers");
 const { ONLINE_HOLD_MINUTES } = require("./config");
+const push = require("../push/memberPush");
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -117,6 +118,23 @@ async function releaseSeat(slotId) {
     ).exec();
 }
 
+/**
+ * A seat opened on a class (a booking was cancelled or lapsed): offer it to the
+ * class's waitlist. Best-effort: a failure here never fails the caller.
+ */
+async function promoteWaitlist(slotId) {
+    if (!slotId) return;
+    // Required here: waitlist.js depends on this module.
+    const { processWaitlistSafely } = require("./waitlist");
+    await processWaitlistSafely(slotId);
+}
+
+/** releaseSeat, then offer the freed seat to the waitlist. */
+async function releaseSeatAndPromote(slotId) {
+    await releaseSeat(slotId);
+    await promoteWaitlist(slotId);
+}
+
 function bookingView(booking, { order = null, showPrices = true } = {}) {
     if (!booking) return null;
     return {
@@ -152,8 +170,11 @@ function bookingView(booking, { order = null, showPrices = true } = {}) {
  * @param {"member"|"guest"} args.viewer
  * @param {object} args.config   req.memberAppConfig
  * @param {string} args.slotId
+ * @param {boolean} [args.seatHeld]  the member claims a seat their waitlist hold
+ *   already counts on the slot: no seat is taken, none is released on failure
+ *   (the hold keeps it), and the booking window is not checked again.
  */
-async function bookSlot({ tenant, member, viewer, config, slotId, paymentMode = null, now = new Date() }) {
+async function bookSlot({ tenant, member, viewer, config, slotId, paymentMode = null, now = new Date(), seatHeld = false }) {
     if (!isValidId(slotId)) throw new BookingError(404, "SLOT_NOT_FOUND", "This class is no longer on the schedule.");
     if (member.isBlocked) throw new BookingError(403, "MEMBER_BLOCKED", "Your account is on hold. Please ask reception.");
 
@@ -167,7 +188,7 @@ async function bookSlot({ tenant, member, viewer, config, slotId, paymentMode = 
     const startAt = new Date(slot.startAt);
     if (startAt <= now) throw new BookingError(409, "SLOT_STARTED", "This class has already started.");
     const windowDays = Number(config?.booking?.windowDays) || 7;
-    if (startAt.getTime() > now.getTime() + windowDays * DAY_MS) {
+    if (!seatHeld && startAt.getTime() > now.getTime() + windowDays * DAY_MS) {
         throw new BookingError(409, "OUTSIDE_BOOKING_WINDOW", `You can book up to ${windowDays} days ahead.`, { windowDays });
     }
 
@@ -217,9 +238,10 @@ async function bookSlot({ tenant, member, viewer, config, slotId, paymentMode = 
         }
     }
 
-    if (!(await takeSeat(slot._id))) {
+    if (!seatHeld && !(await takeSeat(slot._id))) {
         throw new BookingError(409, "SLOT_FULL", "This class is full.");
     }
+    const giveSeatBack = () => (seatHeld ? Promise.resolve() : releaseSeat(slot._id));
 
     let booking;
     try {
@@ -239,7 +261,7 @@ async function bookSlot({ tenant, member, viewer, config, slotId, paymentMode = 
             subscriptionId: covering?._id || null,
         });
     } catch (error) {
-        await releaseSeat(slot._id);
+        await giveSeatBack();
         if (error?.code === 11000) throw new BookingError(409, "ALREADY_BOOKED", "You are already on this class.");
         throw error;
     }
@@ -278,9 +300,17 @@ async function bookSlot({ tenant, member, viewer, config, slotId, paymentMode = 
                 { _id: booking._id },
                 { $set: { status: "cancelled", active: false, cancelledAt: now, cancelledBy: "system" } }
             ).exec();
-            await releaseSeat(slot._id);
+            await giveSeatBack();
             throw error;
         }
+    }
+
+    if (!seatHeld) {
+        // Someone on the waitlist who booked an open seat directly leaves the queue.
+        try {
+            const { settleWaitingOnBooking } = require("./waitlist");
+            await settleWaitingOnBooking({ slotId: slot._id, memberId: member._id, bookingId: booking._id, now });
+        } catch { /* the queue place lapses when the class starts */ }
     }
 
     publishLive(tenant._id, {
@@ -334,7 +364,8 @@ async function cancelBooking({ bookingId, memberId = null, by = "member", userId
         { new: true }
     ).exec();
     if (!updated) throw new BookingError(404, "BOOKING_NOT_FOUND", "This booking is no longer active.");
-    await releaseSeat(booking.slotId);
+    await releaseSeatAndPromote(booking.slotId);
+    if (by !== "member") push.notifyMember(booking.memberId, "booking_cancelled_by_gym", { item: booking.sessionName || "" });
 
     if (booking.orderId) {
         await MemberOrder.updateOne(
@@ -374,9 +405,13 @@ async function markBookingAttended({ slotId, memberId, now = new Date() }) {
         { $set: { status: "attended", active: false, attendedAt: now } },
         { new: true }
     ).exec();
-    if (!booking) return null;
-    await releaseSeat(slotId);
-    return booking;
+    if (booking) await releaseSeat(slotId);
+    // A waitlist place ends at check-in; a held seat passes to the attendee row.
+    try {
+        const { settleWaitlistOnCheckIn } = require("./waitlist");
+        await settleWaitlistOnCheckIn({ slotId, memberId, now });
+    } catch { /* an unsettled hold lapses at its expiry */ }
+    return booking || null;
 }
 
 /**
@@ -394,10 +429,15 @@ async function findPrepaidDropIn({ slotId, memberId }) {
     return order ? { booking, order } : null;
 }
 
-/** True when this member holds an active booking on the slot (their seat is already counted). */
-async function hasActiveBooking({ slotId, memberId }) {
+/**
+ * True when this member already holds a counted seat on the slot: an active
+ * booking, or a waitlist hold (NOTIFIED) that has not run out.
+ */
+async function hasActiveBooking({ slotId, memberId, now = new Date() }) {
     if (!slotId || !memberId) return false;
-    return Boolean(await SlotBooking.exists({ slotId, memberId, active: true }).exec());
+    if (await SlotBooking.exists({ slotId, memberId, active: true }).exec()) return true;
+    const { hasWaitlistHold } = require("./waitlist");
+    return hasWaitlistHold({ slotId, memberId, now });
 }
 
 /** Upcoming active bookings plus the latest past ones, newest first for the past. */
@@ -424,9 +464,21 @@ async function listMemberBookings({ memberId, showPrices = true, now = new Date(
  * drop-in orders). The seat count is reset since the class will not run.
  * Returns how many bookings were cancelled.
  */
+async function closeWaitlistForCancelledSlot(slotId, now) {
+    try {
+        const { cancelWaitlistForSlot } = require("./waitlist");
+        await cancelWaitlistForSlot({ slotId, now });
+    } catch { /* entries of a cancelled class are never promoted; they lapse at its start */ }
+}
+
 async function cancelBookingsForSlot({ slotId, userId = null, now = new Date() }) {
-    const active = await SlotBooking.find({ slotId, active: true }).select("_id orderId").lean().exec();
-    if (!active.length) return 0;
+    const active = await SlotBooking.find({ slotId, active: true }).select("_id orderId memberId sessionName").lean().exec();
+    if (!active.length) {
+        // Waitlist holds count on bookedCount too: the class will not run.
+        await SessionSlot.updateOne({ _id: slotId }, { $set: { bookedCount: 0 } }).exec();
+        await closeWaitlistForCancelledSlot(slotId, now);
+        return 0;
+    }
     await SlotBooking.updateMany(
         { slotId, active: true },
         { $set: { status: "cancelled", active: false, cancelledAt: now, cancelledBy: "staff", cancelledByUser: userId || null } }
@@ -442,6 +494,8 @@ async function cancelBookingsForSlot({ slotId, userId = null, now = new Date() }
         ).exec();
     }
     await SessionSlot.updateOne({ _id: slotId }, { $set: { bookedCount: 0 } }).exec();
+    await closeWaitlistForCancelledSlot(slotId, now);
+    push.notifyMembers(active.map((b) => b.memberId), "booking_cancelled_by_gym", { item: active[0]?.sessionName || "" });
     return active.length;
 }
 
@@ -477,6 +531,8 @@ module.exports = {
     findPrepaidDropIn,
     takeSeat,
     releaseSeat,
+    releaseSeatAndPromote,
+    promoteWaitlist,
     bookingView,
     bookSlot,
     cancelBooking,

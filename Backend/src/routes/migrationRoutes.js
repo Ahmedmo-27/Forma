@@ -14,6 +14,8 @@ const {
     patchMigrationDraft,
     confirmMigrationDraft,
     getMigrationJob,
+    listUndoableMigrationJobs,
+    undoMigrationJob,
     listAssigneeOptions,
 } = require("../controllers/migrationController");
 
@@ -36,6 +38,9 @@ router.post("/analyze-multi", canImport, requireFeature("excel_import"), enforce
 router.get("/drafts/:draftId", canImport, requireFeature("excel_import"), getMigrationDraft);
 router.patch("/drafts/:draftId", canImport, requireFeature("excel_import"), patchMigrationDraft);
 router.post("/drafts/:draftId/confirm", canImport, requireFeature("excel_import"), enforceMemberLimit, confirmMigrationDraft);
+// Undo: listed before /jobs/:jobId so "undoable" is not read as a job id.
+router.get("/jobs/undoable", canImport, requireFeature("excel_import"), listUndoableMigrationJobs);
+router.post("/jobs/:jobId/undo", canImport, requireFeature("excel_import"), undoMigrationJob);
 router.get("/jobs/:jobId", canImport, requireFeature("excel_import"), getMigrationJob);
 
 module.exports = router;

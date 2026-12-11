@@ -93,6 +93,70 @@ describe("member list filters", () => {
         expect(filter["subscriptions.endDate"]).toBeUndefined();
     });
 
+    describe("expiringWithinDays window", () => {
+        function expiryClause(filter) {
+            const clause = filter.$and.find((c) => c.$expr);
+            const [gte, lte, notRefunded, notCancelled] = clause.$expr.$and;
+            return { from: gte.$gte[1], to: lte.$lte[1], notRefunded, notCancelled };
+        }
+        function inWindow(filter, endDate) {
+            const { from, to } = expiryClause(filter);
+            return endDate >= from && endDate <= to;
+        }
+        function daysFromToday(days, hours = 12) {
+            const d = new Date();
+            d.setHours(0, 0, 0, 0);
+            d.setDate(d.getDate() + days);
+            d.setHours(hours, 0, 0, 0);
+            return d;
+        }
+
+        it("includes today and day 30, excludes yesterday and day 31", () => {
+            vi.useFakeTimers();
+            vi.setSystemTime(new Date(2026, 11, 12, 9, 30));
+            try {
+                const filter = buildMemberListFilter({ expiringWithinDays: "30" });
+                expect(filter.status).toBe("active");
+                expect(inWindow(filter, daysFromToday(0, 0))).toBe(true);
+                expect(inWindow(filter, daysFromToday(30, 23))).toBe(true);
+                expect(inWindow(filter, daysFromToday(-1, 23))).toBe(false);
+                expect(inWindow(filter, daysFromToday(31, 0))).toBe(false);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it("skips refunded and cancelled last subscriptions", () => {
+            const { notRefunded, notCancelled } = expiryClause(buildMemberListFilter({ expiringWithinDays: 30 }));
+            expect(JSON.stringify(notRefunded)).toContain("refunded");
+            expect(notRefunded.$ne[1]).toBe(true);
+            expect(JSON.stringify(notCancelled)).toContain("cancelled");
+            expect(notCancelled.$ne[1]).toBe(true);
+        });
+
+        it("keeps expiringSoon at 7 days and clamps or ignores bad windows", () => {
+            vi.useFakeTimers();
+            vi.setSystemTime(new Date(2026, 11, 12, 9, 30));
+            try {
+                const soon = buildMemberListFilter({ expiringSoon: "true" });
+                expect(inWindow(soon, daysFromToday(7, 23))).toBe(true);
+                expect(inWindow(soon, daysFromToday(8, 0))).toBe(false);
+
+                const clamped = buildMemberListFilter({ expiringWithinDays: "500" });
+                expect(inWindow(clamped, daysFromToday(90, 12))).toBe(true);
+                expect(inWindow(clamped, daysFromToday(91, 12))).toBe(false);
+
+                for (const bad of ["0", "-3", "abc", ""]) {
+                    const f = buildMemberListFilter({ expiringWithinDays: bad });
+                    expect(f.$and, bad).toBeUndefined();
+                    expect(f.status, bad).toBeUndefined();
+                }
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+    });
+
     it("casts string ObjectIds in aggregate $match for status counts", async () => {
         const Member = {
             aggregate: vi.fn(async () => [{

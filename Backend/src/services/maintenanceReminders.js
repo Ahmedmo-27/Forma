@@ -15,8 +15,8 @@
 
 const mongoose = require("mongoose");
 const Tenant = require("../models/Tenant");
-const Plan = require("../models/Plan");
 const { getEffectiveFeatures } = require("../models/Tenant");
+const { entitlementFromTenant } = require("../utils/entitlementLoader");
 const User = require("../models/User");
 const Location = require("../models/Location");
 const MaintenanceItem = require("../models/MaintenanceItem");
@@ -195,21 +195,11 @@ async function clearResolvedReminders(locationId, now = new Date()) {
 
 const MODULE_FEATURE = "maintenance";
 
-async function loadPlansFor(tenants) {
-    const ids = [...new Set(tenants.map((tenant) => tenant.planId && String(tenant.planId)).filter(Boolean))];
-    if (!ids.length) return new Map();
-    const plans = await runAsPlatform(
-        () => Plan.find({ _id: { $in: ids } }).select("features").lean(),
-        { reason: "maintenance_reminders_plans" }
-    );
-    return new Map(plans.map((plan) => [String(plan._id), plan]));
-}
-
-/** True unless the gym's effective features positively exclude the maintenance module. */
-function tenantHasModule(tenant, plansById) {
-    const plan = tenant.planId ? plansById.get(String(tenant.planId)) : null;
-    if (!plan) return true;
-    return getEffectiveFeatures(tenant, plan).includes(MODULE_FEATURE);
+/** True unless the gym's effective features (gym type, or legacy plan, plus overrides) exclude the module. */
+function tenantHasModule(tenant) {
+    const base = entitlementFromTenant(tenant);
+    if (!base) return true;
+    return getEffectiveFeatures(tenant, base).includes(MODULE_FEATURE);
 }
 /**
  * Run reminders for every live tenant. One tenant failing never blocks the rest.
@@ -217,17 +207,16 @@ function tenantHasModule(tenant, plansById) {
 async function runMaintenanceReminders(now = new Date()) {
     const tenants = await runAsPlatform(
         () => Tenant.find({ status: { $nin: SKIPPED_TENANT_STATUSES } })
-            .select("_id slug roleAccess roleLocationAccess planId featureOverrides billing")
+            .select("_id slug roleAccess roleLocationAccess planId tenantTypeId featureOverrides featureTrials billing")
+            .populate("tenantTypeId planId", "features")
             .lean(),
         { reason: "maintenance_reminders" }
     );
 
-    const plansById = await loadPlansFor(tenants);
-
     const totals = { tenants: 0, created: 0, skipped: 0, failed: 0 };
     for (const tenant of tenants) {
         // The maintenance module can be switched off per plan or per gym.
-        if (!tenantHasModule(tenant, plansById)) continue;
+        if (!tenantHasModule(tenant)) continue;
         try {
             const res = await runWithTenant(
                 { tenantId: String(tenant._id), tenantSlug: tenant.slug },

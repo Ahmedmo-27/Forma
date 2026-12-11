@@ -25,6 +25,7 @@ const { writeAudit } = require("../utils/audit");
 const { buildPackageSnapshot } = require("../utils/packageSnapshot");
 const { resolveNextPackageStart, validateNoOverlappingSubscription } = require("../utils/subscriptionUtils");
 const { nextMemberId, nextSubscriptionId, nextSystemId } = require("../utils/sequence");
+const { resolveSaleLocation } = require("../utils/saleLocation");
 const { userCanAccessLocation } = require("../utils/locationScope");
 const { assertPhoneAvailable } = require("../utils/identityUniqueness");
 const { resolveSalesAssignee } = require("../utils/salesAssignment");
@@ -536,15 +537,12 @@ const createException = async (req, res) => {
             return res.status(idErr.statusCode).json(manualMemberIdErrorPayload(idErr));
         }
 
-        const deskLocationRaw = bodyLocationId || req.locationScope?.locationId || null;
-        if (deskLocationRaw) {
-            if (!userCanAccessLocation(req.user, req.tenant, deskLocationRaw) && req.user.role !== "Owner") {
-                return res.status(403).json({
-                    code: "LOCATION_FORBIDDEN",
-                    message: "You do not have access to this location",
-                });
-            }
+        // Sale branch: explicit, navbar scope, the user's only branch, or pick one now.
+        const saleLoc = await resolveSaleLocation(req, bodyLocationId);
+        if (saleLoc.error) {
+            return res.status(saleLoc.status || 400).json({ code: saleLoc.code, message: saleLoc.error });
         }
+        const deskLocationRaw = saleLoc.locationId;
 
         const basePkg = await Package.findById(basePackageId);
         if (!basePkg || !basePkg.isActive || basePkg.hasException) {
@@ -787,10 +785,13 @@ const createException = async (req, res) => {
 
         const approvers = await User.find({
             role: { $in: ["Accountant", "Owner", "General Manager"] },
-        }).select("_id");
+        }).select("_id role canAccessAllLocations allowedLocationIds");
+        const eligibleApprovers = deskLocationRaw
+            ? approvers.filter((acct) => userCanAccessLocation(acct, req.tenant, deskLocationRaw))
+            : approvers;
         try {
             await Promise.all(
-                approvers.map((acct) =>
+                eligibleApprovers.map((acct) =>
                     notifyPackageExceptionPending({
                         recipientId: acct._id,
                         member,
@@ -941,9 +942,14 @@ const getExceptions = async (req, res) => {
         }
 
         // Scoped by the desk branch the request was raised at (members carry no branch).
+        // Unscoped requests (locationId: null) remain visible when the viewer has branch access.
         const locFilter = req.locationFilter || {};
         if (locFilter.locationId) {
-            filter.locationId = locFilter.locationId;
+            if (req.locationScope?.mode === "none") {
+                filter.locationId = locFilter.locationId;
+            } else {
+                filter.$or = [{ locationId: locFilter.locationId }, { locationId: null }];
+            }
         }
 
         const [total, requests] = await Promise.all([

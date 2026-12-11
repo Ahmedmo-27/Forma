@@ -47,7 +47,7 @@ describe("Retail POS", () => {
         body,
         query: {},
         params: {},
-        user: { _id: id(), role: "Owner", tenantId },
+        user: { id: id(), role: "Owner", tenantId },
         tenant: {},
         locationScope: { mode: "one", locationId: String(locationId) },
         ...extra,
@@ -145,11 +145,12 @@ describe("Retail POS", () => {
 
         it("snapshots price and commission, splits vendor and gym shares, and decrements tracked stock", async () => {
             const res = mockRes();
-            await run(() =>
-                createSale(reqFor(body([{ productId: String(whey._id), qty: 2 }, { productId: String(shake._id), qty: 3 }])), res)
-            );
+            const req = reqFor(body([{ productId: String(whey._id), qty: 2 }, { productId: String(shake._id), qty: 3 }]));
+            await run(() => createSale(req, res));
 
             expect(res.statusCode).toBe(201);
+            // protect() sets req.user.id (never _id): the cashier must be recorded.
+            expect(String(created.cashier)).toBe(String(req.user.id));
             expect(created.receiptNumber).toBe(42);
             expect(created.total).toBe(2180);
             // Gym keeps 100% of the bar item and 20% of the supplement.

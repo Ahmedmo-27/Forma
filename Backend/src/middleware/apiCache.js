@@ -23,7 +23,7 @@ function normalizeQuery(query) {
 }
 
 /**
- * Build tenant/role/user-scoped cache key.
+ * Build cache key: platform-scoped for platform staff, else per tenant + user.
  */
 function locationCacheSegment(req) {
     const fromScope = req.locationScope?.selected;
@@ -47,12 +47,9 @@ function buildCacheKey(req, scope = "auto") {
         return `platform:${loc}:${fullPath}`;
     }
 
-    if (scope === "user" || (scope === "auto" && ["Sales", "Coach"].includes(role))) {
-        return `tenant:${tenantId || "default"}:user:${userId || "anon"}:${role}:${loc}:${fullPath}`;
-    }
-
-    // Role-scoped within tenant:
-    return `tenant:${tenantId || "default"}:role:${role}:${loc}:${fullPath}`;
+    // Always per-user: branch access (allowedLocationIds) and field masking (view_phones)
+    // are set per user, so a role-shared entry would leak one user's view to another.
+    return `tenant:${tenantId || "default"}:user:${userId || "anon"}:${role}:${loc}:${fullPath}`;
 }
 
 /**

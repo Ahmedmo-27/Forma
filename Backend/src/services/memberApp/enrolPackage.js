@@ -14,6 +14,7 @@
 const Member = require("../../models/Member");
 const Package = require("../../models/Package");
 const MemberOrder = require("../../models/MemberOrder");
+const push = require("../push/memberPush");
 const sequence = require("../../utils/sequence");
 const { generateBarcode } = require("../../utils/barcodeHelper");
 const { calcEndDate } = require("../../utils/packageDuration");
@@ -233,6 +234,7 @@ async function activatePaidPackageOrder({ order, actorId, now = new Date() }) {
         },
         { new: true }
     ).exec();
+    if (fulfilled) push.notifyMember(fulfilled.memberId, "package_active", push.orderParams(fulfilled));
     return { activated: true, order: fulfilled || order, member, subscription };
 }
 

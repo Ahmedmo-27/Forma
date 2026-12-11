@@ -46,6 +46,16 @@ const migrationJobSchema = new mongoose.Schema({
     rowIndex: { type: Number, default: 0 },
     heartbeatAt: { type: Date, default: null },
     leaseOwner: { type: String, default: null },
+    finishedAt: { type: Date, default: null },
+    /** 1 = every write is recorded in ImportLedgerEntry, so the job can be undone. */
+    ledgerVersion: { type: Number, default: 0 },
+    undo: {
+        status: { type: String, enum: [null, "running", "done", "failed"], default: null },
+        startedAt: { type: Date, default: null },
+        finishedAt: { type: Date, default: null },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+        error: { type: String, default: null },
+    },
 }, { timestamps: true });
 
 migrationJobSchema.plugin(tenantPlugin);

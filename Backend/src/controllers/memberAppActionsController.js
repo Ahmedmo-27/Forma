@@ -16,6 +16,14 @@ const {
     bookingView,
 } = require("../services/memberApp/booking");
 const {
+    joinWaitlist,
+    leaveWaitlist,
+    claimWaitlistSpot,
+    hasWaitlistHold,
+    listMemberWaitlist,
+    entryView,
+} = require("../services/memberApp/waitlist");
+const {
     OrderError,
     createPackageOrder,
     listMemberOrders,
@@ -38,7 +46,7 @@ const {
     publicApiBase,
     startCheckout,
 } = require("../services/memberApp/onlinePayments");
-const { PaymobError } = require("../services/memberApp/payments/paymob");
+const { PaymentProviderError } = require("../services/memberApp/payments");
 
 const KNOWN_ERRORS = [BookingError, OrderError, RequestError, OnlinePaymentError];
 
@@ -50,7 +58,7 @@ function sendError(res, error, what) {
     if (KNOWN_ERRORS.some((E) => error instanceof E)) {
         return res.status(error.statusCode).json({ code: error.code, message: error.message, ...error.extra });
     }
-    if (error instanceof PaymobError) {
+    if (error instanceof PaymentProviderError) {
         // The gym's provider refused or was unreachable: never show its raw reply to members.
         logger.warn("member_app", `Member app ${what}: provider error`, { code: error.code, detail: error.detail });
         return res.status(502).json({ code: "PAYMENT_PROVIDER_ERROR", message: "The payment page could not open. Try again in a moment." });
@@ -84,14 +92,17 @@ const getMyBookings = async (req, res) => {
 const createBooking = async (req, res) => {
     try {
         const member = await loadMember(req);
-        const { booking, order } = await bookSlot({
+        const args = {
             tenant: req.tenant,
             member,
             viewer: req.memberAuth.viewer,
             config: req.memberAppConfig,
             slotId: req.body?.slotId,
             paymentMode: req.body?.paymentMode || null,
-        });
+        };
+        // A seat held for this member from the waitlist is booked through the hold.
+        const held = await hasWaitlistHold({ slotId: args.slotId, memberId: member._id });
+        const { booking, order } = held ? await claimWaitlistSpot(args) : await bookSlot(args);
         return res.status(201).json({ booking: bookingView(booking, { order, showPrices: showPrices(req) }) });
     } catch (error) {
         return sendError(res, error, "booking");
@@ -109,6 +120,58 @@ const cancelMyBooking = async (req, res) => {
         return res.json({ booking: bookingView(booking) });
     } catch (error) {
         return sendError(res, error, "booking cancel");
+    }
+};
+
+// ── Class waitlist ───────────────────────────────────────────────────────────
+
+const getMyWaitlist = async (req, res) => {
+    try {
+        const entries = await listMemberWaitlist({ memberId: req.memberAuth.memberId });
+        return res.json({ entries });
+    } catch (error) {
+        return sendError(res, error, "waitlist list");
+    }
+};
+
+const joinMyWaitlist = async (req, res) => {
+    try {
+        const member = await loadMember(req);
+        const { entry, position } = await joinWaitlist({
+            tenant: req.tenant,
+            member,
+            slotId: req.params.slotId,
+            config: req.memberAppConfig,
+        });
+        return res.status(201).json({ entry: entryView(entry, { rank: position }) });
+    } catch (error) {
+        return sendError(res, error, "waitlist join");
+    }
+};
+
+const leaveMyWaitlist = async (req, res) => {
+    try {
+        const entry = await leaveWaitlist({ memberId: req.memberAuth.memberId, slotId: req.params.slotId });
+        return res.json({ entry: entryView(entry) });
+    } catch (error) {
+        return sendError(res, error, "waitlist leave");
+    }
+};
+
+const claimMyWaitlistSpot = async (req, res) => {
+    try {
+        const member = await loadMember(req);
+        const { booking, order } = await claimWaitlistSpot({
+            tenant: req.tenant,
+            member,
+            viewer: req.memberAuth.viewer,
+            config: req.memberAppConfig,
+            slotId: req.params.slotId,
+            paymentMode: req.body?.paymentMode || null,
+        });
+        return res.status(201).json({ booking: bookingView(booking, { order, showPrices: showPrices(req) }) });
+    } catch (error) {
+        return sendError(res, error, "waitlist claim");
     }
 };
 
@@ -261,6 +324,10 @@ module.exports = {
     getMyBookings,
     createBooking,
     cancelMyBooking,
+    getMyWaitlist,
+    joinMyWaitlist,
+    leaveMyWaitlist,
+    claimMyWaitlistSpot,
     getMyOrders,
     getMyOrder,
     createOrder,

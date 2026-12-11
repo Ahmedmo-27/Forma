@@ -26,6 +26,7 @@ const { getTenantDropInDefaults, asMoney } = require("../../utils/dropInPricing"
 const { cairoDayBounds } = require("../../utils/revenueUtils");
 const SlotBooking = require("../../models/SlotBooking");
 const { findCoveringSubscription } = require("./booking");
+const { waitlistForSlots, WAITLIST_CUTOFF_MS } = require("./waitlist");
 
 const MAX_SCHEDULE_DAYS = 14;
 const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -298,14 +299,18 @@ async function listCatalogSchedule({ tenant, memberId, showPrices, from, days, d
             .exec();
         for (const row of rows) myBookings.set(String(row.slotId), row);
     }
+    const waitlist = booking?.enabled && slots.length
+        ? await waitlistForSlots({ slotIds: slots.map((s) => s._id), memberId: me })
+        : { counts: new Map(), mine: new Map() };
     const bookingOpenUntil = booking?.enabled
         ? now.getTime() + (Number(booking.windowDays) || 7) * 86400000
         : 0;
 
-    function bookableAs(slot, session, { mine, seatsLeft }) {
-        if (!booking?.enabled || mine || seatsLeft <= 0) return null;
+    function bookableAs(slot, session, { mine, seatsLeft, held = false }) {
+        // A seat held for the viewer from the waitlist is theirs to book even on a full class.
+        if (!booking?.enabled || mine || (seatsLeft <= 0 && !held)) return null;
         const start = new Date(slot.startAt).getTime();
-        if (start <= now.getTime() || start > bookingOpenUntil) return null;
+        if (start <= now.getTime() || (start > bookingOpenUntil && !held)) return null;
         const covered = booking.member && findCoveringSubscription(booking.member, {
             sessionId: slot.sessionId,
             categoryId: session.categoryId,
@@ -334,6 +339,12 @@ async function listCatalogSchedule({ tenant, memberId, showPrices, from, days, d
             const coachesList = (slot.coachIds || []).map((id) => coachNames.get(String(id))).filter(Boolean);
             if (slot.guestCoachName) coachesList.push(slot.guestCoachName);
             const dropIn = dropInPrices.get(String(slot.sessionId));
+            const myWait = waitlist.mine.get(String(slot._id)) || null;
+            const held = myWait?.status === "NOTIFIED"
+                && new Date(myWait.reservationExpiresAt).getTime() > now.getTime();
+            const start = new Date(slot.startAt).getTime();
+            const waitlistJoinable = Boolean(booking?.enabled) && !mine && !myWait && seatsLeft <= 0
+                && start - now.getTime() > WAITLIST_CUTOFF_MS && start <= bookingOpenUntil;
             return {
                 id: String(slot._id),
                 sessionId: String(slot.sessionId),
@@ -350,7 +361,12 @@ async function listCatalogSchedule({ tenant, memberId, showPrices, from, days, d
                 booking: myBooking
                     ? { id: String(myBooking._id), status: myBooking.status, coveredBy: myBooking.coveredBy }
                     : null,
-                bookable: bookableAs(slot, session, { mine, seatsLeft }),
+                bookable: bookableAs(slot, session, { mine, seatsLeft, held }),
+                waitlistCount: waitlist.counts.get(String(slot._id)) || 0,
+                waitlistJoinable,
+                waitlistStatus: myWait?.status || null,
+                waitlistPosition: myWait?.position ?? null,
+                reservationExpiresAt: held ? myWait.reservationExpiresAt : null,
                 dropIn: dropIn === undefined ? null : { price: price(dropIn, showPrices) },
             };
         }),

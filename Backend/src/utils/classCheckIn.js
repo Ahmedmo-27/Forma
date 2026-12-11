@@ -7,6 +7,7 @@
  */
 const { checkInDeniedPayload } = require("./memberRestriction");
 const { isClosedSubscription } = require("./subscriptionUtils");
+const { frozenPackage, extendForFreeze } = require("./memberFreeze");
 const { packageOpensSession, hasSessionCreditQuota, sessionCreditsLeft, sessionCreditLimit, UNLIMITED_SESSION_CREDITS } = require("./sessionPackageUtils");
 const { subscriptionUsableAtLocation } = require("./packageLocationEligibility");
 const { COACH_ROLES } = require("./checkInOptions");
@@ -202,7 +203,9 @@ function eligibilityView(result) {
 
 /**
  * End an active freeze when a frozen member checks in, extending the
- * subscription by the unused freeze days. Mirrors the front-desk rule.
+ * subscription by the days actually frozen (the end date never moved while
+ * frozen; the scheduled unfreeze adds the full freeze the same way).
+ * Used by gym, session and class check-in.
  * Returns { expired: true } when the subscription turns out to be over.
  */
 function endFreezeOnCheckIn(member, currentSub, userId, now = new Date(), label = "session check-in") {
@@ -215,9 +218,7 @@ function endFreezeOnCheckIn(member, currentSub, userId, now = new Date(), label 
         if (activeFreeze) {
             const freezeStart = new Date(activeFreeze.startDate);
             freezeStart.setHours(0, 0, 0, 0);
-            const originalEnd = new Date(activeFreeze.endDate);
-            const actualFrozenDays = Math.ceil((today - freezeStart) / 86400000);
-            const daysSaved = Math.ceil((originalEnd - today) / 86400000);
+            const actualFrozenDays = Math.max(0, Math.ceil((today - freezeStart) / 86400000));
             activeFreeze.endDate = today;
             activeFreeze.endedBy = userId;
             const previousDays = (member.freeze || [])
@@ -226,14 +227,10 @@ function endFreezeOnCheckIn(member, currentSub, userId, now = new Date(), label 
                     (new Date(f.endDate) - new Date(f.startDate)) / 86400000
                 ), 0);
             member.freezeDaysUsed = previousDays + actualFrozenDays;
-            if (currentSub && daysSaved > 0) {
-                const newEnd = new Date(currentSub.endDate);
-                newEnd.setDate(newEnd.getDate() + daysSaved);
-                currentSub.endDate = newEnd;
-            }
+            extendForFreeze(currentSub, actualFrozenDays, now);
             member.userlog.push({
                 type: "other",
-                text: `Freeze ended early on ${label}. Actual freeze: ${actualFrozenDays} day(s). Subscription extended by ${daysSaved} day(s).`,
+                text: `Freeze ended early on ${label}. Actual freeze: ${actualFrozenDays} day(s). Subscription extended by ${actualFrozenDays} day(s).`,
                 createdBy: userId,
             });
         }
@@ -246,6 +243,21 @@ function endFreezeOnCheckIn(member, currentSub, userId, now = new Date(), label 
         member.status = "active";
     }
     return { expired: false };
+}
+
+/**
+ * Call before picking a package. A frozen member's package may have passed its
+ * end date during the freeze; ending the freeze first gives that package its
+ * frozen days back, so the package lookup that follows finds it active.
+ * The package extended is the one that was active when the freeze started.
+ * Returns { expired: true } when it is over even with the frozen days added.
+ */
+function resumeFrozenMember(member, userId, now = new Date(), label = "check-in") {
+    if (member.status !== "frozen") return { expired: false };
+    const today = new Date(now);
+    today.setHours(0, 0, 0, 0);
+    const activeFreeze = (member.freeze || []).slice().reverse().find((f) => new Date(f.endDate) > today);
+    return endFreezeOnCheckIn(member, frozenPackage(member, activeFreeze), userId, now, label);
 }
 
 module.exports = {
@@ -262,5 +274,6 @@ module.exports = {
     evaluateClassEligibility,
     eligibilityView,
     endFreezeOnCheckIn,
+    resumeFrozenMember,
     subscriptionPackageName,
 };

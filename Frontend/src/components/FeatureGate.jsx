@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import Layout from './Layout';
 import { useTenant } from '../context/TenantContext';
@@ -55,27 +55,24 @@ export default function FeatureGate({ feature, fallback, children }) {
 
   // If platform just enabled this module on the gym type, TenantContext may still
   // hold a stale effectiveFeatures list. Refresh once before showing the lock screen.
+  // Once per feature and gym: the refresh replaces `tenant`, which re-runs this effect, so a
+  // cleanup-cancelled flag would restart the refresh forever.
+  const refreshedFor = useRef(null);
+  const refreshKey = `${tenant?.id || ''}:${featureLabel}`;
   useEffect(() => {
-    if (loading || !tenant || featureAllowed(hasFeature, feature) || entitlementRefreshDone) {
-      return undefined;
+    if (loading || !tenant || featureAllowed(hasFeature, feature) || refreshedFor.current === refreshKey) {
+      return;
     }
-    let cancelled = false;
+    refreshedFor.current = refreshKey;
+    setEntitlementRefreshDone(false);
     setRefreshingEntitlements(true);
     Promise.resolve(refreshTenant?.())
       .catch(() => {})
       .finally(() => {
-        if (cancelled) return;
         setEntitlementRefreshDone(true);
         setRefreshingEntitlements(false);
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [loading, tenant, hasFeature, feature, entitlementRefreshDone, refreshTenant]);
-
-  useEffect(() => {
-    setEntitlementRefreshDone(false);
-  }, [primaryKey, tenant?.id]);
+  }, [loading, tenant, hasFeature, feature, refreshKey, refreshTenant]);
 
   useEffect(() => {
     if (!canRequest || featureAllowed(hasFeature, feature) || loading || !tenant || !entitlementRefreshDone) {

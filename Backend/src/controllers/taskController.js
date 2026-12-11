@@ -17,7 +17,7 @@ const getCreatedTasks = async (req, res) => {
         }
         if (req.query.targetRole && req.query.targetRole !== "all") {
             if (req.query.targetRole === "Sales") {
-                filter.targetRole = { $in: ["Sales", "Sales Manager"] };
+                filter.targetRole = { $in: ["Sales", "Sales Manager", "General Manager"] };
             } else if (req.query.targetRole === "Coach") {
                 filter.targetRole = { $in: ["Coach", "Head Coach"] };
             } else {

@@ -9,6 +9,7 @@ import { WalkthroughProvider } from './tutorials/walkthrough-context';
 import WalkthroughOverlay from './components/tutorials/WalkthroughOverlay';
 import HelpScenariosDialog from './components/tutorials/HelpScenariosDialog';
 import FeatureGate from './components/FeatureGate';
+import WorkspaceBoot from './components/WorkspaceBoot';
 import ErrorBoundary from './components/errors/ErrorBoundary';
 import GlobalErrorContainer from './components/errors/GlobalErrorContainer';
 import { isMarketingHost, shouldHardRedirectToApp } from './marketing/host';
@@ -32,79 +33,87 @@ const RedirectToApp = lazy(() => import('./marketing/RedirectToApp'));
 import Login          from './pages/Login';
 import SetupPassword  from './pages/SetupPassword';
 import ForgotPassword from './pages/ForgotPassword';
-import ChangePasswordRequired from './pages/ChangePasswordRequired';
-import MemberLogin    from './pages/memberPortal/MemberLogin';
-import MemberPortal   from './pages/memberPortal/MemberPortal';
-import Members        from './pages/Members';
-import Tasks          from './pages/Tasks';
-import AssigningTasksPage from './pages/tasks/AssigningTasksPage';
-import TaskAssignmentRequestsPage from './pages/tasks/TaskAssignmentRequestsPage';
-import AssignedTasksPage  from './pages/tasks/AssignedTasksPage';
-import TaskFilterPage     from './pages/tasks/TaskFilterPage';
-import TaskFilterResultsPage from './pages/tasks/TaskFilterResultsPage';
-import MemberProfile  from './pages/member/MemberProfile';
-import SalesDashboard     from './pages/sales/SalesDashboard';
-import SalesMembers       from './pages/sales/SalesMembers';
-import SalesRequests      from './pages/sales/SalesRequests';
-import SalesTeam          from './pages/sales/SalesTeam';
-import SalesPersonProfile from './pages/sales/SalesPersonProfile';
-import ReceptionistProfile from './pages/sales/ReceptionistProfile';
-import ManageStaff        from './pages/sales/ManageStaff';
-import ManagePackages     from './pages/sales/ManagePackages';
-import ManageSessions      from './pages/sales/ManageSessions';
-import ManageSessionCategories from './pages/sales/ManageSessionCategories';
-import SessionSchedule      from './pages/sales/SessionSchedule';
-import DropInPricing      from './pages/sales/DropInPricing';
-import DropIns            from './pages/sales/DropIns';
-import AppInbox           from './pages/appInbox/AppInbox';
-import ManageWhatsAppTemplates from './pages/sales/ManageWhatsAppTemplates';
-import ConnectWhatsApp from './pages/account/ConnectWhatsApp';
-import ConnectChannels from './pages/account/ConnectChannels';
-import Inbox from './pages/inbox/Inbox';
-import TargetDashboard    from './pages/sales/TargetDashboard';
-import SalesSubscriptions from './pages/sales/SalesSubscriptions';
-import SalesCallCenter    from './pages/sales/SalesCallCenter';
-import PackageRequests    from './pages/accounting/PackageRequests';
-import ContractHistory    from './pages/accounting/ContractHistory';
-import CoachDashboard     from './pages/coach/CoachDashboard';
-import CoachMembers       from './pages/coach/CoachMembers';
-import CoachCheckin       from './pages/coach/CoachCheckin';
-import CoachClasses       from './pages/coach/CoachClasses';
-import CoachStaff         from './pages/coach/CoachStaff';
-import CoachTransfers     from './pages/coach/CoachTransfers';
-import CoachTargets       from './pages/coach/CoachTargets';
-import CoachProfile       from './pages/coach/CoachProfile';
-import AccountantDashboard from './pages/accounting/AccountantDashboard';
-import OwnerDashboard     from './pages/owner/OwnerDashboard';
-import OwnerTeams         from './pages/owner/OwnerTeams';
-import OwnerUserProfile   from './pages/owner/OwnerUserProfile';
-import TenantSettings     from './pages/owner/TenantSettings';
-import RoleAccess         from './pages/owner/RoleAccess';
-import CheckIn            from './pages/CheckIn';
-import CallCenter         from './pages/sales/CallCenter';
-import ImportMembers      from './pages/sales/ImportMembers';
-import MigrateReview      from './pages/sales/MigrateReview';
-import ReceptionContacts  from './pages/ReceptionContacts';
-import Reports         from './pages/Reports';
-import Management      from './pages/Management';
-import AccessControl   from './pages/management/AccessControl';
-import QuickTransfer  from './pages/management/QuickTransfer';
-import MaintenancePage from './pages/maintenance/MaintenancePage';
-import RetailPosPage from './pages/retail/RetailPosPage';
-import RetailSalesPage from './pages/retail/RetailSalesPage';
-import RetailProductsPage from './pages/retail/RetailProductsPage';
-import RetailVendorsPage from './pages/retail/RetailVendorsPage';
-import RetailReportsPage from './pages/retail/RetailReportsPage';
-import GuestMembers    from './pages/reports/GuestMembers';
-import ExpiredMembers  from './pages/reports/ExpiredMembers';
-import ImportedMembers from './pages/reports/ImportedMembers';
-import ExecutiveSummary from './pages/reports/ExecutiveSummary';
-import AnalyticsHome from './pages/bi/AnalyticsHome';
-import ChurnReport     from './pages/reports/ChurnReport';
-import ForecastReport  from './pages/reports/ForecastReport';
-import CohortReport    from './pages/reports/CohortReport';
-import AttendanceReport from './pages/reports/AttendanceReport';
-import FunnelReport    from './pages/reports/FunnelReport';
+const ChangePasswordRequired = lazy(() => import('./pages/ChangePasswordRequired'));
+const MemberLogin = lazy(() => import('./pages/memberPortal/MemberLogin'));
+const MemberPortal = lazy(() => import('./pages/memberPortal/MemberPortal'));
+const Members = lazy(() => import('./pages/Members'));
+const Tasks = lazy(() => import('./pages/Tasks'));
+const AssigningTasksPage = lazy(() => import('./pages/tasks/AssigningTasksPage'));
+const TaskAssignmentRequestsPage = lazy(() => import('./pages/tasks/TaskAssignmentRequestsPage'));
+const AssignedTasksPage = lazy(() => import('./pages/tasks/AssignedTasksPage'));
+const TaskFilterPage = lazy(() => import('./pages/tasks/TaskFilterPage'));
+const TaskFilterResultsPage = lazy(() => import('./pages/tasks/TaskFilterResultsPage'));
+const MemberProfile = lazy(() => import('./pages/member/MemberProfile'));
+const SalesDashboard = lazy(() => import('./pages/sales/SalesDashboard'));
+const SalesMembers = lazy(() => import('./pages/sales/SalesMembers'));
+const SalesExpiring = lazy(() => import('./pages/sales/SalesExpiring'));
+const SalesRequests = lazy(() => import('./pages/sales/SalesRequests'));
+const SalesTeam = lazy(() => import('./pages/sales/SalesTeam'));
+const SalesPersonProfile = lazy(() => import('./pages/sales/SalesPersonProfile'));
+const ReceptionistProfile = lazy(() => import('./pages/sales/ReceptionistProfile'));
+const ManageStaff = lazy(() => import('./pages/sales/ManageStaff'));
+const ManagePackages = lazy(() => import('./pages/sales/ManagePackages'));
+const ManageSessions = lazy(() => import('./pages/sales/ManageSessions'));
+const ManageSessionCategories = lazy(() => import('./pages/sales/ManageSessionCategories'));
+const SessionSchedule = lazy(() => import('./pages/sales/SessionSchedule'));
+const DropInPricing = lazy(() => import('./pages/sales/DropInPricing'));
+const DropIns = lazy(() => import('./pages/sales/DropIns'));
+const AppInbox = lazy(() => import('./pages/appInbox/AppInbox'));
+const AppNotifications = lazy(() => import('./pages/appNotifications/AppNotifications'));
+const ManageWhatsAppTemplates = lazy(() => import('./pages/sales/ManageWhatsAppTemplates'));
+const ConnectWhatsApp = lazy(() => import('./pages/account/ConnectWhatsApp'));
+const ConnectChannels = lazy(() => import('./pages/account/ConnectChannels'));
+const Inbox = lazy(() => import('./pages/inbox/Inbox'));
+const TargetDashboard = lazy(() => import('./pages/sales/TargetDashboard'));
+const SalesSubscriptions = lazy(() => import('./pages/sales/SalesSubscriptions'));
+const SalesCallCenter = lazy(() => import('./pages/sales/SalesCallCenter'));
+const PackageRequests = lazy(() => import('./pages/accounting/PackageRequests'));
+const ContractHistory = lazy(() => import('./pages/accounting/ContractHistory'));
+const CoachDashboard = lazy(() => import('./pages/coach/CoachDashboard'));
+const CoachMembers = lazy(() => import('./pages/coach/CoachMembers'));
+const CoachCheckin = lazy(() => import('./pages/coach/CoachCheckin'));
+const CoachClasses = lazy(() => import('./pages/coach/CoachClasses'));
+const CoachStaff = lazy(() => import('./pages/coach/CoachStaff'));
+const CoachTransfers = lazy(() => import('./pages/coach/CoachTransfers'));
+const CoachFoods = lazy(() => import('./pages/coach/CoachFoods'));
+const CoachExercises = lazy(() => import('./pages/coach/CoachExercises'));
+const CoachClients = lazy(() => import('./pages/coach/CoachClients'));
+const CoachAdherence = lazy(() => import('./pages/coach/CoachAdherence'));
+const WorkoutPlanBuilder = lazy(() => import('./pages/coach/plans/WorkoutPlanBuilder'));
+const NutritionPlanBuilder = lazy(() => import('./pages/coach/plans/NutritionPlanBuilder'));
+const CoachTargets = lazy(() => import('./pages/coach/CoachTargets'));
+const CoachProfile = lazy(() => import('./pages/coach/CoachProfile'));
+const AccountantDashboard = lazy(() => import('./pages/accounting/AccountantDashboard'));
+const OwnerDashboard = lazy(() => import('./pages/owner/OwnerDashboard'));
+const OwnerTeams = lazy(() => import('./pages/owner/OwnerTeams'));
+const OwnerUserProfile = lazy(() => import('./pages/owner/OwnerUserProfile'));
+const TenantSettings = lazy(() => import('./pages/owner/TenantSettings'));
+const RoleAccess = lazy(() => import('./pages/owner/RoleAccess'));
+const CheckIn = lazy(() => import('./pages/CheckIn'));
+const CallCenter = lazy(() => import('./pages/sales/CallCenter'));
+const ImportMembers = lazy(() => import('./pages/sales/ImportMembers'));
+const MigrateReview = lazy(() => import('./pages/sales/MigrateReview'));
+const ReceptionContacts = lazy(() => import('./pages/ReceptionContacts'));
+const Reports = lazy(() => import('./pages/Reports'));
+const Management = lazy(() => import('./pages/Management'));
+const AccessControl = lazy(() => import('./pages/management/AccessControl'));
+const QuickTransfer = lazy(() => import('./pages/management/QuickTransfer'));
+const MaintenancePage = lazy(() => import('./pages/maintenance/MaintenancePage'));
+const RetailPosPage = lazy(() => import('./pages/retail/RetailPosPage'));
+const RetailSalesPage = lazy(() => import('./pages/retail/RetailSalesPage'));
+const RetailProductsPage = lazy(() => import('./pages/retail/RetailProductsPage'));
+const RetailVendorsPage = lazy(() => import('./pages/retail/RetailVendorsPage'));
+const RetailReportsPage = lazy(() => import('./pages/retail/RetailReportsPage'));
+const GuestMembers = lazy(() => import('./pages/reports/GuestMembers'));
+const ExpiredMembers = lazy(() => import('./pages/reports/ExpiredMembers'));
+const ImportedMembers = lazy(() => import('./pages/reports/ImportedMembers'));
+const ExecutiveSummary = lazy(() => import('./pages/reports/ExecutiveSummary'));
+const AnalyticsHome = lazy(() => import('./pages/bi/AnalyticsHome'));
+const ChurnReport = lazy(() => import('./pages/reports/ChurnReport'));
+const ForecastReport = lazy(() => import('./pages/reports/ForecastReport'));
+const CohortReport = lazy(() => import('./pages/reports/CohortReport'));
+const AttendanceReport = lazy(() => import('./pages/reports/AttendanceReport'));
+const FunnelReport = lazy(() => import('./pages/reports/FunnelReport'));
 import NotFound       from './pages/NotFound';
 
 // ── Platform Console Subsystem (Rebuilt from Scratch, Zero Tenant Context) ────
@@ -125,6 +134,7 @@ const PAGES = {
   CheckIn,
   SalesDashboard,
   SalesMembers,
+  SalesExpiring,
   SalesRequests,
   SalesTeam,
   ReceptionistProfile,
@@ -138,6 +148,7 @@ const PAGES = {
   DropInPricing,
   DropIns,
   AppInbox,
+  AppNotifications,
   ManageWhatsAppTemplates,
   TargetDashboard,
   SalesSubscriptions,
@@ -156,6 +167,12 @@ const PAGES = {
   CoachTargets,
   CoachProfile,
   CoachTransfers,
+  CoachFoods,
+  CoachExercises,
+  CoachClients,
+  CoachAdherence,
+  WorkoutPlanBuilder,
+  NutritionPlanBuilder,
   ReceptionContacts,
   OwnerDashboard,
   OwnerTeams,
@@ -244,7 +261,9 @@ function AuthShell({ children }) {
     <AuthProvider>
       <TenantProvider>
         <LocationProvider>
-          <LanguageProvider>{children}</LanguageProvider>
+          <LanguageProvider>
+            <Suspense fallback={<WorkspaceBoot />}>{children}</Suspense>
+          </LanguageProvider>
         </LocationProvider>
       </TenantProvider>
     </AuthProvider>
@@ -258,7 +277,10 @@ function TenantShell() {
         <LocationProvider>
           <LanguageProvider>
             <WalkthroughProvider>
-              <TenantAppRoutes />
+              {/* Pages load on first visit; this covers the gap while a page's code downloads. */}
+              <Suspense fallback={<WorkspaceBoot />}>
+                <TenantAppRoutes />
+              </Suspense>
               <WalkthroughOverlay />
               <HelpScenariosDialog />
             </WalkthroughProvider>

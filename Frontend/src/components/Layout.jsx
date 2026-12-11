@@ -22,6 +22,7 @@ import { useTenant } from '../context/TenantContext';
 import { useLocationScope, ALL_LOCATIONS } from '../context/LocationContext';
 import GlobalSearch from './GlobalSearch';
 import NotificationBell from './NotificationBell';
+import PushTracker from './PushTracker';
 import WhatsNewButton from './WhatsNewButton';
 import PlanUsageBanner from './PlanUsageBanner';
 import { updateMyProfile } from '../api/endpoints';
@@ -895,6 +896,7 @@ export default function Layout({ children }) {
 
       {/* ── PAGE CONTENT ───────────────────────────────────────── */}
       <main className="app-main-content" key={`loc-${locationVersion}`}>{children}</main>
+      <PushTracker />
 
       {/* ── MOBILE BOTTOM NAVIGATION BAR (1-Thumb Ergonomics) ────── */}
       <nav className="mobile-bottom-nav" data-walkthrough="mobile-nav" aria-label={t('Quick Navigation')} style={{

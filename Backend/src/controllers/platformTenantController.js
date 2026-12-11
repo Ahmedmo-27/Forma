@@ -671,6 +671,15 @@ async function updateTenantLifecycle(req, res) {
                 tenant.status = "active";
                 clearDunning(tenant);
                 afterState.status = "active";
+                // Undo a cancellation fully: a soft-deleted gym is hidden from the tenant
+                // list and analytics, and rename/billing/purpose refuse it.
+                if (tenant.isSoftDeleted) {
+                    tenant.isSoftDeleted = false;
+                    tenant.softDeletedAt = null;
+                    tenant.purgeScheduledAt = null;
+                    afterState.isSoftDeleted = false;
+                    afterState.purgeScheduledAt = null;
+                }
                 break;
 
             case "mark_past_due": {

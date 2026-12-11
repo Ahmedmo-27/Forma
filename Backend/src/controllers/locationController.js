@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
 const Location = require("../models/Location");
+const Tenant = require("../models/Tenant");
+const { CHECK_IN_MODES, normalizeMode, tenantDefaultCheckInMode } = require("../utils/checkInMode");
 const Package = require("../models/Package");
 const TenantUsage = require("../models/TenantUsage");
 const { getEffectiveLimits, getEffectiveFeatures } = require("../models/Tenant");
@@ -11,6 +13,7 @@ const {
     resolveAllowedLocationIds,
     userHasAllLocations,
     serializeLocation,
+    userCanAccessLocation,
 } = require("../utils/locationScope");
 
 function formatCode(seq) {
@@ -45,6 +48,7 @@ const listLocations = async (req, res) => {
             const main = await ensureMainLocation(req.user.tenantId);
             all = [main.toObject ? main.toObject() : main];
         }
+        const defaultCheckInMode = await tenantDefaultCheckInMode(req.user?.tenantId);
         const allowed = resolveAllowedLocationIds(req.user, req.tenant);
         const visible =
             allowed === null
@@ -52,7 +56,8 @@ const listLocations = async (req, res) => {
                 : all.filter((loc) => allowed.includes(String(loc._id)));
 
         res.json({
-            locations: visible.map(serializeLocation),
+            locations: visible.map((loc) => serializeLocation(loc, { defaultCheckInMode })),
+            defaultCheckInMode,
             // null allowed set = unrestricted (incl. empty role defaults)
             canAccessAllLocations: userHasAllLocations(req.user) || allowed === null,
             canManage: req.user.role === "Owner",
@@ -129,7 +134,8 @@ const createLocation = async (req, res) => {
             req,
         });
 
-        res.status(201).json({ message: "Location created", location: serializeLocation(location) });
+        const defaultCheckInMode = await tenantDefaultCheckInMode(req.user.tenantId);
+        res.status(201).json({ message: "Location created", location: serializeLocation(location, { defaultCheckInMode }) });
     } catch (error) {
         if (error?.code === 11000) {
             return res.status(409).json({ message: "A location with this code already exists" });
@@ -181,7 +187,121 @@ const updateLocation = async (req, res) => {
             req,
         });
 
-        res.json({ message: "Location updated", location: serializeLocation(location) });
+        const defaultCheckInMode = await tenantDefaultCheckInMode(req.user.tenantId);
+        res.json({ message: "Location updated", location: serializeLocation(location, { defaultCheckInMode }) });
+    } catch (error) {
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
+const MODE_EDIT_ROLES = ["Owner", "General Manager"];
+const FOLLOW_DEFAULT = "DEFAULT";
+
+/**
+ * PATCH /api/locations/:id/checkin-mode { checkInMode: "QR" | "ACCESS_CARD" | "DEFAULT" }
+ * Owner and General Manager pick how members check in at a branch. "DEFAULT"
+ * (or null) clears the branch's own pick so it follows the gym default. Only
+ * this field changes, so the General Manager needs no gym-settings access for it.
+ */
+const updateCheckInMode = async (req, res) => {
+    try {
+        if (!MODE_EDIT_ROLES.includes(req.user.role)) {
+            return res.status(403).json({ message: "Only the owner or general manager can change the check-in mode" });
+        }
+        const raw = req.body?.checkInMode;
+        const wantsDefault = raw === null || String(raw ?? "").trim().toUpperCase() === FOLLOW_DEFAULT;
+        const mode = wantsDefault ? null : normalizeMode(raw);
+        if (!wantsDefault && !mode) {
+            return res.status(400).json({
+                code: "INVALID_CHECKIN_MODE",
+                message: `checkInMode must be one of: ${[...CHECK_IN_MODES, FOLLOW_DEFAULT].join(", ")}`,
+            });
+        }
+        if (!mongoose.Types.ObjectId.isValid(String(req.params.id || ""))) {
+            return res.status(404).json({ message: "Location not found" });
+        }
+        const location = await Location.findById(req.params.id);
+        if (!location) {
+            return res.status(404).json({ message: "Location not found" });
+        }
+        if (req.user.role !== "Owner" && !userCanAccessLocation(req.user, req.tenant, location._id)) {
+            return res.status(403).json({ code: "LOCATION_FORBIDDEN", message: "You do not have access to this branch" });
+        }
+        const previous = normalizeMode(location.checkInMode);
+        if (previous !== mode) {
+            location.checkInMode = mode;
+            await location.save();
+            await writeAudit({
+                action: "location_checkin_mode_updated",
+                actor: req.user.id,
+                actorRole: req.user.role,
+                targetType: "location",
+                targetId: location._id,
+                meta: {
+                    name: location.name,
+                    locationId: location.locationId,
+                    from: previous || FOLLOW_DEFAULT,
+                    to: mode || FOLLOW_DEFAULT,
+                },
+                req,
+            });
+        }
+        const defaultCheckInMode = await tenantDefaultCheckInMode(req.user.tenantId);
+        res.json({ message: "Check-in mode updated", location: serializeLocation(location, { defaultCheckInMode }) });
+    } catch (error) {
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
+/**
+ * PATCH /api/locations/checkin-mode/default { defaultCheckInMode: "QR" | "ACCESS_CARD" }
+ * The gym-wide mode for every branch that does not pick its own. Owner, and a
+ * General Manager with access to every branch (the default reaches all of them).
+ */
+const updateDefaultCheckInMode = async (req, res) => {
+    try {
+        if (!MODE_EDIT_ROLES.includes(req.user.role)) {
+            return res.status(403).json({ message: "Only the owner or general manager can change the check-in mode" });
+        }
+        if (req.user.role !== "Owner" && resolveAllowedLocationIds(req.user, req.tenant) !== null) {
+            return res.status(403).json({
+                code: "LOCATION_FORBIDDEN",
+                message: "The default check-in mode applies to every branch. Ask the owner to change it.",
+            });
+        }
+        const mode = normalizeMode(req.body?.defaultCheckInMode);
+        if (!mode) {
+            return res.status(400).json({
+                code: "INVALID_CHECKIN_MODE",
+                message: `defaultCheckInMode must be one of: ${CHECK_IN_MODES.join(", ")}`,
+            });
+        }
+        const tenant = await Tenant.findById(req.user.tenantId);
+        if (!tenant) return res.status(404).json({ message: "Tenant not found" });
+        if (!tenant.settings) tenant.settings = {};
+        const previous = normalizeMode(tenant.settings.defaultCheckInMode) || "QR";
+        if (previous !== mode) {
+            tenant.settings.defaultCheckInMode = mode;
+            tenant.markModified("settings.defaultCheckInMode");
+            await tenant.save();
+            await writeAudit({
+                action: "tenant_default_checkin_mode_updated",
+                actor: req.user.id,
+                actorRole: req.user.role,
+                targetType: "tenant",
+                targetId: tenant._id,
+                meta: { from: previous, to: mode },
+                req,
+            });
+        }
+        const all = await Location.find({}).sort({ createdAt: 1 }).lean();
+        const allowed = resolveAllowedLocationIds(req.user, req.tenant);
+        const visible = allowed === null ? all : all.filter((loc) => allowed.includes(String(loc._id)));
+        res.json({
+            message: "Default check-in mode updated",
+            defaultCheckInMode: mode,
+            locations: visible.map((loc) => serializeLocation(loc, { defaultCheckInMode: mode })),
+        });
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
     }
@@ -271,6 +391,8 @@ async function ensureMainLocation(tenantId) {
 }
 
 module.exports = {
+    updateCheckInMode,
+    updateDefaultCheckInMode,
     listLocations,
     createLocation,
     updateLocation,

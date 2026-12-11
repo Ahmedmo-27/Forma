@@ -172,6 +172,53 @@ class StorageService {
         }
     }
 
+    /**
+     * Shared platform files that belong to no gym (the exercise library photos), under "platform/".
+     * `key` is a path such as "exercise-media/exercises/fedb/barbell_squat/0.webp"; callers check its shape.
+     */
+    platformKey(key) {
+        const clean = String(key || "");
+        if (!/^[a-z0-9_\-]+(\/[a-z0-9_\-]+)*\.[a-z0-9]+$/.test(clean) || clean.includes("..")) {
+            throw new Error("StorageService: invalid platform key");
+        }
+        return `platform/${clean}`;
+    }
+
+    async readPlatformObject(key) {
+        const { GetObjectCommand } = loadS3();
+        try {
+            const out = await this.getClient().send(new GetObjectCommand({ Bucket: this.bucketName(), Key: this.platformKey(key) }));
+            return { buffer: Buffer.from(await out.Body.transformToByteArray()), contentType: out.ContentType || null };
+        } catch (err) {
+            const status = err?.$metadata?.httpStatusCode;
+            if (err?.name === "NoSuchKey" || err?.name === "NotFound" || status === 404) return null;
+            throw err;
+        }
+    }
+
+    async platformObjectExists(key) {
+        const { HeadObjectCommand } = loadS3();
+        try {
+            await this.getClient().send(new HeadObjectCommand({ Bucket: this.bucketName(), Key: this.platformKey(key) }));
+            return true;
+        } catch (err) {
+            const status = err?.$metadata?.httpStatusCode;
+            if (err?.name === "NotFound" || err?.name === "NoSuchKey" || status === 404) return false;
+            throw err;
+        }
+    }
+
+    async savePlatformObject(key, buffer, contentType) {
+        const { PutObjectCommand } = loadS3();
+        await this.getClient().send(new PutObjectCommand({
+            Bucket: this.bucketName(),
+            Key: this.platformKey(key),
+            Body: buffer,
+            ContentType: contentType,
+            CacheControl: "public, max-age=31536000, immutable",
+        }));
+    }
+
     async getSignedUrl(tenantId, filename, expiresInSeconds = 3600) {
         const safe = path.basename(filename);
         const publicBase = (process.env.R2_PUBLIC_URL || "").replace(/\/+$/, "");

@@ -27,6 +27,7 @@ const labelStyle = {
 const STAFF_GROUPS = [
   { key: 'Sales Representatives', label: tr('Sales Representatives') },
   { key: 'Sales Managers', label: tr('Sales Managers') },
+  { key: 'General Managers', label: tr('General Managers') },
   { key: 'Coaches', label: tr('Coaches') },
 ];
 
@@ -73,6 +74,7 @@ export default function QuickTransfer() {
   const allStaff = [
     ...salesUsers.filter((u) => u.role === 'Sales').map((u) => ({ ...u, _group: 'Sales Representatives' })),
     ...salesUsers.filter((u) => u.role === 'Sales Manager').map((u) => ({ ...u, _group: 'Sales Managers' })),
+    ...salesUsers.filter((u) => u.role === 'General Manager').map((u) => ({ ...u, _group: 'General Managers' })),
     ...coaches.map((c) => ({ ...c, _group: 'Coaches' })),
   ];
 

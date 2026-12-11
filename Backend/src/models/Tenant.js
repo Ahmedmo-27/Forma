@@ -182,6 +182,7 @@ const memberAppSettingsSchema = new mongoose.Schema(
             booking: { type: Boolean, default: false },
             purchases: { type: Boolean, default: false },
             requests: { type: Boolean, default: false },
+            coaching: { type: Boolean, default: false },
         },
         // Guests (people in the system without a member ID) may sign in with "<slug>.g<systemId>".
         guests: {
@@ -218,17 +219,23 @@ const memberAppSettingsSchema = new mongoose.Schema(
                 // How long a member has to upload the transfer screenshot.
                 proofWithinHours: { type: Number, default: 24, min: 1, max: 168 },
             },
-            // Card payments on the gym's own merchant account (Phase 5: Paymob).
+            // Card payments on the gym's own merchant account (Paymob or Geidea).
             // Secrets are stored encrypted (utils/tenantCrypto) and never sent
             // back to the dashboard.
             online: {
                 enabled: { type: Boolean, default: false },
-                provider: { type: String, enum: ["paymob"], default: "paymob" },
+                provider: { type: String, enum: ["paymob", "geidea"], default: "paymob" },
                 paymob: {
                     secretKey: { type: String, default: "" },
                     publicKey: { type: String, trim: true, maxlength: 200, default: "" },
                     hmacSecret: { type: String, default: "" },
                     integrationIds: { type: [Number], default: [] },
+                },
+                // Geidea Egypt: Basic auth (merchant public key : API password);
+                // the API password also signs sessions and callbacks.
+                geidea: {
+                    publicKey: { type: String, trim: true, maxlength: 200, default: "" },
+                    apiPassword: { type: String, default: "" },
                 },
                 // Last successful "Test connection".
                 verifiedAt: { type: Date, default: null },
@@ -242,6 +249,10 @@ const memberAppSettingsSchema = new mongoose.Schema(
 const tenantSettingsSchema = new mongoose.Schema(
     {
         memberApp: { type: memberAppSettingsSchema, default: () => ({}) },
+        // Coaching plans (docs/COACHING_PLANS_PLAN.md §4). Off: coaches edit plans only during an active PT period.
+        coaching: {
+            allowPlansWithoutActivePt: { type: Boolean, default: false },
+        },
         branding: { type: brandingSchema, default: () => ({}) },
         locale: { type: localeSchema, default: () => ({}) },
         enabledActivities: {
@@ -257,6 +268,8 @@ const tenantSettingsSchema = new mongoose.Schema(
         // Default walk-in prices for gym types with drop-ins (overrides live on Session / Location).
         defaultSessionDropInPrice: { type: Number, default: 0, min: 0 },
         defaultOpenGymDropInPrice: { type: Number, default: 0, min: 0 },
+        // How members check in at branches that do not pick their own mode.
+        defaultCheckInMode: { type: String, enum: ["QR", "ACCESS_CARD"], default: "QR" },
         // Membership terms members sign; frozen onto each ContractSignature.
         contractTerms: { type: String, default: "", maxlength: 20000 },
         notifications: {

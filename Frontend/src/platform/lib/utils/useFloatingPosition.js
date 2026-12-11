@@ -79,6 +79,9 @@ export function computeFloatingCoords({
   };
 }
 
+const sameCoords = (a, b) =>
+  !!a && a.top === b.top && a.left === b.left && a.width === b.width && a.maxHeight === b.maxHeight;
+
 /**
  * Anchor floating UI to a trigger.
  *
@@ -135,7 +138,7 @@ export function useFloatingPosition({
 
   const updatePosition = useCallback(() => {
     const next = measure(floatingRef?.current);
-    if (next) setCoords(next);
+    if (next) setCoords((prev) => (sameCoords(prev, next) ? prev : next));
   }, [floatingRef, measure]);
 
   useLayoutEffect(() => {
@@ -147,23 +150,16 @@ export function useFloatingPosition({
     // If open was toggled without prepareOpen, measure now (still before paint).
     setCoords((prev) => prev || measure(null));
 
-    const raf = window.requestAnimationFrame(() => {
+    // Follow the trigger every frame: it can move without a scroll/resize event
+    // (dialog enter animation, sheet slide-in, content loading above).
+    let raf;
+    const tick = () => {
       updatePosition();
-    });
-
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-    const vv = window.visualViewport;
-    vv?.addEventListener("resize", updatePosition);
-    vv?.addEventListener("scroll", updatePosition);
-
-    return () => {
-      window.cancelAnimationFrame(raf);
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-      vv?.removeEventListener("resize", updatePosition);
-      vv?.removeEventListener("scroll", updatePosition);
+      raf = window.requestAnimationFrame(tick);
     };
+    raf = window.requestAnimationFrame(tick);
+
+    return () => window.cancelAnimationFrame(raf);
   }, [open, measure, updatePosition]);
 
   return { coords, updatePosition, prepareOpen };

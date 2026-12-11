@@ -145,6 +145,8 @@ export const patchMigrationDraft = (draftId, data) => api.patch(`/migration/draf
 export const confirmMigrationDraft = (draftId, data = {}) =>
   api.post(`/migration/drafts/${draftId}/confirm`, data);
 export const getMigrationJob = (jobId) => api.get(`/migration/jobs/${jobId}`, { skipGlobalError: true });
+export const listUndoableImports = () => api.get('/migration/jobs/undoable');
+export const undoImport = (jobId) => api.post(`/migration/jobs/${jobId}/undo`, {}, { skipGlobalError: true });
 export const getMigrationAssignees = () => api.get('/migration/assignees');
 export const getMemberProfile  = (id)       => api.get(`/members/${id}`);
 export const getMemberSessionActivity = (id, params) =>
@@ -223,6 +225,11 @@ export const getMyClasses = (params) => api.get('/schedule/my-classes', { params
 export const getSlotRoster = (id) => api.get(`/schedule/slots/${id}/roster`);
 export const lookupSlotMembers = (id, q) => api.get(`/schedule/slots/${id}/check-in/lookup`, { params: { q } });
 export const checkInToSlot = (id, member) => api.post(`/schedule/slots/${id}/check-in`, { member });
+// Class waitlist (desk): queue of a full class, manual add, hold a spot out of turn, remove.
+export const getSlotWaitlist = (id) => api.get(`/schedule/slots/${id}/waitlist`);
+export const addToSlotWaitlist = (id, memberId) => api.post(`/schedule/slots/${id}/waitlist`, { memberId });
+export const removeFromSlotWaitlist = (id, entryId) => api.delete(`/schedule/slots/${id}/waitlist/${entryId}`);
+export const promoteSlotWaitlistEntry = (id, entryId) => api.post(`/schedule/slots/${id}/waitlist/${entryId}/promote`);
 
 // ── Drop-ins ──────────────────────────────────────────────────────────────────
 export const getDropInPricing = () => api.get('/drop-ins/pricing');
@@ -353,7 +360,7 @@ export const updateRequestStatus = (id, status) =>
 
 // ── Owner ─────────────────────────────────────────────────────────────────────
 export const changeUserRole = (id, new_role) =>
-  api.get(`/users/changerole/${id}/${encodeURIComponent(new_role)}`);
+  api.patch(`/users/changerole/${id}/${encodeURIComponent(new_role)}`);
 export const getAllUsers = () => api.get('/users/receptionists');
 export const refundMember = (id, refund_amount, reason) =>
   api.post(`/members/${id}/refund`, { memberID: id, refund_amount, reason });
@@ -386,6 +393,12 @@ export const getAppBookings = (params) => api.get('/app-inbox/bookings', { param
 export const cancelAppBooking = (id) => api.post(`/app-inbox/bookings/${id}/cancel`);
 export const getAppRequests = (params) => api.get('/app-inbox/requests', { params });
 export const reviewAppRequest = (id, data) => api.post(`/app-inbox/requests/${id}/review`, data);
+// App notifications: staff-written push notifications to member app phones
+export const getAppNotificationOverview = () => api.get('/app-notifications/overview');
+export const getAppNotifications = (params) => api.get('/app-notifications', { params });
+// Answers at once with the send in "sending"; poll getAppNotification for the numbers.
+export const sendAppNotification = (data) => api.post('/app-notifications', data);
+export const getAppNotification = (id) => api.get(`/app-notifications/${id}`, { skipGlobalError: true });
 export const updateMemberAppSettings = (data) => api.patch('/tenant/me/member-app', data);
 export const testMemberAppOnline = () => api.post('/tenant/me/member-app/online/test');
 export const getTenantOnboarding = () => api.get('/tenant/onboarding');
@@ -403,6 +416,30 @@ export const listLocations = () => api.get('/locations', { skipGlobalError: true
 export const createLocation = (data) => api.post('/locations', data);
 export const updateLocation = (id, data) => api.patch(`/locations/${id}`, data);
 export const deleteLocation = (id) => api.delete(`/locations/${id}`);
+// Check-in mode per branch: 'QR' or 'ACCESS_CARD' (Owner / General Manager).
+/** checkInMode: 'QR' | 'ACCESS_CARD', or 'DEFAULT' to follow the gym default. */
+export const updateLocationCheckInMode = (id, checkInMode) =>
+  api.patch(`/locations/${id}/checkin-mode`, { checkInMode });
+export const updateDefaultCheckInMode = (defaultCheckInMode) =>
+  api.patch('/locations/checkin-mode/default', { defaultCheckInMode });
+// Live headcount per branch + busy number / peak hours (patch: Owner / General Manager).
+export const getLocationOccupancy = ({ fresh = false } = {}) =>
+  api.get('/locations/occupancy', { params: fresh ? { fresh: 1 } : {}, skipGlobalError: true });
+export const updateLocationOccupancy = (id, occupancy) => api.patch(`/locations/${id}/occupancy`, occupancy);
+
+// ── Physical access cards ─────────────────────────────────────────────────────
+export const listAccessCards = (memberId) => api.get(`/members/${memberId}/access-cards`);
+export const issueAccessCard = (memberId, data = {}) => api.post(`/members/${memberId}/access-cards`, data);
+export const revokeAccessCard = (memberId, cardId, reason = '') =>
+  api.post(`/members/${memberId}/access-cards/${cardId}/revoke`, { reason });
+// A reader tap at a branch in ACCESS_CARD mode. 201 recorded, 202 waiting for a choice, 422 failed.
+export const cardCheckIn = (code, locationId) =>
+  api.post('/members/card-checkin', { code, locationId }, { skipGlobalError: true });
+export const listCardEntries = (locationId, params = {}) =>
+  api.get('/members/card-checkin/entries', { params: { locationId, ...params }, skipGlobalError: true });
+export const resolveCardEntry = (entryId, key) =>
+  api.post(`/members/card-checkin/${entryId}/resolve`, { key }, { skipGlobalError: true });
+export const cancelCardEntry = (entryId) => api.post(`/members/card-checkin/${entryId}/cancel`);
 
 // ── Facility maintenance ──────────────────────────────────────────────────────
 export const getMaintenanceBoard = (params = {}) => api.get('/maintenance/board', { params });
@@ -467,3 +504,37 @@ export const getRetailPayouts = (params = {}) => api.get('/retail/payouts', { pa
 export const createRetailPayout = (data) => api.post('/retail/payouts', data);
 export const settleRetailPayout = (id) => api.post(`/retail/payouts/${id}/settle`);
 export const deleteRetailPayout = (id) => api.delete(`/retail/payouts/${id}`);
+
+// ── Food database (coaching nutrition plans) ─────────────────────────────────
+// The Food Database page shows its own errors (including the 409 "already exists" prompt), so these skip the
+// global error modal.
+const FOOD_REQ = { skipGlobalError: true };
+export const searchFoods = (params, config = {}) => api.get('/foods/search', { params, ...FOOD_REQ, ...config });
+export const getFood = (kind, id) => api.get(`/foods/${kind}/${id}`, FOOD_REQ);
+export const getCustomFoods = (params) => api.get('/foods/custom', { params, ...FOOD_REQ });
+export const createCustomFood = (data, { force = false } = {}) =>
+  api.post('/foods/custom', data, { params: force ? { force: 'true' } : undefined, ...FOOD_REQ });
+export const updateCustomFood = (id, data) => api.patch(`/foods/custom/${id}`, data, FOOD_REQ);
+export const archiveCustomFood = (id) => api.delete(`/foods/custom/${id}`, FOOD_REQ);
+
+// ── Exercise library (coaching workout plans) ───────────────────────────────
+const EXERCISE_REQ = { skipGlobalError: true };
+export const searchExercises = (params, config = {}) => api.get('/exercises/search', { params, ...EXERCISE_REQ, ...config });
+export const getExercise = (kind, id) => api.get(`/exercises/${kind}/${id}`, EXERCISE_REQ);
+export const getCustomExercises = (params) => api.get('/exercises/custom', { params, ...EXERCISE_REQ });
+export const getExerciseDevices = () => api.get('/exercises/devices', EXERCISE_REQ);
+export const createCustomExercise = (data, { force = false } = {}) =>
+  api.post('/exercises/custom', data, { params: force ? { force: 'true' } : undefined, ...EXERCISE_REQ });
+export const updateCustomExercise = (id, data) => api.patch(`/exercises/custom/${id}`, data, EXERCISE_REQ);
+export const archiveCustomExercise = (id) => api.delete(`/exercises/custom/${id}`, EXERCISE_REQ);
+export const setExerciseDevices = (kind, id, equipmentIds) => api.put(`/exercises/${kind}/${id}/devices`, { equipmentIds }, EXERCISE_REQ);
+export const getExerciseEquipment = () => api.get('/exercises/equipment', EXERCISE_REQ);
+export const uploadExerciseImage = (id, file, position = 'demo') => {
+  const body = new FormData();
+  body.append('image', file);
+  body.append('position', position);
+  return api.post(`/exercises/custom/${id}/images`, body, { ...EXERCISE_REQ, headers: { 'Content-Type': 'multipart/form-data' } });
+};
+export const deleteExerciseImage = (id, file) => api.delete(`/exercises/custom/${id}/images/${encodeURIComponent(file)}`, EXERCISE_REQ);
+/** One of the gym's own exercise pictures, as a blob (it needs the signed-in session). `path` is the API path. */
+export const fetchExerciseImageBlob = (path) => api.get(path.replace(/^\/api(?=\/)/, ''), { ...EXERCISE_REQ, responseType: 'blob' });

@@ -61,7 +61,7 @@ function serializeSale(sale) {
 function audit(req, action, saleId, meta) {
     return writeAudit({
         action,
-        actor: req.user._id,
+        actor: req.user.id,
         actorRole: req.user.role,
         targetType: "sale",
         targetId: saleId,
@@ -165,7 +165,7 @@ const createSale = async (req, res) => {
             memberId: member ? member._id : null,
             memberName: member?.name || "",
             note: note || "",
-            cashier: req.user._id,
+            cashier: req.user.id,
         }).catch(async (error) => {
             await releaseReserved(reserved);
             error.__released = true;
@@ -186,7 +186,7 @@ const createSale = async (req, res) => {
                     balanceAfter: balanceById.get(String(r.productId)) ?? null,
                     reason: `Receipt #${receiptNumber}`,
                     saleId: sale._id,
-                    createdBy: req.user._id,
+                    createdBy: req.user.id,
                 }))
             ).catch(() => {});
         }
@@ -322,7 +322,7 @@ const refundSale = async (req, res) => {
                 $push: {
                     refunds: {
                         at: new Date(),
-                        by: req.user._id,
+                        by: req.user.id,
                         reason,
                         amount: roundMoney(amount),
                         gymShare: roundMoney(gym),
@@ -354,7 +354,7 @@ const refundSale = async (req, res) => {
                     balanceAfter: balanceById.get(String(r.productId)) ?? null,
                     reason: `Refund of receipt #${sale.receiptNumber}`,
                     saleId: sale._id,
-                    createdBy: req.user._id,
+                    createdBy: req.user.id,
                 }))
             ).catch(() => {});
         }

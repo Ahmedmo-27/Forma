@@ -16,7 +16,8 @@ import ScrollStrip from '../../../components/ScrollStrip';
 import { PAYMENT_METHODS, paymentMethodLabel } from '../../../lib/paymentMethods';
 import { parseManualId } from '../../../lib/manualId';
 import { useTenant } from '../../../context/TenantContext';
-import { useLocationScope, ALL_LOCATIONS } from '../../../context/LocationContext';
+import { useSaleBranch } from '../../../hooks/useSaleBranch';
+import { SaleBranchSelect } from '../../../components/SaleBranchSelect';
 import { useTourReveal, useWalkthrough } from '../../../tutorials/walkthrough-context';
 import useLocationEffect from '../../../hooks/useLocationEffect';
 import { ArrowLeftRight, Ban, Banknote, Calendar, CircleOff, CornerDownLeft, FileSignature, Pencil } from 'lucide-react';
@@ -2058,11 +2059,13 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
   const tenantCtx = useTenant() || {};
   const { currency = 'EGP', hasFeature } = tenantCtx;
   const canSharePackages = Boolean(hasFeature?.('shared_packages'));
-  const { selectedLocationId } = useLocationScope();
-  const deskLocationId =
-    selectedLocationId && selectedLocationId !== ALL_LOCATIONS
-      ? String(selectedLocationId)
-      : undefined;
+  // Sale branch: the navbar branch, the user's only branch, or picked in the form.
+  const saleBranch = useSaleBranch();
+  const deskLocationId = saleBranch.locationId;
+  const [saleBranchError, setSaleBranchError] = useState('');
+  useEffect(() => {
+    if (saleBranch.chosen) setSaleBranchError('');
+  }, [saleBranch.chosen]);
   const [packages, setPackages] = useState([]);
   const [loading, setLoading] = useState(false);
   const [makeException, setMakeException] = useState(false);
@@ -2321,6 +2324,11 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
     }
     const manualMemberId = readManualMemberId();
     if (!manualMemberId.ok) return;
+    if (saleBranch.missing) {
+      setSaleBranchError(t('Select the branch this sale is for.'));
+      toast.error(t('Select the branch this sale is for.'));
+      return;
+    }
 
     setLoading(true);
     try {
@@ -2434,6 +2442,11 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
     }
     const manualMemberId = readManualMemberId();
     if (!manualMemberId.ok) return;
+    if (saleBranch.missing) {
+      setSaleBranchError(t('Select the branch this sale is for.'));
+      toast.error(t('Select the branch this sale is for.'));
+      return;
+    }
 
     setLoading(true);
     try {
@@ -2592,6 +2605,11 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
                 fieldStyle={{ maxWidth: 280 }}
               />
             )}
+            <SaleBranchSelect
+              branch={saleBranch}
+              error={saleBranchError}
+              fieldStyle={{ maxWidth: 280 }}
+            />
             <PackagePromotionsEditor
               value={form.promotions || []}
               onChange={(promotions) => setForm((f) => ({ ...f, promotions }))}
@@ -2719,6 +2737,11 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
               fieldStyle={{ maxWidth: 280 }}
             />
           )}
+          <SaleBranchSelect
+            branch={saleBranch}
+            error={saleBranchError}
+            fieldStyle={{ maxWidth: 280 }}
+          />
           <PackagePromotionsEditor
             value={form.promotions || []}
             onChange={(promotions) => setForm((f) => ({ ...f, promotions }))}

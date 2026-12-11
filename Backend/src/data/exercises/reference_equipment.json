@@ -1,0 +1,1529 @@
+[
+ {
+  "slug": "no_equipment",
+  "name": {
+   "en": "Bodyweight (no equipment)",
+   "ar": "بدون أدوات"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "وزن الجسم"
+   ]
+  },
+  "kind": "bodyweight",
+  "equipmentType": "bodyweight",
+  "image": {
+   "key": "exercises/fedb/pushups/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "dumbbells",
+  "name": {
+   "en": "Dumbbells",
+   "ar": "دمبلز"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "دمبل"
+   ]
+  },
+  "kind": "free_weight",
+  "equipmentType": "dumbbell",
+  "image": {
+   "key": "exercises/fedb/dumbbell_bicep_curl/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "barbell",
+  "name": {
+   "en": "Olympic Barbell",
+   "ar": "بار أولمبي"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "بار"
+   ]
+  },
+  "kind": "free_weight",
+  "equipmentType": "barbell",
+  "image": {
+   "key": "exercises/fedb/barbell_deadlift/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "ez_bar",
+  "name": {
+   "en": "EZ Curl Bar",
+   "ar": "بار معرج"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "زجزاج",
+    "إي زد بار"
+   ]
+  },
+  "kind": "free_weight",
+  "equipmentType": "ez_bar",
+  "image": {
+   "key": "exercises/fedb/ez_bar_curl/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "trap_bar",
+  "name": {
+   "en": "Trap / Hex Bar",
+   "ar": "بار سداسي"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "هيكس بار"
+   ]
+  },
+  "kind": "free_weight",
+  "equipmentType": "trap_bar",
+  "image": {
+   "key": "exercises/fedb/trap_bar_deadlift/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "kettlebells",
+  "name": {
+   "en": "Kettlebells",
+   "ar": "كيتل بل"
+  },
+  "aliases": {
+   "en": [],
+   "ar": []
+  },
+  "kind": "free_weight",
+  "equipmentType": "kettlebell",
+  "image": {
+   "key": "exercises/fedb/one_arm_kettlebell_swings/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "weight_plates",
+  "name": {
+   "en": "Weight Plates",
+   "ar": "طارات"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "طارة"
+   ]
+  },
+  "kind": "free_weight",
+  "equipmentType": "plate",
+  "image": {
+   "key": "exercises/fedb/front_plate_raise/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "landmine",
+  "name": {
+   "en": "Landmine",
+   "ar": "لاندماين"
+  },
+  "aliases": {
+   "en": [],
+   "ar": []
+  },
+  "kind": "free_weight",
+  "equipmentType": "barbell",
+  "image": {
+   "key": "exercises/fedb/landmine_180s/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "flat_bench",
+  "name": {
+   "en": "Flat Bench",
+   "ar": "بنش مستوي"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "بنش"
+   ]
+  },
+  "kind": "bench_rack",
+  "equipmentType": "other",
+  "image": {
+   "key": "exercises/fedb/dumbbell_bench_press/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "adjustable_bench",
+  "name": {
+   "en": "Adjustable Incline Bench",
+   "ar": "بنش متحرك"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "بنش مائل",
+    "انكلاين بنش"
+   ]
+  },
+  "kind": "bench_rack",
+  "equipmentType": "other",
+  "image": {
+   "key": "exercises/fedb/incline_dumbbell_press/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "decline_bench",
+  "name": {
+   "en": "Decline / Ab Bench",
+   "ar": "بنش بطن مائل"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "بنش ديكلاين"
+   ]
+  },
+  "kind": "bench_rack",
+  "equipmentType": "other",
+  "image": {
+   "key": "exercises/fedb/decline_crunch/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "preacher_bench",
+  "name": {
+   "en": "Preacher Curl Bench",
+   "ar": "كرسي لاري"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "كرسي الواعظ"
+   ]
+  },
+  "kind": "bench_rack",
+  "equipmentType": "other",
+  "image": {
+   "key": "exercises/fedb/preacher_curl/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "hyperextension_bench",
+  "name": {
+   "en": "Hyperextension Bench",
+   "ar": "جهاز الظهر السفلي"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "هايبر"
+   ]
+  },
+  "kind": "bench_rack",
+  "equipmentType": "other",
+  "image": {
+   "key": "exercises/fedb/hyperextensions_back_extensions/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "squat_rack",
+  "name": {
+   "en": "Squat / Power Rack",
+   "ar": "رك السكوات"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "باور راك",
+    "رك"
+   ]
+  },
+  "kind": "bench_rack",
+  "equipmentType": "barbell",
+  "image": {
+   "key": "exercises/fedb/barbell_squat/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "bench_press_station",
+  "name": {
+   "en": "Bench Press Station",
+   "ar": "جهاز البنش برس"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "بنش برس"
+   ]
+  },
+  "kind": "bench_rack",
+  "equipmentType": "barbell",
+  "image": {
+   "key": "exercises/fedb/barbell_bench_press_medium_grip/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "smith_machine",
+  "name": {
+   "en": "Smith Machine",
+   "ar": "السميث"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "جهاز سميث"
+   ]
+  },
+  "kind": "machine",
+  "equipmentType": "smith",
+  "image": {
+   "key": "exercises/fedb/smith_machine_squat/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "pull_up_bar",
+  "name": {
+   "en": "Pull-Up Bar",
+   "ar": "بار العقلة"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "عقلة"
+   ]
+  },
+  "kind": "bodyweight",
+  "equipmentType": "bodyweight",
+  "image": {
+   "key": "exercises/fedb/pullups/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "dip_station",
+  "name": {
+   "en": "Dip / Parallel Bars",
+   "ar": "المتوازي"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "متوازي"
+   ]
+  },
+  "kind": "bodyweight",
+  "equipmentType": "bodyweight",
+  "image": {
+   "key": "exercises/fedb/dips_triceps_version/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "captains_chair",
+  "name": {
+   "en": "Captain's Chair (Knee Raise Station)",
+   "ar": "كرسي البطن"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "كابتن تشير"
+   ]
+  },
+  "kind": "bodyweight",
+  "equipmentType": "bodyweight",
+  "image": {
+   "key": "exercises/fedb/knee_hip_raise_on_parallel_bars/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "cable_crossover",
+  "name": {
+   "en": "Cable Crossover Station",
+   "ar": "جهاز الكروس أوفر"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "كروس",
+    "كابلات"
+   ]
+  },
+  "kind": "cable",
+  "equipmentType": "cable",
+  "image": {
+   "key": "exercises/fedb/cable_crossover/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "functional_trainer",
+  "name": {
+   "en": "Single Cable Station",
+   "ar": "كابل فردي"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "كابل"
+   ]
+  },
+  "kind": "cable",
+  "equipmentType": "cable",
+  "image": {
+   "key": "exercises/fedb/triceps_pushdown/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "lat_pulldown_machine",
+  "name": {
+   "en": "Lat Pulldown Machine",
+   "ar": "جهاز السحب العالي"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "لات بول داون"
+   ]
+  },
+  "kind": "cable",
+  "equipmentType": "cable",
+  "image": {
+   "key": "exercises/fedb/wide_grip_lat_pulldown/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "seated_row_machine",
+  "name": {
+   "en": "Seated Cable Row",
+   "ar": "جهاز السحب الأرضي"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "سيتد رو"
+   ]
+  },
+  "kind": "cable",
+  "equipmentType": "cable",
+  "image": {
+   "key": "exercises/fedb/seated_cable_rows/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "chest_press_machine",
+  "name": {
+   "en": "Chest Press Machine",
+   "ar": "جهاز ضغط الصدر"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "تشست برس"
+   ]
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/leverage_chest_press/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "incline_chest_press_machine",
+  "name": {
+   "en": "Incline Chest Press Machine",
+   "ar": "جهاز الصدر العالي"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "انكلاين جهاز"
+   ]
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/leverage_incline_chest_press/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "pec_deck_machine",
+  "name": {
+   "en": "Pec Deck / Rear Delt Machine",
+   "ar": "جهاز البيك دك"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "بتر فلاي",
+    "جهاز التفتيح"
+   ]
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/butterfly/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "shoulder_press_machine",
+  "name": {
+   "en": "Shoulder Press Machine",
+   "ar": "جهاز ضغط الكتف"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "جهاز كتف"
+   ]
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/machine_shoulder_military_press/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "lateral_raise_machine",
+  "name": {
+   "en": "Lateral Raise Machine",
+   "ar": "جهاز الجانبي"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "جهاز رفرفة جانبي"
+   ]
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": null,
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "row_machine",
+  "name": {
+   "en": "Chest-Supported Row Machine",
+   "ar": "جهاز التجديف بسند"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "جهاز رو"
+   ]
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/leverage_iso_row/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "high_row_machine",
+  "name": {
+   "en": "High Row Machine",
+   "ar": "جهاز الهاي رو"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "هاي رو"
+   ]
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/leverage_high_row/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "t_bar_row",
+  "name": {
+   "en": "T-Bar Row",
+   "ar": "تي بار"
+  },
+  "aliases": {
+   "en": [],
+   "ar": []
+  },
+  "kind": "machine",
+  "equipmentType": "barbell",
+  "image": {
+   "key": "exercises/fedb/t_bar_row_with_handle/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "assisted_pull_up_machine",
+  "name": {
+   "en": "Assisted Pull-Up / Dip Machine",
+   "ar": "جهاز العقلة المساعدة"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "جهاز ديبس"
+   ]
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/dip_machine/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "biceps_curl_machine",
+  "name": {
+   "en": "Biceps Curl Machine",
+   "ar": "جهاز البايسبس"
+  },
+  "aliases": {
+   "en": [],
+   "ar": []
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/machine_bicep_curl/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "preacher_curl_machine",
+  "name": {
+   "en": "Preacher Curl Machine",
+   "ar": "جهاز اللاري"
+  },
+  "aliases": {
+   "en": [],
+   "ar": []
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/machine_preacher_curls/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "triceps_extension_machine",
+  "name": {
+   "en": "Triceps Extension Machine",
+   "ar": "جهاز الترايسبس"
+  },
+  "aliases": {
+   "en": [],
+   "ar": []
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/machine_triceps_extension/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "ab_crunch_machine",
+  "name": {
+   "en": "Ab Crunch Machine",
+   "ar": "جهاز البطن"
+  },
+  "aliases": {
+   "en": [],
+   "ar": []
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/ab_crunch_machine/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "leg_press_machine",
+  "name": {
+   "en": "45° Leg Press",
+   "ar": "جهاز الليج برس"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "مكبس"
+   ]
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/leg_press/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "hack_squat_machine",
+  "name": {
+   "en": "Hack Squat Machine",
+   "ar": "جهاز الهاك"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "هاك سكوات"
+   ]
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/hack_squat/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "pendulum_squat_machine",
+  "name": {
+   "en": "Pendulum Squat Machine",
+   "ar": "جهاز البندولم"
+  },
+  "aliases": {
+   "en": [],
+   "ar": []
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": null,
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "leg_extension_machine",
+  "name": {
+   "en": "Leg Extension Machine",
+   "ar": "جهاز الرفرفة الأمامي"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "جهاز أمامي"
+   ]
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/leg_extensions/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "lying_leg_curl_machine",
+  "name": {
+   "en": "Lying Leg Curl Machine",
+   "ar": "جهاز الخلفي نايم"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "جهاز خلفي"
+   ]
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/lying_leg_curls/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "seated_leg_curl_machine",
+  "name": {
+   "en": "Seated Leg Curl Machine",
+   "ar": "جهاز الخلفي جالس"
+  },
+  "aliases": {
+   "en": [],
+   "ar": []
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/seated_leg_curl/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "standing_calf_machine",
+  "name": {
+   "en": "Standing Calf Raise Machine",
+   "ar": "جهاز السمانة واقف"
+  },
+  "aliases": {
+   "en": [],
+   "ar": []
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/standing_calf_raises/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "seated_calf_machine",
+  "name": {
+   "en": "Seated Calf Raise Machine",
+   "ar": "جهاز السمانة جالس"
+  },
+  "aliases": {
+   "en": [],
+   "ar": []
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/seated_calf_raise/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "hip_adductor_machine",
+  "name": {
+   "en": "Hip Adductor Machine",
+   "ar": "جهاز الضم"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "جهاز ضم"
+   ]
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/thigh_adductor/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "hip_abductor_machine",
+  "name": {
+   "en": "Hip Abductor Machine",
+   "ar": "جهاز الفتح"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "جهاز فتح"
+   ]
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": {
+   "key": "exercises/fedb/thigh_abductor/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "glute_machine",
+  "name": {
+   "en": "Hip Thrust / Glute Machine",
+   "ar": "جهاز الأرداف"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "جهاز هيب ثرست"
+   ]
+  },
+  "kind": "machine",
+  "equipmentType": "machine",
+  "image": null,
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "treadmill",
+  "name": {
+   "en": "Treadmill",
+   "ar": "المشاية"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "تريدميل"
+   ]
+  },
+  "kind": "cardio",
+  "equipmentType": "cardio_machine",
+  "image": {
+   "key": "exercises/fedb/walking_treadmill/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "stationary_bike",
+  "name": {
+   "en": "Upright Bike",
+   "ar": "العجلة الثابتة"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "بسكلتة"
+   ]
+  },
+  "kind": "cardio",
+  "equipmentType": "cardio_machine",
+  "image": {
+   "key": "exercises/fedb/bicycling_stationary/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "recumbent_bike",
+  "name": {
+   "en": "Recumbent Bike",
+   "ar": "العجلة بظهر"
+  },
+  "aliases": {
+   "en": [],
+   "ar": []
+  },
+  "kind": "cardio",
+  "equipmentType": "cardio_machine",
+  "image": {
+   "key": "exercises/fedb/recumbent_bike/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "spin_bike",
+  "name": {
+   "en": "Spin Bike",
+   "ar": "عجلة السبينج"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "سبين"
+   ]
+  },
+  "kind": "cardio",
+  "equipmentType": "cardio_machine",
+  "image": null,
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "air_bike",
+  "name": {
+   "en": "Air / Fan Bike",
+   "ar": "العجلة الهوائية"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "إير بايك"
+   ]
+  },
+  "kind": "cardio",
+  "equipmentType": "cardio_machine",
+  "image": null,
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "elliptical",
+  "name": {
+   "en": "Elliptical",
+   "ar": "الأوبتكال"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "إليبتكال"
+   ]
+  },
+  "kind": "cardio",
+  "equipmentType": "cardio_machine",
+  "image": {
+   "key": "exercises/fedb/elliptical_trainer/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "rowing_machine",
+  "name": {
+   "en": "Rowing Machine",
+   "ar": "جهاز التجديف"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "روينج"
+   ]
+  },
+  "kind": "cardio",
+  "equipmentType": "cardio_machine",
+  "image": {
+   "key": "exercises/fedb/rowing_stationary/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "stair_climber",
+  "name": {
+   "en": "Stair Climber / Step Mill",
+   "ar": "جهاز السلم"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "ستير ماستر"
+   ]
+  },
+  "kind": "cardio",
+  "equipmentType": "cardio_machine",
+  "image": {
+   "key": "exercises/fedb/stairmaster/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "resistance_bands",
+  "name": {
+   "en": "Resistance Bands",
+   "ar": "أستك مقاومة"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "باند"
+   ]
+  },
+  "kind": "accessory",
+  "equipmentType": "band",
+  "image": {
+   "key": "exercises/fedb/band_pull_apart/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "trx",
+  "name": {
+   "en": "TRX / Suspension Trainer",
+   "ar": "TRX"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "تي آر إكس"
+   ]
+  },
+  "kind": "accessory",
+  "equipmentType": "trx",
+  "image": {
+   "key": "exercises/fedb/suspended_row/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "battle_ropes",
+  "name": {
+   "en": "Battle Ropes",
+   "ar": "حبال المعركة"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "باتل روب"
+   ]
+  },
+  "kind": "accessory",
+  "equipmentType": "other",
+  "image": {
+   "key": "exercises/fedb/battling_ropes/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "sled",
+  "name": {
+   "en": "Sled / Prowler",
+   "ar": "الزلاجة"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "سليد"
+   ]
+  },
+  "kind": "accessory",
+  "equipmentType": "other",
+  "image": {
+   "key": "exercises/fedb/sled_push/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "plyo_box",
+  "name": {
+   "en": "Plyo Box",
+   "ar": "صندوق القفز"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "بوكس"
+   ]
+  },
+  "kind": "accessory",
+  "equipmentType": "other",
+  "image": {
+   "key": "exercises/fedb/front_box_jump/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "ab_wheel",
+  "name": {
+   "en": "Ab Wheel",
+   "ar": "عجلة البطن"
+  },
+  "aliases": {
+   "en": [],
+   "ar": []
+  },
+  "kind": "accessory",
+  "equipmentType": "other",
+  "image": {
+   "key": "exercises/fedb/ab_roller/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "foam_roller",
+  "name": {
+   "en": "Foam Roller",
+   "ar": "فوم رولر"
+  },
+  "aliases": {
+   "en": [],
+   "ar": []
+  },
+  "kind": "accessory",
+  "equipmentType": "other",
+  "image": {
+   "key": "exercises/fedb/quadriceps_smr/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "exercise_ball",
+  "name": {
+   "en": "Exercise (Swiss) Ball",
+   "ar": "الكرة السويسري"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "جيم بول"
+   ]
+  },
+  "kind": "accessory",
+  "equipmentType": "other",
+  "image": {
+   "key": "exercises/fedb/exercise_ball_crunch/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "medicine_ball",
+  "name": {
+   "en": "Medicine Ball",
+   "ar": "الكرة الطبية"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "ميديسن بول"
+   ]
+  },
+  "kind": "accessory",
+  "equipmentType": "medicine_ball",
+  "image": {
+   "key": "exercises/fedb/one_arm_medicine_ball_slam/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ },
+ {
+  "slug": "jump_rope",
+  "name": {
+   "en": "Jump Rope",
+   "ar": "حبل النط"
+  },
+  "aliases": {
+   "en": [],
+   "ar": [
+    "حبل"
+   ]
+  },
+  "kind": "accessory",
+  "equipmentType": "other",
+  "image": {
+   "key": "exercises/fedb/rope_jumping/0.webp"
+  },
+  "review": {
+   "status": "needs_review",
+   "reasons": [
+    "arabic_name"
+   ]
+  }
+ }
+]

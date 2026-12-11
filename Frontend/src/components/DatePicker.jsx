@@ -106,26 +106,17 @@ export default function DatePicker({
       setPopoverRect(null);
       return undefined;
     }
-    // Scroll fires for every scrollable element on the page (capture), many
-    // times per frame. Measure at most once per frame, and keep the previous
-    // state object when nothing moved so the calendar does not re-render.
+    // Follow the trigger every frame (it can move without scroll/resize, e.g. a
+    // modal still animating in). Keep the previous state object when nothing
+    // moved so the calendar does not re-render.
     let frame = 0;
     const measure = () => {
-      frame = 0;
       const next = computePopoverRect(triggerRef.current);
       setPopoverRect((prev) => (sameRect(prev, next) ? prev : next));
-    };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(measure);
+      frame = requestAnimationFrame(measure);
     };
     measure();
-    window.addEventListener('resize', schedule);
-    window.addEventListener('scroll', schedule, true);
-    return () => {
-      if (frame) cancelAnimationFrame(frame);
-      window.removeEventListener('resize', schedule);
-      window.removeEventListener('scroll', schedule, true);
-    };
+    return () => cancelAnimationFrame(frame);
   }, [open]);
 
   useEffect(() => {

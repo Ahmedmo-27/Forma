@@ -10,13 +10,16 @@
  *
  * Drop-ins — credit goes to, in order:
  *   1) dropIn.soldBy (stamped at creation, see resolveDropInSoldBy)
- *   2) the creator, when the creator is Sales / Sales Manager
+ *   2) the creator, when the creator is Sales / Sales Manager (a GM too, for
+ *      drop-ins recorded since GMs could hold members; legacy rows keep the old rule)
  *   3) the linked member's / guest's assignedSales
  * A walk-in with no member/guest record recorded by the desk earns no target credit.
  */
 const { monthKey, subscriptionSalePrice } = require("./revenueUtils");
 
 const SELLER_ROLES = ["Sales", "Sales Manager"];
+// Who is credited when they record a drop-in now: a GM works members like a rep.
+const { SALES_ASSIGNEE_ROLES: CREDITED_SELLER_ROLES } = require("./salesAssignment");
 const STATUS_STAT_KEYS = { active: "active", frozen: "frozen", expired: "expired", guest: "guests" };
 
 function refId(value) {
@@ -31,7 +34,7 @@ function subscriptionSellerId(sub, member) {
 
 /** Who should be credited for a drop-in being recorded right now. */
 function resolveDropInSoldBy(actor, member) {
-    if (actor && SELLER_ROLES.includes(actor.role)) return refId(actor.id || actor._id);
+    if (actor && CREDITED_SELLER_ROLES.includes(actor.role)) return refId(actor.id || actor._id);
     return refId(member?.assignedSales) || null;
 }
 
@@ -149,6 +152,7 @@ function buildTeamRevenue(members, sellerIds, now = new Date(), dropIns = []) {
 
 module.exports = {
     SELLER_ROLES,
+    CREDITED_SELLER_ROLES,
     refId,
     subscriptionSellerId,
     resolveDropInSoldBy,

@@ -112,13 +112,13 @@ describe("resolveMemberAppConfig", () => {
         const switchedOn = { modules: { catalog: true, booking: true, requests: true } };
         // Owner switched on, not granted → off
         expect(resolveMemberAppConfig(tenantWith({ memberApp: switchedOn })).modules)
-            .toEqual({ catalog: false, booking: false, purchases: false, requests: false });
+            .toEqual({ catalog: false, booking: false, purchases: false, requests: false, coaching: false });
         // Granted, not switched on → off
         expect(resolveMemberAppConfig(tenantWith({ features: ALL_APP_KEYS })).modules)
-            .toEqual({ catalog: false, booking: false, purchases: false, requests: false });
+            .toEqual({ catalog: false, booking: false, purchases: false, requests: false, coaching: false });
         // Both → on
         expect(resolveMemberAppConfig(tenantWith({ features: ALL_APP_KEYS, memberApp: switchedOn })).modules)
-            .toEqual({ catalog: true, booking: true, purchases: false, requests: true });
+            .toEqual({ catalog: true, booking: true, purchases: false, requests: true, coaching: false });
     });
 
     it("never offers purchases without a payment mode", () => {

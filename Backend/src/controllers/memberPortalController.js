@@ -4,6 +4,7 @@ const Member = require("../models/Member");
 const Tenant = require("../models/Tenant");
 const Location = require("../models/Location");
 const MemberPortalAccount = require("../models/MemberPortalAccount");
+const MemberDevice = require("../models/MemberDevice");
 const logger = require("../utils/logger");
 const { runWithTenant, runAsPlatform } = require("../context/tenantContext");
 const { hashPassword, verifyPassword } = require("../utils/passwordUtils");
@@ -271,6 +272,46 @@ const changePassword = async (req, res) => {
         return res.json(body);
     } catch (error) {
         logger.auth("error", "Member portal password change error", { error: error.message });
+        return res.status(500).json({ message: "Server error" });
+    }
+};
+
+/**
+ * POST /member-portal/account/delete { password }
+ * The member deletes their own app account (App Store / Play account-deletion rule).
+ * Removes the login and the phones registered for push, and ends every session.
+ * The member record, subscriptions and payments are the gym's records and stay;
+ * staff can issue a new login later if the member asks.
+ */
+const deleteAccount = async (req, res) => {
+    try {
+        const password = req.body?.password;
+        if (typeof password !== "string" || !password) {
+            return res.status(400).json({ code: "VALIDATION_ERROR", message: "Enter your password to delete your account" });
+        }
+
+        const account = await MemberPortalAccount.findById(req.memberAuth.accountId);
+        if (!account) return res.status(401).json({ message: "Please sign in again." });
+
+        const { match } = await verifyPassword(password, account.passwordHash, {
+            userId: `member:${req.memberAuth.memberId}`,
+        });
+        if (!match) {
+            return res.status(400).json({ code: "AUTH_INVALID_CREDENTIALS", message: "Password is wrong" });
+        }
+
+        await MemberDevice.deleteMany({ member: account.member });
+        await MemberPortalAccount.deleteOne({ _id: account._id });
+
+        logger.auth("info", "Member deleted their app account", {
+            memberId: String(account.member),
+            tenantSlug: req.memberAuth.tenantSlug,
+        });
+
+        clearMemberAuthCookie(res, { crossSite: isCrossSiteAuthRequest(req) });
+        return res.json({ message: "Account deleted" });
+    } catch (error) {
+        logger.auth("error", "Member account deletion error", { error: error.message });
         return res.status(500).json({ message: "Server error" });
     }
 };
@@ -614,6 +655,7 @@ module.exports = {
     login,
     logout,
     changePassword,
+    deleteAccount,
     getMe,
     getAttendance,
     getConfig,

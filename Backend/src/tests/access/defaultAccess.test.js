@@ -16,6 +16,15 @@ const { hasExtraAccess } = nodeRequire("middleware/accessMiddleware.js");
 const ROLES = ["Owner", "General Manager", "Sales Manager", "Sales", "Head Coach", "Coach", "Receptionist", "Accountant", "Retail"];
 
 const REVIEWED = {
+    // InBody entry/progress is reception + coaches + managers (COACHING_PLANS_PLAN §6.3); the Progress tab is hidden from sales/accounting.
+    "bodyMeasurementRoutes.js POST /": ["Sales Manager", "Sales", "Accountant"],
+    "bodyMeasurementRoutes.js POST /scan": ["Sales Manager", "Sales", "Accountant"],
+    "bodyMeasurementRoutes.js GET /member/:memberId": ["Sales Manager", "Sales", "Accountant"],
+    "bodyMeasurementRoutes.js PATCH /:id": ["Sales Manager", "Sales", "Accountant"],
+    "bodyMeasurementRoutes.js DELETE /:id": ["Sales Manager", "Sales", "Accountant"],
+    "bodyMeasurementRoutes.js POST /:id/photo": ["Sales Manager", "Sales", "Accountant"],
+    "bodyMeasurementRoutes.js GET /:id/photo": ["Sales Manager", "Sales", "Accountant"],
+    "bodyMeasurementRoutes.js DELETE /:id/photo": ["Sales Manager", "Sales", "Accountant"],
     // Receptionist gets `comments` only to add notes on a member's Call Center tab; the all-notes list is a sales/manager view.
     "membersRoutes.js GET /all-notes": ["Receptionist"],
     // Analytics and BI pages are guarded to ANALYTICS_ROLES in tenantGuards, so Sales and Head Coach never open them.

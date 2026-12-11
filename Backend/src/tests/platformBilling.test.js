@@ -307,6 +307,23 @@ describe("Phase 4: Billing & Payments Operations", () => {
             expect(mockPayment.rejectReason).toBe("Transfer receipt unreadable and bank account mismatch");
             expect(mockPayment.save).toHaveBeenCalled();
         });
+
+        it("refuses to reject a payment that is already confirmed", async () => {
+            const mockPayment = {
+                _id: new mongoose.Types.ObjectId(),
+                status: "confirmed",
+                save: vi.fn().mockResolvedValue(true),
+            };
+            vi.spyOn(ManualPayment, "findById").mockResolvedValue(mockPayment);
+            const res = { json: vi.fn(), status: vi.fn().mockReturnThis() };
+
+            await rejectPayment({ params: { id: String(mockPayment._id) }, body: { reason: "late" }, platformUser: adminUser }, res);
+
+            expect(res.status).toHaveBeenCalledWith(409);
+            expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ code: "PAYMENT_NOT_PENDING" }));
+            expect(mockPayment.status).toBe("confirmed");
+            expect(mockPayment.save).not.toHaveBeenCalled();
+        });
     });
 
     describe("Refunds & Manual Grants", () => {
@@ -324,6 +341,8 @@ describe("Phase 4: Billing & Payments Operations", () => {
                 populate: vi.fn().mockResolvedValue(mockTenant),
             });
             vi.spyOn(BillingEvent, "create").mockResolvedValue({ _id: new mongoose.Types.ObjectId() });
+            // The gym paid 1500 so far, none refunded: a 500 refund is within the paid total.
+            vi.spyOn(BillingEvent, "aggregate").mockResolvedValue([{ _id: "purchase", total: 1500 }]);
 
             const req = {
                 body: {
@@ -349,6 +368,33 @@ describe("Phase 4: Billing & Payments Operations", () => {
                     }),
                 })
             );
+        });
+
+        it("refuses a refund larger than what the gym paid minus earlier refunds", async () => {
+            const tenantId = new mongoose.Types.ObjectId();
+            vi.spyOn(Tenant, "findById").mockReturnValue({
+                populate: vi.fn().mockResolvedValue({ _id: tenantId, planId: { key: "gym" }, billing: { cycle: "monthly" } }),
+            });
+            vi.spyOn(BillingEvent, "aggregate").mockResolvedValue([
+                { _id: "purchase", total: 1000 },
+                { _id: "refund", total: 400 },
+            ]);
+            const create = vi.spyOn(BillingEvent, "create").mockResolvedValue({});
+            const res = { json: vi.fn(), status: vi.fn().mockReturnThis() };
+
+            await processRefund({ body: { tenantId: tenantId.toString(), amount: 601, reason: "too much" }, platformUser: adminUser }, res);
+
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ code: "REFUND_EXCEEDS_PAID", refundable: 600 }));
+            expect(create).not.toHaveBeenCalled();
+        });
+
+        it.each([[-500], [0], ["abc"]])("refuses a refund amount of %s", async (amount) => {
+            const create = vi.spyOn(BillingEvent, "create").mockResolvedValue({});
+            const res = { json: vi.fn(), status: vi.fn().mockReturnThis() };
+            await processRefund({ body: { tenantId: new mongoose.Types.ObjectId().toString(), amount, reason: "x" }, platformUser: adminUser }, res);
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(create).not.toHaveBeenCalled();
         });
 
         it("issues manual grant with reason and activates subscription", async () => {

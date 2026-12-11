@@ -372,13 +372,55 @@ const recordSessionDropIn = async (req, res) => {
             });
         }
 
+        // Claim the seat atomically before charging, the same way class check-in does.
+        // The read-then-save check above let parallel drop-ins overfill a class.
+        const attendeeRow = {
+            _id: new mongoose.Types.ObjectId(),
+            memberId: member?._id || null,
+            memberName: member?.name || "",
+            method: "drop_in",
+            dropInId: null,
+            checkedInAt: new Date(),
+        };
+        const seatFilter = {
+            _id: slot._id,
+            status: "scheduled",
+            $expr: {
+                $lt: [
+                    { $subtract: [
+                        { $add: [{ $size: { $ifNull: ["$attendees", []] } }, { $ifNull: ["$bookedCount", 0] }] },
+                        ownBooking ? 1 : 0,
+                    ] },
+                    "$capacity",
+                ],
+            },
+        };
+        if (member) seatFilter["attendees.memberId"] = { $ne: member._id };
+        const claim = await SessionSlot.updateOne(seatFilter, { $push: { attendees: attendeeRow } });
+        if (!claim.modifiedCount) {
+            const fresh = await SessionSlot.findById(slot._id).select("status attendees.memberId").lean();
+            if (fresh?.status !== "scheduled") {
+                return res.status(404).json({ message: "Slot not found" });
+            }
+            if (member && (fresh?.attendees || []).some((a) => String(a.memberId) === String(member._id))) {
+                return res.status(409).json({ message: "This member is already on the slot" });
+            }
+            return res.status(409).json({ code: "SLOT_FULL", message: "This slot has no remaining spots" });
+        }
+        const releaseSeat = () => SessionSlot.updateOne(
+            { _id: slot._id },
+            { $pull: { attendees: { _id: attendeeRow._id } } }
+        ).catch(() => {});
+
         let guestCreated = false;
+        let dropIn;
+        try {
         if (!member && person.pendingGuest) {
             member = await createDropInGuest(req, person.pendingGuest);
             guestCreated = true;
         }
 
-        const dropIn = await DropIn.create({
+        dropIn = await DropIn.create({
             kind: "session",
             locationId: slot.locationId,
             memberId: member?._id || null,
@@ -394,14 +436,18 @@ const recordSessionDropIn = async (req, res) => {
             soldBy: resolveDropInSoldBy(req.user, member),
         });
 
-        slot.attendees.push({
-            memberId: member?._id || null,
-            memberName: member?.name || "",
-            method: "drop_in",
-            dropInId: dropIn._id,
-            checkedInAt: new Date(),
-        });
-        await slot.save();
+        await SessionSlot.updateOne(
+            { _id: slot._id, "attendees._id": attendeeRow._id },
+            { $set: {
+                "attendees.$.dropInId": dropIn._id,
+                "attendees.$.memberId": member?._id || null,
+                "attendees.$.memberName": member?.name || "",
+            } }
+        );
+        } catch (err) {
+            await releaseSeat();
+            throw err;
+        }
 
         if (member && ownBooking) {
             const booking = await markBookingAttended({ slotId: slot._id, memberId: member._id });

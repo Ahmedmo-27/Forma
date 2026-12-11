@@ -23,6 +23,10 @@ describe("Coach", () => {
             "class_checkin",
             "assign_pt",
             "my_transfers",
+            "coach_foods",
+            "coach_exercises",
+            "coach_clients",
+            "coach_templates_save",
             "coach_notes",
             "packages_create",
             "edit_member_name_gender",
@@ -37,6 +41,9 @@ describe("Coach", () => {
         expectAllowed("assign_pt", ["Coach", "Head Coach"], user);
         expectAllowed("coach_notes", ["Coach", "Head Coach"], user);
         expectAllowed("my_transfers", ["Coach", "Head Coach"], user);
+        expectAllowed("coach_foods", ["Coach", "Head Coach"], user);
+        expectAllowed("coach_exercises", ["Coach", "Head Coach"], user);
+        expectAllowed("coach_clients", ["Coach", "Head Coach"], user);
         expectAllowed("coach_members", ["Coach", "Head Coach"], user);
         expectAllowed("member_profile", ["Receptionist", "Owner", "Sales", "Sales Manager", "Coach", "Head Coach", "Accountant"], user);
     });

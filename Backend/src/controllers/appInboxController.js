@@ -34,9 +34,9 @@ const { DEFAULT_PROOF_HOURS } = require("../services/memberApp/config");
 const { cancelBooking, BookingError } = require("../services/memberApp/booking");
 const { reviewMemberRequest, RequestError } = require("../services/memberApp/requests");
 const { refundOnlineOrder, OnlinePaymentError } = require("../services/memberApp/onlinePayments");
-const { PaymobError } = require("../services/memberApp/payments/paymob");
+const { PaymentProviderError } = require("../services/memberApp/payments");
 
-const KNOWN_ERRORS = [BookingError, OrderError, RequestError, OnlinePaymentError, PaymobError];
+const KNOWN_ERRORS = [BookingError, OrderError, RequestError, OnlinePaymentError, PaymentProviderError];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function sendError(res, error, what) {

@@ -3,6 +3,21 @@ const { AsyncLocalStorage } = require("async_hooks");
 const tenantStorage = new AsyncLocalStorage();
 
 /**
+ * Run `fn` inside `store`. If it returns a lazy Mongoose Query or Aggregate
+ * (e.g. `() => Model.findOne(...)`), execute it here: awaiting it later would run it
+ * under the caller's context instead, and cross-tenant lookups silently came back empty.
+ */
+function runInStore(store, fn) {
+    return tenantStorage.run(store, () => {
+        const out = fn();
+        if (out && typeof out.exec === "function" && typeof out.then === "function") {
+            return out.exec();
+        }
+        return out;
+    });
+}
+
+/**
  * Execute a function within the context of a specific tenant.
  * @param {{ tenantId: string, tenantSlug?: string }} context
  * @param {Function} fn
@@ -16,7 +31,7 @@ function runWithTenant(context, fn) {
         tenantSlug: context.tenantSlug || null,
         isPlatform: false,
     };
-    return tenantStorage.run(store, fn);
+    return runInStore(store, fn);
 }
 
 /**
@@ -45,7 +60,7 @@ function runAsPlatform(fn, auditMeta = {}) {
         // Logging failure should not disrupt critical platform operations
     }
 
-    return tenantStorage.run(store, fn);
+    return runInStore(store, fn);
 }
 
 /**

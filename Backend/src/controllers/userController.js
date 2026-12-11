@@ -35,7 +35,7 @@ const {
 } = require("../utils/identityUniqueness");
 const { runWithTenant, runAsPlatform } = require("../context/tenantContext");
 const {
-    SELLER_ROLES,
+    CREDITED_SELLER_ROLES,
     subscriptionSellerId,
     dropInSellerId,
     dropInAmount,
@@ -561,7 +561,8 @@ const getSalesUsers = async (req, res) => {
             findStaffInTenant,
             withMembershipContext,
         } = require("../utils/staffMembership");
-        const SALES_ROLES = ["Sales", "Sales Manager"];
+        // A GM can hold members like a rep, so they are offered as a sales assignee too.
+        const { SALES_ASSIGNEE_ROLES: SALES_ROLES } = require("../utils/salesAssignment");
         const usersRaw = await findStaffInTenant(req.user.tenantId, {}, {
             select: "name role _id createdAt allowedLocationIds canAccessAllLocations tenantId memberships",
             sort: { name: 1 },
@@ -879,7 +880,7 @@ const getSalesTeam = async (req, res) => {
 
         const now = new Date();
         const [team, members, dropIns] = await Promise.all([
-            User.find({ role: { $in: SELLER_ROLES } })
+            User.find({ role: { $in: CREDITED_SELLER_ROLES } })
                 .select("name email role monthlyTarget abilities createdAt allowedLocationIds canAccessAllLocations")
                 .sort({ name: 1 })
                 .lean(),
@@ -930,7 +931,7 @@ const getSalesProfile = async (req, res) => {
             return res.status(404).json({ message: "User not found" });
         }
 
-        if (!SELLER_ROLES.includes(user.role)) {
+        if (!CREDITED_SELLER_ROLES.includes(user.role)) {
             return res.status(400).json({ message: "Profile is only available for sales team members" });
         }
 

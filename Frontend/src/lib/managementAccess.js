@@ -12,6 +12,7 @@ export const MANAGEMENT_ACCESS_KEYS = [
   'packages_update',
   'packages_delete',
   'check_in',
+  'app_push',
   'whatsapp_templates',
   'sales_team',
   'staff',
@@ -20,6 +21,9 @@ export const MANAGEMENT_ACCESS_KEYS = [
   'coach_targets',
   'coach_staff',
   'my_transfers',
+  'coach_foods',
+  'coach_exercises',
+  'coach_clients',
   'coach_attendance',
   'coach_transfer',
   'teams_overview',
@@ -46,6 +50,7 @@ export const MANAGEMENT_PLAN_FEATURES = [
   'coaching',
   'accounting',
   'exception_approvals',
+  'app_notifications',
 ];
 
 /** True when the person has any access key that belongs on the Management page. */

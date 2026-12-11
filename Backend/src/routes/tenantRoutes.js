@@ -52,7 +52,7 @@ router.patch("/me", allowRoles("settings", "Owner"), validate(tenantSettingsSche
 
 // PATCH /api/tenant/me/member-app — Owner only; can switch on only what Forma granted
 router.patch("/me/member-app", allowRoles("settings", "Owner"), validate(memberAppSettingsSchema), autoInvalidate(["tenant"]), updateMemberAppSettings);
-// POST /api/tenant/me/member-app/online/test — check the gym's Paymob keys
+// POST /api/tenant/me/member-app/online/test — check the gym's Paymob or Geidea keys
 router.post("/me/member-app/online/test", allowRoles("settings", "Owner"), autoInvalidate(["tenant"]), testOnlineConnection);
 
 // PATCH /api/tenant/package-transfer-fee — Owner, Accountant, General Manager

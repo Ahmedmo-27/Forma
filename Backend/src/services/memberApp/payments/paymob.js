@@ -12,6 +12,7 @@
  * PAYMOB_BASE_URL overrides https://accept.paymob.com (tests, e2e).
  */
 const crypto = require("crypto");
+const { PaymentProviderError } = require("./errors");
 
 const PROVIDER = "paymob";
 const TIMEOUT_MS = 15000;
@@ -40,12 +41,9 @@ const HMAC_FIELDS = [
     "success",
 ];
 
-class PaymobError extends Error {
+class PaymobError extends PaymentProviderError {
     constructor(message, { status = 502, code = "PAYMOB_ERROR", detail = null } = {}) {
-        super(message);
-        this.statusCode = status;
-        this.code = code;
-        this.detail = detail;
+        super(message, { status, code, detail });
     }
 }
 

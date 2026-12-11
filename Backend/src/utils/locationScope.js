@@ -194,14 +194,32 @@ function extractLocationIdsFromFilter(locationFilter) {
     return [...targets];
 }
 
-function serializeLocation(doc) {
+// Lazy: services/occupancy/rules has no dependencies, this keeps the import cheap.
+function normalizeOccupancy(raw) {
+    return require("../services/occupancy/rules").normalizeSettings(raw);
+}
+
+/**
+ * opts.defaultCheckInMode: the gym default, so checkInMode is the mode the
+ * branch really uses. checkInModeOverride is the branch's own pick (null =
+ * follows the default).
+ */
+function serializeLocation(doc, opts = {}) {
     if (!doc) return null;
+    const { normalizeMode, effectiveCheckInMode } = require("./checkInMode");
+    const defaultCheckInMode = normalizeMode(opts?.defaultCheckInMode) || "QR";
+    const checkInModeOverride = normalizeMode(doc.checkInMode);
     return {
         _id: doc._id,
         name: doc.name,
         locationId: doc.locationId,
         branch_location: doc.branch_location || "",
         openGymDropInPrice: doc.openGymDropInPrice == null ? null : Number(doc.openGymDropInPrice),
+        checkInMode: effectiveCheckInMode(doc, defaultCheckInMode),
+        checkInModeOverride,
+        checkInModeSource: checkInModeOverride ? "BRANCH" : "DEFAULT",
+        defaultCheckInMode,
+        occupancy: normalizeOccupancy(doc.occupancy?.toObject ? doc.occupancy.toObject() : doc.occupancy),
         createdAt: doc.createdAt,
         updatedAt: doc.updatedAt,
     };

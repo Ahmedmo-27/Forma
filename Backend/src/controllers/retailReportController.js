@@ -242,11 +242,11 @@ const createPayout = async (req, res) => {
             gymShare: roundMoney(days.reduce((sum, d) => sum + d.gymShare, 0)),
             amount,
             note: note || "",
-            createdBy: req.user._id,
+            createdBy: req.user.id,
         });
         await writeAudit({
             action: "vendor_payout_created",
-            actor: req.user._id,
+            actor: req.user.id,
             actorRole: req.user.role,
             targetType: "vendor",
             targetId: vendor._id,
@@ -272,14 +272,14 @@ const settlePayout = async (req, res) => {
         const payout = await loadPayout(req, req.params.id);
         const updated = await VendorPayout.findOneAndUpdate(
             { _id: payout._id, status: "pending" },
-            { $set: { status: "settled", settledAt: new Date(), settledBy: req.user._id } },
+            { $set: { status: "settled", settledAt: new Date(), settledBy: req.user.id } },
             { new: true }
         );
         if (!updated) throw httpError(409, "This payout was already settled");
         const vendor = await Vendor.findById(updated.vendorId).select("name").lean();
         await writeAudit({
             action: "vendor_payout_settled",
-            actor: req.user._id,
+            actor: req.user.id,
             actorRole: req.user.role,
             targetType: "vendor",
             targetId: updated.vendorId,

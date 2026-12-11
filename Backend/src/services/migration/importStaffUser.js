@@ -26,6 +26,8 @@ async function importStaffUser({
     role: rawRole,
     locationIds = [],
     createdBy,
+    /** Optional: returns the _id to create the user with (import undo ledger). */
+    reserveId = null,
 }) {
     const normalizedEmail = normalizeEmail(email);
     if (!normalizedEmail) {
@@ -81,6 +83,7 @@ async function importStaffUser({
     });
 
     const user = await User.create({
+        ...(reserveId ? { _id: await reserveId() } : {}),
         name: displayName,
         email: normalizedEmail,
         username,

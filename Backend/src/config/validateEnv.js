@@ -61,6 +61,10 @@ function validateEnv(env = process.env) {
         errors.push("LOG_TO_FILE=true is not allowed in production. Use stdout (Railway/Render log drain).");
     }
 
+    if (!env.FIREBASE_SERVICE_ACCOUNT) {
+        warnings.push("FIREBASE_SERVICE_ACCOUNT is not set: member app push notifications are off.");
+    }
+
     if (env.REDIS_URL) {
         warnings.push("REDIS_URL is set but multi-replica scale is not enabled yet. WhatsApp still requires a single API replica.");
     } else {

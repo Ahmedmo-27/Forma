@@ -5,7 +5,10 @@ import {
     slotCheckInState,
     canManageSlotRoster,
     seatsTaken,
+    endFreezeOnCheckIn,
+    resumeFrozenMember,
 } from "../utils/classCheckIn";
+import { findActiveSubscription } from "../utils/subscriptionUtils";
 
 const oid = () => new mongoose.Types.ObjectId();
 const DAY = 86400000;
@@ -174,5 +177,77 @@ describe("class check-in access and window", () => {
 
     it("refuses cancelled classes", () => {
         expect(slotCheckInState(desk, slot({ status: "cancelled" }), NOW).code).toBe("CLASS_CANCELLED");
+    });
+});
+
+describe("endFreezeOnCheckIn", () => {
+    // Local midnight + 10h, so day counts do not depend on the test machine's time zone.
+    const at = (y, m, d) => new Date(y, m - 1, d, 10);
+    const frozenMember = (startDate, endDate) => ({
+        status: "frozen",
+        freeze: [{ startDate, endDate }],
+        freezeDaysUsed: 30,
+        userlog: [],
+    });
+
+    it("extends the subscription by the days actually frozen, not the days left", () => {
+        // 30-day freeze from Jan 1; the member comes back on Jan 6 (5 days frozen).
+        const member = frozenMember(new Date(2026, 0, 1), new Date(2026, 0, 31));
+        const sub = { endDate: at(2026, 3, 1) };
+        const out = endFreezeOnCheckIn(member, sub, oid(), at(2026, 1, 6), "check-in");
+
+        expect(out.expired).toBe(false);
+        expect(member.status).toBe("active");
+        expect(sub.endDate.getTime()).toBe(at(2026, 3, 6).getTime());
+        expect(member.freezeDaysUsed).toBe(5);
+        expect(member.freeze[0].endedBy).toBeTruthy();
+    });
+
+    it("gives back frozen days even when the package ran out during the freeze", () => {
+        // Package ended Jan 10, inside the Jan 1-31 freeze; back on Jan 26 (25 days frozen).
+        const member = frozenMember(new Date(2026, 0, 1), new Date(2026, 0, 31));
+        const sub = { endDate: at(2026, 1, 10) };
+        const out = endFreezeOnCheckIn(member, sub, oid(), at(2026, 1, 26), "check-in");
+
+        expect(out.expired).toBe(false);
+        expect(sub.endDate.getTime()).toBe(at(2026, 2, 4).getTime());
+    });
+});
+
+describe("resumeFrozenMember", () => {
+    const at = (y, m, d) => new Date(y, m - 1, d, 10);
+
+    it("lets a member whose package ran out mid-freeze check in, with the frozen days back", () => {
+        // Package Dec 10 - Jan 10, frozen Jan 1-31; back at the desk on Jan 26.
+        const sub = {
+            startDate: at(2025, 12, 10),
+            endDate: at(2026, 1, 10),
+            subscriptionStatus: "expired", // stamped by an earlier save during the freeze
+        };
+        const member = {
+            status: "frozen",
+            freeze: [{ startDate: new Date(2026, 0, 1), endDate: new Date(2026, 0, 31) }],
+            subscriptions: [sub],
+            userlog: [],
+        };
+        const now = at(2026, 1, 26);
+        // Before the fix the desk found no active package here.
+        expect(findActiveSubscription([{ ...sub }], now)).toBeNull();
+
+        const out = resumeFrozenMember(member, oid(), now);
+
+        expect(out.expired).toBe(false);
+        expect(member.status).toBe("active");
+        expect(sub.endDate.getTime()).toBe(at(2026, 2, 4).getTime());
+        expect(sub.subscriptionStatus).toBe("active");
+        expect(findActiveSubscription(member.subscriptions, now)).toBe(sub);
+    });
+
+    it("leaves members who are not frozen untouched", () => {
+        const sub = { startDate: at(2026, 1, 1), endDate: at(2026, 1, 10) };
+        const member = { status: "expired", freeze: [], subscriptions: [sub], userlog: [] };
+        expect(resumeFrozenMember(member, oid(), at(2026, 1, 26))).toEqual({ expired: false });
+        expect(member.status).toBe("expired");
+        expect(sub.endDate.getTime()).toBe(at(2026, 1, 10).getTime());
     });
 });

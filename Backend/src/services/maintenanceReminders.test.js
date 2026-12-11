@@ -32,6 +32,7 @@ const ago = (ms) => new Date(NOW.getTime() - ms);
 const query = (data) => {
     const q = {
         select: () => q,
+        populate: () => q,
         lean: () => Promise.resolve(data),
     };
     return q;

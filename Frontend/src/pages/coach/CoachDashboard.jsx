@@ -106,7 +106,7 @@ export default function CoachDashboard() {
                       <Avatar name={m.name} size="sm" />
                       <div style={{ flex: 1 }}>
                         <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--t1)' }}>{m.name}</div>
-                        <div style={{ fontSize: 11, color: 'var(--t4)' }}>#{m.systemId} · {t('{count} sessions left', { count: m.PT_sessions - m.used_PT_sessions })}</div>
+                        <div style={{ fontSize: 11, color: 'var(--t4)' }}>#{m.systemId} · {t('{count} sessions left', { count: Math.max(0, (Number(m.PT_sessions) || 0) - (Number(m.used_PT_sessions) || 0)) })}</div>
                       </div>
                       <Badge status={m.couch_subscription_status || 'guest'} />
                     </div>

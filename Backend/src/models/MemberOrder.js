@@ -89,12 +89,14 @@ const memberOrderSchema = new mongoose.Schema(
         // Online: the provider's side of this payment.
         online: {
             provider: { type: String, enum: ["paymob", "geidea", null], default: null },
-            // The provider's id for the checkout we started (Paymob intention id).
+            // The provider's id for the checkout we started (Paymob intention id, Geidea session id).
             checkoutId: { type: String, default: null },
             checkoutUrl: { type: String, default: null },
             checkoutStartedAt: { type: Date, default: null },
             // The provider's id for the successful charge (needed to refund).
             transactionId: { type: String, default: null },
+            // The provider's order id for that charge (Geidea refunds by order id).
+            providerOrderId: { type: String, default: null },
             paidAt: { type: Date, default: null },
             amountCents: { type: Number, default: null },
             cardLast4: { type: String, default: null },

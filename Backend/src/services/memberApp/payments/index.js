@@ -4,15 +4,25 @@
  * Tenant.settings.memberApp.payments.online.<provider>.
  *
  * Every adapter offers: createCheckout, parseCallback, refund, testConnection,
- * credentialsReady. Geidea (Phase 7) plugs in here with the same shape.
+ * credentialsReady. parseCallback may be async (Geidea reads the order back
+ * on the browser return), so callers await it.
  */
 const { encryptSecret, decryptSecret } = require("../../../utils/tenantCrypto");
 const paymob = require("./paymob");
+const geidea = require("./geidea");
+const { PaymentProviderError } = require("./errors");
 
-const ADAPTERS = Object.freeze({ paymob });
+const ADAPTERS = Object.freeze({ paymob, geidea });
 const PROVIDERS = Object.keys(ADAPTERS);
+/** Names shown to staff ("Refund it in Geidea"). */
+const PROVIDER_LABELS = Object.freeze({ paymob: "Paymob", geidea: "Geidea" });
+/** Every credential field the owner can save, per provider. */
+const CREDENTIAL_FIELDS = Object.freeze({
+    paymob: ["secretKey", "publicKey", "hmacSecret", "integrationIds"],
+    geidea: ["publicKey", "apiPassword"],
+});
 /** Credential fields stored encrypted, per provider. */
-const SECRET_FIELDS = Object.freeze({ paymob: ["secretKey", "hmacSecret"] });
+const SECRET_FIELDS = Object.freeze({ paymob: ["secretKey", "hmacSecret"], geidea: ["apiPassword"] });
 
 function plain(value) {
     if (!value) return {};
@@ -38,7 +48,9 @@ function providerCredentials(tenant) {
     for (const field of SECRET_FIELDS[provider] || []) {
         credentials[field] = stored[field] ? decryptSecret(stored[field]) : null;
     }
-    credentials.integrationIds = Array.isArray(stored.integrationIds) ? stored.integrationIds.map(Number).filter(Number.isFinite) : [];
+    if (provider === "paymob") {
+        credentials.integrationIds = Array.isArray(stored.integrationIds) ? stored.integrationIds.map(Number).filter(Number.isFinite) : [];
+    }
     return { provider, adapter, credentials };
 }
 
@@ -46,6 +58,10 @@ function providerCredentials(tenant) {
 function onlineConfigured(tenant) {
     const resolved = providerCredentials(tenant);
     return Boolean(resolved && resolved.adapter.credentialsReady(resolved.credentials));
+}
+
+function providerLabel(provider) {
+    return PROVIDER_LABELS[provider] || "your payment provider";
 }
 
 function encryptCredential(provider, field, value) {
@@ -61,7 +77,11 @@ function secretHint(encrypted) {
 module.exports = {
     ADAPTERS,
     PROVIDERS,
+    PROVIDER_LABELS,
+    CREDENTIAL_FIELDS,
     SECRET_FIELDS,
+    PaymentProviderError,
+    providerLabel,
     adapterFor,
     onlineSettings,
     providerCredentials,

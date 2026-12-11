@@ -34,6 +34,8 @@ const ABILITY_ONLY = new Set([
   "edit_member_name_gender",
   "assign_pt",
   "coach_notes",
+  "coach_templates_save",
+  "coach_templates_delete",
   "refunds",
   "package_transfers",
   "change_role",
@@ -43,10 +45,22 @@ const ABILITY_ONLY = new Set([
 ]);
 
 /**
+ * Keys a role holds only as an action on another API, with no page of their own.
+ * Coach request keys act on /api/coach-requests; /sales/requests (the sales request
+ * list) refuses Coach on the server, so it is not Coach's destination.
+ */
+const ROLE_ABILITY_ONLY = {
+  Coach: new Set(["request_assignment", "request_takeover"]),
+};
+
+/**
  * Access key → page unlocked by a Management hub card.
  * Keep in sync with the `show` map in pages/Management.jsx.
  */
 const MANAGEMENT_CARD_BY_KEY = {
+  coach_foods: "/coach/foods",
+  coach_exercises: "/coach/exercises",
+  coach_clients: "/coach/clients",
   management: "/management",
   packages: "/sales/packages",
   packages_create: "/sales/packages",
@@ -58,6 +72,7 @@ const MANAGEMENT_CARD_BY_KEY = {
   sales_team: "/sales/team",
   staff: "/sales/staff",
   whatsapp_templates: "/sales/whatsapp-templates",
+  app_push: "/app-notifications",
   contracts: "/accounting/contract-history",
   coach_team: "/coach/team",
   coach_targets: "/coach/team",
@@ -178,6 +193,7 @@ describe("Role → frontend access audit", () => {
       const access = EXPECTED_KEYS[role];
       for (const key of access) {
         if (ABILITY_ONLY.has(key)) continue;
+        if (ROLE_ABILITY_ONLY[role]?.has(key)) continue;
 
         const destinations = destinationsFor(key);
         if (!destinations.length) continue;

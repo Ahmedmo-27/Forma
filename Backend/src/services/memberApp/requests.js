@@ -11,6 +11,7 @@ const MemberRequest = require("../../models/MemberRequest");
 const { applyMemberFreeze, FreezeError, freezeDaysLeft, currentPackageTerms } = require("../../utils/memberFreeze");
 const { cairoDayBounds, dayKey } = require("../../utils/revenueUtils");
 const { publishLive } = require("../../utils/liveEvents");
+const push = require("../push/memberPush");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_FREEZE_START_DAYS = 60;
@@ -166,6 +167,10 @@ async function reviewMemberRequest({ requestId, decision, user, staffNote = "", 
     request.reviewedBy = user.id;
     request.reviewedAt = now;
     await request.save();
+    push.notifyMember(request.memberId, decision === "approve" ? "request_approved" : "request_denied", {
+        requestType: push.requestTypeLabel(request.type),
+        note,
+    });
     return request;
 }
 

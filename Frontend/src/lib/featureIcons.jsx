@@ -45,6 +45,7 @@ import {
   UserPen,
   UserRound,
   Dumbbell,
+  Apple,
 } from 'lucide-react';
 
 /** Map access-catalog / semantic icon keys → Lucide components */
@@ -79,6 +80,7 @@ export const FEATURE_ICONS = {
   Mail,
   Banknote,
   Dumbbell,
+  Apple,
   FileText,
   Home,
   Building2,

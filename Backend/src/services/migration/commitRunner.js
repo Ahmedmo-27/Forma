@@ -34,6 +34,7 @@ const {
     resolveSharedSaleEndDate,
 } = require("../../utils/sharedPackageUtils");
 const { buildDepositPaymentPlan } = require("../billing/memberPaymentPlan");
+const { createImportLedger } = require("./importLedger");
 const logger = require("../../utils/logger");
 
 const MAX_STORED_ERRORS = 40;
@@ -110,7 +111,7 @@ async function heartbeat(jobId, patch = {}) {
     });
 }
 
-async function ensureLocations(branchMap, counters, jobFields, tenantId) {
+async function ensureLocations(branchMap, counters, jobFields, tenantId, ledger = createImportLedger(null), sectionId = "") {
     const resolved = new Map();
     let capacity = await remainingCapacity(tenantId, "maxBranches");
     for (const entry of branchMap || []) {
@@ -140,6 +141,7 @@ async function ensureLocations(branchMap, counters, jobFields, tenantId) {
             const seq = await nextSequence("locationId", 1);
             const locationId = `LOC-${String(seq).padStart(3, "0")}`;
             const created = await Location.create({
+                _id: await ledger.willCreate("Location", sectionId),
                 name,
                 locationId,
                 branch_location: entry.branch_location || "",
@@ -213,7 +215,7 @@ async function resolvePackageEligibleLocationIds(parsed, locationByKey) {
     };
 }
 
-async function ensurePackages(packageMap, userId, counters, locationByKey = new Map()) {
+async function ensurePackages(packageMap, userId, counters, locationByKey = new Map(), ledger = createImportLedger(null), sectionId = "") {
     const resolved = new Map();
     for (const entry of packageMap || []) {
         if (!entry || entry.action === "ignore") continue;
@@ -231,6 +233,7 @@ async function ensurePackages(packageMap, userId, counters, locationByKey = new 
             const promotions = await resolvePromotionsList(parsed.promotions);
             const { locationScope, eligibleLocationIds } = await resolvePackageEligibleLocationIds(parsed, locationByKey);
             const doc = await Package.create({
+                _id: await ledger.willCreate("Package", sectionId),
                 name: entry.label || "Imported package",
                 activityType: parsed.activityType === "sessions" ? "sessions" : "gym",
                 duration,
@@ -300,7 +303,7 @@ async function resolveRowCoach(row, coachCache, jobFields, sectionId) {
 
 async function upsertMember({
     row, assigneeId, coachId = null, locationObjectId, userId, capacity, counters, jobFields, sectionId,
-    allowEmptyPhone = false,
+    allowEmptyPhone = false, ledger = createImportLedger(null),
 }) {
     const phoneInfo = normalizeMigrationPhone(row.phone || row.phoneKey);
     const phoneKey = phoneInfo.phoneKey || row.phoneKey || "";
@@ -323,6 +326,9 @@ async function upsertMember({
                 return null;
             }
             let dirty = false;
+            if ((!member.assignedSales && assigneeId) || (!member.current_couch && coachId)) {
+                await ledger.beforeMemberChange(member, sectionId);
+            }
             if (!member.assignedSales && assigneeId) {
                 member.assignedSales = assigneeId;
                 dirty = true;
@@ -348,6 +354,7 @@ async function upsertMember({
 
     const systemId = await nextSystemId();
     const member = await Member.create({
+        _id: await ledger.willCreate("Member", sectionId),
         systemId,
         name: row.name,
         phones: phoneInfo.display || row.phone || "",
@@ -371,7 +378,7 @@ async function upsertMember({
     return member;
 }
 
-async function findOrCreateCoHolder(name, { userId, locationObjectId, assigneeId, capacity, counters }) {
+async function findOrCreateCoHolder(name, { userId, locationObjectId, assigneeId, capacity, counters, ledger = createImportLedger(null), sectionId = "" }) {
     const trimmed = String(name || "").trim();
     if (!trimmed) return null;
     let member = await Member.findOne({
@@ -384,6 +391,7 @@ async function findOrCreateCoHolder(name, { userId, locationObjectId, assigneeId
 
     const systemId = await nextSystemId();
     member = await Member.create({
+        _id: await ledger.willCreate("Member", sectionId),
         systemId,
         name: trimmed,
         phones: "",
@@ -407,6 +415,7 @@ function paymentMethodFromRow(row) {
 
 async function attachSubscription(member, {
     packageId, row, assigneeId, coachId = null, userId, counters, capacity, locationObjectId,
+    ledger = createImportLedger(null), sectionId = "",
 }) {
     const pkg = await Package.findById(packageId);
     if (!pkg) return;
@@ -444,7 +453,7 @@ async function attachSubscription(member, {
         const secondaries = [];
         for (const coName of otherNames) {
             const partner = await findOrCreateCoHolder(coName, {
-                userId, locationObjectId, assigneeId, capacity, counters,
+                userId, locationObjectId, assigneeId, capacity, counters, ledger, sectionId,
             });
             if (!partner) continue;
             secondaries.push({
@@ -462,6 +471,21 @@ async function attachSubscription(member, {
                 sharedMemberCount: secondaries.length + 1,
             });
             endDate = sharedEnd;
+
+            const sharedLogId = new mongoose.Types.ObjectId();
+            await ledger.beforeMemberChange(member, sectionId);
+            for (const s of secondaries) await ledger.beforeMemberChange(s.member, sectionId);
+            await ledger.sharedGroup(
+                [primarySubscriptionId, ...secondaries.map((s) => s.subscriptionId)],
+                sectionId
+            );
+            await ledger.memberPush(member, {
+                subscriptionIds: [primarySubscriptionId],
+                userlogIds: [sharedLogId],
+            }, sectionId);
+            for (const s of secondaries) {
+                await ledger.memberPush(s.member, { subscriptionIds: [s.subscriptionId] }, sectionId);
+            }
 
             if (assigneeId) member.assignedSales = assigneeId;
 
@@ -487,6 +511,7 @@ async function attachSubscription(member, {
             });
 
             member.userlog.push({
+                _id: sharedLogId,
                 type: "other",
                 text: `Migration shared import: ${row.offerRaw || pkg.name} with ${otherNames.join(", ")}`,
                 createdBy: userId,
@@ -502,6 +527,9 @@ async function attachSubscription(member, {
     }
 
     const subscriptionId = await nextSubscriptionId();
+    const importLogId = new mongoose.Types.ObjectId();
+    await ledger.beforeMemberChange(member, sectionId);
+    await ledger.memberPush(member, { subscriptionIds: [subscriptionId], userlogIds: [importLogId] }, sectionId);
 
     if (!member.memberId) {
         member.memberId = await nextMemberId();
@@ -551,6 +579,7 @@ async function attachSubscription(member, {
         if (otherNames.length) noteParts.push(`Shared with: ${otherNames.join(", ")}`);
         if (isDeposit) noteParts.push("Deposit payment plan");
         member.userlog.push({
+            _id: importLogId,
             type: "other",
             text: `Migration import: ${noteParts.join(" | ")}`,
             createdBy: userId,
@@ -567,6 +596,7 @@ async function attachSubscription(member, {
 
 async function createDropInRow(member, {
     row, locationObjectId, userId, counters, jobFields, sectionId,
+    ledger = createImportLedger(null),
 }) {
     if (!locationObjectId) {
         rememberError(jobFields, {
@@ -580,6 +610,7 @@ async function createDropInRow(member, {
     const createdAt = row.date ? new Date(row.date) : new Date();
 
     await DropIn.create({
+        _id: await ledger.willCreate("DropIn", sectionId),
         kind: "open_gym",
         locationId: locationObjectId,
         memberId: member?._id || null,
@@ -596,13 +627,14 @@ async function createDropInRow(member, {
     counters.createdDropIns += 1;
 }
 
-async function ensureImportVendorAndCategory(locationObjectId, userId, categoryName = "Imported") {
+async function ensureImportVendorAndCategory(locationObjectId, userId, categoryName = "Imported", ledger = createImportLedger(null), sectionId = "") {
     const catName = String(categoryName || "Imported").trim() || "Imported";
     let category = await ProductCategory.findOne({
         name: new RegExp(`^${catName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
     }).lean();
     if (!category) {
         category = await ProductCategory.create({
+            _id: await ledger.willCreate("ProductCategory", sectionId),
             name: catName,
             section: "retail",
             sortOrder: 999,
@@ -612,6 +644,7 @@ async function ensureImportVendorAndCategory(locationObjectId, userId, categoryN
     let vendor = await Vendor.findOne({ locationId: locationObjectId, name: "Imported" }).lean();
     if (!vendor) {
         vendor = await Vendor.create({
+            _id: await ledger.willCreate("Vendor", sectionId),
             locationId: locationObjectId,
             name: "Imported",
             type: "in_house",
@@ -642,6 +675,7 @@ async function resolveLocationForRow(row, locationByKey, fallbackLocation) {
 
 async function upsertProductAtLocation({
     locationId, name, sku, price, stock, categoryId, vendor, userId, counters,
+    ledger = createImportLedger(null), sectionId = "",
 }) {
     const productName = String(name || "Imported sale item").trim() || "Imported sale item";
     let product = null;
@@ -657,6 +691,7 @@ async function upsertProductAtLocation({
     if (product) return product;
 
     product = await Product.create({
+        _id: await ledger.willCreate("Product", sectionId),
         locationId,
         name: productName,
         categoryId,
@@ -677,6 +712,7 @@ async function processSection(section, ctx) {
         assigneeId, userId, capacity, counters, jobFields,
         locationByKey, packageByKey, fallbackLocation, salesmanCache, coachCache,
         jobId, sectionOrdinal, startRowIndex = 0,
+        ledger = createImportLedger(null),
     } = ctx;
     const sectionId = section.id;
     let rows = section.rows || [];
@@ -685,9 +721,9 @@ async function processSection(section, ctx) {
     }
     rows = rows.filter((r) => r.include !== false && r.status !== "excluded");
 
-    const locMap = await ensureLocations(section.branchMap, counters, jobFields, getTenantId());
+    const locMap = await ensureLocations(section.branchMap, counters, jobFields, getTenantId(), ledger, sectionId);
     for (const [k, v] of locMap) locationByKey.set(k, v);
-    const pkgMap = await ensurePackages(section.packageMap, userId, counters, locationByKey);
+    const pkgMap = await ensurePackages(section.packageMap, userId, counters, locationByKey, ledger, sectionId);
     for (const [k, v] of pkgMap) packageByKey.set(k, v);
 
     if (section.entityType === "locations") {
@@ -735,7 +771,7 @@ async function processSection(section, ctx) {
                         branchKeys: row.branchKeys || [],
                         price: row.amount,
                     },
-                }], userId, counters, locationByKey);
+                }], userId, counters, locationByKey, ledger, sectionId);
                 for (const [k, v] of created) packageByKey.set(k, v);
             }
             await markRowApplied(jobId, sectionId, row.line);
@@ -765,6 +801,7 @@ async function processSection(section, ctx) {
                     role: row.role,
                     locationIds: staffLocId ? [staffLocId] : [],
                     createdBy: userId,
+                    reserveId: () => ledger.willCreate("User", sectionId),
                 });
                 if (result.skipped) {
                     if (result.reason && !/already exists/i.test(result.reason)) {
@@ -813,6 +850,7 @@ async function processSection(section, ctx) {
                     });
                     if (!cat) {
                         cat = await SessionCategory.create({
+                            _id: await ledger.willCreate("SessionCategory", sectionId),
                             name: row.category,
                             createdBy: userId,
                             isActive: true,
@@ -827,6 +865,7 @@ async function processSection(section, ctx) {
                     jobFields.skippedCount += 1;
                 } else {
                     await SessionModel.create({
+                        _id: await ledger.willCreate("Session", sectionId),
                         name: row.name,
                         categoryId,
                         description: row.description || null,
@@ -869,7 +908,7 @@ async function processSection(section, ctx) {
                     });
                 } else {
                     const { categoryId, vendor } = await ensureImportVendorAndCategory(
-                        locId, userId, row.category || "Imported"
+                        locId, userId, row.category || "Imported", ledger, sectionId
                     );
                     await upsertProductAtLocation({
                         locationId: locId,
@@ -881,6 +920,8 @@ async function processSection(section, ctx) {
                         vendor,
                         userId,
                         counters,
+                        ledger,
+                        sectionId,
                     });
                 }
             } catch (err) {
@@ -916,7 +957,7 @@ async function processSection(section, ctx) {
                     const itemName = String(row.items || row.name || "Imported sale item").trim()
                         || "Imported sale item";
                     const { categoryId, vendor } = await ensureImportVendorAndCategory(
-                        locId, userId, row.category || "Imported"
+                        locId, userId, row.category || "Imported", ledger, sectionId
                     );
                     const product = await upsertProductAtLocation({
                         locationId: locId,
@@ -928,12 +969,15 @@ async function processSection(section, ctx) {
                         vendor,
                         userId,
                         counters,
+                        ledger,
+                        sectionId,
                     });
                     const total = Number(row.amount) || 0;
                     const receiptNumber = Number(String(row.receipt || "").replace(/\D/g, ""))
                         || await nextSequence("retailReceipt", 1000);
                     const method = paymentMethodFromRow(row);
                     await Sale.create({
+                        _id: await ledger.willCreate("Sale", sectionId),
                         locationId: locId,
                         receiptNumber,
                         items: [{
@@ -1013,14 +1057,14 @@ async function processSection(section, ctx) {
 
             if (kind === "dropin") {
                 const member = await upsertMember({
-                    row, assigneeId: rowAssignee, coachId: rowCoach, locationObjectId, userId, capacity, counters, jobFields, sectionId,
+                    row, assigneeId: rowAssignee, coachId: rowCoach, locationObjectId, userId, capacity, counters, jobFields, sectionId, ledger,
                 });
                 await createDropInRow(member, {
-                    row, locationObjectId, userId, counters, jobFields, sectionId,
+                    row, locationObjectId, userId, counters, jobFields, sectionId, ledger,
                 });
             } else if (kind === "membership" || kind === "session_pack" || kind === "deposit") {
                 const member = await upsertMember({
-                    row, assigneeId: rowAssignee, coachId: rowCoach, locationObjectId, userId, capacity, counters, jobFields, sectionId,
+                    row, assigneeId: rowAssignee, coachId: rowCoach, locationObjectId, userId, capacity, counters, jobFields, sectionId, ledger,
                 });
                 if (!member) {
                     await markRowApplied(jobId, sectionId, row.line);
@@ -1047,11 +1091,13 @@ async function processSection(section, ctx) {
                         counters,
                         capacity,
                         locationObjectId,
+                        ledger,
+                        sectionId,
                     });
                 }
             } else {
                 const member = await upsertMember({
-                    row, assigneeId: rowAssignee, coachId: rowCoach, locationObjectId, userId, capacity, counters, jobFields, sectionId,
+                    row, assigneeId: rowAssignee, coachId: rowCoach, locationObjectId, userId, capacity, counters, jobFields, sectionId, ledger,
                 });
                 if (!member) jobFields.skippedCount += 1;
             }
@@ -1138,6 +1184,8 @@ async function runMigrationJob(jobId, draftId, tenantId, { resume = false } = {}
             const packageByKey = new Map();
             const salesmanCache = new Map();
             const coachCache = new Map();
+            // Only jobs started with a ledger can be undone (older ones have no record).
+            const ledger = createImportLedger(job.ledgerVersion >= 1 ? job._id : null);
 
             const startSection = resume ? (job.sectionIndex || 0) : 0;
 
@@ -1171,6 +1219,7 @@ async function runMigrationJob(jobId, draftId, tenantId, { resume = false } = {}
                     draftId: draft._id,
                     sectionOrdinal: si,
                     startRowIndex,
+                    ledger,
                 });
             }
 
@@ -1178,6 +1227,7 @@ async function runMigrationJob(jobId, draftId, tenantId, { resume = false } = {}
                 $set: {
                     status: "completed",
                     stage: "Finished",
+                    finishedAt: new Date(),
                     processedRows: jobFields.processedRows,
                     createdMembers: counters.createdMembers,
                     updatedMembers: counters.updatedMembers,
@@ -1220,6 +1270,7 @@ async function runMigrationJob(jobId, draftId, tenantId, { resume = false } = {}
                 $set: {
                     status: "failed",
                     stage: "Failed",
+                    finishedAt: new Date(),
                     errorMessage: err.message || "Migration failed",
                     processedRows: jobFields.processedRows,
                     errorCount: jobFields.errorCount,

@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const ManualPayment = require("../models/ManualPayment");
 const Invoice = require("../models/Invoice");
 const BillingEvent = require("../models/BillingEvent");
@@ -515,6 +516,16 @@ async function rejectPayment(req, res) {
 
         const payment = await ManualPayment.findById(id);
         if (!payment) return res.status(404).json({ message: "Payment not found" });
+        // A confirmed payment already activated the gym and issued an invoice; rejecting it
+        // would leave both in place. Undo money that came in with a refund instead.
+        if (payment.status !== "pending") {
+            return res.status(409).json({
+                code: "PAYMENT_NOT_PENDING",
+                message: payment.status === "confirmed"
+                    ? "This payment is already confirmed. Use a refund to reverse it."
+                    : "This payment was already rejected",
+            });
+        }
 
         payment.status = "rejected";
         payment.rejectReason = reason.trim();
@@ -591,8 +602,31 @@ async function processRefund(req, res) {
                 return res.status(400).json({ message: "tenantId, amount, and mandatory 'reason' are required" });
             }
 
+            if (!mongoose.Types.ObjectId.isValid(String(tenantId))) {
+                return res.status(400).json({ message: "Invalid tenant id" });
+            }
+            const requestedRefund = Number(amount);
+            if (!Number.isFinite(requestedRefund) || requestedRefund <= 0) {
+                return res.status(400).json({ message: "Refund amount must be a number greater than zero" });
+            }
+
             const tenant = await Tenant.findById(tenantId).populate("planId");
             if (!tenant) return res.status(404).json({ message: "Tenant not found" });
+
+            // Never refund more than the gym actually paid, minus what was already refunded.
+            const ledger = await BillingEvent.aggregate([
+                { $match: { tenantId: tenant._id, type: { $in: ["purchase", "upgrade", "refund"] } } },
+                { $group: { _id: "$type", total: { $sum: "$amount" } } },
+            ]);
+            const sumOf = (type) => Number(ledger.find((row) => row._id === type)?.total) || 0;
+            const refundable = Math.round((sumOf("purchase") + sumOf("upgrade") - sumOf("refund")) * 100) / 100;
+            if (requestedRefund > refundable + 0.005) {
+                return res.status(400).json({
+                    code: "REFUND_EXCEEDS_PAID",
+                    message: `Refund (${requestedRefund}) is more than this gym's refundable balance (${Math.max(0, refundable)})`,
+                    refundable: Math.max(0, refundable),
+                });
+            }
 
             const isLifetime = tenant.billing?.cycle === "lifetime";
 

@@ -111,7 +111,7 @@ const STAFF_ROLES = ['Sales Manager', 'Owner', 'General Manager'];
 const TEAM_ROLES = ['Sales Manager', 'Owner', 'General Manager', 'Accountant'];
 const GUEST_REPORT_ROLES = ['Owner', 'General Manager', 'Sales Manager', 'Sales', 'Head Coach'];
 const IMPORTED_ROLES = ['Owner', 'General Manager', 'Sales Manager', 'Sales', 'Head Coach'];
-const SALES_REQUEST_ROLES = ['Sales', 'Sales Manager', 'Owner', 'General Manager', 'Coach'];
+const SALES_REQUEST_ROLES = ['Sales', 'Sales Manager', 'Owner', 'General Manager'];
 
 export const tutorialSections = [
   {
@@ -698,7 +698,7 @@ export const tutorialSections = [
         subtitle: 'Ask to be assigned a member, or approve that request',
         badge: 'Sales',
         roles: SALES_REQUEST_ROLES,
-        access: ['approve_requests', 'request_assignment', 'request_takeover'],
+        access: ['approve_requests', 'sales_members'],
         feature: 'sales_crm',
         keywords: ['requests', 'approval', 'assignment', 'takeover'],
         steps: [
@@ -1263,7 +1263,7 @@ export const tutorialSections = [
         subtitle: 'Hand members to sales or coaches. Management also lists Assign Coaches under Members.',
         badge: 'Tasks',
         roles: ASSIGN_ROLES,
-        access: ['transfer', 'coach_transfer', 'members'],
+        access: ['transfer', 'coach_transfer'],
         feature: 'tasks',
         keywords: ['tasks', 'assign', 'transfer', 'bulk'],
         steps: [
@@ -2298,7 +2298,7 @@ export const tutorialSections = [
         subtitle: 'Narrow the list before a bulk handoff',
         badge: 'Tasks',
         roles: ASSIGN_ROLES,
-        access: ['transfer', 'coach_transfer', 'members'],
+        access: ['transfer', 'coach_transfer'],
         feature: 'tasks',
         keywords: ['filter', 'bulk', 'tasks', 'search members'],
         steps: [

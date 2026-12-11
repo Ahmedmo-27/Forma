@@ -24,6 +24,9 @@ const notificationSchema = new mongoose.Schema({
             "subscription_reminder",
             "subscription_overdue",
             "package_payment_overdue",
+            // Coaching plans (docs/COACHING_PLANS_PLAN.md §C7)
+            "coaching_measurement_logged",
+            "coaching_inactive_client",
         ],
         required: true,
     },

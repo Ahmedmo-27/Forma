@@ -113,6 +113,7 @@ function memberListQuery(req) {
         transferred: req.query.transferred,
         recent: req.query.recent,
         expiringSoon: req.query.expiringSoon,
+        expiringWithinDays: req.query.expiringWithinDays,
         currentCouch: req.query.currentCouch,
         dateFrom: req.query.dateFrom,
         dateTo: req.query.dateTo,

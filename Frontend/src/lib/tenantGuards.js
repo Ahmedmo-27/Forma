@@ -11,17 +11,20 @@ import { MANAGEMENT_ACCESS_KEYS, MANAGEMENT_PLAN_FEATURES } from './managementAc
  */
 export const REPORT_FEATURES = ['reports_basic', 'exec_analytics', 'funnels', 'business_intelligence'];
 
+// Each route's `access` keys must match what the page's API endpoints accept
+// (taskRoutes assigning/assigned guards, salesRequestRoutes GET /). A key the
+// server ignores lets a role open a page that then fails or shows nothing.
 export const TENANT_GUARDS = [
   { path: '/account/whatsapp', feature: 'whatsapp', page: 'ConnectWhatsApp' },
   { path: '/inbox', feature: 'inbox', access: 'inbox_view', page: 'Inbox' },
   { path: '/account/channels', feature: 'inbox', access: 'inbox_view', page: 'ConnectChannels' },
   { path: '/members', roles: ['Owner', 'General Manager', 'Sales Manager', 'Accountant', 'Head Coach', 'Receptionist'], feature: 'members', access: 'members', page: 'Members' },
-  { path: '/tasks', roles: ['Owner', 'General Manager', 'Sales Manager', 'Accountant', 'Head Coach', 'Sales', 'Coach'], feature: 'tasks', access: ['members', 'sales_members', 'coach_members', 'transfer', 'coach_transfer', 'my_transfers'], page: 'Tasks' },
-  { path: '/tasks/assign', roles: ['Owner', 'General Manager', 'Sales Manager', 'Head Coach'], feature: 'tasks', access: ['transfer', 'coach_transfer', 'members'], page: 'AssigningTasksPage' },
-  { path: '/tasks/filter', roles: ['Owner', 'General Manager', 'Sales Manager', 'Head Coach'], feature: 'tasks', access: ['transfer', 'coach_transfer', 'members'], page: 'TaskFilterPage' },
-  { path: '/tasks/filter/results', roles: ['Owner', 'General Manager', 'Sales Manager', 'Head Coach', 'Sales', 'Coach'], feature: 'tasks', access: ['transfer', 'coach_transfer', 'members'], page: 'TaskFilterResultsPage' },
+  { path: '/tasks', roles: ['Owner', 'General Manager', 'Sales Manager', 'Head Coach', 'Sales', 'Coach'], feature: 'tasks', access: ['sales_members', 'coach_members', 'transfer', 'coach_transfer'], page: 'Tasks' },
+  { path: '/tasks/assign', roles: ['Owner', 'General Manager', 'Sales Manager', 'Head Coach'], feature: 'tasks', access: ['transfer', 'coach_transfer'], page: 'AssigningTasksPage' },
+  { path: '/tasks/filter', roles: ['Owner', 'General Manager', 'Sales Manager', 'Head Coach'], feature: 'tasks', access: ['transfer', 'coach_transfer'], page: 'TaskFilterPage' },
+  { path: '/tasks/filter/results', roles: ['Owner', 'General Manager', 'Sales Manager', 'Head Coach', 'Sales', 'Coach'], feature: 'tasks', access: ['transfer', 'coach_transfer'], page: 'TaskFilterResultsPage' },
   { path: '/tasks/requests', roles: ['Owner', 'General Manager'], feature: 'tasks', page: 'TaskAssignmentRequestsPage' },
-  { path: '/tasks/assigned', roles: ['Sales', 'Coach', 'Head Coach'], feature: 'tasks', access: ['sales_members', 'coach_members', 'my_transfers', 'members'], page: 'AssignedTasksPage' },
+  { path: '/tasks/assigned', roles: ['Sales', 'Coach', 'Head Coach'], feature: 'tasks', access: ['sales_members', 'coach_members', 'transfer', 'coach_transfer'], page: 'AssignedTasksPage' },
   { path: '/members/:id', roles: ['Receptionist', 'Owner', 'Sales', 'Sales Manager', 'Coach', 'Head Coach', 'Accountant', 'General Manager'], feature: 'members', access: 'member_profile', page: 'MemberProfile' },
   { path: '/checkin', roles: ['Receptionist', 'Owner', 'General Manager', 'Sales Manager', 'Sales'], feature: 'checkin', access: 'check_in', page: 'CheckIn' },
   { path: '/maintenance', feature: 'maintenance', access: ['maintenance_checklist', 'manage_maintenance'], page: 'MaintenancePage' },
@@ -32,7 +35,8 @@ export const TENANT_GUARDS = [
   { path: '/retail/reports', feature: 'retail', access: 'retail_reports', page: 'RetailReportsPage' },
   { path: '/sales/dashboard', roles: ['Sales', 'Sales Manager', 'Owner', 'General Manager'], feature: 'sales_crm', access: 'sales_dashboard', page: 'SalesDashboard' },
   { path: '/sales/members', roles: ['Sales', 'Sales Manager', 'Owner', 'General Manager'], feature: 'sales_crm', access: 'sales_members', page: 'SalesMembers' },
-  { path: '/sales/requests', roles: ['Sales', 'Sales Manager', 'Owner', 'General Manager'], feature: 'sales_crm', access: ['approve_requests', 'request_assignment', 'request_takeover'], page: 'SalesRequests' },
+  { path: '/sales/expiring', roles: ['Sales', 'Sales Manager'], feature: 'sales_crm', access: 'sales_members', page: 'SalesExpiring' },
+  { path: '/sales/requests', roles: ['Sales', 'Sales Manager', 'Owner', 'General Manager'], feature: 'sales_crm', access: ['approve_requests', 'sales_members'], page: 'SalesRequests' },
   { path: '/sales/team', roles: ['Sales Manager', 'Owner', 'General Manager', 'Accountant'], feature: 'sales_crm', access: 'sales_team', page: 'SalesTeam' },
   { path: '/sales/team/receptionist/:id', roles: ['Sales Manager', 'Owner', 'General Manager'], feature: 'sales_crm', access: 'sales_team', page: 'ReceptionistProfile' },
   { path: '/sales/team/:id', roles: ['Sales Manager', 'Owner', 'General Manager', 'Accountant'], feature: 'sales_crm', access: 'sales_team', page: 'SalesPersonProfile' },
@@ -44,6 +48,7 @@ export const TENANT_GUARDS = [
   { path: '/sales/schedule', roles: ['Sales Manager', 'Owner', 'General Manager'], feature: 'packages', access: 'packages', page: 'SessionSchedule' },
   { path: '/sales/drop-in-pricing', roles: ['Sales Manager', 'Owner', 'General Manager'], feature: 'packages', access: 'packages', page: 'DropInPricing' },
   { path: '/app-inbox', roles: ['Receptionist', 'Owner', 'General Manager', 'Sales Manager', 'Sales'], feature: 'mobile_app', access: ['check_in', 'members'], page: 'AppInbox' },
+  { path: '/app-notifications', roles: ['Owner', 'General Manager', 'Sales Manager'], feature: 'app_notifications', access: 'app_push', page: 'AppNotifications' },
   { path: '/sales/drop-ins', roles: ['Receptionist', 'Owner', 'General Manager', 'Sales Manager', 'Sales'], feature: ['checkin', 'packages'], access: ['check_in', 'packages'], page: 'DropIns' },
   { path: '/sales/whatsapp-templates', roles: ['Sales Manager', 'Owner', 'General Manager', 'Accountant', 'Head Coach'], feature: 'whatsapp', access: 'whatsapp_templates', page: 'ManageWhatsAppTemplates' },
   { path: '/coach/whatsapp-templates', roles: ['Head Coach', 'General Manager'], feature: 'whatsapp', access: 'whatsapp_templates', page: 'ManageWhatsAppTemplates' },
@@ -65,6 +70,13 @@ export const TENANT_GUARDS = [
   { path: '/coach/team', roles: ['Head Coach'], feature: 'coaching', access: 'coach_team', page: 'CoachTargets' },
   { path: '/coach/team/:id', roles: ['Head Coach'], feature: 'coaching', access: 'coach_team', page: 'CoachProfile' },
   { path: '/coach/my-transfers', roles: ['Coach', 'Head Coach'], feature: 'coaching', access: 'my_transfers', page: 'CoachTransfers' },
+  { path: '/coach/foods', roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'], feature: 'pt_tracking', access: 'coach_foods', page: 'CoachFoods' },
+  { path: '/coach/exercises', roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'], feature: 'pt_tracking', access: 'coach_exercises', page: 'CoachExercises' },
+  // Coaching plans (docs/COACHING_PLANS_PLAN.md): PT clients, the two plan builders, adherence.
+  { path: '/coach/clients', roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'], feature: 'coaching_workouts', access: 'coach_clients', page: 'CoachClients' },
+  { path: '/coach/plans/workout/:planId', roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'], feature: 'coaching_workouts', access: 'coach_clients', page: 'WorkoutPlanBuilder' },
+  { path: '/coach/plans/nutrition/:planId', roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'], feature: 'coaching_nutrition', access: 'coach_clients', page: 'NutritionPlanBuilder' },
+  { path: '/coach/adherence', roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'], feature: ['coaching_workouts', 'coaching_nutrition'], access: 'coach_clients', page: 'CoachAdherence' },
   { path: '/contacts', feature: 'contacts', page: 'ReceptionContacts' },
   { path: '/owner/dashboard', roles: ['Owner', 'General Manager'], access: 'owner_dashboard', page: 'OwnerDashboard' },
   { path: '/owner/teams', roles: ['Owner', 'General Manager'], feature: 'staff_management', access: 'teams_overview', page: 'OwnerTeams' },

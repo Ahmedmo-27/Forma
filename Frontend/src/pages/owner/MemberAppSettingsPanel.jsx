@@ -2,16 +2,17 @@ import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { CheckCircle2, Lock } from 'lucide-react';
 import { getMemberAppSettings, testMemberAppOnline, updateMemberAppSettings } from '../../api/endpoints';
-import { Alert, Btn, Card, CardHeader, Input, Spinner, Switch, Textarea } from '../../components/ui';
+import { Alert, Btn, Card, CardHeader, Input, Select, Spinner, Switch, Textarea } from '../../components/ui';
 import { useI18n } from '../../i18n/useI18n';
 
-const MODULE_ORDER = ['catalog', 'booking', 'purchases', 'requests'];
+const MODULE_ORDER = ['catalog', 'booking', 'purchases', 'requests', 'coaching'];
 // Format examples, not prose: the same in every language.
 const IPA_EXAMPLE = 'yourgym@instapay';
 const LINK_EXAMPLE = 'https://ipn.eg/S/...';
 const SECRET_KEY_EXAMPLE = 'egy_sk_live_...';
 const PUBLIC_KEY_EXAMPLE = 'egy_pk_live_...';
 const INTEGRATION_EXAMPLE = '4567890';
+const PROVIDER_NAMES = { paymob: 'Paymob', geidea: 'Geidea' };
 
 function useLabels() {
   const { t } = useI18n();
@@ -21,11 +22,12 @@ function useLabels() {
       booking: { label: t('Class booking'), hint: t('Members book places in scheduled classes') },
       purchases: { label: t('Purchases'), hint: t('Members buy or renew packages and drop-ins. Needs a payment mode') },
       requests: { label: t('Freeze and PT requests'), hint: t('Members ask for a freeze or a PT session; staff approve it') },
+      coaching: { label: t('Coaching plans'), hint: t('PT members see their workout and nutrition plans, tick them off and log InBody results') },
     },
     payments: {
       at_gym: t('Pay at the gym'),
       instapay: t('InstaPay / bank transfer'),
-      online: t('Online card payment (Paymob)'),
+      online: t('Online card payment'),
     },
   };
 }
@@ -44,7 +46,7 @@ export default function MemberAppSettingsPanel({ isOwner }) {
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   // Secrets are write-only: typed here, sent once, never read back.
-  const [secrets, setSecrets] = useState({ secretKey: '', hmacSecret: '' });
+  const [secrets, setSecrets] = useState({ secretKey: '', hmacSecret: '', apiPassword: '' });
 
   const load = useCallback(async () => {
     try {
@@ -89,24 +91,33 @@ export default function MemberAppSettingsPanel({ isOwner }) {
   );
   const onlineAllowed = Boolean(entitled.paymentModes?.online);
   const online = form.payments?.online || {};
+  const provider = online.provider === 'geidea' ? 'geidea' : 'paymob';
+  const providerName = PROVIDER_NAMES[provider];
   const paymob = online.paymob || {};
+  const geidea = online.geidea || {};
   const setOnline = (key, value) => setForm((prev) => ({
     ...prev,
     payments: { ...prev.payments, online: { ...prev.payments?.online, [key]: value } },
   }));
   const setPaymob = (key, value) => setOnline('paymob', { ...paymob, [key]: value });
+  const setGeidea = (key, value) => setOnline('geidea', { ...geidea, [key]: value });
   const integrationText = Array.isArray(paymob.integrationIds) ? paymob.integrationIds.join(', ') : String(paymob.integrationIds || '');
-  const onlineKeysComplete = Boolean(
-    (paymob.secretKeySet || secrets.secretKey.trim())
-    && String(paymob.publicKey || '').trim()
-    && (paymob.hmacSecretSet || secrets.hmacSecret.trim())
-    && integrationText.trim()
-  );
+  const onlineKeysComplete = provider === 'geidea'
+    ? Boolean(String(geidea.publicKey || '').trim() && (geidea.apiPasswordSet || secrets.apiPassword.trim()))
+    : Boolean(
+      (paymob.secretKeySet || secrets.secretKey.trim())
+      && String(paymob.publicKey || '').trim()
+      && (paymob.hmacSecretSet || secrets.hmacSecret.trim())
+      && integrationText.trim()
+    );
   const savedOnline = data.settings?.payments?.online || {};
-  const savedKeysComplete = Boolean(
-    savedOnline.paymob?.secretKeySet && savedOnline.paymob?.publicKey && savedOnline.paymob?.hmacSecretSet
-    && (savedOnline.paymob?.integrationIds || []).length
-  );
+  // Test only what is saved, for the provider that is saved.
+  const savedKeysComplete = savedOnline.provider === provider && (provider === 'geidea'
+    ? Boolean(savedOnline.geidea?.publicKey && savedOnline.geidea?.apiPasswordSet)
+    : Boolean(
+      savedOnline.paymob?.secretKeySet && savedOnline.paymob?.publicKey && savedOnline.paymob?.hmacSecretSet
+      && (savedOnline.paymob?.integrationIds || []).length
+    ));
 
   const save = async () => {
     setSaving(true);
@@ -139,20 +150,29 @@ export default function MemberAppSettingsPanel({ isOwner }) {
           },
           online: {
             enabled: Boolean(onlineAllowed && online.enabled),
-            provider: 'paymob',
-            paymob: {
-              publicKey: String(paymob.publicKey || '').trim(),
-              integrationIds: integrationText.split(/[\s,]+/).filter(Boolean),
-              ...(secrets.secretKey.trim() ? { secretKey: secrets.secretKey.trim() } : {}),
-              ...(secrets.hmacSecret.trim() ? { hmacSecret: secrets.hmacSecret.trim() } : {}),
-            },
+            provider,
+            ...(provider === 'geidea'
+              ? {
+                geidea: {
+                  publicKey: String(geidea.publicKey || '').trim(),
+                  ...(secrets.apiPassword.trim() ? { apiPassword: secrets.apiPassword.trim() } : {}),
+                },
+              }
+              : {
+                paymob: {
+                  publicKey: String(paymob.publicKey || '').trim(),
+                  integrationIds: integrationText.split(/[\s,]+/).filter(Boolean),
+                  ...(secrets.secretKey.trim() ? { secretKey: secrets.secretKey.trim() } : {}),
+                  ...(secrets.hmacSecret.trim() ? { hmacSecret: secrets.hmacSecret.trim() } : {}),
+                },
+              }),
           },
         },
       };
       const res = await updateMemberAppSettings(body);
       setData(res.data);
       setForm(res.data.settings);
-      setSecrets({ secretKey: '', hmacSecret: '' });
+      setSecrets({ secretKey: '', hmacSecret: '', apiPassword: '' });
       toast.success(t('Member app settings saved'));
     } catch (err) {
       if (!err?.normalized) toast.error(err?.response?.data?.message || t('Could not save member app settings'));
@@ -168,10 +188,10 @@ export default function MemberAppSettingsPanel({ isOwner }) {
       setData(res.data);
       setForm((prev) => ({ ...prev, payments: { ...prev.payments, online: { ...prev.payments?.online, verifiedAt: res.data.settings.payments.online.verifiedAt, verifiedMode: res.data.settings.payments.online.verifiedMode } } }));
       toast.success(res.data.mode === 'test'
-        ? t('Paymob accepted your keys. They are test keys: no real money will be taken.')
-        : t('Paymob accepted your keys.'));
+        ? t('{provider} accepted your keys. They are test keys: no real money will be taken.', { provider: providerName })
+        : t('{provider} accepted your keys.', { provider: providerName }));
     } catch (err) {
-      if (!err?.normalized) toast.error(err?.response?.data?.message || t('Paymob did not accept your keys.'));
+      if (!err?.normalized) toast.error(err?.response?.data?.message || t('{provider} did not accept your keys.', { provider: providerName }));
     } finally {
       setTesting(false);
     }
@@ -326,7 +346,7 @@ export default function MemberAppSettingsPanel({ isOwner }) {
               <Switch
                 label={labels.payments.online}
                 hint={onlineAllowed
-                  ? t('Members pay by card in the app, into your own Paymob account. The package starts by itself; a class booking is confirmed.')
+                  ? t('Members pay by card in the app, into your own {provider} account. The package starts by itself; a class booking is confirmed.', { provider: providerName })
                   : lockedHint}
                 checked={onlineAllowed && Boolean(online.enabled)}
                 disabled={!isOwner || !onlineAllowed}
@@ -337,12 +357,55 @@ export default function MemberAppSettingsPanel({ isOwner }) {
           </div>
           {onlineAllowed && (online.enabled || savedKeysComplete) && (
             <div style={{ display: 'grid', gap: 12 }}>
+              <div style={{ maxWidth: 260 }}>
+                <Select
+                  label={t('Payment provider')}
+                  value={provider}
+                  disabled={!isOwner}
+                  onChange={(e) => setOnline('provider', e.target.value)}
+                >
+                  <option value="paymob">Paymob</option>
+                  <option value="geidea">Geidea</option>
+                </Select>
+              </div>
               <p style={{ fontSize: 13, color: 'var(--t3)', margin: 0 }}>
-                {t('Copy these from your Paymob dashboard: Settings for the keys and HMAC, Payment Integrations for the card integration ID.')}
+                {provider === 'geidea'
+                  ? t('Copy these from your Geidea merchant portal: Payment Gateway, then Gateway Settings.')
+                  : t('Copy these from your Paymob dashboard: Settings for the keys and HMAC, Payment Integrations for the card integration ID.')}
               </p>
               {online.enabled && !onlineKeysComplete && (
-                <Alert type="warning">{t('Add all four Paymob details before members can pay by card.')}</Alert>
+                <Alert type="warning">
+                  {provider === 'geidea'
+                    ? t('Add your Geidea public key and API password before members can pay by card.')
+                    : t('Add all four Paymob details before members can pay by card.')}
+                </Alert>
               )}
+              {provider === 'geidea' ? (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
+                <Input
+                  label={t('Merchant public key')}
+                  value={geidea.publicKey || ''}
+                  maxLength={200}
+                  dir="ltr"
+                  disabled={!isOwner}
+                  onChange={(e) => setGeidea('publicKey', e.target.value)}
+                />
+                <Input
+                  type="password"
+                  autoComplete="off"
+                  label={t('API password')}
+                  hint={geidea.apiPasswordSet
+                    ? t('Saved ({hint}). Type a new one to replace it.', { hint: geidea.apiPasswordHint || '' })
+                    : t('Also proves that payment messages really come from Geidea.')}
+                  placeholder={geidea.apiPasswordSet ? '••••••••' : ''}
+                  value={secrets.apiPassword}
+                  maxLength={400}
+                  dir="ltr"
+                  disabled={!isOwner}
+                  onChange={(e) => setSecrets((prev) => ({ ...prev, apiPassword: e.target.value }))}
+                />
+              </div>
+              ) : (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
                 <Input
                   type="password"
@@ -388,6 +451,7 @@ export default function MemberAppSettingsPanel({ isOwner }) {
                   onChange={(e) => setPaymob('integrationIds', e.target.value)}
                 />
               </div>
+              )}
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 {isOwner && (
                   <Btn variant="outline" onClick={testOnline} disabled={testing || !savedKeysComplete}>

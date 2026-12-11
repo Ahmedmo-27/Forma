@@ -26,7 +26,7 @@ const taskAssignmentRequestSchema = new mongoose.Schema({
     },
     targetRole: {
         type: String,
-        enum: ["Sales", "Sales Manager", "Coach", "Head Coach"],
+        enum: ["Sales", "Sales Manager", "General Manager", "Coach", "Head Coach"],
         required: true,
     },
     kind: {

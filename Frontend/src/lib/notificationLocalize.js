@@ -24,6 +24,25 @@ export function localizeNotification(n, t) {
   const meta = n?.metadata || {};
   const type = n?.type;
 
+  if (type === 'coaching_measurement_logged') {
+    const name = meta.memberName || n?.member?.name || '';
+    return {
+      title: t('New body measurement'),
+      message: meta.weightKg != null
+        ? t('{name} logged a body measurement ({weight} kg)', { name, weight: meta.weightKg })
+        : t('{name} logged a body measurement', { name }),
+    };
+  }
+  if (type === 'coaching_inactive_client') {
+    const name = meta.memberName || n?.member?.name || '';
+    return {
+      title: t('Client inactive'),
+      message: meta.lastActivity
+        ? t('{name} has not logged a workout or meal for {count} days', { name, count: meta.days })
+        : t('{name} has not logged a workout or meal yet', { name }),
+    };
+  }
+
   if (type === 'package_payment_overdue') {
     const name = meta.memberName || n?.member?.name || '';
     const due = meta.dueAt || meta.settleBy || '';

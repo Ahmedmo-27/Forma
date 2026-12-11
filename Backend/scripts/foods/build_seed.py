@@ -23,7 +23,8 @@ def ar_label(label):
     return out if out != label else None
 
 def clean(p):
-    return {k: (None if p.get(k) is None else round(float(p[k]), 1 if k != "sodiumMg" else 0)) for k in NK}
+    # USDA computes carbs "by difference", which can give a tiny negative (e.g. -0.3); clamp to 0.
+    return {k: (None if p.get(k) is None else max(0.0, round(float(p[k]), 1 if k != "sodiumMg" else 0))) for k in NK}
 
 def energy_ok(p):
     if None in (p["kcal"], p["protein"], p["carbs"], p["fat"]):

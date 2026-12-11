@@ -144,6 +144,7 @@ function sanitizeTenantResponse(tenant, plan, usage = {}) {
             ],
             defaultSessionDropInPrice: Number(tenant.settings?.defaultSessionDropInPrice) || 0,
             defaultOpenGymDropInPrice: Number(tenant.settings?.defaultOpenGymDropInPrice) || 0,
+            defaultCheckInMode: tenant.settings?.defaultCheckInMode === "ACCESS_CARD" ? "ACCESS_CARD" : "QR",
             whatsapp: {
                 phoneNumberId: tenant.settings?.whatsapp?.phoneNumberId || null,
                 businessAccountId: tenant.settings?.whatsapp?.businessAccountId || null,

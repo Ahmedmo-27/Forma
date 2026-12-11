@@ -1,7 +1,7 @@
 // ─── Forma UI — sharp, data-dense design system ─────────────────────────────
 /* eslint-disable react-refresh/only-export-components -- shared design-system module: helpers are exported next to components */
 
-import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, Children, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, Children } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Inbox, Search, X } from 'lucide-react';
@@ -510,6 +510,36 @@ function computeDropdownRect(anchorEl) {
   };
 }
 
+const sameDropdownRect = (a, b) =>
+  a === b || (!!a && !!b && a.top === b.top && a.bottom === b.bottom && a.left === b.left
+    && a.width === b.width && a.maxHeight === b.maxHeight);
+
+// Follow the anchor every frame while open: it can move without a scroll/resize
+// event (modal enter animation, mobile sheet slide-in, content loading above).
+function useAnchoredDropdownRect(open, anchorRef) {
+  const [rect, setRect] = useState(null);
+  useLayoutEffect(() => {
+    if (!open) {
+      setRect(null);
+      return undefined;
+    }
+    let last = computeDropdownRect(anchorRef.current);
+    setRect(last);
+    let raf;
+    const tick = () => {
+      const next = computeDropdownRect(anchorRef.current);
+      if (!sameDropdownRect(next, last)) {
+        last = next;
+        setRect(next);
+      }
+      raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [open, anchorRef]);
+  return rect;
+}
+
 function SelectChevron({ color = 'var(--t4)' }) {
   return (
     <svg
@@ -739,8 +769,6 @@ function SearchableSelect({
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(-1);
   const [focused, setFocused] = useState(false);
-  const [dropdownRect, setDropdownRect] = useState(null);
-
   const locked = disabled || readOnly;
   const stringValue = String(value ?? '');
 
@@ -773,32 +801,13 @@ function SearchableSelect({
     return selectableOptions;
   }, [selectableOptions, query, initialLimit, hasSelection, selected]);
 
-  const updateDropdownRect = useCallback(() => {
-    setDropdownRect(computeDropdownRect(inputRef.current));
-  }, []);
+  const dropdownRect = useAnchoredDropdownRect(open, inputRef);
 
   const scrolledForOpen = useRef(false);
 
   useLayoutEffect(() => {
-    if (!open) {
-      scrolledForOpen.current = false;
-      setDropdownRect(null);
-      return;
-    }
-    updateDropdownRect();
-    window.addEventListener('resize', updateDropdownRect);
-    window.addEventListener('scroll', updateDropdownRect, true);
-    // Phone keyboards resize / pan the visual viewport without a window resize.
-    const vv = window.visualViewport;
-    vv?.addEventListener('resize', updateDropdownRect);
-    vv?.addEventListener('scroll', updateDropdownRect);
-    return () => {
-      window.removeEventListener('resize', updateDropdownRect);
-      window.removeEventListener('scroll', updateDropdownRect, true);
-      vv?.removeEventListener('resize', updateDropdownRect);
-      vv?.removeEventListener('scroll', updateDropdownRect);
-    };
-  }, [open, updateDropdownRect, filtered.length]);
+    if (!open) scrolledForOpen.current = false;
+  }, [open]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -989,7 +998,6 @@ export function MenuSelect({
   const [open, setOpen] = useState(false);
   const [cursor, setCursor] = useState(-1);
   const [query, setQuery] = useState('');
-  const [dropdownRect, setDropdownRect] = useState(null);
 
   const options = useMemo(
     () => parseSelectOptions(children, optionsProp),
@@ -1017,32 +1025,13 @@ export function MenuSelect({
     );
   }, [options, query]);
 
-  const updateDropdownRect = useCallback(() => {
-    setDropdownRect(computeDropdownRect(triggerRef.current));
-  }, []);
+  const dropdownRect = useAnchoredDropdownRect(open, triggerRef);
 
   const scrolledForOpen = useRef(false);
 
   useLayoutEffect(() => {
-    if (!open) {
-      scrolledForOpen.current = false;
-      setDropdownRect(null);
-      return;
-    }
-    updateDropdownRect();
-    window.addEventListener('resize', updateDropdownRect);
-    window.addEventListener('scroll', updateDropdownRect, true);
-    // Phone keyboards resize / pan the visual viewport without a window resize.
-    const vv = window.visualViewport;
-    vv?.addEventListener('resize', updateDropdownRect);
-    vv?.addEventListener('scroll', updateDropdownRect);
-    return () => {
-      window.removeEventListener('resize', updateDropdownRect);
-      window.removeEventListener('scroll', updateDropdownRect, true);
-      vv?.removeEventListener('resize', updateDropdownRect);
-      vv?.removeEventListener('scroll', updateDropdownRect);
-    };
-  }, [open, updateDropdownRect, filtered.length, searchable]);
+    if (!open) scrolledForOpen.current = false;
+  }, [open]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -1457,7 +1446,9 @@ const MW = { sm: 400, md: 540, lg: 720, xl: 920 };
 export function Modal({ open = true, onClose, title, children, footer, size = 'md', maxWidth, style }) {
   const { t } = useI18n();
   if (!open) return null;
-  return (
+  // Portalled to <body>: an animated ancestor with a transform (e.g. `.fade-up`) would otherwise become the
+  // containing block of this fixed backdrop, trapping the dialog under the mobile bottom nav.
+  return createPortal(
     <div
       className="modal-backdrop modal-backdrop-in"
       onClick={onClose}
@@ -1514,7 +1505,7 @@ export function Modal({ open = true, onClose, title, children, footer, size = 'm
         )}
       </div>
     </div>
-  );
+  , document.body);
 }
 
 // ── Table ─────────────────────────────────────────────────────────────────────

@@ -14,6 +14,7 @@ const {
     login,
     logout,
     changePassword,
+    deleteAccount,
     getMe,
     getAttendance,
     getConfig,
@@ -27,6 +28,10 @@ const {
     getMyBookings,
     createBooking,
     cancelMyBooking,
+    getMyWaitlist,
+    joinMyWaitlist,
+    leaveMyWaitlist,
+    claimMyWaitlistSpot,
     getMyOrders,
     getMyOrder,
     createOrder,
@@ -37,6 +42,9 @@ const {
     createRequest,
     cancelMyRequest,
 } = require("../controllers/memberAppActionsController");
+const { getMemberOccupancy } = require("../controllers/occupancyController");
+const { registerDevice, removeDevice } = require("../controllers/memberDeviceController");
+const { getPendingCardChoices, resolveCardChoice } = require("../controllers/memberCardCheckInController");
 
 // Member-facing API. Staff routes live under /api/members/:memberId/portal-access.
 router.use(csrfOrigin);
@@ -48,6 +56,8 @@ router.get("/me", protectMember, getMe);
 // What this gym's app shows the signed-in member or guest (also embedded in /me).
 router.get("/config", protectMember, getConfig);
 router.get("/attendance", protectMember, getAttendance);
+// How busy the gym is right now, plus today's peak hours (home screen).
+router.get("/occupancy", protectMember, getMemberOccupancy);
 // Catalog (members and guests), mobile app only, when the gym has the catalog
 // module on. The web portal stays read-only (QR, active package, visits).
 const catalog = [protectMember, requireMobileClient, requireMemberAppModule("catalog")];
@@ -60,6 +70,12 @@ const booking = [protectMember, requireMobileClient, requireMemberAppModule("boo
 router.get("/bookings", ...booking, getMyBookings);
 router.post("/bookings", ...booking, createBooking);
 router.post("/bookings/:bookingId/cancel", ...booking, cancelMyBooking);
+// Class waitlist: queue for a full class; a seat that opens is held for the
+// next in line, who claims it (POST .../claim, or POST /bookings) before it runs out.
+router.get("/waitlist", ...booking, getMyWaitlist);
+router.post("/waitlist/:slotId", ...booking, joinMyWaitlist);
+router.delete("/waitlist/:slotId", ...booking, leaveMyWaitlist);
+router.post("/waitlist/:slotId/claim", ...booking, claimMyWaitlistSpot);
 // Orders: buy a package, paid at the gym, by InstaPay (the member uploads the
 // transfer screenshot; staff verify it in the App inbox) or by card on the gym's
 // own Paymob account (checkout; the provider's callback lands on /api/webhooks).
@@ -75,6 +91,18 @@ const requests = [protectMember, requireMobileClient, requireMemberAppModule("re
 router.get("/requests", ...requests, getMyRequests);
 router.post("/requests", ...requests, createRequest);
 router.post("/requests/:requestId/cancel", ...requests, cancelMyRequest);
+// Push notifications: the app's Firebase Installation ID (members and guests).
+// Coaching (workout and nutrition plans, InBody): mobile only, behind the "coaching" app module.
+router.use("/coaching", require("./memberCoachingRoutes"));
+
+// Access-card taps waiting for the member to choose (class, PT or open gym).
+const cardChoice = [protectMember, requireMobileClient];
+router.get("/card-checkin/pending", ...cardChoice, getPendingCardChoices);
+router.post("/card-checkin/:entryId/resolve", ...cardChoice, resolveCardChoice);
+
+router.post("/devices", protectMember, requireMobileClient, registerDevice);
+router.post("/devices/remove", protectMember, requireMobileClient, removeDevice);
 router.post("/password", loginLimiter, protectMember, changePassword);
+router.post("/account/delete", loginLimiter, protectMember, deleteAccount);
 
 module.exports = router;

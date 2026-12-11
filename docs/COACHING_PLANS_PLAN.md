@@ -41,6 +41,16 @@ Phases are named **C1–C7** so they don't clash with the member-app Phases 1–
 ## 3. Data model (new collections, all tenant-scoped)
 
 ### 3.1 `Food` — the food database
+
+> **Built (C1, 2026-12-10): two collections with one shared schema** (`models/foodSchemas.js`):
+> - `ReferenceFood` is platform-wide with no tenantPlugin. It holds the seed data: USDA, recipe dishes and Open
+>   Food Facts.
+> - `CustomFood` uses tenantPlugin and holds one gym's foods.
+>
+> The split exists because tenantPlugin makes `tenantId` required on every query. Search merges both collections.
+> Plan items reference `{ kind: "reference" | "custom", foodId }` and snapshot the nutrients. Search uses
+> normalised `searchTokens` with anchored prefix regexes (`utils/foodSearchText.js`). Seed loader:
+> `src/scripts/seedFoods.js`.
 ```
 scope: "reference" | "tenant"         // reference = imported from the trusted source, platform-wide, read-only
 tenantId, createdBy                   // only for scope "tenant" (coach-added custom foods)
@@ -57,6 +67,14 @@ archived: Boolean
   saving.
 
 ### 3.2 `Exercise` — the exercise library
+
+> **Built (C1, 2026-12-10):** `ReferenceExercise` (platform-wide, 150 seeded exercises, upserted on `slug`) and
+> `CustomExercise` (tenantPlugin), sharing `models/exerciseSchemas.js`. Each exercise also has `trackingType`
+> (reps_weight | reps | time | distance_time), so the set grid knows its columns, plus `level` and `unilateral`.
+> Machines are linked per gym in `ExerciseDeviceLink` rather than on the exercise, because reference
+> exercises are platform data. API: `/api/exercises` (access key `coach_exercises`). Page: `/coach/exercises`.
+> Seed source: `scripts/exercises/build_exercises.py` writes `src/data/exercises/reference_exercises.json`, and
+> `src/scripts/seedExercises.js` loads it. The Arabic names are drafts marked `needs_review`.
 ```
 scope: "reference" | "tenant", tenantId, createdBy
 name: { en, ar }, primaryMuscle, secondaryMuscles[], movement (push/pull/legs/core/cardio)
@@ -65,6 +83,15 @@ defaultEquipmentIds: [MaintenanceItem]   // optional link to this gym's actual d
 mediaUrl, cues
 ```
 Seed about 150 common exercises as reference data. Coaches can add their own.
+>
+> **Expanded (2026-12-10):** 896 reference exercises. They are the 150 curated ones merged with free-exercise-db
+> (Unlicense), with start/end photos, English technique steps, and Arabic names for the 257 popular ones.
+> There is also a 65-item equipment catalog (`ReferenceEquipment`) with a picture of each machine.
+> Body region, muscle groups and training-day tags (push/pull/legs/upper/lower/back day…) are derived on save by
+> `utils/exerciseTaxonomy.js`. Search filters on all of them. Library photos live in R2 under
+> `platform/exercise-media/` and are served publicly at `/media/...`. Gyms upload up to 6 private pictures per own
+> exercise. The coach page shows a front/back muscle map (outlines from react-body-highlighter, MIT).
+> Build: `scripts/exercises/build_library.py` → `src/scripts/uploadExerciseMedia.js` → `src/scripts/seedExercises.js`.
 
 ### 3.3 `WorkoutPlan`
 ```
@@ -145,6 +172,16 @@ One document per member, plan and date, with a unique index. Members tick offlin
 ## 5. Phases
 
 ### C1 — Foundations + food database  *(dashboard)*
+
+> **Status 2026-12-10:** built except the live food API adapter.
+> - Feature keys `coaching_workouts`, `coaching_nutrition` and `coaching_progress` are registered and off by
+>   default. `app_coaching` waits for C5.
+> - `utils/coachingAccess.js` provides `canCoachMember` and `assertCoachAccess`, tested in
+>   `tests/coachingAccess.test.js`.
+>   - A Head Coach may edit plans for any member, but editing always needs an active PT period unless
+>     `allowWithoutActivePt` is set.
+>   - Hide and unhide never need an active PT period.
+> - The food database is built. The exercise library is built (see §3.2).
 - Feature keys, models, indexes, `canCoachMember` helper and its tests.
 - A **food provider adapter** (`services/foods/provider.js`) for the live API:
   - The API key lives in an environment variable.

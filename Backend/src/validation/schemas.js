@@ -1048,6 +1048,7 @@ const memberAppSettingsSchema = z.object({
         booking: z.boolean().optional(),
         purchases: z.boolean().optional(),
         requests: z.boolean().optional(),
+        coaching: z.boolean().optional(),
     }).strict().optional(),
     guests: z.object({
         enabled: z.boolean().optional(),
@@ -1086,7 +1087,7 @@ const memberAppSettingsSchema = z.object({
         }).strict().optional(),
         online: z.object({
             enabled: z.boolean().optional(),
-            provider: z.enum(["paymob"]).optional(),
+            provider: z.enum(["paymob", "geidea"]).optional(),
             // Secrets are write-only: send a value to replace, leave out to keep.
             paymob: z.object({
                 secretKey: z.string().trim().max(400).regex(/^\S*$/, "No spaces").optional(),
@@ -1096,6 +1097,10 @@ const memberAppSettingsSchema = z.object({
                     (v) => (typeof v === "string" ? v.split(/[\s,]+/).filter(Boolean) : v),
                     z.array(z.coerce.number().int().positive()).max(10)
                 ).optional(),
+            }).strict().optional(),
+            geidea: z.object({
+                publicKey: z.string().trim().max(200).regex(/^\S*$/, "No spaces").optional(),
+                apiPassword: z.string().trim().max(400).regex(/^\S*$/, "No spaces").optional(),
             }).strict().optional(),
         }).strict().optional(),
     }).strict().optional(),
@@ -1375,6 +1380,114 @@ const inboxConversationPatchSchema = z.object({
     message: "At least one field is required",
 });
 
+
+// ── Foods (coaching nutrition plans) ─────────────────────────────────────────
+const { FOOD_CATEGORIES } = require("../models/foodSchemas");
+
+const foodText = (maxLen) =>
+    z.preprocess(emptyToNull, z.string().trim().max(maxLen).transform(sanitizePlainText).nullable().optional());
+const foodAliases = z.array(z.string().trim().min(1).max(80).transform(sanitizePlainText)).max(10).optional();
+const nutrient = (max) => z.coerce.number().finite().min(0).max(max);
+const optionalNutrient = (max) => z.preprocess(emptyToNull, nutrient(max).nullable().optional());
+
+const foodPer100gSchema = z
+    .object({
+        kcal: nutrient(950),
+        protein: nutrient(100),
+        carbs: nutrient(100),
+        fat: nutrient(100),
+        fiber: optionalNutrient(100),
+        sugar: optionalNutrient(100),
+        satFat: optionalNutrient(100),
+        sodiumMg: optionalNutrient(100000),
+    })
+    .refine((p) => p.protein + p.carbs + p.fat <= 101, {
+        message: "Protein, carbs and fat can't add up to more than 100 g per 100 g",
+        path: ["fat"],
+    })
+    .refine((p) => p.sugar == null || p.sugar <= p.carbs + 0.5, { message: "Sugar can't be more than carbs", path: ["sugar"] })
+    .refine((p) => p.satFat == null || p.satFat <= p.fat + 0.5, { message: "Saturated fat can't be more than fat", path: ["satFat"] });
+
+const foodServingSchema = z
+    .object({
+        label: z.object({ en: foodText(80), ar: foodText(80) }),
+        grams: z.coerce.number().finite().min(0.1).max(5000),
+    })
+    .refine((s) => s.label.en || s.label.ar, { message: "A serving needs a label", path: ["label"] });
+
+const customFoodFields = {
+    name: z.object({ en: foodText(200), ar: foodText(200) }),
+    aliases: z.object({ en: foodAliases, ar: foodAliases }).optional(),
+    brand: foodText(120),
+    category: z.enum(FOOD_CATEGORIES).optional(),
+    per100g: foodPer100gSchema,
+    servings: z.array(foodServingSchema).max(12).optional(),
+    sourceNote: foodText(200),
+};
+const hasFoodName = (d) => !d.name || Boolean(d.name.en || d.name.ar);
+
+const createCustomFoodSchema = z
+    .object(customFoodFields)
+    .refine(hasFoodName, { message: "Give the food a name in English or Arabic", path: ["name"] });
+
+const updateCustomFoodSchema = z
+    .object({ ...customFoodFields, archived: z.boolean() })
+    .partial()
+    .refine(requireAnyField, "Nothing to update")
+    .refine(hasFoodName, { message: "Give the food a name in English or Arabic", path: ["name"] });
+
+// ── Exercises (coaching workout plans) ───────────────────────────────────────
+const { MUSCLES, MOVEMENTS, EQUIPMENT_TYPES, TRACKING_TYPES, LEVELS, CATEGORIES } = require("../models/exerciseSchemas");
+
+const exerciseLines = z.array(z.string().trim().min(1).max(200).transform(sanitizePlainText)).max(8).optional();
+const instructionLines = z.array(z.string().trim().min(1).max(600).transform(sanitizePlainText)).max(15).optional();
+const equipmentSlug = z.preprocess(emptyToNull, z.string().trim().toLowerCase().regex(/^[a-z0-9_]{1,80}$/).nullable().optional());
+const httpsUrl = z.preprocess(
+    emptyToNull,
+    z.string().trim().max(500).url().refine((u) => /^https:\/\//i.test(u), { message: "Use an https:// link" }).nullable().optional()
+);
+
+const customExerciseFields = {
+    name: z.object({ en: foodText(160), ar: foodText(160) }),
+    aliases: z.object({ en: foodAliases, ar: foodAliases }).optional(),
+    primaryMuscle: z.enum(MUSCLES),
+    secondaryMuscles: z.array(z.enum(MUSCLES)).max(6).optional(),
+    movement: z.enum(MOVEMENTS),
+    equipmentType: z.enum(EQUIPMENT_TYPES),
+    trackingType: z.enum(TRACKING_TYPES).optional(),
+    level: z.enum(LEVELS).optional(),
+    unilateral: z.boolean().optional(),
+    equipmentKey: equipmentSlug,
+    category: z.enum(CATEGORIES).optional(),
+    cues: z.object({ en: exerciseLines, ar: exerciseLines }).optional(),
+    instructions: z.object({ en: instructionLines, ar: instructionLines }).optional(),
+    mediaUrl: httpsUrl,
+};
+const hasExerciseName = (d) => !d.name || Boolean(d.name.en || d.name.ar);
+
+const createCustomExerciseSchema = z
+    .object(customExerciseFields)
+    .refine(hasExerciseName, { message: "Give the exercise a name in English or Arabic", path: ["name"] });
+
+const updateCustomExerciseSchema = z
+    .object({ ...customExerciseFields, archived: z.boolean() })
+    .partial()
+    .refine(requireAnyField, "Nothing to update")
+    .refine(hasExerciseName, { message: "Give the exercise a name in English or Arabic", path: ["name"] });
+
+// ── Coaching plans (shared lifecycle) ────────────────────────────────────────
+const coachingPlanHideSchema = z.object({
+    note: z.preprocess(emptyToNull, z.string().trim().max(300).transform(sanitizePlainText).nullable().optional()),
+});
+
+const exerciseImageSchema = z.object({
+    position: z.enum(["start", "end", "demo"]).optional(),
+});
+
+const exerciseDevicesSchema = z.object({
+    equipmentIds: z.array(objectId).max(20),
+});
+
 module.exports = {
     inboxReplySchema,
     inboxImageReplySchema,
@@ -1448,4 +1561,11 @@ module.exports = {
     createSaleSchema,
     refundSaleSchema,
     createVendorPayoutSchema,
+    createCustomFoodSchema,
+    updateCustomFoodSchema,
+    createCustomExerciseSchema,
+    exerciseImageSchema,
+    coachingPlanHideSchema,
+    updateCustomExerciseSchema,
+    exerciseDevicesSchema,
 };

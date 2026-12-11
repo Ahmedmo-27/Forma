@@ -6,8 +6,8 @@
  *        lands after paying; the app's in-app browser stops here and checks
  *        the order. Signed the same way, so it is recorded too (idempotent).
  *
- * No login: each request is trusted only when the gym's own HMAC secret
- * verifies it. The tenant comes from the URL; everything after runs in that
+ * No login: each request is trusted only when the gym's own secret verifies
+ * its signature (or, for a Geidea return, when Geidea itself confirms the order). The tenant comes from the URL; everything after runs in that
  * tenant's context.
  */
 const Tenant = require("../models/Tenant");
@@ -36,7 +36,7 @@ async function handle(req, method) {
     const resolved = providerCredentials(tenant);
     if (!resolved || resolved.provider !== req.params.provider) return { status: 404, outcome: "provider_not_used" };
 
-    const parsed = adapter.parseCallback({ method, body: req.body, query: req.query, credentials: resolved.credentials });
+    const parsed = await adapter.parseCallback({ method, body: req.body, query: req.query, credentials: resolved.credentials });
     if (parsed.ignored) return { status: 200, outcome: "ignored" };
     if (!parsed.valid) {
         logger.warn("payment_webhook", "rejected callback with a bad signature", {

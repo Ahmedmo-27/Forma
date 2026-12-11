@@ -434,7 +434,7 @@ export default {
         "How Forma handles gym, staff, and member information for operators in Egypt — public signup, workspace data, bank-transfer billing, and requests.",
       h1: "Privacy policy",
       updatedLabel: "Updated",
-      updated: "13 November 2026",
+      updated: "11 December 2026",
       intro:
         "This policy explains what Forma collects on the public site and inside a gym workspace, and why.",
       sections: [
@@ -500,6 +500,22 @@ export default {
               ],
             ],
           },
+        },
+        {
+          heading: "The member app",
+          paragraphs: [
+            "Gyms on Forma can give their members the Forma member app. A member signs in with the username and password their gym issues; the app does not create accounts.",
+            "The app shows the member’s profile, packages, attendance, class bookings, orders and requests from their gym. It also handles what the member adds: bookings, orders, freeze and session requests, payment-proof photos for InstaPay transfers, and, where the gym offers coaching, body measurements and InBody scan files.",
+            "Card payments are taken by Geidea on its own payment page. Forma does not see or store card numbers.",
+            "To send notifications, the app registers the phone with Firebase Cloud Messaging (Google) and sends Forma the phone’s Firebase installation ID, platform and app language. The app has no advertising or analytics tracking.",
+          ],
+        },
+        {
+          heading: "Deleting your member app account",
+          paragraphs: [
+            "In the app, open Account, then Delete account, and enter your password. Your app login and password, and the phones registered for notifications, are deleted at once and every session ends.",
+            "Your membership, subscriptions, payments and attendance are your gym’s records; the gym keeps them under its own retention rules. To have them erased, ask your gym, or email security@forma-official.com and we will pass the request to the gym.",
+          ],
         },
         {
           heading: "Cookies",

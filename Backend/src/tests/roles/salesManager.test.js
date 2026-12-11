@@ -40,6 +40,8 @@ describe("Sales Manager", () => {
             "contracts",
             "access_control",
             "change_role",
+            // Member app push notifications (app_notifications feature).
+            "app_push",
         ]);
         expectAreas("Sales Manager", [
             "checkin",

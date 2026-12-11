@@ -151,6 +151,24 @@ const uploadPaymentProof = (req, res, next) => {
     });
 };
 
+/**
+ * A picture of a gym's own exercise (field "image"): jpeg, png or webp, stored as "exr-<random>". Keeps the
+ * tenant context across multer's callback.
+ */
+const uploadExerciseImage = (req, res, next) => {
+    const tenant = getTenantContext();
+    photoUpload.single("image")(req, res, (err) => {
+        const proceed = () => {
+            if (err) return handleUploadError(err, res);
+            if (!req.file) return next();
+            stampFilename(req.file, "exr-");
+            return prepareUpload(req.file, "photo").then(() => next()).catch((error) => handleUploadError(error, res));
+        };
+        if (tenant?.tenantId) return runWithTenant(tenant, proceed);
+        return proceed();
+    });
+};
+
 const uploadSpreadsheet = (req, res, next) => {
     // Multer finishes large files on a later tick, after the request has left
     // the tenant context. Capture it now and restore it before the controller runs.
@@ -205,6 +223,7 @@ module.exports = {
     uploadSinglePhoto,
     uploadLogo,
     uploadPaymentProof,
+    uploadExerciseImage,
     uploadSpreadsheet,
     uploadMigrationTables,
     handleUploadError,

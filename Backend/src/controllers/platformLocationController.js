@@ -7,7 +7,8 @@ const AuditLog = require("../models/AuditLog");
 const logger = require("../utils/logger");
 const { runWithTenant } = require("../context/tenantContext");
 const sequence = require("../utils/sequence");
-const { serializeLocation } = require("../utils/locationScope");
+const { serializeLocation: serializeBranch } = require("../utils/locationScope");
+const { defaultModeFromTenant } = require("../utils/checkInMode");
 const {
     formatCode,
     syncBranchCount,
@@ -75,7 +76,7 @@ const listTenantLocations = async (req, res) => {
 
         const quota = buildQuota(tenant, locations.length);
         res.json({
-            locations: locations.map(serializeLocation),
+            locations: locations.map((loc) => serializeBranch(loc, { defaultCheckInMode: defaultModeFromTenant(tenant) })),
             quota: {
                 current: quota.current,
                 max: quota.max,
@@ -138,7 +139,7 @@ const createTenantLocation = async (req, res) => {
 
         res.status(201).json({
             message: "Location created",
-            location: serializeLocation(location),
+            location: serializeBranch(location, { defaultCheckInMode: defaultModeFromTenant(tenant) }),
             overQuota: quota.overQuota,
             quotaWarning: quota.quotaWarning,
             quota: {
@@ -211,7 +212,7 @@ const updateTenantLocation = async (req, res) => {
 
         res.json({
             message: "Location updated",
-            location: serializeLocation(location),
+            location: serializeBranch(location, { defaultCheckInMode: defaultModeFromTenant(tenant) }),
             overQuota: quota.overQuota,
             quotaWarning: quota.quotaWarning,
             quota: {

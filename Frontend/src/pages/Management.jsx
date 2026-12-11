@@ -9,9 +9,11 @@ import {
   MessageCircle,
   Package,
   RefreshCw,
+  Apple,
   ScrollText,
   Shield,
   Smartphone,
+  BellRing,
   Tags,
   Target,
   Ticket,
@@ -84,7 +86,7 @@ export default function Management() {
   const allow = (key, to) => hasAccess(user, key) && routeFeatureAllowed(hasFeature, to);
   const whatsappTo = user?.role === 'Head Coach' ? '/coach/whatsapp-templates' : '/sales/whatsapp-templates';
   const show = {
-    requests: allow(['approve_requests', 'request_assignment', 'request_takeover'], '/sales/requests'),
+    requests: allow(['approve_requests', 'sales_members'], '/sales/requests'),
     packages: allow(['packages', 'packages_create', 'packages_update', 'packages_delete'], '/sales/packages'),
     sessions: hasSessions && allow('packages', '/sales/sessions'),
     sessionCategories: hasSessions && allow('packages', '/sales/session-categories'),
@@ -92,6 +94,7 @@ export default function Management() {
     dropInPricing: (allowsOpenGymDropIns || allowsSessionDropIns) && allow('packages', '/sales/drop-in-pricing'),
     dropIns: (allowsOpenGymDropIns || allowsSessionDropIns) && allow(['check_in', 'packages'], '/sales/drop-ins'),
     appInbox: allow(['check_in', 'members'], '/app-inbox'),
+    appNotifications: hasFeature('mobile_app') && allow('app_push', '/app-notifications'),
     whatsapp: allow('whatsapp_templates', whatsappTo),
     salesTeam: allow('sales_team', '/sales/team'),
     staff: allow('staff', '/sales/staff'),
@@ -99,6 +102,9 @@ export default function Management() {
     coachTeam: allow('coach_team', '/coach/team'),
     coachStaff: allow('coach_staff', '/coach/staff'),
     coachTransfers: allow('my_transfers', '/coach/my-transfers'),
+    coachFoods: allow('coach_foods', '/coach/foods'),
+    coachExercises: allow('coach_exercises', '/coach/exercises'),
+    coachClients: allow('coach_clients', '/coach/clients'),
     coachAttendance: allow('coach_attendance', '/coach/attendance'),
     assignCoaches: allow('coach_transfer', '/tasks'),
     taskRequests: ['Owner', 'General Manager'].includes(user?.role) && routeFeatureAllowed(hasFeature, '/tasks/requests'),
@@ -117,7 +123,7 @@ export default function Management() {
       <div className="page-wrap" data-walkthrough="management-board" style={{ paddingTop: 24, paddingBottom: 40 }}>
 
         {/* ── Operations ──────────────────────────────────────── */}
-        {(show.requests || show.taskRequests || show.packages || show.sessions || show.sessionCategories || show.schedule || show.dropInPricing || show.dropIns || show.appInbox || show.whatsapp || show.coachAttendance || show.assignCoaches || show.maintenance) && (
+        {(show.requests || show.taskRequests || show.packages || show.sessions || show.sessionCategories || show.schedule || show.dropInPricing || show.dropIns || show.appInbox || show.appNotifications || show.whatsapp || show.coachAttendance || show.assignCoaches || show.maintenance) && (
           <Section title={t('Operations')} sub={t('Requests, packages, attendance and assignments')}>
             {show.requests && (
               <MgmtCard walkthrough="mgmt-requests" icon={ClipboardList} title={t('Requests')}    sub={t('Package assignment requests')}      to="/sales/requests"           iconBg="#F0F9FF" />
@@ -146,6 +152,9 @@ export default function Management() {
             {show.appInbox && (
               <MgmtCard walkthrough="mgmt-app-inbox" icon={Smartphone} title={t('App inbox')} sub={t('Orders, class bookings and requests from the member app')} to="/app-inbox" iconBg="#F0F9FF" />
             )}
+            {show.appNotifications && (
+              <MgmtCard icon={BellRing} title={t('App notifications')} sub={t('Send your own push notifications to the member app')} to="/app-notifications" iconBg="#FEF3C7" />
+            )}
             {show.maintenance && (
               <MgmtCard walkthrough="mgmt-maintenance" icon={Wrench} title={t('Maintenance')} sub={t('Branch maintenance checklist')} to="/maintenance" iconBg="#F0F9FF" />
             )}
@@ -163,7 +172,7 @@ export default function Management() {
           </Section>
         )}
 
-        {(show.teams || show.salesTeam || show.staff || show.contracts || show.coachTeam || show.coachStaff || show.coachTransfers) && (
+        {(show.teams || show.salesTeam || show.staff || show.contracts || show.coachTeam || show.coachStaff || show.coachTransfers || show.coachFoods || show.coachExercises || show.coachClients) && (
           <Section title={t('Team & Staff')} sub={t('Team members and staff accounts')}>
             {show.teams && (
               <MgmtCard walkthrough="mgmt-team" icon={Users} title={t('Team')} sub={t('All teams at a glance')} to="/owner/teams" iconBg="#FFF7ED" />
@@ -192,6 +201,15 @@ export default function Management() {
             )}
             {show.coachTransfers && (
               <MgmtCard walkthrough="mgmt-transfers" icon={RefreshCw} title={t('Transfers')}   sub={t('Coach member transfers log')}       to="/coach/my-transfers" iconBg="#FFF7ED" />
+            )}
+            {show.coachFoods && (
+              <MgmtCard icon={Apple} title={t('Food Database')} sub={t('Foods and nutrition values for nutrition plans')} to="/coach/foods" iconBg="#F0FDF4" />
+            )}
+            {show.coachExercises && (
+              <MgmtCard icon={Dumbbell} title={t('Exercise Library')} sub={t('Exercises and gym machines for workout plans')} to="/coach/exercises" iconBg="#EFF6FF" />
+            )}
+            {show.coachClients && (
+              <MgmtCard icon={ClipboardList} title={t('PT Clients & Plans')} sub={t('Workout and nutrition plans, progress and adherence')} to="/coach/clients" iconBg="#FEF3C7" />
             )}
           </Section>
         )}

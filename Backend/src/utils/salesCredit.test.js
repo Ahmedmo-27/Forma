@@ -49,6 +49,11 @@ describe("drop-in attribution at creation", () => {
         expect(resolveDropInSoldBy({ id: MANAGER, role: "Sales Manager" }, guest)).toBe(MANAGER);
     });
 
+    it("credits the General Manager who records it", () => {
+        const GM = "gm-1";
+        expect(resolveDropInSoldBy({ id: GM, role: "General Manager" }, guest)).toBe(GM);
+    });
+
     it("credits the guest's assigned rep when the desk records it", () => {
         expect(resolveDropInSoldBy({ id: RECEPTIONIST, role: "Receptionist" }, guest)).toBe(REP_A);
     });
@@ -67,6 +72,8 @@ describe("drop-in attribution for stored rows", () => {
         expect(dropInSellerId({ createdBy: { _id: REP_B, role: "Sales" }, memberId: { assignedSales: REP_A } })).toBe(REP_B);
         expect(dropInSellerId({ createdBy: { _id: RECEPTIONIST, role: "Receptionist" }, memberId: { assignedSales: REP_A } })).toBe(REP_A);
         expect(dropInSellerId({ createdBy: { _id: RECEPTIONIST, role: "Receptionist" }, memberId: null })).toBeNull();
+        // Legacy rows a GM recorded keep crediting the member's rep, so past numbers don't move.
+        expect(dropInSellerId({ createdBy: { _id: "gm-1", role: "General Manager" }, memberId: { assignedSales: REP_A } })).toBe(REP_A);
     });
 });
 

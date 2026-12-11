@@ -3,7 +3,7 @@
  * (PATCH /members/:id/freeze) and approved freeze requests from the member app,
  * so both follow the same limits and shared-package rules.
  */
-const { currentPackageSubscription } = require("./subscriptionUtils");
+const { currentPackageSubscription, findActiveSubscription, latestOpenSubscription } = require("./subscriptionUtils");
 const { resolveSubscriptionPackage } = require("./packageSnapshot");
 const { debitSharedFreezeDays } = require("./sharedPackageUtils");
 
@@ -83,4 +83,27 @@ async function applyMemberFreeze(member, { startDate, endDate, createdBy, now = 
     return { start, end, requestedDays, allowedDays };
 }
 
-module.exports = { FreezeError, applyMemberFreeze, currentPackageTerms, freezeDaysLeft };
+/**
+ * The package a freeze pauses: the one active when the freeze started (what
+ * applyMemberFreeze debited), else the latest open one. Null when none is open.
+ */
+function frozenPackage(member, freeze) {
+    const subs = member?.subscriptions || [];
+    const startedAt = freeze?.startDate ? new Date(freeze.startDate) : new Date();
+    return findActiveSubscription(subs, startedAt) || latestOpenSubscription(subs);
+}
+
+/**
+ * A package's end date does not move while frozen; when the freeze ends it is
+ * pushed out by the days frozen. A save during the freeze may have stamped the
+ * package expired, so it is reopened when the new end date is still ahead.
+ */
+function extendForFreeze(sub, frozenDays, now = new Date()) {
+    if (!sub || !(frozenDays > 0)) return;
+    const end = new Date(sub.endDate);
+    end.setDate(end.getDate() + frozenDays);
+    sub.endDate = end;
+    if (sub.subscriptionStatus === "expired" && end > now) sub.subscriptionStatus = "active";
+}
+
+module.exports = { FreezeError, applyMemberFreeze, currentPackageTerms, freezeDaysLeft, frozenPackage, extendForFreeze };

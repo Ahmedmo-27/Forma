@@ -88,7 +88,7 @@ const {
 const { normalizePhone, assertPhoneAvailable, findPhoneConflict, replyIfConflict } = require("../utils/identityUniqueness");
 const { startMemberImport, getMemberImport } = require("../services/memberImportRunner");
 const { remainingCapacity, planLimitPayload } = require("../services/planLimitService");
-const { resolveSalesAssignee, ensureSalesManagerAssignments } = require("../utils/salesAssignment");
+const { SALES_ASSIGNEE_ROLES, resolveSalesAssignee, ensureSalesManagerAssignments } = require("../utils/salesAssignment");
 const { resolveCoachAssignee, ensureHeadCoachAssignments } = require("../utils/coachAssignment");
 const { sanitizePlainText } = require("../utils/sanitizeText");
 const {
@@ -145,7 +145,8 @@ const {
     classAccessTerms,
 } = require("../utils/sessionPackageUtils");
 const { tenantAllowsSessions } = require("../utils/tenantTypeBehavior");
-const { endFreezeOnCheckIn } = require("../utils/classCheckIn");
+const { qrCheckInBlocked } = require("../utils/checkInMode");
+const { endFreezeOnCheckIn, resumeFrozenMember } = require("../utils/classCheckIn");
 const { applyMemberFreeze, FreezeError } = require("../utils/memberFreeze");
 const { fulfilPackageOrder } = require("../services/memberApp/orders");
 const { addSubscriptionToMember } = require("../services/memberApp/enrolPackage");
@@ -211,6 +212,11 @@ async function recordSessionAttendance(req, res, { query, deskLoc, now }) {
 
     await maybeClearExpiredSuspension(member);
     if (sendCheckInDenied(res, member)) return;
+
+    if (resumeFrozenMember(member, req.user.id, now, "session check-in").expired) {
+        await member.save();
+        return res.status(400).json({ message: "Cannot check in — this member has an expired package" });
+    }
 
     for (const sub of member.subscriptions || []) {
         lazyExpireSubscription(sub, now);
@@ -460,7 +466,7 @@ const hydrateMemberRefs = async (member, { userlogLimit = null, summary = false 
 // ─── Helper: validate sales assignee ─────────────────────────────────────────
 const validateSalesAssignee = async (salesId) => {
     const salesUser = await User.findById(salesId);
-    if (!salesUser || !["Sales", "Sales Manager"].includes(salesUser.role)) {
+    if (!salesUser || !SALES_ASSIGNEE_ROLES.includes(salesUser.role)) {
         return null;
     }
     return salesUser;
@@ -495,22 +501,11 @@ const findMember = async (id, req = null) => {
 // ─── 1. Add Person (guest or member) ─────────────────────────────────────────
 const Location = require("../models/Location");
 
-/**
- * Desk branch a sale is recorded at (reporting only — never ties the member to it).
- * Explicit body branch first, else the navbar single-branch scope, else none.
- */
-async function resolveSaleLocationId(req, explicitLocationId) {
-    const raw = explicitLocationId || req.locationScope?.locationId || null;
-    if (!raw) return { locationId: null };
-    if (!mongoose.Types.ObjectId.isValid(String(raw))) {
-        return { error: "Invalid location id", status: 400 };
-    }
-    if (!userCanAccessLocation(req.user, req.tenant, raw) && req.user.role !== "Owner") {
-        return { error: "You do not have access to this location", status: 403 };
-    }
-    const exists = await Location.findById(raw).select("_id").lean();
-    if (!exists) return { error: "Location not found", status: 404 };
-    return { locationId: exists._id };
+const { resolveSaleLocation } = require("../utils/saleLocation");
+
+/** Sale branch (see utils/saleLocation): explicit, navbar scope, only branch, or must pick. */
+function resolveSaleLocationId(req, explicitLocationId) {
+    return resolveSaleLocation(req, explicitLocationId);
 }
 
 function existingMemberConflictPayload(memberDoc) {
@@ -525,17 +520,10 @@ const createMember = async (req, res) => {
         const {
             name, phones,
             gender, birthdate, source,
-            packageId, assignedSales, coachId, locationId: bodyLocationId,
+            packageId, assignedSales, coachId,
             systemId: manualSystemId,
         } = req.body;
         const hasManualSystemId = Number.isInteger(manualSystemId);
-
-        const loc = packageId
-            ? await resolveSaleLocationId(req, bodyLocationId)
-            : { locationId: null };
-        if (loc.error) {
-            return res.status(loc.status || 400).json({ message: loc.error });
-        }
 
         const conflict = await findPhoneConflict(phones, {
             for: "member",
@@ -559,10 +547,10 @@ const createMember = async (req, res) => {
             return res.status(409).json(systemIdTakenPayload(manualSystemId));
         }
         const systemId = hasManualSystemId ? manualSystemId : await generateSystemId();
-        // Sales / Sales Manager creating a guest keeps the book (and target credit)
+        // Sales / Sales Manager / GM creating a person keeps the book (and target credit)
         // on themselves; others fall back to the primary sales manager.
         const salesAssignee = await resolveSalesAssignee(
-            assignedSales || (["Sales", "Sales Manager"].includes(req.user.role) ? req.user.id : null)
+            assignedSales || (SALES_ASSIGNEE_ROLES.includes(req.user.role) ? req.user.id : null)
         );
         let coachAssigneeId = null;
         if (coachId) {
@@ -591,39 +579,17 @@ const createMember = async (req, res) => {
             createdBy:     req.user.id
         };
 
+        // A package is never attached at creation: that path skipped package approval and
+        // recorded a paid sale with no payment method. Sell through POST /:memberId/package
+        // (or a package exception) after the guest exists.
         if (packageId) {
-            const pkg = await Package.findById(packageId);
-            if (!pkg || !pkg.isActive) {
-                return res.status(400).json({ message: "Package not found or inactive" });
-            }
-
-            const startDate      = new Date();
-            const endDate        = calcEndDate(startDate, pkg.duration);
-            const memberId       = await generateMemberId();
-            const subscriptionId = await generateSubscriptionId();
-
-            Object.assign(personData, {
-                memberId,
-                barcode: generateBarcode(memberId),
-                isMember: true,
-                status:   "active",
-                subscriptions: [{
-                    subscriptionId,
-                    package:         pkg._id,
-                    packageSnapshot: buildPackageSnapshot(pkg),
-                    startDate,
-                    endDate,
-                    locationId:      loc.locationId,
-                    pricePaid:       pkg.price,
-                    discountPercent: 0,
-                    isRenewal:       false,
-                    createdBy:       req.user.id
-                }]
+            return res.status(400).json({
+                code: "PACKAGE_ON_CREATE_NOT_ALLOWED",
+                message: "Add the person first, then sell the package from their profile",
             });
-        } else {
-            personData.status   = "guest";
-            personData.isMember = false;
         }
+        personData.status   = "guest";
+        personData.isMember = false;
 
         const member = await createMemberRecord(personData, 5, { fixedSystemId: hasManualSystemId });
 
@@ -707,10 +673,10 @@ async function createMemberRecord(personData, maxAttempts = 5, { fixedSystemId =
 // ─── 2. Get All Members ───────────────────────────────────────────────────────
 // PT_sessions must be on the normal list select — Members report Categories=PT
 // filters client-side and previously saw every row as 0 when the field was omitted.
-const MEMBER_LIST_SELECT = "systemId memberId barcode name phones photo status isMember gender source assignedSales createdBy current_couch couch_subscription_status subscriptions freezeDaysUsed invitationsUsed isBlocked createdAt userlog PT_sessions";
+const MEMBER_LIST_SELECT = "systemId memberId barcode name phones photo status isMember gender source assignedSales createdBy current_couch couch_subscription_status subscriptions freezeDaysUsed invitationsUsed isBlocked createdAt userlog PT_sessions used_PT_sessions";
 // Large list / report fetches (limit >= 1000) use this lean select. Include
 // coach + report filter fields so Guest/Members reports can show trainers.
-const MEMBER_SEARCH_SELECT = "systemId memberId name phones photo status gender source PT_sessions subscriptions assignedSales current_couch createdAt";
+const MEMBER_SEARCH_SELECT = "systemId memberId name phones photo status gender source PT_sessions used_PT_sessions subscriptions assignedSales current_couch createdAt";
 const MEMBER_SORT_FIELDS = new Set(["createdAt", "systemId", "name"]);
 
 function memberListSort(query = {}) {
@@ -751,6 +717,7 @@ const getAllMembers = async (req, res) => {
             transferred:     req.query.transferred,
             recent:          req.query.recent,
             expiringSoon:    req.query.expiringSoon,
+            expiringWithinDays: req.query.expiringWithinDays,
             currentCouch:    req.query.currentCouch,
             dateFrom:        req.query.dateFrom,
             dateTo:          req.query.dateTo,
@@ -1387,6 +1354,10 @@ const checkInMember = async (req, res) => {
             });
         }
 
+        // Access-card branches refuse a scan of the member's QR code (staff may override).
+        const modeBlock = await qrCheckInBlocked(req, { locationId: deskLoc.locationId, type: requestedType });
+        if (modeBlock) return res.status(403).json(modeBlock);
+
         const now = new Date();
         const ptEnabled = Array.isArray(req.planFeatures) ? req.planFeatures.includes("pt_tracking") : true;
         const sessionsEnabled = await tenantSessionsEnabled(req);
@@ -1531,6 +1502,12 @@ const checkInMember = async (req, res) => {
             }
         }
 
+        // End a freeze before picking a package: the package may have "ended" during the freeze.
+        if (resumeFrozenMember(member, req.user.id, now, "check-in").expired) {
+            await member.save();
+            return res.status(400).json({ message: "Cannot check in — this member has an expired package" });
+        }
+
         // Lazily mark past-window subscriptions as expired before resolving access
         for (const sub of member.subscriptions || []) {
             lazyExpireSubscription(sub, now);
@@ -1599,54 +1576,10 @@ const checkInMember = async (req, res) => {
             return res.status(400).json({ message: "Cannot check in — this package has no sessions left" });
         }
 
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-
-        // If frozen — end the freeze early and extend subscription
-        if (member.status === "frozen") {
-            const activeFreeze = member.freeze
-                .slice().reverse()
-                .find(f => new Date(f.endDate) > today);
-
-            if (activeFreeze) {
-                const freezeStart      = new Date(activeFreeze.startDate);
-                freezeStart.setHours(0, 0, 0, 0);
-                const originalEnd      = new Date(activeFreeze.endDate);
-                const actualFrozenDays = Math.ceil((today - freezeStart) / 86400000);
-                const daysSaved        = Math.ceil((originalEnd - today) / 86400000);
-
-                activeFreeze.endDate  = today;
-                activeFreeze.endedBy  = req.user.id;
-
-                const previousDays = member.freeze
-                    .filter(f => f !== activeFreeze)
-                    .reduce((sum, f) => sum + Math.ceil(
-                        (new Date(f.endDate) - new Date(f.startDate)) / 86400000
-                    ), 0);
-                member.freezeDaysUsed = previousDays + actualFrozenDays;
-
-                if (currentSub && daysSaved > 0) {
-                    const newEnd = new Date(currentSub.endDate);
-                    newEnd.setDate(newEnd.getDate() + daysSaved);
-                    currentSub.endDate = newEnd;
-                }
-
-                member.userlog.push({
-                    type:      "other",
-                    text:      `Freeze ended early on check-in. Actual freeze: ${actualFrozenDays} day(s). Subscription extended by ${daysSaved} day(s).`,
-                    createdBy: req.user.id
-                });
-            }
-
-            if (currentSub && new Date(currentSub.endDate) < now) {
-                member.status = "expired";
-                await member.save();
-                return res.status(400).json({ message: "Cannot check in — this member has an expired package" });
-            }
-
-            member.status = "active";
-        } else if (member.status === "expired") {
-            member.status = "active";
+        // A frozen member checking in ends the freeze early (same rule as class check-in).
+        if (endFreezeOnCheckIn(member, currentSub, req.user.id, now, "check-in").expired) {
+            await member.save();
+            return res.status(400).json({ message: "Cannot check in — this member has an expired package" });
         }
 
         const resolvedType = membershipType
@@ -1716,9 +1649,16 @@ const assignSalesman = async (req, res) => {
         }
         const member = memberDoc;
 
-        // Receptionist can only assign if member has no sales rep yet
-        if (req.user.role === "Receptionist" && member.assignedSales) {
-            return res.status(403).json({ message: "Member already has an assigned sales rep. Only Sales Manager can reassign." });
+        // Only managers can move a member away from their current rep. Everyone else
+        // (Receptionist, Sales, …) can only assign members who have no rep yet; a Sales rep
+        // who wants someone else's member goes through the takeover request flow.
+        const canReassign = ["Owner", "General Manager", "Sales Manager"].includes(req.user.role);
+        const currentRep = member.assignedSales ? String(member.assignedSales._id || member.assignedSales) : null;
+        if (!canReassign && currentRep && currentRep !== String(salesId)) {
+            return res.status(403).json({
+                code: "SALES_REASSIGN_REQUIRES_MANAGER",
+                message: "Member already has an assigned sales rep. Ask for a takeover, or a Sales Manager can reassign.",
+            });
         }
 
         member.assignedSales = salesId;
@@ -1859,6 +1799,7 @@ const getMembers = async (req, res) => {
             transferred: req.query.transferred,
             recent: req.query.recent,
             expiringSoon: req.query.expiringSoon,
+            expiringWithinDays: req.query.expiringWithinDays,
             currentCouch: req.query.currentCouch,
             dateFrom: req.query.dateFrom,
             dateTo: req.query.dateTo,
@@ -2105,7 +2046,7 @@ const bulkTransferSalesReps = async (req, res) => {
         let fromUser = null;
         if (fromSalesRepId) {
             fromUser = await User.findById(fromSalesRepId);
-            if (!fromUser || !["Sales", "Sales Manager"].includes(fromUser.role)) {
+            if (!fromUser || !SALES_ASSIGNEE_ROLES.includes(fromUser.role)) {
                 return res.status(400).json({ message: "Invalid source sales rep" });
             }
         }
@@ -2684,7 +2625,7 @@ const assignPackage = async (req, res) => {
         const saleLoc = await resolveSaleLocationId(req, req.body?.locationId);
         if (saleLoc.error) {
             return res.status(saleLoc.status || 400).json({
-                code: saleLoc.status === 403 ? "LOCATION_FORBIDDEN" : undefined,
+                code: saleLoc.code,
                 message: saleLoc.error,
             });
         }
@@ -2770,6 +2711,15 @@ const assignPackage = async (req, res) => {
             promotions: resolvedPromotions,
         };
 
+        // The amount taken can be discounted but never more than the package price
+        // (a typo like 99999 on a 1200 package would otherwise be booked as revenue).
+        if (Number.isFinite(terms.price) && Number(pricePaid) > terms.price + 0.005) {
+            return res.status(400).json({
+                code: "PRICE_PAID_ABOVE_PACKAGE_PRICE",
+                message: `Price paid (${Number(pricePaid)}) cannot be more than the package price (${terms.price})`,
+            });
+        }
+
         const {
             buildDepositPaymentPlan,
             buildInstallmentPaymentPlan,
@@ -2782,7 +2732,7 @@ const assignPackage = async (req, res) => {
                 const initialPaidAtRaw = paymentPlanInput?.deposit?.initialPaidAt;
                 const initialPaidAt = initialPaidAtRaw
                     ? new Date(initialPaidAtRaw)
-                    : now;
+                    : new Date();
                 if (Number.isNaN(initialPaidAt.getTime())) {
                     return res.status(400).json({ message: "Invalid first deposit date" });
                 }
@@ -3240,7 +3190,7 @@ const updateSubscription = async (req, res) => {
                 sub.salesManager = null;
             } else {
                 const salesPerson = await User.findById(salesPersonId).select("name role");
-                if (!salesPerson || !["Sales", "Sales Manager"].includes(salesPerson.role)) {
+                if (!salesPerson || !SALES_ASSIGNEE_ROLES.includes(salesPerson.role)) {
                     return res.status(400).json({ message: "Select a valid sales person" });
                 }
                 sub.salesManager = salesPerson._id;
@@ -3883,6 +3833,15 @@ const sessionCheckIn_for_couch = async (req, res) => {
             const scoped = await findScopedMember(req, memberId);
         if (scoped.error) return sendMemberScopeError(res, scoped.error);
         const member = scoped.member;
+            // A coach can only use PT sessions of their own clients (the session is credited
+            // to the assigned coach, and it blocks that coach's check-in for the day).
+            const assignedCoach = member.current_couch ? String(member.current_couch._id || member.current_couch) : null;
+            if (assignedCoach !== String(req.user.id)) {
+                return res.status(403).json({
+                    code: "PT_NOT_ASSIGNED_COACH",
+                    message: "This member is not one of your PT clients",
+                });
+            }
             if (member.couch_subscription_status !== "active") {
                 return res.status(400).json({ message: "Member is not active" });
             }
@@ -3913,16 +3872,22 @@ const sessionCheckIn_for_couch = async (req, res) => {
             }
 
         }else if (req.user.role==="Head Coach"){
-            const { memberId ,numberOfSessions} = req.body;
+            const { memberId } = req.body;
+            // Must be a whole number ≥ 1 — a string "2" used to be concatenated (5 + "2" = 52).
+            const numberOfSessions = Number(req.body?.numberOfSessions);
+            if (!Number.isInteger(numberOfSessions) || numberOfSessions < 1) {
+                return res.status(400).json({ message: "Number of sessions must be a whole number of at least 1" });
+            }
             const scoped = await findScopedMember(req, memberId);
         if (scoped.error) return sendMemberScopeError(res, scoped.error);
         const member = scoped.member;
             if (member.couch_subscription_status !== "active") {
                 return res.status(400).json({ message: "Member is not active" });
             }
-            if((member.PT_sessions-member.used_PT_sessions) >= numberOfSessions) {
+            const usedPt = Number(member.used_PT_sessions) || 0;
+            if(((Number(member.PT_sessions) || 0) - usedPt) >= numberOfSessions) {
 
-                member.used_PT_sessions=member.used_PT_sessions+numberOfSessions;
+                member.used_PT_sessions = usedPt + numberOfSessions;
                 member.userlog.push({
                     type: "pt-session",
                     text: `Private session check-in (${numberOfSessions} session${numberOfSessions > 1 ? 's' : ''})`,
@@ -3936,6 +3901,8 @@ const sessionCheckIn_for_couch = async (req, res) => {
                 return res.status(400).json({ message: "Member doesn't have enough PT sessions" });
             }
         }
+        // Other roles that hold the coach_checkin key used to get no response at all.
+        return res.status(403).json({ message: "Only coaches and head coaches can check in PT sessions" });
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
     }
@@ -4636,6 +4603,19 @@ const transferPackage = async (req, res) => {
             return res.status(transferErr.statusCode || 400).json({
                 code: transferErr.code,
                 message: transferErr.message,
+            });
+        }
+        // An unpaid balance (deposit or installments) lives on the donor's subscription, which
+        // the transfer cancels; the recipient would get an active, unpaid package. Settle first.
+        const outstanding = Number(target.paymentPlan?.balanceDue) || 0;
+        if (
+            target.paymentPlan
+            && !["settled", "waived"].includes(target.paymentPlan.status)
+            && outstanding > 0.001
+        ) {
+            return res.status(400).json({
+                code: "TRANSFER_BALANCE_OUTSTANDING",
+                message: `This package still has ${outstanding} unpaid. Settle the balance before transferring it.`,
             });
         }
 

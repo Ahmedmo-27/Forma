@@ -30,10 +30,16 @@ for p in prods:
     ar=next((x for x in names if AR.search(x)),None)
     en=next((x for x in names if not AR.search(x)),None)
     sod=num(n,'sodium_100g')
+    # Optional values that are physically impossible are label typos: clear them, keep the product.
+    fib,sug,sat=num(n,'fiber_100g'),num(n,'sugars_100g'),num(n,'saturated-fat_100g')
+    if sod is not None and (sod<0 or sod>40): sod=None
+    if fib is not None and (fib<0 or fib>100): fib=None
+    if sug is not None and (sug<0 or sug>C+0.5): sug=None
+    if sat is not None and (sat<0 or sat>F+0.5): sat=None
     keep.append({'code':code,'ar':ar,'en':en,'brand':(p.get('brands') or '').split(',')[0].strip() or None,
       'categories':[c for c in (p.get('categories_tags') or []) if c.startswith('en:')][:4],
-      'per100g':{'kcal':round(kcal,1),'protein':P,'carbs':C,'fat':F,'fiber':num(n,'fiber_100g'),
-                 'sugar':num(n,'sugars_100g'),'satFat':num(n,'saturated-fat_100g'),'sodiumMg':None if sod is None else round(sod*1000)},
+      'per100g':{'kcal':round(kcal,1),'protein':P,'carbs':C,'fat':F,'fiber':fib,
+                 'sugar':sug,'satFat':sat,'sodiumMg':None if sod is None else round(sod*1000)},
       'serving':{'label':p.get('serving_size'),'grams':num(p,'serving_quantity')} if p.get('serving_quantity') else None,
       'image':p.get('image_front_url'),'lastModified':p.get('last_modified_t')})
 print('products',len(prods),'kept',len(keep),'arabic names',sum(1 for k in keep if k['ar']),dict(rej))

@@ -2,6 +2,9 @@ const User = require("../models/User");
 const Member = require("../models/Member");
 const { getTenantId } = require("../context/tenantContext");
 
+/** Roles a member can be assigned to as their sales rep. A GM can hold members like a rep. */
+const SALES_ASSIGNEE_ROLES = ["Sales", "Sales Manager", "General Manager"];
+
 const recentSalesAssign = new Map();
 const ASSIGN_INTERVAL_MS = 15_000;
 
@@ -109,6 +112,7 @@ async function ensureSalesManagerAssignments() {
 }
 
 module.exports = {
+    SALES_ASSIGNEE_ROLES,
     primarySalesManager,
     resolveSalesAssignee,
     assignOpenMembersToSalesManager,

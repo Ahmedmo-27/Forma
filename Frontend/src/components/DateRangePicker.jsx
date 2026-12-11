@@ -136,26 +136,17 @@ export default function DateRangePicker({
       setPopoverRect(null);
       return undefined;
     }
-    // Measure once per frame at most, and skip the re-render when nothing moved.
+    // Follow the trigger every frame (it can move without scroll/resize, e.g. a
+    // modal still animating in); also picks up the popover's real size once
+    // rendered. Skip the re-render when nothing moved.
     let frame = 0;
     const measure = () => {
-      frame = 0;
       const next = computePopoverRect(triggerRef.current, popoverRef.current, isRtl);
       setPopoverRect((prev) => (sameRect(prev, next) ? prev : next));
-    };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(measure);
+      frame = requestAnimationFrame(measure);
     };
     measure();
-    // Re-measure once the popover has rendered, using its real size.
-    schedule();
-    window.addEventListener('resize', schedule);
-    window.addEventListener('scroll', schedule, true);
-    return () => {
-      if (frame) cancelAnimationFrame(frame);
-      window.removeEventListener('resize', schedule);
-      window.removeEventListener('scroll', schedule, true);
-    };
+    return () => cancelAnimationFrame(frame);
   }, [open, isRtl, months]);
 
   useEffect(() => {

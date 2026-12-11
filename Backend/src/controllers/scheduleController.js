@@ -1,4 +1,5 @@
 const { cancelBookingsForSlot } = require("../services/memberApp/booking");
+const { processWaitlistSafely } = require("../services/memberApp/waitlist");
 const SessionSeries = require("../models/SessionSeries");
 const SessionSlot = require("../models/SessionSlot");
 const Location = require("../models/Location");
@@ -390,6 +391,7 @@ const updateSlot = async (req, res) => {
         if (!slot) return res.status(404).json({ message: "Slot not found" });
 
         let locked = false;
+        const capacityBefore = Number(slot.capacity) || 0;
 
         if (req.body.sessionId !== undefined) {
             const sessionCheck = await assertSessionForSchedule(req.body.sessionId);
@@ -496,6 +498,11 @@ const updateSlot = async (req, res) => {
                 });
             }
             throw err;
+        }
+
+        // More seats on a scheduled class: offer them to its waitlist.
+        if (slot.status === "scheduled" && (Number(slot.capacity) || 0) > capacityBefore) {
+            await processWaitlistSafely(slot._id);
         }
 
         const populated = await SessionSlot.findById(slot._id)

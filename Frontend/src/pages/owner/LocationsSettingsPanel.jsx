@@ -1,26 +1,36 @@
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Activity, CreditCard, MapPin, Pencil, Plus, QrCode, Trash2 } from 'lucide-react';
 import { Card, CardHeader, Input, Btn, Spinner } from '../../components/ui';
 import {
   listLocations,
   createLocation,
   updateLocation,
   deleteLocation,
+  updateDefaultCheckInMode,
 } from '../../api/endpoints';
 import { useTenant } from '../../context/TenantContext';
 import { useLocationScope } from '../../context/LocationContext';
 import { useI18n } from '../../i18n/useI18n';
+import { useAuth } from '../../context/AuthContext';
+import CheckInModeSwitch from '../../components/CheckInModeSwitch';
+import BranchOccupancyModal from '../../components/BranchOccupancyModal';
+import { canEditCheckInMode } from '../../lib/checkInMode';
 
 export default function LocationsSettingsPanel() {
   const { t } = useI18n();
   const { hasFeature, limits, usage, hasSessions, currency } = useTenant();
   const { refreshLocations } = useLocationScope();
+  const { user } = useAuth();
+  const canSwitchMode = canEditCheckInMode(user);
   const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ name: '', branch_location: '', openGymDropInPrice: '' });
   const [editingId, setEditingId] = useState(null);
+  const [occupancyFor, setOccupancyFor] = useState(null);
+  const [defaultMode, setDefaultMode] = useState('QR');
+  const [savingDefault, setSavingDefault] = useState(false);
 
   const multi = hasFeature('multi_branches');
   const maxBranches = limits?.maxBranches ?? 1;
@@ -31,6 +41,7 @@ export default function LocationsSettingsPanel() {
     try {
       const { data } = await listLocations();
       setLocations(data?.locations || []);
+      setDefaultMode(data?.defaultCheckInMode === 'ACCESS_CARD' ? 'ACCESS_CARD' : 'QR');
     } catch (err) {
       toast.error(err.normalized?.message || t('Failed to load locations'));
     } finally {
@@ -102,12 +113,75 @@ export default function LocationsSettingsPanel() {
     }
   };
 
+  const chooseDefaultMode = async (next) => {
+    if (!canSwitchMode || savingDefault || next === defaultMode) return;
+    setSavingDefault(true);
+    try {
+      const { data } = await updateDefaultCheckInMode(next);
+      setDefaultMode(data?.defaultCheckInMode || next);
+      if (Array.isArray(data?.locations)) setLocations(data.locations);
+      toast.success(next === 'ACCESS_CARD'
+        ? t('Default check-in mode is now access card')
+        : t('Default check-in mode is now QR check-in'));
+      refreshLocations?.();
+    } catch (err) {
+      toast.error(err.normalized?.message || err.response?.data?.message || t('Could not change the check-in mode'));
+    } finally {
+      setSavingDefault(false);
+    }
+  };
+
+  const followingDefault = locations.filter((loc) => !loc.checkInModeOverride).length;
+
   if (!multi && locations.length <= 1) {
     // Still show the single location + upgrade hint
   }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <Card>
+        <CardHeader
+          title={t('Default check-in mode')}
+          sub={t('How members check in at every branch that does not pick its own mode. Each branch below can follow this default or override it.')}
+        />
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 12 }} role="radiogroup" aria-label={t('Default check-in mode')}>
+          {[
+            { value: 'QR', Icon: QrCode, title: t('QR check-in'), desc: t('The desk scans the member\'s QR code.') },
+            { value: 'ACCESS_CARD', Icon: CreditCard, title: t('Access card'), desc: t('Members tap an RFID/NFC card on the branch reader.') },
+          ].map(({ value, Icon, title, desc }) => {
+            const active = defaultMode === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                disabled={!canSwitchMode || savingDefault}
+                onClick={() => chooseDefaultMode(value)}
+                style={{
+                  flex: '1 1 220px', display: 'flex', alignItems: 'flex-start', gap: 10, textAlign: 'start',
+                  padding: '12px 14px', borderRadius: 10, fontFamily: 'inherit',
+                  border: active ? '2px solid var(--navy)' : '1px solid #E5E7EB',
+                  background: active ? 'color-mix(in srgb, var(--navy) 6%, #fff)' : '#fff',
+                  cursor: canSwitchMode && !active ? 'pointer' : 'default',
+                  opacity: savingDefault ? 0.7 : 1,
+                }}
+              >
+                <Icon size={18} style={{ color: 'var(--navy)', flexShrink: 0, marginTop: 1 }} aria-hidden />
+                <span>
+                  <span style={{ display: 'block', fontWeight: 700, fontSize: 14, color: '#111827' }}>{title}</span>
+                  <span style={{ display: 'block', fontSize: 12, color: '#6B7280', marginTop: 2 }}>{desc}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {!loading && locations.length > 0 && (
+          <p style={{ fontSize: 12, color: '#6B7280', margin: '10px 0 0' }}>
+            {t('{count} of {total} branches follow the default.', { count: followingDefault, total: locations.length })}
+          </p>
+        )}
+      </Card>
       <Card>
         <CardHeader
           title={t('Locations / Branches')}
@@ -171,6 +245,30 @@ export default function LocationsSettingsPanel() {
                     ) : null}
                   </div>
                 </div>
+                <CheckInModeSwitch
+                  location={loc}
+                  canEdit={canSwitchMode}
+                  onChanged={(updated) => {
+                    setLocations((rows) => rows.map((row) => (row._id === updated._id ? { ...row, ...updated } : row)));
+                    refreshLocations?.();
+                  }}
+                />
+                {canSwitchMode && (
+                  <button
+                    type="button"
+                    onClick={() => setOccupancyFor(loc)}
+                    aria-label={t('Busyness and peak hours')}
+                    title={t('Busyness and peak hours')}
+                    style={{
+                      background: loc.occupancy?.enabled ? 'color-mix(in srgb, var(--navy) 10%, #fff)' : 'none',
+                      border: '1px solid #E5E7EB', borderRadius: 8,
+                      width: 34, height: 34, cursor: 'pointer', color: loc.occupancy?.enabled ? 'var(--navy)' : '#374151',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    }}
+                  >
+                    <Activity size={14} />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => startEdit(loc)}
@@ -244,6 +342,15 @@ export default function LocationsSettingsPanel() {
           </div>
         </div>
       </Card>
+      {occupancyFor && (
+        <BranchOccupancyModal
+          location={occupancyFor}
+          onClose={() => setOccupancyFor(null)}
+          onSaved={(updated) => {
+            if (updated) setLocations((rows) => rows.map((row) => (row._id === updated._id ? { ...row, ...updated } : row)));
+          }}
+        />
+      )}
     </div>
   );
 }

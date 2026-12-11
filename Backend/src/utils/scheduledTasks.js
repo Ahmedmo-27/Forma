@@ -1,28 +1,29 @@
 const Member = require("../models/Member");
 const logger = require("./logger");
-const { isClosedSubscription } = require("./subscriptionUtils");
+const { frozenPackage, extendForFreeze } = require("./memberFreeze");
 const { runAsPlatform, runWithTenant } = require("../context/tenantContext");
 const { runExclusive } = require("./schedulerLock");
 const { recordStart, recordFinish } = require("./jobRuns");
 const monitoring = require("../services/monitoring");
 
 /**
- * Expire members whose last subscription endDate has passed
- * and whose status is still "active" or "frozen".
+ * Expire active members whose last subscription endDate has passed.
+ * Frozen members are left alone: their end date only moves when the freeze
+ * ends (processFreezeCycles / check-in), which then expires them if needed.
  * Uses a single updateMany for performance — no looping.
  */
 async function processExpiryCycles() {
     return runAsPlatform(async () => {
         const now = new Date();
         try {
-            // Find all active/frozen members where last subscription endDate <= now
+            // Find all active members where last subscription endDate <= now
             // We can't use updateMany directly on nested array last element,
             // so we aggregate to get IDs then bulk update.
             const { withQueryMaxTime } = require("../config/queryBudgets");
             const overdueIds = await withQueryMaxTime(Member.aggregate([
                 {
                     $match: {
-                        status: { $in: ["active", "frozen"] },
+                        status: "active",
                         isMember: true,
                         "subscriptions.0": { $exists: true },
                     },
@@ -74,8 +75,7 @@ async function processFreezeCycles() {
                     .sort((a, b) => new Date(b.startDate) - new Date(a.startDate))[0];
 
                 if (!activeFreeze) {
-                    const currentSub = member.subscriptions?.at(-1);
-                    member.status = isClosedSubscription(currentSub) ? "expired" : "active";
+                    member.status = frozenPackage(member, null) ? "active" : "expired";
                     await member.save();
                     unfrozenCount++;
                     continue;
@@ -83,8 +83,8 @@ async function processFreezeCycles() {
 
                 const freezeEnd = new Date(activeFreeze.endDate);
                 if (freezeEnd <= now) {
-                    const currentSub = member.subscriptions?.at(-1);
-                    if (isClosedSubscription(currentSub)) {
+                    const currentSub = frozenPackage(member, activeFreeze);
+                    if (!currentSub) {
                         member.status = "expired";
                         await member.save();
                         unfrozenCount++;
@@ -95,13 +95,8 @@ async function processFreezeCycles() {
                     member.status = "active";
 
                     // Extend subscription by the freeze duration
-                    if (currentSub) {
-                        const freezeStart = new Date(activeFreeze.startDate);
-                        const frozenDays = Math.ceil((freezeEnd - freezeStart) / 86400000);
-                        const subEnd = new Date(currentSub.endDate);
-                        subEnd.setDate(subEnd.getDate() + frozenDays);
-                        currentSub.endDate = subEnd;
-                    }
+                    const frozenDays = Math.ceil((freezeEnd - new Date(activeFreeze.startDate)) / 86400000);
+                    extendForFreeze(currentSub, frozenDays, now);
 
                     const actorId = member.assignedSales || member.createdBy || activeFreeze.createdBy;
                     if (actorId) {
@@ -117,11 +112,12 @@ async function processFreezeCycles() {
                 }
             }
 
-            // 2. Start scheduled freezes: members with status "active" who have a freeze starting today or earlier
+            // 2. Start scheduled freezes: active members with a freeze running now.
+            // Match the running freeze in the query: old freezes stay in the array forever.
             const activeMembers = await Member.find({
                 status: "active",
-                "freeze.startDate": { $lte: now },
-            });
+                freeze: { $elemMatch: { startDate: { $lte: now }, endDate: { $gt: now }, endedBy: null } },
+            }).select("tenantId status freeze");
 
             let frozenCount = 0;
             for (const member of activeMembers) {
@@ -304,6 +300,21 @@ function runMemberAppExpiryJob() {
     return runMemberAppExpiry();
 }
 
+function runWaitlistExpiryJob() {
+    const { runWaitlistExpiry } = require("../services/memberApp/expiryJob");
+    return runWaitlistExpiry();
+}
+
+function runCoachingInactivityAlertsJob() {
+    const { runCoachingInactivityAlerts } = require("../services/coaching/adherenceAlerts");
+    return runCoachingInactivityAlerts();
+}
+
+function runCoachingPtExpiryJob() {
+    const { runPtExpiry } = require("../services/coaching/ptExpiry");
+    return runPtExpiry();
+}
+
 /** Job name, interval, and runner for every scheduled task. */
 const JOBS = [
     { name: "freeze_cycles", intervalMs: HALF_HOUR_MS, run: processFreezeCycles, startDelayMs: 0 },
@@ -318,10 +329,16 @@ const JOBS = [
     { name: "member_deposit_overdue", intervalMs: HOUR_MS, run: runMemberDepositOverdueJob, startDelayMs: 2.5 * 60 * 1000 },
     // Unpaid app orders and bookings for ended classes give their seats back.
     { name: "member_app_expiry", intervalMs: 15 * 60 * 1000, run: runMemberAppExpiryJob, startDelayMs: 75 * 1000 },
+    // Class waitlist holds run out after 5–120 minutes: free the seat for the next member in line.
+    { name: "waitlist_holds", intervalMs: 60 * 1000, run: runWaitlistExpiryJob, startDelayMs: 80 * 1000 },
     // Each branch is reminded at most once per MAINTENANCE_REMINDER_REPEAT_HOURS window.
     { name: "maintenance_reminders", intervalMs: HOUR_MS, run: runMaintenanceRemindersJob, startDelayMs: 2 * 60 * 1000 },
     { name: "owner_weekly_digest", intervalMs: HOUR_MS, run: runOwnerDigestJob, startDelayMs: 3 * 60 * 1000 },
     { name: "audit_dead_letter_replay", intervalMs: HOUR_MS, run: runAuditReplayJob, startDelayMs: 5 * 60 * 1000 },
+    // Coaching plans of members whose PT period ended are hidden from the app (unless a coach unhid them).
+    { name: "coaching_pt_expiry", intervalMs: 24 * HOUR_MS, run: runCoachingPtExpiryJob, startDelayMs: 4 * 60 * 1000 },
+    // Coaches hear about PT clients with nothing logged for 4+ days; de-duplicated per member per 4 days.
+    { name: "coaching_inactivity_alerts", intervalMs: HOUR_MS, run: runCoachingInactivityAlertsJob, startDelayMs: 4.5 * 60 * 1000 },
 ];
 
 /**

@@ -41,6 +41,7 @@ const MESSAGE_SETTER = /^set(Error|Err|Msg|Message|Notice|Feedback|Success|Warni
 const KEEP = new Set([
   'forma', 'whatsapp', 'egp', 'pdf', 'csv', 'qr', 'excel', 'sms', 'instagram', 'facebook', 'id', 'url',
   'api', 'vat', 'ok', 'tiktok', 'google', 'meta', 'messenger', 'xlsx', 'sku', 'iban', 'email', 'e-mail',
+  'paymob', 'geidea',
 ]);
 
 const HAS_LETTER = /[A-Za-z]/;

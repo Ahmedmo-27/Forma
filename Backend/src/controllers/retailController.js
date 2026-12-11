@@ -103,7 +103,7 @@ async function loadProduct(req, id) {
 function auditSafe(req, action, targetType, targetId, meta) {
     return writeAudit({
         action,
-        actor: req.user._id,
+        actor: req.user.id,
         actorRole: req.user.role,
         targetType,
         targetId,
@@ -119,7 +119,7 @@ const getPosCatalog = async (req, res) => {
     try {
         const locationId = await resolveLocationId(req);
         await ensureDefaultCategories();
-        await ensureInHouseVendor(locationId, req.user._id);
+        await ensureInHouseVendor(locationId, req.user.id);
 
         const [categories, vendors, products] = await Promise.all([
             ProductCategory.find({ active: true }).sort({ section: 1, sortOrder: 1, name: 1 }).lean(),
@@ -146,7 +146,7 @@ const listVendors = async (req, res) => {
         if (req.locationScope?.mode === "one" || req.query.locationId) {
             const locationId = await resolveLocationId(req);
             filter.locationId = oid(locationId);
-            await ensureInHouseVendor(locationId, req.user._id);
+            await ensureInHouseVendor(locationId, req.user.id);
         }
         if (req.query.active === "true") filter.active = true;
         if (req.query.active === "false") filter.active = false;
@@ -170,7 +170,7 @@ const createVendor = async (req, res) => {
             email: email || "",
             notes: notes || "",
             commissionPercent: type === "in_house" ? 100 : commissionPercent,
-            createdBy: req.user._id,
+            createdBy: req.user.id,
         });
         await auditSafe(req, "vendor_created", "vendor", vendor._id, { name, type, commissionPercent: vendor.commissionPercent });
         res.status(201).json({ vendor: serializeVendor(vendor.toObject()) });
@@ -319,7 +319,7 @@ const createProduct = async (req, res) => {
         const body = req.body;
         let vendorId = body.vendorId;
         if (!vendorId) {
-            vendorId = String((await ensureInHouseVendor(locationId, req.user._id))._id);
+            vendorId = String((await ensureInHouseVendor(locationId, req.user.id))._id);
         }
         const { category } = await assertVendorAndCategory(locationId, { vendorId, categoryId: body.categoryId });
 
@@ -336,7 +336,7 @@ const createProduct = async (req, res) => {
             stockQty: trackStock ? body.stockQty : 0,
             lowStockThreshold: trackStock ? body.lowStockThreshold : 0,
             imageUrl: body.imageUrl || "",
-            createdBy: req.user._id,
+            createdBy: req.user.id,
         });
 
         if (trackStock && product.stockQty > 0) {
@@ -347,7 +347,7 @@ const createProduct = async (req, res) => {
                 qty: product.stockQty,
                 balanceAfter: product.stockQty,
                 reason: "Opening stock",
-                createdBy: req.user._id,
+                createdBy: req.user.id,
             });
         }
         await auditSafe(req, "product_created", "product", product._id, {
@@ -418,7 +418,7 @@ const changeStock = async (req, res) => {
             qty,
             balanceAfter: updated.stockQty,
             reason: reason || "",
-            createdBy: req.user._id,
+            createdBy: req.user.id,
         });
         await auditSafe(req, "stock_adjusted", "product", product._id, { mode, qty, balanceAfter: updated.stockQty });
         res.json({ product: serializeProduct(updated.toObject()) });

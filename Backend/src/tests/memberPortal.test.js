@@ -388,7 +388,51 @@ describe("member mobile app entitlement", () => {
         expect(next).toHaveBeenCalled();
         expect(req.memberAuth.mobile).toBe(true);
         expect(req.memberAuth.viewer).toBe("member");
-        expect(req.memberAppConfig.modules).toEqual({ catalog: false, booking: false, purchases: false, requests: false });
+        expect(req.memberAppConfig.modules).toEqual({ catalog: false, booking: false, purchases: false, requests: false, coaching: false });
+        vi.restoreAllMocks();
+    });
+});
+
+describe("member deletes their own app account", () => {
+    let passwordHash;
+    beforeAll(async () => {
+        passwordHash = await bcrypt.hash("gym2026pass", 4);
+    });
+
+    function deleteReq(body) {
+        return {
+            body,
+            headers: {},
+            get: () => undefined,
+            memberAuth: { memberId: "m1", accountId: "acc1", tenantSlug: "leap" },
+        };
+    }
+
+    it("needs the right password and removes nothing otherwise", async () => {
+        const { deleteAccount } = await import("../controllers/memberPortalController");
+        const MemberDevice = (await import("../models/MemberDevice")).default;
+        const memberId = new mongoose.Types.ObjectId();
+        vi.spyOn(MemberPortalAccount, "findById").mockResolvedValue({ _id: "acc1", member: memberId, passwordHash });
+        const delAccount = vi.spyOn(MemberPortalAccount, "deleteOne").mockResolvedValue({ deletedCount: 1 });
+        const delDevices = vi.spyOn(MemberDevice, "deleteMany").mockResolvedValue({ deletedCount: 2 });
+
+        const missing = mockRes();
+        await deleteAccount(deleteReq({}), missing);
+        expect(missing.status).toHaveBeenCalledWith(400);
+
+        const wrong = mockRes();
+        await deleteAccount(deleteReq({ password: "nope1234" }), wrong);
+        expect(wrong.status).toHaveBeenCalledWith(400);
+        expect(wrong.json.mock.calls[0][0].code).toBe("AUTH_INVALID_CREDENTIALS");
+        expect(delAccount).not.toHaveBeenCalled();
+        expect(delDevices).not.toHaveBeenCalled();
+
+        const ok = mockRes();
+        await deleteAccount(deleteReq({ password: "gym2026pass" }), ok);
+        expect(ok.status).not.toHaveBeenCalled();
+        expect(ok.json).toHaveBeenCalledWith({ message: "Account deleted" });
+        expect(delDevices).toHaveBeenCalledWith({ member: memberId });
+        expect(delAccount).toHaveBeenCalledWith({ _id: "acc1" });
         vi.restoreAllMocks();
     });
 });

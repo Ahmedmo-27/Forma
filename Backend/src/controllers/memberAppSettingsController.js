@@ -19,6 +19,8 @@ const {
     unentitledSwitches,
 } = require("../services/memberApp/config");
 const {
+    CREDENTIAL_FIELDS,
+    PROVIDERS,
     encryptCredential,
     onlineConfigured,
     providerCredentials,
@@ -43,6 +45,7 @@ function settingsView(tenant) {
     const instapay = plain(plain(raw.payments).instapay);
     const online = plain(plain(raw.payments).online);
     const paymob = plain(online.paymob);
+    const geidea = plain(online.geidea);
     return {
         modules: Object.fromEntries(MODULE_KEYS.map((key) => [key, modules[key] === true])),
         guests: { enabled: raw.guests?.enabled === true },
@@ -80,6 +83,11 @@ function settingsView(tenant) {
                     secretKeyHint: secretHint(paymob.secretKey),
                     hmacSecretSet: Boolean(paymob.hmacSecret),
                 },
+                geidea: {
+                    publicKey: geidea.publicKey || "",
+                    apiPasswordSet: Boolean(geidea.apiPassword),
+                    apiPasswordHint: secretHint(geidea.apiPassword),
+                },
                 verifiedAt: online.verifiedAt || null,
                 verifiedMode: online.verifiedMode || null,
             },
@@ -87,18 +95,37 @@ function settingsView(tenant) {
     };
 }
 
-/** The stored online settings after applying the owner's changes (secrets encrypted). */
+/** What each provider's owner must fill in before card payments can go on. */
+const KEYS_REQUIRED_MESSAGES = {
+    paymob: "Add your Paymob secret key, public key, HMAC secret and card integration ID before turning card payments on.",
+    geidea: "Add your Geidea merchant public key and API password before turning card payments on.",
+};
+const SAVE_KEYS_FIRST = {
+    paymob: "Save all your Paymob keys first.",
+    geidea: "Save your Geidea public key and API password first.",
+};
+
+/** One provider's stored credentials, every field present. */
+function storedCredentials(provider, value) {
+    const before = plain(value);
+    return Object.fromEntries((CREDENTIAL_FIELDS[provider] || []).map((field) => [
+        field,
+        field === "integrationIds"
+            ? (Array.isArray(before.integrationIds) ? [...before.integrationIds] : [])
+            : before[field] || "",
+    ]));
+}
+
+/**
+ * The stored online settings after applying the owner's changes (secrets
+ * encrypted). Every provider's saved keys are kept, so switching provider and
+ * back does not lose them.
+ */
 function mergeOnline(current, input) {
     const stored = plain(current);
     const provider = input?.provider || stored.provider || "paymob";
-    const before = plain(stored[provider]);
-    const after = {
-        secretKey: before.secretKey || "",
-        publicKey: before.publicKey || "",
-        hmacSecret: before.hmacSecret || "",
-        integrationIds: Array.isArray(before.integrationIds) ? [...before.integrationIds] : [],
-    };
-    let keysChanged = false;
+    const after = storedCredentials(provider, stored[provider]);
+    let keysChanged = provider !== (stored.provider || "paymob");
     for (const [field, value] of Object.entries(plain(input?.[provider]))) {
         if (value === undefined) continue;
         if ((SECRET_FIELDS[provider] || []).includes(field)) {
@@ -112,9 +139,13 @@ function mergeOnline(current, input) {
             if (!same) keysChanged = true;
         }
     }
+    const others = Object.fromEntries(PROVIDERS
+        .filter((p) => p !== provider && stored[p])
+        .map((p) => [p, storedCredentials(p, stored[p])]));
     return {
         enabled: input?.enabled ?? stored.enabled === true,
         provider,
+        ...others,
         [provider]: after,
         verifiedAt: keysChanged ? null : stored.verifiedAt || null,
         verifiedMode: keysChanged ? null : stored.verifiedMode || null,
@@ -179,7 +210,7 @@ const updateMemberAppSettings = async (req, res, next) => {
         if (online.enabled && !onlineConfigured({ settings: { memberApp: { payments: { online } } } })) {
             return res.status(400).json({
                 code: "ONLINE_KEYS_REQUIRED",
-                message: "Add your Paymob secret key, public key, HMAC secret and card integration ID before turning card payments on.",
+                message: KEYS_REQUIRED_MESSAGES[online.provider] || KEYS_REQUIRED_MESSAGES.paymob,
             });
         }
         if (next.payments.instapay.enabled && !instapayHasDestination(next.payments.instapay)) {
@@ -231,7 +262,7 @@ const testOnlineConnection = async (req, res, next) => {
         if (!resolved || !resolved.adapter.credentialsReady(resolved.credentials)) {
             return res.status(400).json({
                 code: "ONLINE_KEYS_REQUIRED",
-                message: "Save all your Paymob keys first.",
+                message: SAVE_KEYS_FIRST[resolved?.provider] || SAVE_KEYS_FIRST.paymob,
             });
         }
         const base = publicApiBase(req);
@@ -277,4 +308,4 @@ const testOnlineConnection = async (req, res, next) => {
     }
 };
 
-module.exports = { getMemberAppSettings, updateMemberAppSettings, testOnlineConnection };
+module.exports = { getMemberAppSettings, updateMemberAppSettings, testOnlineConnection, mergeOnline, settingsView };

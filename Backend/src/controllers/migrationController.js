@@ -36,6 +36,7 @@ const {
     loadSectionRows,
 } = require("../services/migration/draftRowsStore");
 const { getTenantId } = require("../context/tenantContext");
+const { listUndoableImports, undoImport } = require("../services/migration/importUndo");
 
 const IMPORT_ROLES = ["Owner", "General Manager", "Accountant"];
 
@@ -768,6 +769,9 @@ const applyMigrationDraftConfirm = async (req, res) => {
         if (existing) {
             return res.status(409).json({ message: "Another import is already running for this gym" });
         }
+        if (await MigrationJob.exists({ "undo.status": "running" })) {
+            return res.status(409).json({ message: "An import is being undone for this gym. Try again when it finishes." });
+        }
 
         const totalRows = included.reduce(
             (n, s) => n + (s.rows || []).filter((r) => r.include !== false && r.status !== "excluded").length,
@@ -790,6 +794,7 @@ const applyMigrationDraftConfirm = async (req, res) => {
             sectionIndex: 0,
             rowIndex: 0,
             heartbeatAt: new Date(),
+            ledgerVersion: 1,
         });
 
         draft.status = "confirmed";
@@ -814,6 +819,26 @@ const getMigrationJob = async (req, res) => {
         res.json(presentMigrationJob(job));
     } catch (err) {
         res.status(500).json({ message: err.message });
+    }
+};
+
+const listUndoableMigrationJobs = async (req, res) => {
+    try {
+        const imports = await listUndoableImports(req.user._id || req.user.id);
+        res.json({ imports });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+};
+
+const undoMigrationJob = async (req, res) => {
+    try {
+        const result = await undoImport(req.params.jobId, req.user._id || req.user.id);
+        res.json(result);
+    } catch (err) {
+        const status = Number(err.statusCode) || 500;
+        if (status >= 500) return res.status(500).json({ message: err.message || "Undo failed" });
+        res.status(status).json({ message: err.message, ...(err.conflicts ? { conflicts: err.conflicts } : {}) });
     }
 };
 
@@ -875,6 +900,8 @@ module.exports = {
     patchMigrationDraft,
     confirmMigrationDraft,
     getMigrationJob,
+    listUndoableMigrationJobs,
+    undoMigrationJob,
     listAssigneeOptions,
     presentDraft,
 };
