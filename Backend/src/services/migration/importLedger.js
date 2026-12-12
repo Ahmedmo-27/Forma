@@ -13,6 +13,7 @@ const MEMBER_SNAPSHOT_FIELDS = [
     "PT_sessions",
     "freezeDaysUsed",
     "invitationsUsed",
+    "phones",
 ];
 
 function snapshotMember(member) {

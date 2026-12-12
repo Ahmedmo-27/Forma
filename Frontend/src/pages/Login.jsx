@@ -71,9 +71,12 @@ export default function Login() {
     } catch (err) {
       let msg;
       if (!err.response) {
-        msg = (import.meta.env.BACKEND_ORIGIN || import.meta.env.VITE_API_URL)
-          ? t('Cannot reach the server. Check your connection and API URL.')
-          : t('App is misconfigured: Backend origin is missing (BACKEND_ORIGIN).');
+        const timedOut = err.code === 'ECONNABORTED' || err.normalized?.code === 'REQUEST_TIMEOUT';
+        msg = !(import.meta.env.BACKEND_ORIGIN || import.meta.env.VITE_API_URL)
+          ? t('App is misconfigured: Backend origin is missing (BACKEND_ORIGIN).')
+          : timedOut
+            ? t('The server took too long to answer. Your connection may be slow or interrupted.')
+            : t('Cannot reach the server. Check your internet connection.');
       } else if (err.response.status === 404) {
         msg = err.response.data?.error?.message || err.response.data?.message || t('API endpoint not found. Please check your API URL.');
       } else if (err.response.status === 429) {

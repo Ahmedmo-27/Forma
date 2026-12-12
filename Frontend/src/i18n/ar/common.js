@@ -116,7 +116,7 @@ const AR = {
   'Hide password': 'إخفاء كلمة المرور',
   'Forgot password?': 'نسيت كلمة المرور؟',
   'Invalid username or password.': 'اسم المستخدم أو كلمة المرور غير صحيحة.',
-  'Cannot reach the server. Check your connection and API URL.': 'تعذر الوصول إلى الخادم. تحقق من اتصالك بالإنترنت.',
+  'Cannot reach the server. Check your internet connection.': 'تعذر الوصول إلى الخادم. تحقق من اتصالك بالإنترنت.',
   'Account temporarily locked due to failed login attempts. Please wait.': 'تم قفل الحساب مؤقتًا بسبب محاولات دخول فاشلة. يرجى الانتظار.',
   'Could not open that gym. Please try signing in again.': 'تعذر فتح هذا الجيم. يُرجى تسجيل الدخول مرة أخرى.',
   'Choose a gym': 'اختر جيمًا',

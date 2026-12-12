@@ -38,6 +38,12 @@ const { createImportLedger } = require("./importLedger");
 const logger = require("../../utils/logger");
 
 const MAX_STORED_ERRORS = 40;
+/**
+ * Shown as the phone of a share partner the sheet names without a number.
+ * `phones` is required, and "-" normalizes to no phone key, so it never
+ * collides with a real number and staff can type the real one later.
+ */
+const NO_PHONE = "-";
 const HEARTBEAT_STALE_MS = 2 * 60 * 1000;
 const LEASE_OWNER = `${os.hostname()}:${process.pid}`;
 
@@ -385,7 +391,14 @@ async function findOrCreateCoHolder(name, { userId, locationObjectId, assigneeId
         name: new RegExp(`^${trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
         phoneKey: { $in: ["", null] },
     }).exec();
-    if (member) return member;
+    if (member) {
+        // Older phoneless rows were saved with "", which fails `phones: required` on the next save.
+        if (!String(member.phones || "").trim()) {
+            await ledger.beforeMemberChange(member, sectionId);
+            member.phones = NO_PHONE;
+        }
+        return member;
+    }
 
     if (capacity && capacity.remaining <= 0) return null;
 
@@ -394,7 +407,7 @@ async function findOrCreateCoHolder(name, { userId, locationObjectId, assigneeId
         _id: await ledger.willCreate("Member", sectionId),
         systemId,
         name: trimmed,
-        phones: "",
+        phones: NO_PHONE,
         phoneKey: "",
         photo: null,
         status: "guest",
@@ -1353,4 +1366,6 @@ module.exports = {
     failInterruptedMigrations,
     resumeStaleMigrationJobs,
     namesSoftMatch,
+    findOrCreateCoHolder,
+    NO_PHONE,
 };

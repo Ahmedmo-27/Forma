@@ -187,7 +187,7 @@ const AR = {
   'Invalid row': 'صف غير صالح',
   'Download Failed Rows (CSV)': 'تنزيل الصفوف الفاشلة (CSV)',
   'Connection restored. You are back online.': 'تمت استعادة الاتصال. أنت متصل بالإنترنت الآن.',
-  'You are currently offline. Actions will automatically sync when reconnected.': 'أنت غير متصل بالإنترنت حاليًا. ستتم مزامنة الإجراءات تلقائيًا عند عودة الاتصال.',
+  "You are offline. Changes can't be saved until the connection is back.": 'أنت غير متصل بالإنترنت. لا يمكن حفظ التغييرات حتى يعود الاتصال.',
   'Transaction declined by the payment provider.': 'رفض مزوّد الدفع العملية.',
   'Important: Your card was not charged, and no balance was deducted from your account.': 'هام: لم يتم خصم أي مبلغ من بطاقتك أو من رصيد حسابك.',
   'Payment Unsuccessful': 'فشلت عملية الدفع',

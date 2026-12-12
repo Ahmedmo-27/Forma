@@ -29,6 +29,8 @@ const { runWithTenant } = require("../../context/tenantContext");
 
 const { createImportLedger } = require("../../services/migration/importLedger");
 const { undoImport, listUndoableImports, readLedger } = require("../../services/migration/importUndo");
+const Counter = require("../../models/Counter");
+const { findOrCreateCoHolder, NO_PHONE } = require("../../services/migration/commitRunner");
 
 const TENANT_ID = new mongoose.Types.ObjectId().toString();
 const USER_ID = new mongoose.Types.ObjectId().toString();
@@ -269,6 +271,32 @@ describe("import undo", () => {
         expect(list).toHaveLength(1);
         expect(list[0].files).toEqual([{ name: "members.csv", entityType: "members" }]);
         expect(list[0].summary.membersCreated).toBe(3);
+    });
+
+    test("share partners named without a phone are created with a placeholder that passes validation", async () => {
+        vi.spyOn(Member, "findOne").mockImplementation(() => chain(null));
+        vi.spyOn(Counter, "findOneAndUpdate").mockImplementation(async () => ({ seq: 500 }));
+        let created = null;
+        vi.spyOn(Member, "create").mockImplementation(async (doc) => {
+            created = doc;
+            // Run the real schema validation on what the import would save.
+            await new Member({ ...doc, tenantId: TENANT_ID }).validate();
+            return doc;
+        });
+        const counters = { createdMembers: 0 };
+        await tenant(() => findOrCreateCoHolder("Brand New Partner", { userId: USER_ID, counters }));
+        expect(created.phones).toBe(NO_PHONE);
+        expect(created.phoneKey).toBe("");
+        expect(counters.createdMembers).toBe(1);
+    });
+
+    test("an existing phoneless partner gets the placeholder so its next save validates", async () => {
+        const partner = new Member({ tenantId: TENANT_ID, systemId: 9, name: "Old Partner", phones: "x", phoneKey: "", createdBy: USER_ID });
+        partner.phones = "";
+        vi.spyOn(Member, "findOne").mockImplementation(() => chain(partner));
+        const found = await tenant(() => findOrCreateCoHolder("Old Partner", { userId: USER_ID, counters: {} }));
+        expect(found.phones).toBe(NO_PHONE);
+        await expect(tenant(() => found.validate())).resolves.toBeUndefined();
     });
 
     test("readLedger collects job subscription ids from pushes and shared groups", () => {
