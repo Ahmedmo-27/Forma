@@ -692,6 +692,10 @@ memberSchema.index({ tenantId: 1, "subscriptions.locationId": 1 });
 memberSchema.index({ tenantId: 1, createdAt: -1, _id: -1 });
 memberSchema.index({ tenantId: 1, "subscriptions.endDate": 1 });
 memberSchema.index({ tenantId: 1, "userlog.type": 1, "userlog.createdAt": -1 });
+// GET /uploads/:filename finds the owning member by any of these.
+memberSchema.index({ tenantId: 1, photo: 1 });
+memberSchema.index({ tenantId: 1, nationalId: 1 });
+memberSchema.index({ tenantId: 1, "invitations.idFile": 1 });
 memberSchema.index(
     { status: 1 },
     { partialFilterExpression: { status: "frozen" }, name: "frozen_members_partial" }

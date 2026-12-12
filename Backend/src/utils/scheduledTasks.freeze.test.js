@@ -12,7 +12,7 @@ function mockFind(frozen = [], starting = []) {
     const calls = [];
     vi.spyOn(Member, "find").mockImplementation((query) => {
         calls.push(query);
-        if (query.status === "frozen") return Promise.resolve(frozen);
+        if (query.status === "frozen") return { select: vi.fn().mockResolvedValue(frozen) };
         const select = vi.fn().mockResolvedValue(starting);
         calls.select = select;
         return { select };

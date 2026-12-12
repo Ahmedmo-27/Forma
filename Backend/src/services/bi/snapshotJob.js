@@ -22,7 +22,7 @@ const logger = require("../../utils/logger");
 
 const MEMBER_FIELDS = [
     "name", "systemId", "status", "source", "createdAt", "phones",
-    "subscriptions", "freeze", "userlog", "notes", "assignedSales",
+    "subscriptions", "freeze", "notes", "assignedSales",
     "pt_subscriptions", "PT_sessions", "used_PT_sessions", "PT_sessions_expDate",
 ].join(" ");
 
@@ -86,8 +86,32 @@ async function dropStaleSnapshotIndex() {
     return true;
 }
 
-async function loadFacts(now) {
-    const members = await Member.find({}).select(MEMBER_FIELDS).lean();
+// Attendance lists look back 45 days from the focus day; pad one day for time zones.
+const ATTENDANCE_LOOKBACK_MS = 46 * 86400000;
+
+/** Only the check-in / PT entries the metrics read; the full userlog grows with every visit. */
+function memberFactsProjection(since) {
+    const projection = {};
+    for (const field of MEMBER_FIELDS.split(" ")) projection[field] = 1;
+    projection.userlog = {
+        $filter: {
+            input: { $ifNull: ["$userlog", []] },
+            as: "log",
+            cond: {
+                $and: [
+                    { $in: ["$$log.type", ["check-in", "pt-session"]] },
+                    { $gte: ["$$log.createdAt", since] },
+                ],
+            },
+        },
+    };
+    return projection;
+}
+
+async function loadFacts(now, { earliestDateKey } = {}) {
+    const firstDay = earliestDateKey ? new Date(`${earliestDateKey}T00:00:00Z`) : now;
+    const since = new Date(firstDay.getTime() - ATTENDANCE_LOOKBACK_MS);
+    const members = await Member.find({}).select(memberFactsProjection(since)).lean();
     const reps = await User.find({ role: "Sales" })
         .select("monthlyTarget allowedLocationIds canAccessAllLocations role")
         .lean();
@@ -295,7 +319,7 @@ async function writeTenantSnapshots(tenant, { dateKeys, now = new Date(), dryRun
     const today = localDateKey(now, timeZone);
     const keys = (dateKeys && dateKeys.length ? dateKeys : [addLocalDays(today, -1), today]).slice().sort();
     const focusDate = keys.includes(today) ? today : keys[keys.length - 1];
-    const facts = await loadFacts(now);
+    const facts = await loadFacts(now, { earliestDateKey: keys[0] });
     const computed = computeDays({
         members: facts.members,
         dateKeys: keys,
@@ -390,6 +414,7 @@ module.exports = {
     STALE_SNAPSHOT_INDEX,
     runDueBiSnapshots,
     loadFacts,
+    memberFactsProjection,
     weekKey,
     actualFor,
     refreshInsights,

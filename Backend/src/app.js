@@ -373,8 +373,11 @@ app.get(
         }
 
         try {
+            const isPhoto = uploadType === "profile_photo";
             const sent = await sendRemoteObject(res, member.tenantId, safe, {
                 filename: safe,
+                // Upload names are random per file, so a photo never changes under its name.
+                cache: isPhoto ? "private, max-age=86400" : "private, no-store",
             });
             if (!sent) {
                 if (uploadType === "profile_photo" && member.photo === safe) {
@@ -388,6 +391,8 @@ app.get(
             return res.status(500).json({ message: "Unable to read stored file" });
         }
 
+        // Audit ID documents; avatars load on every list row.
+        if (uploadType === "profile_photo") return;
         await writeAudit({
             action: "upload_accessed",
             actor: req.user.id,

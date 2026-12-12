@@ -66,7 +66,15 @@ async function processFreezeCycles() {
 
         try {
             // 1. Unfreeze: members with status "frozen" whose latest freeze endDate <= now
-            const frozenMembers = await Member.find({ status: "frozen" });
+            // Skip members whose open freezes all end later, and never load userlog:
+            // it grows with every check-in. The log line is pushed separately below.
+            const frozenMembers = await Member.find({
+                status: "frozen",
+                $or: [
+                    { freeze: { $not: { $elemMatch: { endedBy: null } } } },
+                    { freeze: { $elemMatch: { endedBy: null, endDate: { $lte: now } } } },
+                ],
+            }).select("tenantId status freeze subscriptions assignedSales createdBy");
 
             let unfrozenCount = 0;
             for (const member of frozenMembers) {
@@ -98,16 +106,21 @@ async function processFreezeCycles() {
                     const frozenDays = Math.ceil((freezeEnd - new Date(activeFreeze.startDate)) / 86400000);
                     extendForFreeze(currentSub, frozenDays, now);
 
+                    await member.save();
+
                     const actorId = member.assignedSales || member.createdBy || activeFreeze.createdBy;
                     if (actorId) {
-                        member.userlog.push({
-                            type: "other",
-                            text: `Freeze ended automatically. Subscription extended.`,
-                            createdBy: actorId,
+                        await Member.updateOne({ _id: member._id }, {
+                            $push: {
+                                userlog: {
+                                    type: "other",
+                                    text: `Freeze ended automatically. Subscription extended.`,
+                                    createdBy: actorId,
+                                    createdAt: new Date(),
+                                },
+                            },
                         });
                     }
-
-                    await member.save();
                     unfrozenCount++;
                 }
             }

@@ -68,6 +68,25 @@ describe("API Caching Architecture", () => {
             expect(smallCache.get("c")).not.toBeNull();
             expect(smallCache.get("d")).not.toBeNull();
         });
+
+        it("caps total bytes and skips oversized bodies", () => {
+            const small = new cacheService.CacheService({ maxBytes: 100, maxEntryBytes: 60 });
+            small.set("a", "x".repeat(40));
+            small.set("b", "x".repeat(40));
+            // a + b + c would be 120 bytes: the oldest entry goes.
+            small.set("c", "x".repeat(40));
+            expect(small.get("a")).toBeNull();
+            expect(small.get("b")).not.toBeNull();
+            expect(small.getStats().bytes).toBe(80);
+
+            small.set("huge", "x".repeat(61));
+            expect(small.get("huge")).toBeNull();
+
+            small.invalidateTags([]);
+            small.delete("b");
+            small.delete("c");
+            expect(small.getStats().bytes).toBe(0);
+        });
     });
 
     describe("Multi-Tenant & Role Isolation", () => {

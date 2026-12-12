@@ -4,6 +4,7 @@ import {
     setAuthContext,
     invalidateAuthContext,
     clearAuthContextCache,
+    AUTH_TTL_MS,
 } from "./authContextCache";
 
 describe("auth context cache", () => {
@@ -27,7 +28,8 @@ describe("auth context cache", () => {
         expect(second.user.role).toBe("Owner");
         expect(second.plan.features).toEqual(["members"]);
         expect(second.tenantSlug).toBe("leap");
-        expect(getAuthContext("user-1", "tenant-1", 31_000)).toBeNull();
+        expect(getAuthContext("user-1", "tenant-1", 1_000 + AUTH_TTL_MS - 1)).not.toBeNull();
+        expect(getAuthContext("user-1", "tenant-1", 1_000 + AUTH_TTL_MS)).toBeNull();
     });
 
     it("drops one user, one gym, or every gym", () => {

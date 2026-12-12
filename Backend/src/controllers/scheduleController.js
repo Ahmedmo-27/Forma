@@ -13,7 +13,8 @@ const {
     rematerializeSeriesFuture,
     deactivateSeries,
     listSlotsInRange,
-    ensureHorizon,
+    materializeTenantRanges,
+    horizonRange,
     assertSessionForSchedule,
 } = require("../services/scheduleService");
 
@@ -275,15 +276,13 @@ const getSchedule = async (req, res) => {
             return res.status(400).json({ message: "from/to must be YYYY-MM-DD" });
         }
 
-        await ensureHorizon(req.user.tenantId, timeZone, DEFAULT_HORIZON_DAYS);
-        // Also fill the requested window in case it looks past the default horizon
-        const { materializeTenantSchedule } = require("../services/scheduleService");
-        await materializeTenantSchedule(req.user.tenantId, {
-            fromKey,
-            toKey,
-            timeZone,
-            createdBy: req.user.id,
-        });
+        // Keep the default horizon filled, plus the requested window in case it
+        // looks past it: one pass over the series, a few queries in all.
+        await materializeTenantRanges(
+            req.user.tenantId,
+            [horizonRange(timeZone, DEFAULT_HORIZON_DAYS), { fromKey, toKey }],
+            { timeZone, createdBy: req.user.id }
+        );
 
         const slots = await listSlotsInRange({
             fromKey,

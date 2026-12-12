@@ -79,8 +79,9 @@ const connectOptions = {
   serverSelectionTimeoutMS: 10000,
   family: 4,
   maxPoolSize: positiveIntEnv("MONGO_MAX_POOL_SIZE", 20),
-  minPoolSize: positiveIntEnv("MONGO_MIN_POOL_SIZE", 0),
-  maxIdleTimeMS: positiveIntEnv("MONGO_MAX_IDLE_TIME_MS", 30000),
+  // Keep warm sockets: a fresh TLS + SCRAM handshake to Atlas costs several round trips on the request path.
+  minPoolSize: positiveIntEnv("MONGO_MIN_POOL_SIZE", 5),
+  maxIdleTimeMS: positiveIntEnv("MONGO_MAX_IDLE_TIME_MS", 600000),
   socketTimeoutMS: positiveIntEnv("MONGO_SOCKET_TIMEOUT_MS", 45000),
 };
 

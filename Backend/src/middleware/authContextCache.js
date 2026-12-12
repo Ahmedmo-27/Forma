@@ -1,4 +1,5 @@
-const AUTH_TTL_MS = 30 * 1000;
+// Longer than the 60s notification poll so polls hit; role, block and tenant writes invalidate explicitly.
+const AUTH_TTL_MS = 5 * 60 * 1000;
 
 /** @type {Map<string, { expiresAt: number, tenantId: string|null, user: object, tenant: object|null, plan: object|null, tenantSlug: string|null }>} */
 const entries = new Map();

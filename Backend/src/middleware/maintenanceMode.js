@@ -4,7 +4,7 @@ const { runAsPlatform } = require("../context/tenantContext");
 const { MaintenanceError } = require("../utils/errors");
 const logger = require("../utils/logger");
 
-const CACHE_TTL_MS = Number(process.env.MAINTENANCE_CACHE_TTL_MS) || 15000;
+const CACHE_TTL_MS = Number(process.env.MAINTENANCE_CACHE_TTL_MS) || 60000; // toggling clears it (clearMaintenanceCache)
 
 /**
  * Paths that stay reachable while maintenance mode is on: probes, the platform

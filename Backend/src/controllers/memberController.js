@@ -676,6 +676,32 @@ async function createMemberRecord(personData, maxAttempts = 5, { fixedSystemId =
 const MEMBER_LIST_SELECT = "systemId memberId barcode name phones photo status isMember gender source assignedSales createdBy current_couch couch_subscription_status subscriptions freezeDaysUsed invitationsUsed isBlocked createdAt userlog PT_sessions used_PT_sessions";
 // Large list / report fetches (limit >= 1000) use this lean select. Include
 // coach + report filter fields so Guest/Members reports can show trainers.
+// List screens read only transfer ("assign") logs (Tasks) and the last day and a half
+// of check-in / PT entries (CoachCheckin). Shipping the whole userlog grew without bound.
+const LIST_LOG_WINDOW_MS = 36 * 60 * 60 * 1000;
+function memberListProjection(now = new Date()) {
+    const projection = {};
+    for (const field of MEMBER_LIST_SELECT.split(" ")) projection[field] = 1;
+    const since = new Date(now.getTime() - LIST_LOG_WINDOW_MS);
+    projection.userlog = {
+        $filter: {
+            input: { $ifNull: ["$userlog", []] },
+            as: "log",
+            cond: {
+                $or: [
+                    { $eq: ["$$log.type", "assign"] },
+                    {
+                        $and: [
+                            { $in: ["$$log.type", ["check-in", "pt-session"]] },
+                            { $gte: ["$$log.createdAt", since] },
+                        ],
+                    },
+                ],
+            },
+        },
+    };
+    return projection;
+}
 const MEMBER_SEARCH_SELECT = "systemId memberId name phones photo status gender source PT_sessions used_PT_sessions subscriptions assignedSales current_couch createdAt";
 const MEMBER_SORT_FIELDS = new Set(["createdAt", "systemId", "name"]);
 
@@ -759,7 +785,7 @@ const getAllMembers = async (req, res) => {
         const [total, members, stats] = await Promise.all([
             Member.countDocuments(filter),
             Member.find(filter)
-                .select(MEMBER_LIST_SELECT)
+                .select(memberListProjection())
                 .populate("subscriptions.package", "name duration activityType categoryId")
                 .populate("subscriptions.salesManager", "name role")
                 .populate("createdBy", "name")
@@ -1777,12 +1803,14 @@ const getMembers = async (req, res) => {
                 current_couch: req.user.id,
             };
             const members = await Member.find(coachFilter)
-                .select(MEMBER_LIST_SELECT)
+                .select(memberListProjection())
                 .populate("current_couch", "name email")
-                .populate("subscriptions.package", "name price duration activityType categoryId");
+                .populate("userlog.createdBy", "name role")
+                .populate("subscriptions.package", "name price duration activityType categoryId")
+                .lean();
 
             const formatted = members.map((member) =>
-                formatCoachMember(member.toObject(), req.user.id, req.user.role)
+                formatCoachMember(member, req.user.id, req.user.role)
             );
             return res.status(200).json({ count: formatted.length, members: formatted });
         }
@@ -1816,7 +1844,7 @@ const getMembers = async (req, res) => {
         const [total, members] = await Promise.all([
             Member.countDocuments(filter),
             Member.find(filter)
-                .select(MEMBER_LIST_SELECT)
+                .select(memberListProjection())
                 .populate("assignedSales", "name email role")
                 .populate("current_couch", "name role")
                 .populate("subscriptions.package", "name price duration activityType categoryId")
@@ -5333,6 +5361,7 @@ module.exports = {
     createMember,
     updateMember,
     getAllMembers,
+    memberListProjection,
     getMemberProfile,
     getMemberSessionActivity,
     checkInMember,

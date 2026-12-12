@@ -687,10 +687,10 @@ describe("Session features follow the tenant type", () => {
                 isActive: true,
             });
             vi.spyOn(SessionSlot, "deleteMany").mockResolvedValue({ deletedCount: 0 });
-            vi.spyOn(SessionSlot, "findOne").mockReturnValue({
-                select: vi.fn().mockResolvedValue(null),
+            vi.spyOn(SessionSlot, "find").mockReturnValue({
+                select: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue([]) }),
             });
-            vi.spyOn(SessionSlot, "create").mockResolvedValue({ _id: new mongoose.Types.ObjectId() });
+            vi.spyOn(SessionSlot, "insertMany").mockImplementation(async (docs) => docs);
             vi.spyOn(SessionSeries, "findById").mockReturnValue({
                 populate: vi.fn().mockReturnValue({
                     populate: vi.fn().mockReturnValue({
@@ -777,10 +777,10 @@ describe("Session features follow the tenant type", () => {
                 effectiveUntil: null,
             };
 
-            vi.spyOn(SessionSlot, "findOne").mockReturnValue({
-                select: vi.fn().mockResolvedValue(null),
+            vi.spyOn(SessionSlot, "find").mockReturnValue({
+                select: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue([]) }),
             });
-            const createSpy = vi.spyOn(SessionSlot, "create").mockResolvedValue({ _id: new mongoose.Types.ObjectId() });
+            const insertSpy = vi.spyOn(SessionSlot, "insertMany").mockImplementation(async (docs) => docs);
 
             await materializeSeries(series, {
                 fromKey: "2026-11-03",
@@ -789,14 +789,14 @@ describe("Session features follow the tenant type", () => {
                 createdBy: userId,
             });
 
-            expect(createSpy).toHaveBeenCalled();
-            expect(createSpy).toHaveBeenCalledWith(expect.objectContaining({
+            expect(insertSpy).toHaveBeenCalledTimes(1);
+            expect(insertSpy.mock.calls[0][0]).toEqual([expect.objectContaining({
                 coachIds: [],
                 guestCoachName: "Sam Guest",
                 seriesId,
                 sessionId,
                 locationId,
-            }));
+            })]);
         });
     });
 });

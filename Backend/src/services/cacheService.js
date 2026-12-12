@@ -1,6 +1,12 @@
 const crypto = require("crypto");
 const logger = require("../utils/logger");
 
+function byteSize(value) {
+    if (typeof value === "string") return Buffer.byteLength(value);
+    if (Buffer.isBuffer(value)) return value.length;
+    return Buffer.byteLength(JSON.stringify(value) || "");
+}
+
 class CacheService {
     /**
      * @param {Object} options
@@ -10,6 +16,10 @@ class CacheService {
     constructor(options = {}) {
         this.maxSize = options.maxSize || 5000;
         this.defaultTtl = options.defaultTtl || 60;
+        // Keys are per user, so one big list can sit in memory once per staff member.
+        this.maxBytes = options.maxBytes || 100 * 1024 * 1024;
+        this.maxEntryBytes = options.maxEntryBytes || 2 * 1024 * 1024;
+        this.bytes = 0;
         /** @type {Map<string, { value: any, expiresAt: number, tags: Set<string>, etag: string, contentType: string }>} */
         this.cache = new Map();
         /** @type {Map<string, Set<string>>} tag -> Set of keys */
@@ -79,26 +89,14 @@ class CacheService {
         const tags = new Set(options.tags || []);
         const contentType = options.contentType || "application/json";
         const etag = this.generateETag(value);
+        const bytes = byteSize(value);
 
-        // If key already exists, clean up old tag mappings
-        if (this.cache.has(key)) {
-            const oldEntry = this.cache.get(key);
-            if (oldEntry && oldEntry.tags) {
-                for (const tag of oldEntry.tags) {
-                    const keysSet = this.tagToKeys.get(tag);
-                    if (keysSet) {
-                        keysSet.delete(key);
-                        if (keysSet.size === 0) {
-                            this.tagToKeys.delete(tag);
-                        }
-                    }
-                }
-            }
-            this.cache.delete(key);
-        }
+        this.delete(key);
+        // Too big to be worth holding: serve it, don't keep it.
+        if (bytes > this.maxEntryBytes) return etag;
 
         // Enforce max size via LRU eviction (first item in Map is oldest)
-        while (this.cache.size >= this.maxSize) {
+        while (this.cache.size > 0 && (this.cache.size >= this.maxSize || this.bytes + bytes > this.maxBytes)) {
             const oldestKey = this.cache.keys().next().value;
             if (oldestKey !== undefined) {
                 this.delete(oldestKey);
@@ -115,7 +113,9 @@ class CacheService {
             tags,
             etag,
             contentType,
+            bytes,
         });
+        this.bytes += bytes;
 
         // Register tags
         for (const tag of tags) {
@@ -149,6 +149,7 @@ class CacheService {
             }
         }
 
+        this.bytes -= entry.bytes || 0;
         return this.cache.delete(key);
     }
 
@@ -173,8 +174,7 @@ class CacheService {
         }
 
         for (const key of keysToDelete) {
-            this.cache.delete(key);
-            count++;
+            if (this.delete(key)) count++;
         }
 
         if (count > 0) {
@@ -193,6 +193,7 @@ class CacheService {
     clear() {
         this.cache.clear();
         this.tagToKeys.clear();
+        this.bytes = 0;
         this.hits = 0;
         this.misses = 0;
         this.evictions = 0;
@@ -205,6 +206,8 @@ class CacheService {
         return {
             size: this.cache.size,
             maxSize: this.maxSize,
+            bytes: this.bytes,
+            maxBytes: this.maxBytes,
             tagCount: this.tagToKeys.size,
             hits: this.hits,
             misses: this.misses,
