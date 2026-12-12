@@ -41,6 +41,19 @@ const auditLogSchema = new mongoose.Schema({
             "member_app_booking_cancelled",
             "member_app_request_approved",
             "member_app_request_denied",
+            "member_app_payment_verified",
+            "member_app_payment_rejected",
+            // Feature trials: the gym asks or cancels, the platform decides or grants.
+            "feature_trial.request",
+            "feature_trial.cancel",
+            "feature_trial.approve",
+            "feature_trial.reject",
+            "feature_trial.grant",
+            // Staff identity: one person working at two gyms, or moving between them.
+            "staff_identity.request",
+            "staff_identity.approve_dual",
+            "staff_identity.approve_transfer",
+            "staff_identity.reject",
             "member_app_push_sent",
             "platform_impersonation",
             "platform_staff_access_updated",
@@ -150,7 +163,7 @@ const auditLogSchema = new mongoose.Schema({
     actorRole: { type: String, default: null },
     targetType: {
         type: String,
-        enum: ["member", "user", "package_exception", "upload", "tenant", "plan", "tenant_type", "location", "sale", "product", "vendor", "food", "exercise", "coaching_plan", "body_measurement", "other"],
+        enum: ["member", "user", "package_exception", "upload", "tenant", "plan", "tenant_type", "location", "sale", "product", "vendor", "food", "exercise", "coaching_plan", "body_measurement", "feature", "FeatureTrialRequest", "other"],
         default: "other",
     },
     targetId: { type: String, default: null },

@@ -36,6 +36,13 @@ export function translate(lang, key, vars) {
   return interpolate(String(text), vars);
 }
 
+/** True when `key` reads natively in `lang` (English is the source language). */
+export function hasTranslation(lang, key) {
+  const code = normalizeLanguage(lang) || DEFAULT_LANGUAGE;
+  if (code === DEFAULT_LANGUAGE) return true;
+  return Boolean(DICTIONARIES[code]?.[key]);
+}
+
 /**
  * The language of the running app, for code that lives outside React (API
  * error normalizing, error catalog). `LanguageProvider` keeps it in sync.

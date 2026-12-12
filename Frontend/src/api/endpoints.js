@@ -296,7 +296,9 @@ export const inboxEventsUrl = () => `${apiBaseURL}/inbox/events`;
 export const sendWhatsAppMessage = (data) => api.post('/whatsapp/messages', data, { timeout: 110000 });
 
 // Member portal login (staff side): status, send a new password on WhatsApp, turn off.
-export const getMemberPortalAccess = (id) => api.get(`/members/${id}/portal-access`);
+// Background status check on the profile: a refusal just hides the button, so no global error pop-up.
+export const getMemberPortalAccess = (id) =>
+  api.get(`/members/${id}/portal-access`, { skipGlobalError: true });
 export const issueMemberPortalAccess = (id, data = {}) =>
   api.post(`/members/${id}/portal-access`, data, { timeout: 110000 });
 export const revokeMemberPortalAccess = (id) => api.delete(`/members/${id}/portal-access`);

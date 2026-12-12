@@ -222,6 +222,22 @@ const AR = {
   'Request Cancelled': 'تم إلغاء الطلب',
   'The operation was cancelled.': 'تم إلغاء العملية.',
   'The server returned an unexpected response. Please try again shortly.': 'أرجع الخادم استجابة غير متوقعة. يرجى المحاولة مرة أخرى بعد قليل.',
+
+  // Server refusal reasons shown in the Permission Denied pop-up (lib/forbiddenMessage.js)
+  'You do not have access to this feature': 'ليست لديك صلاحية الوصول إلى هذه الميزة',
+  'You do not have access to this location': 'ليست لديك صلاحية الوصول إلى هذا الموقع',
+  'You do not have access to this branch': 'ليست لديك صلاحية الوصول إلى هذا الفرع',
+  'You cannot edit this user': 'لا يمكنك تعديل هذا المستخدم',
+  "You cannot edit this user's access": 'لا يمكنك تعديل صلاحيات هذا المستخدم',
+  'Only the owner can manage locations': 'المالك فقط يمكنه إدارة المواقع',
+  "You cannot change this role's access": 'لا يمكنك تغيير صلاحيات هذا الدور',
+  'You are not allowed to comment on members': 'غير مسموح لك بالتعليق على الأعضاء',
+  'Only the owner or general manager can change the check-in mode': 'المالك أو المدير العام فقط يمكنه تغيير طريقة تسجيل الحضور',
+  'Only sales representatives can access this': 'مندوبو المبيعات فقط يمكنهم الوصول إلى هذا',
+  'Only the owner or general manager can change occupancy settings': 'المالك أو المدير العام فقط يمكنه تغيير إعدادات الإشغال',
+  'Only the gym owner can change the billing profile': 'مالك الصالة فقط يمكنه تغيير بيانات الفوترة',
+  'You cannot approve a package exception you proposed': 'لا يمكنك اعتماد استثناء باقة اقترحته بنفسك',
+  'OK': 'حسنًا',
 };
 
 export default AR;

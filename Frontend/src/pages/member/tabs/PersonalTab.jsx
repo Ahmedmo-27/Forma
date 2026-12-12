@@ -82,8 +82,8 @@ export default function PersonalTab({ member, user, onRefresh }) {
   const canSeePhone = !phonePrivacyRestricted && (
     isSalesManager || isAssignedSales || isAssignedCoach || user?.role === 'Receptionist'
   );
-  // Owner, Accountant, and Head Coach always see phone directly, no button needed
-  const showPhoneDirectly = ['Owner', 'Accountant', 'Head Coach'].includes(user?.role);
+  // Owner, GM, Accountant, and Head Coach always see phone directly, no button needed
+  const showPhoneDirectly = ['Owner', 'General Manager', 'Accountant', 'Head Coach'].includes(user?.role);
   const hasUsablePhone = Boolean(member.phones && member.phones !== 'hidden' && toWhatsAppUrl(member.phones));
   const canSendTemplate = user?.role !== 'Sales' || user?.abilities?.canSendWhatsAppTemplates !== false;
 

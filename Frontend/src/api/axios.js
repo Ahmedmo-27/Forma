@@ -7,6 +7,7 @@ import { ERROR_MESSAGES } from "../lib/errorCatalog";
 import { ensureAbsoluteOrigin, normalizeApiBaseURL } from "./axiosOrigin";
 import { getTenantBearer } from "../lib/sessionBearer";
 import { shouldEmitAuthErrorModal } from "../lib/authErrorGate";
+import { isPlainRefusal } from "../lib/forbiddenMessage";
 
 export { ensureAbsoluteOrigin, normalizeApiBaseURL };
 
@@ -191,6 +192,11 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function isReadRequest(config) {
+  const method = String(config?.method || "get").toLowerCase();
+  return method === "get" || method === "head";
+}
+
 /** Prevent identical timeout/network toasts from stacking during poll storms. */
 const lastToastAtByKey = new Map();
 const TOAST_DEDUP_MS = 10000;
@@ -255,6 +261,14 @@ api.interceptors.response.use(
     // Auth failures during login transition / on auth pages must not open System Error
     // beside a "Welcome back" toast.
     if (isAuthCode && !shouldEmitAuthErrorModal(normalized.code)) {
+      return Promise.reject(err);
+    }
+
+    // A plain refusal on a read (a status check, a widget, a count) is not
+    // something the person did: the feature that asked hides itself. Pop-ups
+    // are for refused actions (save, send, delete). Suspension, maintenance,
+    // impersonation and session codes keep their own handling.
+    if (isPlainRefusal(normalized) && isReadRequest(config)) {
       return Promise.reject(err);
     }
 

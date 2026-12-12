@@ -733,6 +733,7 @@ const updateTenantStaffAccess = async (req, res) => {
                 },
             });
         }, { reason: "platform update tenant staff access" });
+        invalidateAuthContext({ userId: user._id, tenantId: tenant._id });
 
         res.json({
             message: "Access updated",
@@ -832,6 +833,8 @@ const updateTenantRoleAccess = async (req, res) => {
                 },
             });
         }, { reason: "platform update role access" });
+        // Cached req.tenant carries roleAccess; drop every session of this gym.
+        invalidateAuthContext({ tenantId: tenant._id });
 
         res.json({
             message: "Role access updated",

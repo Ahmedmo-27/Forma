@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { subscribeErrorEvents } from "../../lib/errorBus";
 import { shouldEmitAuthErrorModal } from "../../lib/authErrorGate";
+import { forbiddenMessage, isPlainRefusal } from "../../lib/forbiddenMessage";
 import { ErrorModal } from "./ErrorModal";
 import { UpgradeRequiredModal } from "./UpgradeRequiredModal";
 import { SessionExpiredModal } from "./SessionExpiredModal";
@@ -14,7 +15,7 @@ import { useI18n } from "../../i18n/useI18n";
 import { broadcastImpersonationExit } from "../../lib/impersonationSync";
 
 export function GlobalErrorContainer() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [activeModal, setActiveModal] = useState(null); // { type, error, options }
   const [persistentStatus, setPersistentStatus] = useState(null); // { type, message }
 
@@ -59,8 +60,8 @@ export function GlobalErrorContainer() {
         setActiveModal({ type: "import", error, options });
       } else if (code.startsWith("BILLING_PAYMENT_FAILED") || code === "BILLING_SEATS_SOLD_OUT") {
         setActiveModal({ type: "payment", error, options });
-      } else if (code === "AUTH_FORBIDDEN") {
-        // Permission denied — go back / dismiss; do not reload the forbidden page.
+      } else if (code === "AUTH_FORBIDDEN" || isPlainRefusal(error)) {
+        // A refused action: say why and let the person carry on where they are.
         setActiveModal({ type: "forbidden", error, options });
       } else if (error.status >= 500 || options.modal) {
         // Generic 500 / unexpected operational error
@@ -179,17 +180,9 @@ export function GlobalErrorContainer() {
           error={activeModal.error}
           severity="warning"
           title={t("Permission Denied")}
-          message={t("You do not have the required permissions to access this feature.")}
+          message={forbiddenMessage(activeModal.error, lang)}
           primaryAction={{
-            label: t("Go Back"),
-            onClick: () => {
-              closeModal();
-              if (window.history.length > 1) window.history.back();
-              else window.location.assign("/");
-            },
-          }}
-          secondaryAction={{
-            label: t("Dismiss"),
+            label: t("OK"),
             onClick: closeModal,
           }}
         />
