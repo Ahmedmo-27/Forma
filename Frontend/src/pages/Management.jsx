@@ -100,7 +100,8 @@ export default function Management() {
     staff: allow('staff', '/sales/staff'),
     contracts: allow('contracts', '/accounting/contract-history'),
     coachTeam: allow('coach_team', '/coach/team'),
-    coachStaff: allow('coach_staff', '/coach/staff'),
+    // Create Staff already creates coaches; keep this only for roles without it (Head Coach).
+    coachStaff: !allow('staff', '/sales/staff') && allow('coach_staff', '/coach/staff'),
     coachTransfers: allow('my_transfers', '/coach/my-transfers'),
     coachFoods: allow('coach_foods', '/coach/foods'),
     coachExercises: allow('coach_exercises', '/coach/exercises'),
