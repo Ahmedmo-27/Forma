@@ -70,8 +70,8 @@ export const TENANT_GUARDS = [
   { path: '/coach/team', roles: ['Head Coach'], feature: 'coaching', access: 'coach_team', page: 'CoachTargets' },
   { path: '/coach/team/:id', roles: ['Head Coach'], feature: 'coaching', access: 'coach_team', page: 'CoachProfile' },
   { path: '/coach/my-transfers', roles: ['Coach', 'Head Coach'], feature: 'coaching', access: 'my_transfers', page: 'CoachTransfers' },
-  { path: '/coach/foods', roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'], feature: 'pt_tracking', access: 'coach_foods', page: 'CoachFoods' },
-  { path: '/coach/exercises', roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'], feature: 'pt_tracking', access: 'coach_exercises', page: 'CoachExercises' },
+  { path: '/coach/foods', roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'], feature: 'coaching_nutrition', access: 'coach_foods', page: 'CoachFoods' },
+  { path: '/coach/exercises', roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'], feature: 'coaching_workouts', access: 'coach_exercises', page: 'CoachExercises' },
   // Coaching plans (docs/COACHING_PLANS_PLAN.md): PT clients, the two plan builders, adherence.
   { path: '/coach/clients', roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'], feature: 'coaching_workouts', access: 'coach_clients', page: 'CoachClients' },
   { path: '/coach/plans/workout/:planId', roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'], feature: 'coaching_workouts', access: 'coach_clients', page: 'WorkoutPlanBuilder' },
