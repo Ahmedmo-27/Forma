@@ -1,4 +1,4 @@
-const { detectHeaderRow, countHeaderish, trimMatrix } = require("./sheetReader");
+const { detectHeaderRow, looksLikeHeaderRow, trimMatrix } = require("./sheetReader");
 const { looksLikePhone } = require("./phoneNormalize");
 
 function isEmptyRow(row) {
@@ -85,7 +85,7 @@ function splitSheetIntoBlocks(matrix) {
         if (endExclusive <= start) return;
         const slice = matrix.slice(start, endExclusive);
         const nonEmpty = slice.filter((r) => !isEmptyRow(r));
-        if (nonEmpty.length < 2 && !(nonEmpty.length === 1 && countHeaderish(nonEmpty[0]) < 2)) {
+        if (nonEmpty.length < 2 && !(nonEmpty.length === 1 && !looksLikeHeaderRow(nonEmpty[0]))) {
             if (nonEmpty.length < 1) {
                 start = endExclusive;
                 return;
@@ -117,13 +117,13 @@ function splitSheetIntoBlocks(matrix) {
         }
 
         if (i > start) {
-            const headerish = countHeaderish(matrix[i]);
+            const isHeader = looksLikeHeaderRow(matrix[i]);
             const prevBlockHasData = matrix.slice(start, i).some((r, idx) => {
                 if (isEmptyRow(r)) return false;
-                if (idx === 0 && countHeaderish(r) >= 2) return false;
+                if (idx === 0 && looksLikeHeaderRow(r)) return false;
                 return true;
             });
-            if (headerish >= 2 && prevBlockHasData) {
+            if (isHeader && prevBlockHasData) {
                 flush(i);
                 streak = 0;
                 continue;
@@ -151,7 +151,7 @@ function splitSheetIntoBlocks(matrix) {
 
     return blocks.filter((b) => {
         const rows = b.matrix.filter((r) => !isEmptyRow(r));
-        return rows.length >= 2 || (rows.length === 1 && countHeaderish(rows[0]) < 2);
+        return rows.length >= 2 || (rows.length === 1 && !looksLikeHeaderRow(rows[0]));
     });
 }
 

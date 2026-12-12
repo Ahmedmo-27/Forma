@@ -48,34 +48,65 @@ function trimMatrix(matrix) {
     return trimMatrixKeepEmpty(matrix).filter((row) => row.some((v) => v != null && v !== ""));
 }
 
+function tokensOf(text) {
+    return String(text).split(/[\s/|,.:;()[\]-]+/).filter(Boolean);
+}
+
+/** Alias appears in the cell as whole word(s), e.g. "member name" ⊃ "name", but not "ismail" ⊃ "mail". */
+function containsAliasWords(cellTokens, alias) {
+    const aliasTokens = tokensOf(alias.toLowerCase());
+    if (!aliasTokens.length || aliasTokens.length > cellTokens.length) return false;
+    for (let i = 0; i + aliasTokens.length <= cellTokens.length; i += 1) {
+        if (aliasTokens.every((t, j) => cellTokens[i + j] === t)) return true;
+    }
+    return false;
+}
+
 function looksLikeHeaderCell(value) {
     if (value == null || value instanceof Date || typeof value === "number") return false;
     const s = String(value).trim();
     if (!s || s.length > 40) return false;
     const h = normalizeHeader(s);
-    for (const role of Object.keys(HEADER_ALIASES)) {
-        if (headerScore(h, role) >= 0.85) return true;
+    const cellTokens = tokensOf(h);
+    for (const aliases of Object.values(HEADER_ALIASES)) {
+        for (const alias of aliases) {
+            if (containsAliasWords(cellTokens, alias)) return true;
+        }
     }
-    return /^(name|phone|mobile|number|date|amount|price|paid|branch|location|offer|package|sales|email|role|sku|receipt|اسم|رقم|تاريخ|المبلغ|فرع|باقة|مندوب)/i.test(s);
+    return /^(name|phone|mobile|number|date|amount|price|paid|branch|location|offer|package|sales|email|role|sku|receipt)\b/i.test(s)
+        || /^(اسم|رقم|تاريخ|المبلغ|فرع|باقة|مندوب)/.test(s);
 }
 
 function countHeaderish(row) {
     return (row || []).filter((v) => looksLikeHeaderCell(v)).length;
 }
 
+/** Cells a real header row never holds: dates, numbers, phone-length digit runs. */
+function isHardDataCell(v) {
+    if (v instanceof Date) return true;
+    if (typeof v === "number") return true;
+    return /\d{8,}/.test(String(v ?? "").replace(/\D/g, ""));
+}
+
+/**
+ * True when a row reads as a table header. A member/sales row always carries a phone,
+ * date or amount, so any hard data cell rules the row out — names like "Ismail" or
+ * offers like "3 Months" must never turn a data row into a header (and drop it).
+ */
+function looksLikeHeaderRow(row) {
+    const cells = row || [];
+    if (cells.some(isHardDataCell)) return false;
+    const headerish = countHeaderish(cells);
+    const softData = cells.filter((v) => /\b(month|dropin|freeze|session)\b/i.test(String(v ?? ""))).length;
+    return headerish >= 2 && headerish > softData;
+}
+
 function detectHeaderRow(matrix) {
     if (!matrix.length) return { headerRowIndex: -1, headers: null, dataStart: 0 };
 
     const first = matrix[0];
-    const headerish = countHeaderish(first);
-    const dataish = first.filter((v) => {
-        if (v instanceof Date) return true;
-        if (typeof v === "number") return true;
-        const s = String(v ?? "");
-        return /\d{8,}/.test(s.replace(/\D/g, "")) || /\b(month|dropin|freeze|session)\b/i.test(s);
-    }).length;
 
-    if (headerish >= 2 && headerish > dataish) {
+    if (looksLikeHeaderRow(first)) {
         const headers = first.map((v, i) => {
             const label = v == null ? "" : String(v).trim();
             return label || `column_${i + 1}`;
@@ -188,6 +219,7 @@ module.exports = {
     readSpreadsheetBuffer,
     readAllSheetsFromBuffer,
     detectHeaderRow,
+    looksLikeHeaderRow,
     looksLikeHeaderCell,
     countHeaderish,
     cellToRaw,
