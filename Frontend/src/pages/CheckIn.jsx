@@ -10,8 +10,6 @@ import { formatSystemId } from '../lib/systemId';
 import { packageDurationLabel } from '../lib/packageDuration';
 import { checkInByBarcode, checkInMember, getMemberProfile, getTodayCheckIns, searchMembersQuick, getAppInboxSummary, cardCheckIn } from '../api/endpoints';
 import CardTapsPanel from '../components/CardTapsPanel';
-import CheckInModeSwitch from '../components/CheckInModeSwitch';
-import { canEditCheckInMode } from '../lib/checkInMode';
 import { subscribeLiveEvents } from '../api/live';
 import QrCheckInCamera from '../components/QrCheckInCamera';
 import CheckInTypeModal from '../components/CheckInTypeModal';
@@ -124,7 +122,6 @@ export default function CheckIn() {
     locations,
     canAccessAllLocations,
     selectedLocationId,
-    refreshLocations,
   } = useLocationScope();
 
   const needsDeskPicker = multiEnabled && (canAccessAllLocations || locations.length > 1);
@@ -234,7 +231,6 @@ export default function CheckIn() {
     return locations.find((loc) => String(loc._id) === String(id)) || null;
   }, [checkInPayload, locations]);
   const cardMode = modeBranch?.checkInMode === 'ACCESS_CARD';
-  const canSwitchMode = canEditCheckInMode(user) && Boolean(modeBranch);
 
   /** A card number from the reader (or typed): record the tap at this branch. */
   const handleCardTap = useCallback(async (code) => {
@@ -773,20 +769,6 @@ export default function CheckIn() {
                       <p style={{ fontSize: 12, color: 'var(--t4)', margin: '2px 0 0' }}>{todayLabel}</p>
                     </div>
                   </div>
-
-                  {(canSwitchMode || cardMode) && modeBranch && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--t3)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                        {t('Check-in mode')}
-                      </span>
-                      <CheckInModeSwitch
-                        compact
-                        location={modeBranch}
-                        canEdit={canSwitchMode}
-                        onChanged={() => refreshLocations?.()}
-                      />
-                    </div>
-                  )}
 
                   {cardMode && modeBranch && (
                     <CardTapsPanel
