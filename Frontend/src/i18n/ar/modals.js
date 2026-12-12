@@ -329,6 +329,8 @@ const AR = {
   'Description:': 'الوصف:',
   'Direct assignment — no sales request': 'تعيين مباشر — بدون طلب من المبيعات',
   'Requested by': 'طلب بواسطة',
+  'Leave blank to start today': 'اتركه فارغًا للبدء اليوم',
+  'Start date cannot be in the past.': 'لا يمكن أن يكون تاريخ البداية في الماضي.',
 };
 
 export default AR;

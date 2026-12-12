@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
-import { Modal, Input, Select, Btn, Spinner } from './ui';
+import { Modal, Input, Select, Btn, Spinner, toLocalDateString } from './ui';
 import {
   createMember,
   getSalesUsers,
@@ -42,6 +42,7 @@ const EMPTY_PKG = {
   invitationLimit: '0',
   renewalDiscountPercent: '0',
   paymentMethod: 'cash',
+  startDate: '',
 };
 
 export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesRep = null, initialPhone = '' }) {
@@ -250,6 +251,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
       invitationLimit: String(pkg.invitationLimit ?? 0),
       renewalDiscountPercent: String(pkg.renewalDiscountPercent ?? 0),
       paymentMethod: pkgForm.paymentMethod || 'cash',
+      startDate: pkgForm.startDate || '',
     });
   };
 
@@ -291,6 +293,10 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
         return;
       }
     }
+    if (pkgForm.startDate && pkgForm.startDate < toLocalDateString()) {
+      toast.error(t('Start date cannot be in the past.'));
+      return;
+    }
     const manualMemberIdParsed = parseManualId(pkgForm.manualMemberId, 'M');
     if (!manualMemberIdParsed.valid) {
       setPkgErrors({ manualMemberId: t('Member ID must be a whole number') });
@@ -321,6 +327,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
         pricePaid: Number(pkgForm.pricePaid),
         discountPercent: Number(pkgForm.discountPercent) || 0,
         locationId: form.locationId || undefined,
+        startDate: pkgForm.startDate || undefined,
         paymentPlan,
         ...(manualMemberId != null ? { manualMemberId } : {}),
       };
@@ -347,6 +354,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
           discountPercent: payload.discountPercent,
           reason: null,
           paymentPlan,
+          startDate: payload.startDate,
           locationId: form.locationId || undefined,
           ...(manualMemberId != null ? { manualMemberId } : {}),
         });
@@ -467,6 +475,14 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
                   <option key={m.value} value={m.value}>{t(m.label)}</option>
                 ))}
               </Select>
+              <Input
+                label={t('Start date')}
+                type="date"
+                min={toLocalDateString()}
+                value={pkgForm.startDate}
+                onChange={(e) => setPkg('startDate', e.target.value)}
+                hint={t('Leave blank to start today')}
+              />
               {memberRef?.memberId == null && (
                 <Input
                   label={t('Member ID (optional)')}
