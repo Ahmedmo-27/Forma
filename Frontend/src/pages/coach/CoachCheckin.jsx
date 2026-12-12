@@ -57,7 +57,7 @@ export default function CoachCheckin() {
   const loadHistory = useCallback(async () => {
     setHistoryLoad(true);
     try {
-      const res = await getAllMembers();
+      const res = await getAllMembers({ all: 'true' });
       const members = res.data.members ?? [];
       const today = new Date();
       today.setHours(0, 0, 0, 0);

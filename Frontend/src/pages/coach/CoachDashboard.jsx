@@ -31,7 +31,7 @@ export default function CoachDashboard() {
     setLoading(true);
     try {
       const [res, statsRes] = await Promise.all([
-        getAllMembers(),
+        getAllMembers({ all: 'true' }),
         getMyCoachStats().catch(() => null),
       ]);
       setMembers(res.data.members ?? []);

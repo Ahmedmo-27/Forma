@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useRef } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
@@ -78,7 +78,9 @@ export default function OwnerDashboard() {
   const [selectedDate, setSelectedDate] = useState(TODAY);
   const [loading, setLoading]       = useState(true);
   const [dayLoading, setDayLoading] = useState(false);
-  const [members, setMembers]       = useState([]);
+  const [memberTotal, setMemberTotal] = useState(0);
+  const [expiringSoon, setExpiringSoon] = useState([]);
+  const [expiringTotal, setExpiringTotal] = useState(0);
   const [salesTeam, setSalesTeam]   = useState([]);
   const [coachTeam, setCoachTeam]   = useState([]);
   const [receptionists, setReceptionists] = useState([]);
@@ -116,7 +118,8 @@ export default function OwnerDashboard() {
     setLoading(true);
     try {
       const results = await Promise.allSettled([
-        getAllMembers({ limit: 10000 }),
+        // Server counts: downloading every member capped the total at 5,000.
+        getAllMembers({ limit: 1 }),
         getSalesTeam(),
         coachingEnabled ? getCoachTeam() : Promise.resolve({ data: { team: [] } }),
         getReceptionistTeam(),
@@ -127,6 +130,7 @@ export default function OwnerDashboard() {
         getSalesManagerRevenue({ date }),
         getPackageExceptions({ status: 'pending', page: 1, limit: 1 }),
         getContracts({ page: 1, limit: 5 }),
+        getAllMembers({ expiringSoon: 'true', limit: 10, sortBy: 'name' }),
       ]);
 
       // If everything failed on first attempt, wait and retry once (Atlas cold-start)
@@ -136,9 +140,13 @@ export default function OwnerDashboard() {
         return load(1);
       }
 
-      const [mRes, stRes, ctRes, rRes, reqRes, ciRes, revRes, pkgRes, contractRes] = results;
+      const [mRes, stRes, ctRes, rRes, reqRes, ciRes, revRes, pkgRes, contractRes, expRes] = results;
 
-      if (mRes.status === 'fulfilled')   setMembers(mRes.value.data.members ?? []);
+      if (mRes.status === 'fulfilled')   setMemberTotal(mRes.value.data.count ?? 0);
+      if (expRes.status === 'fulfilled') {
+        setExpiringSoon(expRes.value.data.members ?? []);
+        setExpiringTotal(expRes.value.data.count ?? 0);
+      }
       if (stRes.status === 'fulfilled')  setSalesTeam(stRes.value.data.team ?? []);
       if (ctRes.status === 'fulfilled')  setCoachTeam((ctRes.value.data.team ?? []).filter(u => u.role === 'Coach'));
       if (rRes.status === 'fulfilled')   setReceptionists(rRes.value.data.team ?? []);
@@ -184,18 +192,6 @@ export default function OwnerDashboard() {
     : t('{label} ({count})', { label: t('Check-Ins'), count: checkIns.length });
   const checkInsEmpty  = isToday ? t('No check-ins yet today') : t('No check-ins in this period');
 
-  // expiring this week (relative to the selected day)
-  // Members can number in the thousands: only re-filter when the list or day changes.
-  const expiringSoon = useMemo(() => {
-    const viewDay = new Date(`${selectedDate}T12:00:00`);
-    const weekFromView = new Date(viewDay.getTime() + 7 * 86400000);
-    return members.filter(m => {
-      const sub = m.subscriptions?.at(-1);
-      if (!sub?.endDate || m.status !== 'active') return false;
-      const end = new Date(sub.endDate);
-      return end >= viewDay && end <= weekFromView;
-    });
-  }, [members, selectedDate]);
 
   const firstName = user?.name?.split(' ')[0] ?? t('there');
   const canOpenContracts = canSeeRoute(user, hasFeature, '/accounting/contract-history');
@@ -242,7 +238,7 @@ export default function OwnerDashboard() {
 
             {/* KPI row */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap: 12, marginBottom: 20 }}>
-              <StatCard label={t('Total Members')}    value={members.length}   color="brand"    onClick={hasAccess(user, 'members') ? () => navigate('/members') : undefined} />
+              <StatCard label={t('Total Members')}    value={memberTotal}   color="brand"    onClick={hasAccess(user, 'members') ? () => navigate('/members') : undefined} />
               <div style={{ opacity: dayLoading ? 0.55 : 1, transition: 'opacity 0.15s' }}>
                 <StatCard label={revenueLabel}  value={t('{amount} EGP', { amount: fmt(dayRevenue) })} color="success" onClick={hasAccess(user, 'targets') ? () => navigate('/sales/targets') : undefined} />
               </div>
@@ -265,7 +261,7 @@ export default function OwnerDashboard() {
               {/* Expiring soon */}
               <Card noPad>
                 <div style={{ padding: '12px 18px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--t1)' }}>{t('Expiring This Week ({count})', { count: expiringSoon.length })}</span>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--t1)' }}>{t('Expiring This Week ({count})', { count: expiringTotal })}</span>
                   {expiringSoon.length > 0 && (
                     <span style={{ fontSize: 11, background: 'var(--red-bg)', color: 'var(--red)', border: '1px solid var(--red-bd)', padding: '2px 8px', borderRadius: 4, fontWeight: 600 }}>
                       {t('Needs Renewal')}
@@ -276,7 +272,7 @@ export default function OwnerDashboard() {
                   <EmptyState icon={CheckCircle2} message={t('No members expiring this week')} />
                 ) : (
                   <div style={{ maxHeight: 300, overflowY: 'auto' }}>
-                    {expiringSoon.slice(0, 10).map(m => {
+                    {expiringSoon.map(m => {
                       const sub = m.subscriptions?.at(-1);
                       return (
                         <div key={m._id} onClick={() => navigate(`/members/${m.systemId}`)}

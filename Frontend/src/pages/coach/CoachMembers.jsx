@@ -27,7 +27,7 @@ export default function CoachMembers() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await getAllMembers();
+      const res = await getAllMembers({ all: 'true' });
       setMembers(res.data.members ?? []);
     } catch {
       toast.error(t('Failed to load members'));
