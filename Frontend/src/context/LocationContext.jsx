@@ -95,8 +95,8 @@ export function LocationProvider({ children }) {
     return locations.find((loc) => String(loc._id) === String(selectedLocationId)) || null;
   }, [locations, selectedLocationId]);
 
-  // Only show when the user can actually switch (all branches, or 2+ granted)
-  const showSwitcher = multiEnabled && (canAccessAllLocations || locations.length > 1);
+  // Only show when there is something to switch between: 2+ locations visible to this user
+  const showSwitcher = multiEnabled && locations.length > 1;
 
   const value = useMemo(() => ({
     locations,
