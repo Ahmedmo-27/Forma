@@ -1,54 +1,36 @@
 const Member = require("../models/Member");
 const logger = require("./logger");
 const { frozenPackage, extendForFreeze } = require("./memberFreeze");
+const { coveringSubscriptionMatch } = require("./subscriptionUtils");
 const { runAsPlatform, runWithTenant } = require("../context/tenantContext");
 const { runExclusive } = require("./schedulerLock");
 const { recordStart, recordFinish } = require("./jobRuns");
 const monitoring = require("../services/monitoring");
 
 /**
- * Expire active members whose last subscription endDate has passed.
+ * Keep member status in step with coverage: active members with no open
+ * package spanning now become expired, and expired members covered again
+ * (end date edited, queued renewal started) become active.
  * Frozen members are left alone: their end date only moves when the freeze
  * ends (processFreezeCycles / check-in), which then expires them if needed.
- * Uses a single updateMany for performance — no looping.
  */
 async function processExpiryCycles() {
     return runAsPlatform(async () => {
-        const now = new Date();
+        const covering = { $elemMatch: coveringSubscriptionMatch(new Date()) };
         try {
-            // Find all active members where last subscription endDate <= now
-            // We can't use updateMany directly on nested array last element,
-            // so we aggregate to get IDs then bulk update.
-            const { withQueryMaxTime } = require("../config/queryBudgets");
-            const overdueIds = await withQueryMaxTime(Member.aggregate([
-                {
-                    $match: {
-                        status: "active",
-                        isMember: true,
-                        "subscriptions.0": { $exists: true },
-                    },
-                },
-                {
-                    $addFields: {
-                        lastSubEnd: { $arrayElemAt: ["$subscriptions.endDate", -1] },
-                    },
-                },
-                {
-                    $match: { lastSubEnd: { $lt: now } },
-                },
-                { $project: { _id: 1 } },
-            ]));
-
-            if (overdueIds.length === 0) return;
-
-            const ids = overdueIds.map(d => d._id);
-            const result = await Member.updateMany(
-                { _id: { $in: ids } },
+            const expired = await Member.updateMany(
+                { status: "active", "subscriptions.0": { $exists: true }, subscriptions: { $not: covering } },
                 { $set: { status: "expired" } }
             );
-
-            if (result.modifiedCount > 0) {
-                logger.info("scheduler", "Expiry cycle processed", { expiredCount: result.modifiedCount });
+            const reactivated = await Member.updateMany(
+                { status: "expired", subscriptions: covering },
+                { $set: { status: "active", isMember: true } }
+            );
+            if (expired.modifiedCount > 0 || reactivated.modifiedCount > 0) {
+                logger.info("scheduler", "Expiry cycle processed", {
+                    expiredCount: expired.modifiedCount,
+                    reactivatedCount: reactivated.modifiedCount,
+                });
             }
         } catch (error) {
             logger.error("scheduler", "Expiry cycle error", { error: error.message });

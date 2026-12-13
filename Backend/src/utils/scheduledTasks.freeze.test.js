@@ -33,14 +33,20 @@ function frozenMember({ freezeStart, freezeEnd, subscriptions }) {
 describe("expiry and freeze jobs", () => {
     afterEach(() => vi.restoreAllMocks());
 
-    it("never expires a frozen member: the end date only moves when the freeze ends", async () => {
-        let pipeline = null;
-        vi.spyOn(Member, "aggregate").mockImplementation((stages) => {
-            pipeline = stages;
-            return Promise.resolve([]);
+    it("never expires a frozen member: only active ⇄ expired move, by any covering package", async () => {
+        const calls = [];
+        vi.spyOn(Member, "updateMany").mockImplementation((filter, update) => {
+            calls.push({ filter, update });
+            return Promise.resolve({ modifiedCount: 0 });
         });
         await processExpiryCycles();
-        expect(pipeline[0].$match.status).toBe("active");
+        expect(calls.map((c) => [c.filter.status, c.update.$set.status])).toEqual([
+            ["active", "expired"],
+            ["expired", "active"],
+        ]);
+        // Coverage is checked on every package, not only the last array element.
+        expect(calls[0].filter.subscriptions.$not.$elemMatch.endDate.$gt).toBeInstanceOf(Date);
+        expect(calls[1].filter.subscriptions.$elemMatch.startDate.$lte).toBeInstanceOf(Date);
     });
 
     it("on freeze end, reactivates the member and extends the subscription by the frozen days", async () => {

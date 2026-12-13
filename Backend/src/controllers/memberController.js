@@ -124,6 +124,7 @@ const {
     subscriptionSessionLimit,
     subscriptionSessionsLeft,
     lazyExpireSubscription,
+    syncMembershipStatus,
 } = require("../utils/subscriptionUtils");
 const {
     normalizeCheckInType,
@@ -3567,6 +3568,8 @@ const updateSubscription = async (req, res) => {
         }
 
         if (typeof member.markModified === "function") member.markModified("subscriptions");
+        // An edited end date can cover the member again, or end their coverage.
+        syncMembershipStatus(member);
 
         const note = String(reason || "").trim();
         const packageLabel = nextSnapshot?.name || resolveSubscriptionPackage(sub)?.name || "package";

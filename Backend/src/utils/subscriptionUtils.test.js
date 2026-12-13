@@ -1,5 +1,7 @@
 const {
     findActiveSubscription,
+    coversNow,
+    syncMembershipStatus,
     findActiveSubscriptions,
     currentPackageSubscription,
     validateNoOverlappingSubscription,
@@ -386,5 +388,44 @@ describe("subscriptionUtils", () => {
             refundAmount: 0,
         })).toBe(false);
         expect(findActiveSubscription([sub({ reviewStatus: "under_review" })], now)).toBeTruthy();
+    });
+});
+
+describe("membership status from coverage", () => {
+    const DAY = 86400000;
+    const now = new Date("2026-12-13T12:00:00Z");
+    const running = { startDate: new Date(now - 10 * DAY), endDate: new Date(+now + 10 * DAY) };
+    const ended = { startDate: new Date(now - 40 * DAY), endDate: new Date(now - DAY) };
+
+    it("stays active when an earlier package still runs and the last one ended", () => {
+        const member = { status: "active", subscriptions: [running, ended] };
+        syncMembershipStatus(member, now);
+        expect(member.status).toBe("active");
+    });
+
+    it("expires when the only running package was refunded or cancelled", () => {
+        for (const closed of [{ refundAmount: 50 }, { cancelled: true }, { subscriptionStatus: "completed" }]) {
+            const member = { status: "active", subscriptions: [ended, { ...running, ...closed }] };
+            syncMembershipStatus(member, now);
+            expect(member.status).toBe("expired");
+        }
+    });
+
+    it("reactivates an expired member whose end date was moved forward", () => {
+        const member = { status: "expired", subscriptions: [{ ...ended, endDate: new Date(+now + DAY), subscriptionStatus: "expired" }] };
+        syncMembershipStatus(member, now);
+        expect(member.status).toBe("active");
+    });
+
+    it("leaves frozen and guest members alone", () => {
+        for (const status of ["frozen", "guest"]) {
+            const member = { status, subscriptions: [ended] };
+            syncMembershipStatus(member, now);
+            expect(member.status).toBe(status);
+        }
+    });
+
+    it("queued renewal does not cover before it starts", () => {
+        expect(coversNow({ startDate: new Date(+now + DAY), endDate: new Date(+now + 30 * DAY) }, now)).toBe(false);
     });
 });

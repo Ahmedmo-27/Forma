@@ -13,6 +13,34 @@ function isClosedSubscription(sub) {
     );
 }
 
+/**
+ * Membership status rule: a member is "active" while any open package spans now,
+ * whatever its position in the array. Session quota is not checked here.
+ * coversNow and coveringSubscriptionMatch must stay the same rule.
+ */
+function coversNow(sub, now = new Date()) {
+    if (isClosedSubscription(sub) || !sub.startDate || !sub.endDate) return false;
+    return new Date(sub.startDate) <= now && new Date(sub.endDate) > now;
+}
+
+/** Mongo $elemMatch form of coversNow, for queries over subscriptions. */
+function coveringSubscriptionMatch(now = new Date()) {
+    return {
+        startDate: { $lte: now },
+        endDate: { $gt: now },
+        refundAmount: { $not: { $gt: 0 } },
+        refunded: { $ne: true },
+        cancelled: { $ne: true },
+        subscriptionStatus: { $nin: ["cancelled", "completed"] },
+    };
+}
+
+/** active ⇄ expired from coverage. Frozen, guest and other statuses are left alone. */
+function syncMembershipStatus(member, now = new Date()) {
+    if (member.status !== "active" && member.status !== "expired") return;
+    member.status = (member.subscriptions || []).some((s) => coversNow(s, now)) ? "active" : "expired";
+}
+
 /** Effective contract review status. Missing/legacy rows count as already accepted. */
 function getReviewStatus(sub) {
     const status = sub?.reviewStatus;
@@ -311,6 +339,9 @@ function settleMembershipAfterPackageClose(member, now, userId) {
 
 module.exports = {
     findActiveSubscription,
+    coversNow,
+    coveringSubscriptionMatch,
+    syncMembershipStatus,
     findActiveSubscriptions,
     currentPackageSubscription,
     onOrAfterCalendarDay,
