@@ -6,6 +6,7 @@ import {
   applyExpiredReportExtraFilters,
   fetchAllMembersByParams,
   latestSubscriptionForReport,
+  matchedSubscriptionForReport,
   subscriptionActivityTypeForReport,
   REPORT_PAGE_SIZE,
 } from './memberReportFilters';
@@ -245,5 +246,30 @@ describe('applyExpiredReportExtraFilters', () => {
   it('resolves activityType from populated package when snapshot omits it', () => {
     const out = applyExpiredReportExtraFilters([base[4]], { type: 'gym' });
     expect(out.map((m) => m._id)).toEqual(['5']);
+  });
+});
+
+describe('matchedSubscriptionForReport', () => {
+  const member = {
+    subscriptions: [
+      { package: { _id: 'pkgA' }, endDate: '2026-04-15T10:00:00Z', packageSnapshot: { activityType: 'gym' } },
+      { package: { _id: 'pkgB' }, endDate: '2026-06-15T10:00:00Z', packageSnapshot: { activityType: 'gym' } },
+      { package: 'pkgA', endDate: '2027-01-10T10:00:00Z', packageSnapshot: { activityType: 'sessions' } },
+    ],
+  };
+
+  it('shows the row inside the date range, not a later renewal', () => {
+    const sub = matchedSubscriptionForReport(member, { fromDate: '2026-04-01', toDate: '2026-04-30' });
+    expect(sub.endDate).toBe('2026-04-15T10:00:00Z');
+  });
+
+  it('matches package and type on the same row, including future ranges', () => {
+    const sub = matchedSubscriptionForReport(member, { packageId: 'pkgA', type: 'sessions', fromDate: '2027-01-01', toDate: '2027-01-31' });
+    expect(sub.endDate).toBe('2027-01-10T10:00:00Z');
+  });
+
+  it('falls back to the latest subscription when nothing matches', () => {
+    const sub = matchedSubscriptionForReport(member, { packageId: 'pkgZ', type: 'All' });
+    expect(sub.endDate).toBe('2027-01-10T10:00:00Z');
   });
 });

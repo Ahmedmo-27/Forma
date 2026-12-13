@@ -24,6 +24,16 @@ describe("member list filters", () => {
         expect(JSON.stringify(filter)).not.toMatch(/unassigned/i);
     });
 
+    it("searchField id matches only IDs, phone matches only phones", () => {
+        const idOnly = JSON.stringify(buildMemberListFilter({ search: "01229004551", searchField: "id" }));
+        expect(idOnly).not.toMatch(/phones|phoneKey|name/);
+        expect(idOnly).toMatch(/systemId/);
+        const phoneOnly = JSON.stringify(buildMemberListFilter({ search: "01229004551", searchField: "phone" }));
+        expect(phoneOnly).not.toMatch(/systemId|memberId|name/);
+        expect(phoneOnly).toMatch(/phones/);
+        expect(buildMemberListFilter({ search: "abc", searchField: "id" }).$or).toEqual([{ _id: null }]);
+    });
+
     it("maps m-prefixed search to memberId only", () => {
         const filter = buildMemberListFilter({ search: "m42" });
         expect(filter.$or).toEqual(expect.arrayContaining([
@@ -318,7 +328,7 @@ describe("member list filters", () => {
         // gym allows missing snapshot type (legacy default)
         expect(elemClause.subscriptions.$elemMatch.$or).toEqual(expect.arrayContaining([
             { "packageSnapshot.activityType": "gym" },
-            { "packageSnapshot.activityType": { $exists: false } },
+            { "packageSnapshot.activityType": null },
         ]));
 
         const mmaFilter = buildMemberListFilter({
@@ -385,5 +395,20 @@ describe("member list filters", () => {
             expect(facet[status][0].$match).toEqual({ status, isBlocked: { $ne: true } });
         }
         expect(facet.blocked[0].$match).toEqual({ isBlocked: true });
+    });
+});
+
+describe("buildMemberListFilter categories", () => {
+    it("PT keeps members with PT sessions left", () => {
+        expect(buildMemberListFilter({ categories: "PT" }).PT_sessions).toEqual({ $gt: 0 });
+    });
+
+    it("Primary Membership needs a subscription with a package", () => {
+        const filter = buildMemberListFilter({ categories: "Primary Membership" });
+        expect(filter.$and).toContainEqual({ subscriptions: { $elemMatch: { package: { $ne: null } } } });
+    });
+
+    it("All adds nothing", () => {
+        expect(buildMemberListFilter({ categories: "All" })).toEqual({});
     });
 });

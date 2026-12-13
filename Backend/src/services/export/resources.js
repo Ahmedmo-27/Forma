@@ -15,7 +15,7 @@ const { formatUserResponse } = require("../../utils/userAbilities");
 const { resolveContractMeta } = require("../../controllers/contractController");
 const { loadDropInContracts, parseContractTypeFilter } = require("../../utils/dropInContracts");
 const { resolveSubscriptionPackage } = require("../../utils/packageSnapshot");
-const { isForfeitedCancellation } = require("../../utils/subscriptionUtils");
+const { isForfeitedCancellation, subscriptionActivityType } = require("../../utils/subscriptionUtils");
 const {
     CAIRO_ZONE,
     subscriptionSalePrice,
@@ -64,8 +64,28 @@ function latestSubscription(member) {
     return list[list.length - 1];
 }
 
-function packageName(member) {
-    const sub = latestSubscription(member);
+/**
+ * The subscription the list filter matched (package + type + end date in range),
+ * so exported rows match the report screen. Falls back to the latest one.
+ */
+function matchedSubscription(member, query = {}) {
+    const subs = member?.subscriptions || [];
+    const pkgVal = query.packageId && !/^all$/i.test(query.packageId) ? String(query.packageId) : null;
+    const rawType = query.activityType || query.type;
+    const typeVal = rawType && !/^all$/i.test(rawType) ? String(rawType).toLowerCase() : null;
+    const byEndDate = !query.dateField || query.dateField === "endDate";
+    const hasRange = byEndDate && (query.dateFrom || query.dateTo);
+    for (let i = subs.length - 1; i >= 0; i -= 1) {
+        const sub = subs[i];
+        if (pkgVal && String(sub.package?._id ?? sub.package) !== pkgVal) continue;
+        if (typeVal && String(subscriptionActivityType(sub)).toLowerCase() !== typeVal) continue;
+        if (hasRange && (!sub.endDate || !inDateRange(sub.endDate, query.dateFrom, query.dateTo))) continue;
+        return sub;
+    }
+    return latestSubscription(member);
+}
+
+function packageName(member, sub = latestSubscription(member)) {
     if (!sub) return "";
     const pkg = resolveSubscriptionPackage(sub) || sub.package;
     if (!pkg) return "";
@@ -123,6 +143,7 @@ function memberListQuery(req) {
         transferType: req.query.transferType,
         source: req.query.source,
         activityType: req.query.activityType || req.query.type,
+        categories: req.query.categories,
     };
 }
 
@@ -150,7 +171,7 @@ async function fetchMembers(req, { offset = 0, limit = EXPORT_MAX_ROWS } = {}) {
 
     const rows = members.map((raw) => {
         const member = redactMemberForViewer(raw, req.user);
-        const sub = latestSubscription(member);
+        const sub = matchedSubscription(member, req.query);
         return {
             name: member.name || "",
             memberId: member.memberId ?? "",
@@ -159,7 +180,7 @@ async function fetchMembers(req, { offset = 0, limit = EXPORT_MAX_ROWS } = {}) {
             status: member.status || "",
             salesman: personName(member.assignedSales),
             coach: personName(member.current_couch),
-            package: packageName(member),
+            package: packageName(member, sub),
             startDate: isoDate(sub?.startDate),
             endDate: isoDate(sub?.endDate),
             source: member.source || "",
@@ -523,4 +544,5 @@ module.exports = {
     getResource,
     EXPORT_MAX_ROWS,
     pageRows,
+    matchedSubscription,
 };

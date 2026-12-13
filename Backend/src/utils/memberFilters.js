@@ -169,7 +169,8 @@ function pushSubscriptionConstraints(filter, {
         if (activityType === "gym") {
             elem.$or = [
                 { "packageSnapshot.activityType": "gym" },
-                { "packageSnapshot.activityType": { $exists: false } },
+                // null also matches a missing field; a snapshot saved with activityType null is gym too
+                { "packageSnapshot.activityType": null },
                 { packageSnapshot: null },
                 { packageSnapshot: { $exists: false } },
             ];
@@ -194,6 +195,7 @@ function parseExpiryWindowDays(value) {
 function buildMemberListFilter({
     status,
     search,
+    searchField,
     assignedSales,
     subscribedToday,
     transferred,
@@ -209,6 +211,7 @@ function buildMemberListFilter({
     transferType,
     source,
     activityType,
+    categories,
 }) {
     // No branch filter: members and guests belong to the gym, not to a branch.
     const filter = {};
@@ -235,6 +238,13 @@ function buildMemberListFilter({
 
     if (source && source !== "all" && source !== "All") {
         filter.source = source;
+    }
+
+    // Members report "Categories" (same rules the report page used client-side).
+    if (categories === "PT") {
+        filter.PT_sessions = { $gt: 0 };
+    } else if (categories === "Primary Membership") {
+        pushAnd(filter, { subscriptions: { $elemMatch: { package: { $ne: null } } } });
     }
 
     const periodRange = buildDateRange(dateFrom, dateTo);
@@ -338,14 +348,17 @@ function buildMemberListFilter({
     if (search?.trim()) {
         const q = search.trim();
         const safe = escapeRegex(q);
-        const or = [
-            { name: { $regex: safe, $options: "i" } },
-            { phones: { $regex: safe, $options: "i" } },
-        ];
+        // searchField "phone" / "id" (top-bar search boxes) match only that field,
+        // so typing a phone number in the ID box doesn't bring the member up.
+        const byPhone = searchField !== "id";
+        const byId = searchField !== "phone";
+        const or = [];
+        if (!searchField) or.push({ name: { $regex: safe, $options: "i" } });
+        if (byPhone) or.push({ phones: { $regex: safe, $options: "i" } });
 
         // Expand +20 / spaced / local variants so the phone search bar matches
         // whatever format was stored on the member.
-        if (isPhoneLikeQuery(q)) {
+        if (byPhone && isPhoneLikeQuery(q)) {
             const variants = phoneSearchVariants(q);
             const alt = variants
                 .map((v) => escapeRegex(v))
@@ -362,7 +375,9 @@ function buildMemberListFilter({
         }
 
         const mMatch = /^m(\d+)$/i.exec(q);
-        if (mMatch) {
+        if (!byId) {
+            // phone-only search: no ID clauses
+        } else if (mMatch) {
             or.push({ memberId: Number(mMatch[1]) });
         } else {
             const num = numericId(q);
@@ -370,6 +385,7 @@ function buildMemberListFilter({
                 or.push({ systemId: num }, { memberId: num });
             }
         }
+        if (!or.length) or.push({ _id: null }); // e.g. letters in the ID box: match nothing
         // Never replace an existing $and — that dropped transfer/date/package clauses
         // when search was combined with other filters.
         if (filter.$or) {
@@ -401,6 +417,7 @@ function statsFilterFromListFilter(filter = {}) {
     delete statsFilter.userlog;
     delete statsFilter["userlog.type"];
     delete statsFilter.source;
+    delete statsFilter.PT_sessions;
     delete statsFilter.$expr;
     if (Array.isArray(statsFilter.$and)) {
         statsFilter.$and = statsFilter.$and.filter(

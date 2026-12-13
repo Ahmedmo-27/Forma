@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageRows, EXPORT_MAX_ROWS } from "./resources.js";
+import { pageRows, EXPORT_MAX_ROWS, matchedSubscription } from "./resources.js";
 
 describe("export resources paging", () => {
     it("slices in-memory rows without dropping later parts", () => {
@@ -26,5 +26,23 @@ describe("export resources paging", () => {
         const page = pageRows(all, { offset: 5000, limit: EXPORT_MAX_ROWS });
         expect(page.total).toBe(1);
         expect(page.rows).toEqual([]);
+    });
+});
+
+describe("members export row", () => {
+    const member = {
+        subscriptions: [
+            { package: { _id: "pkgA", name: "A" }, endDate: "2026-04-15T10:00:00Z", packageSnapshot: { activityType: "gym" } },
+            { package: { _id: "pkgB", name: "B" }, endDate: "2026-06-15T10:00:00Z", packageSnapshot: { activityType: "gym" } },
+        ],
+    };
+
+    it("uses the subscription that matched the date range and package", () => {
+        const sub = matchedSubscription(member, { dateFrom: "2026-04-01", dateTo: "2026-04-30", packageId: "pkgA" });
+        expect(sub.package.name).toBe("A");
+    });
+
+    it("falls back to the latest subscription without filters", () => {
+        expect(matchedSubscription(member, {}).package.name).toBe("B");
     });
 });

@@ -57,6 +57,7 @@ export function buildExpiredReportApiParams({
   packageId,
   gender,
   type,
+  categories,
   page = 1,
   limit = REPORT_PAGE_SIZE,
 }) {
@@ -74,6 +75,7 @@ export function buildExpiredReportApiParams({
     packageId: !isAllSentinel(packageId) ? packageId : undefined,
     gender: !isAllSentinel(gender) ? gender : undefined,
     activityType: !isAllSentinel(type) ? String(type).toLowerCase() : undefined,
+    categories: !isAllSentinel(categories) ? categories : undefined,
     sortBy: 'createdAt',
     sortDir: -1,
   });
@@ -195,6 +197,31 @@ export function latestSubscriptionForReport(member, { preferActivityType } = {})
   }
 
   return subs[subs.length - 1];
+}
+
+/**
+ * The subscription the server matched on (package + type + end date in range),
+ * so the row shows what the filters found instead of a later renewal.
+ * Falls back to latestSubscriptionForReport when no row matches.
+ */
+export function matchedSubscriptionForReport(member, { packageId, type, fromDate, toDate } = {}) {
+  const subs = member?.subscriptions ?? [];
+  const pkgVal = !isAllSentinel(packageId) ? String(packageId) : null;
+  const typeVal = !isAllSentinel(type) ? String(type).toLowerCase() : null;
+  const from = fromDate ? new Date(`${fromDate}T00:00:00`) : null;
+  const to = toDate ? new Date(`${toDate}T23:59:59.999`) : null;
+
+  for (let i = subs.length - 1; i >= 0; i -= 1) {
+    const sub = subs[i];
+    if (pkgVal && String(sub.package?._id ?? sub.package) !== pkgVal) continue;
+    if (typeVal && subscriptionActivityTypeForReport(sub) !== typeVal) continue;
+    const end = sub.endDate ? new Date(sub.endDate) : null;
+    if ((from || to) && !end) continue;
+    if (from && end < from) continue;
+    if (to && end > to) continue;
+    return sub;
+  }
+  return latestSubscriptionForReport(member, { preferActivityType: typeVal });
 }
 
 /** Filters not modeled fully on the API (membership category). Type goes to the API too. */

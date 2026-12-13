@@ -738,6 +738,7 @@ const getAllMembers = async (req, res) => {
         const filter = buildMemberListFilter({
             status:          req.query.status,
             search:          req.query.search,
+            searchField:     ["phone", "id"].includes(req.query.searchField) ? req.query.searchField : undefined,
             assignedSales:   req.query.assignedSales,
             subscribedToday: req.query.subscribedToday,
             transferred:     req.query.transferred,
@@ -753,6 +754,7 @@ const getAllMembers = async (req, res) => {
             transferType:    req.query.transferType,
             source:          req.query.source,
             activityType:    req.query.activityType || req.query.type,
+            categories:      req.query.categories,
         });
 
         const statsFilter = statsFilterFromListFilter(filter);
@@ -1837,6 +1839,7 @@ const getMembers = async (req, res) => {
             transferType: req.query.transferType,
             source: req.query.source,
             activityType: req.query.activityType || req.query.type,
+            categories: req.query.categories,
         });
 
         const statsFilter = statsFilterFromListFilter(filter);

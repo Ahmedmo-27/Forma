@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, Btn, Spinner, EmptyState, Pagination, Avatar, toLocalDateString, Table, MenuSelect } from '../../components/ui';
@@ -17,7 +17,7 @@ import {
   buildExpiredReportApiParams,
   applyExpiredReportExtraFilters,
   fetchAllMembersByParams,
-  latestSubscriptionForReport,
+  matchedSubscriptionForReport,
 } from '../../lib/memberReportFilters';
 
 const TODAY       = toLocalDateString();
@@ -25,7 +25,7 @@ const MONTH_START = `${TODAY.slice(0, 7)}-01`;
 const DEFAULT_PAGE_SIZE = 10;
 const PAGE_SIZE_OPTIONS = [10, 20, 30, 50];
 
-const HEADERS = ['#', tr('Name'), tr('Phone'), tr('Package'), tr('Expired'), tr('Sales Rep'), tr('Trainer'), tr('Renewal'), tr('Gender')];
+const HEADERS = ['#', tr('Name'), tr('Phone'), tr('Package'), tr('End Date'), tr('Sales Rep'), tr('Trainer'), tr('Renewal'), tr('Gender')];
 const ACTIVITY_LABELS = {
   gym: tr('Gym'),
   sessions: tr('Sessions'),
@@ -74,6 +74,9 @@ export default function ExpiredMembers() {
   const [results,   setResults]   = useState([]);
   const [searched,  setSearched]  = useState(false);
   const [loading,   setLoading]   = useState(false);
+  // Filters the shown results were searched with, so rows match them.
+  const [searchedFilters, setSearchedFilters] = useState({});
+  const searchSeq = useRef(0);
 
   // ── pagination state ──────────────────────────────────────────────────────
   const [pageSize, setPageSize] = useState(() => {
@@ -131,6 +134,8 @@ export default function ExpiredMembers() {
 
   // ── search ────────────────────────────────────────────────────────────────
   const handleSearch = useCallback(async () => {
+    // A slower earlier search must not overwrite the latest one's results.
+    const seq = ++searchSeq.current;
     setLoading(true);
     setSearched(true);
     setPage(1);
@@ -144,16 +149,19 @@ export default function ExpiredMembers() {
         packageId,
         gender,
         type,
+        categories,
       });
 
       let members = await fetchAllMembersByParams(getAllMembers, params);
       members = applyExpiredReportExtraFilters(members, { type, categories });
 
+      if (seq !== searchSeq.current) return;
       setResults(members);
+      setSearchedFilters({ packageId, type, fromDate, toDate });
     } catch {
-      setResults([]);
+      if (seq === searchSeq.current) setResults([]);
     } finally {
-      setLoading(false);
+      if (seq === searchSeq.current) setLoading(false);
     }
   }, [fromDate, toDate, salesMan, trainerName, packageId, type, status, gender, categories]);
 
@@ -180,6 +188,7 @@ export default function ExpiredMembers() {
               packageId,
               gender,
               type,
+              categories,
             });
             delete p.page;
             delete p.limit;
@@ -204,7 +213,7 @@ export default function ExpiredMembers() {
             <FilterRow label={t('From Date')} required>
               <DatePicker
                 value={fromDate}
-                max={toDate || TODAY}
+                max={toDate || undefined}
                 onChange={(e) => setFromDate(e.target.value)}
                 fieldStyle={{ marginBottom: 0 }}
               />
@@ -215,7 +224,6 @@ export default function ExpiredMembers() {
               <DatePicker
                 value={toDate}
                 min={fromDate}
-                max={TODAY}
                 onChange={(e) => setToDate(e.target.value)}
                 fieldStyle={{ marginBottom: 0 }}
               />
@@ -317,9 +325,8 @@ export default function ExpiredMembers() {
                   </thead>
                   <tbody>
                     {paginatedResults.map(m => {
-                      const lastSub = latestSubscriptionForReport(m, {
-                        preferActivityType: type !== 'All' ? type : undefined,
-                      });
+                      const lastSub = matchedSubscriptionForReport(m, searchedFilters);
+                      const ended = lastSub?.endDate && new Date(lastSub.endDate) < new Date();
                       const pkg = lastSub?.packageSnapshot ?? lastSub?.package;
                       const genderKey = String(m.gender ?? '').toLowerCase();
                       const memberCode = `M${m.memberId}`;
@@ -341,7 +348,7 @@ export default function ExpiredMembers() {
                           <td style={{ padding: '10px 14px', color: 'var(--t2)' }}>{pkg?.name ?? '—'}</td>
                           <td style={{ padding: '10px 14px', whiteSpace: 'nowrap' }}>
                             {lastSub?.endDate
-                              ? <span style={{ color: 'var(--red)', fontWeight: 600 }}>{fmtDate(lastSub.endDate, SHORT_DATE)}</span>
+                              ? <span style={{ color: ended ? 'var(--red)' : 'var(--t1)', fontWeight: 600 }}>{fmtDate(lastSub.endDate, SHORT_DATE)}</span>
                               : '—'}
                           </td>
                           <td style={{ padding: '10px 14px', color: 'var(--t2)' }}>{m.assignedSales?.name ?? <span style={{ color: 'var(--t4)' }}>—</span>}</td>
