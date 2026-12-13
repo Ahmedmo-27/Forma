@@ -107,7 +107,7 @@ export default function GlobalSearch() {
     setSearching(true);
     setOpen(true);
 
-    searchMembersQuick(q, { signal: controller.signal })
+    searchMembersQuick(q, { signal: controller.signal, field })
       .then((res) => {
         if (gen !== reqGenRef.current) return;
         const members = (res.data.members ?? []).slice(0, 8);
@@ -142,7 +142,7 @@ export default function GlobalSearch() {
         const controller = new AbortController();
         abortRef.current = controller;
         setSearching(true);
-        searchMembersQuick(rawQuery, { signal: controller.signal })
+        searchMembersQuick(rawQuery, { signal: controller.signal, field: activeField })
           .then((res) => {
             if (gen !== reqGenRef.current) return;
             const members = (res.data.members ?? []).slice(0, 8);
