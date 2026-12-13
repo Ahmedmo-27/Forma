@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, Btn, Spinner, EmptyState, Pagination, Avatar, toLocalDateString, Table, MenuSelect } from '../../components/ui';
@@ -62,6 +62,7 @@ export default function GuestMembers() {
   const [results,      setResults]      = useState([]);
   const [searched,     setSearched]     = useState(false);
   const [loading,      setLoading]      = useState(false);
+  const searchSeq = useRef(0);
 
   // ── pagination state ──────────────────────────────────────────────────────
   const [pageSize, setPageSize] = useState(() => {
@@ -119,6 +120,8 @@ export default function GuestMembers() {
 
   // ── search ────────────────────────────────────────────────────────────────
   const handleSearch = useCallback(async () => {
+    // A slower earlier search must not overwrite the latest one's results.
+    const seq = ++searchSeq.current;
     setLoading(true);
     setSearched(true);
     setPage(1);
@@ -132,11 +135,12 @@ export default function GuestMembers() {
       });
 
       const members = await fetchAllMembersByParams(getAllMembers, params);
+      if (seq !== searchSeq.current) return;
       setResults(members);
     } catch {
-      setResults([]);
+      if (seq === searchSeq.current) setResults([]);
     } finally {
-      setLoading(false);
+      if (seq === searchSeq.current) setLoading(false);
     }
   }, [salesMan, fromDate, toDate, trainerName, source]);
 
