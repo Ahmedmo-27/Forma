@@ -172,6 +172,8 @@ export const unblockMember     = (id) =>
 export const checkInMember     = (id, data = {}) => api.post(`/members/${id}/checkin`, data);
 export const checkInByBarcode  = (identifier, data = {}) => api.post('/members/check-in', { identifier, ...data });
 export const getTodayCheckIns  = (params = {}) => api.get('/members/today-checkins', { params });
+export const updateCheckInRecord = (memberId, entryId, data) => api.patch(`/members/${memberId}/checkins/${entryId}`, data);
+export const deleteCheckInRecord = (memberId, entryId) => api.delete(`/members/${memberId}/checkins/${entryId}`);
 export const uploadMemberPhoto = (id, formData) =>
   api.patch(`/members/${id}/photo`, formData, {
     headers: { 'Content-Type': 'multipart/form-data' },

@@ -88,6 +88,8 @@ const auditLogSchema = new mongoose.Schema({
             "location_updated",
             "location_checkin_mode_updated",
             "tenant_default_checkin_mode_updated",
+            "checkin_updated",
+            "checkin_deleted",
             "location_occupancy_updated",
             "access_card_issued",
             "access_card_revoked",

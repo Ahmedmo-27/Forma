@@ -129,8 +129,7 @@ const AR = {
   'QR Code Scanner Ready': 'ماسح رمز QR جاهز',
   'Works with all cameras (laptop webcams, phone cameras, and USB cameras). The camera stays open until a QR code is scanned or you click close.': 'يعمل مع جميع الكاميرات (كاميرات الحاسوب المحمول والهاتف وكاميرات USB). تبقى الكاميرا مفتوحة حتى يتم مسح رمز QR أو الضغط على إغلاق.',
   'Camera Active · Ready to Scan': 'الكاميرا تعمل · جاهزة للمسح',
-  'Enter code manually (e.g. S100, M100, or system ID)…': 'أدخل الرمز يدويًا (مثل S100 أو M100 أو معرّف النظام)…',
-  'Enter code manually (e.g. S100, M100, or member ID)…': 'أدخل الرمز يدويًا (مثل S100 أو M100 أو معرّف العضو)…',
+  'Enter member ID or barcode…': 'أدخل رقم العضو أو الباركود…',
   'Scan / Check In': 'مسح / تسجيل الحضور',
   'Checked In': 'تم تسجيل الحضور',
   'Check-in failed': 'فشل تسجيل الحضور',
@@ -332,6 +331,15 @@ const AR = {
   'Requested by': 'طلب بواسطة',
   'Leave blank to start today': 'اتركه فارغًا للبدء اليوم',
   'Start date cannot be in the past.': 'لا يمكن أن يكون تاريخ البداية في الماضي.',
+  'Edit check-in': 'تعديل تسجيل الدخول',
+  'Edit check-in · {name}': 'تعديل تسجيل الدخول · {name}',
+  'Check-in time': 'وقت تسجيل الدخول',
+  'Enter a valid check-in time': 'أدخل وقتًا صحيحًا لتسجيل الدخول',
+  'Check-in updated': 'تم تعديل تسجيل الدخول',
+  'Check-in deleted': 'تم حذف تسجيل الدخول',
+  'Check-in deleted and the session returned to the package': 'تم حذف تسجيل الدخول وإرجاع الجلسة إلى الباقة',
+  'Delete check-in?': 'حذف تسجيل الدخول؟',
+  'This removes the visit from the check-in log. If it used a session from a package, the session is returned.': 'سيتم حذف الزيارة من سجل الدخول. إذا استهلكت جلسة من باقة، تُرجع الجلسة إليها.',
 };
 
 export default AR;

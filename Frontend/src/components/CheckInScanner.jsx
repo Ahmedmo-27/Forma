@@ -11,7 +11,6 @@ import {
   Camera,
   CheckCircle2,
   FlipHorizontal,
-  IdCard,
   Play,
   Square,
   Ticket,
@@ -22,7 +21,6 @@ import {
 
 const SCAN_MODES = [
   { id: 'auto', label: tr('Auto (All)'), Icon: Zap },
-  { id: 'systemId', label: tr('System ID'), Icon: IdCard },
   { id: 'memberId', label: tr('Member ID'), Icon: Ticket },
 ];
 
@@ -48,7 +46,7 @@ export default function CheckInScanner({
   const [isScanning, setIsScanning] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
-  const [scanMode, setScanMode] = useState('auto'); // 'auto' | 'systemId' | 'memberId'
+  const [scanMode, setScanMode] = useState('auto'); // 'auto' | 'memberId'
   const scanModeRef = useRef(scanMode);
   scanModeRef.current = scanMode;
 
@@ -634,9 +632,7 @@ export default function CheckInScanner({
         <input
           value={manualCode}
           onChange={(e) => setManualCode(e.target.value)}
-          placeholder={scanMode === 'systemId'
-            ? t('Enter code manually (e.g. S100, M100, or system ID)…')
-            : t('Enter code manually (e.g. S100, M100, or member ID)…')}
+          placeholder={t('Enter member ID or barcode…')}
           style={{
             flex: 1,
             padding: '8px 12px',

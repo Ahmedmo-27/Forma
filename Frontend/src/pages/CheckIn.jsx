@@ -16,6 +16,7 @@ import CheckInTypeModal from '../components/CheckInTypeModal';
 import SessionPickerModal from '../components/SessionPickerModal';
 import MemberDetailColumnsModal from '../components/MemberDetailColumnsModal';
 import MemberVisitsTable from '../components/MemberVisitsTable';
+import CheckInRecordModal from '../components/CheckInRecordModal';
 import { isCheckInTypeRequired } from '../lib/checkInType';
 import CheckInScanner from '../components/CheckInScanner';
 import MemberRestrictionControls from '../components/MemberRestrictionControls';
@@ -343,6 +344,7 @@ export default function CheckIn() {
     setHistory(next);
   }, [announce, t]);
 
+  const [editingCheckIn, setEditingCheckIn] = useState(null);
   const refreshBoard = useCallback(async ({ notify = false, memberId = null } = {}) => {
     let next = null;
     const prev = historyRef.current;
@@ -562,7 +564,8 @@ export default function CheckIn() {
     e.preventDefault();
     const raw = (queryRef.current || query).trim();
     if (!raw) return;
-    const identifier = parseScannedIdentifier(raw, 'auto');
+    // Bare numbers are member IDs at the desk, never system IDs.
+    const identifier = parseScannedIdentifier(raw, 'memberId');
     if (isHardwareScan(burstRef.current) || /^(?:FF\d+|[SM]\d+)$/i.test(raw)) {
       await recordScan(identifier);
       return;
@@ -1330,6 +1333,16 @@ export default function CheckIn() {
                     visibleKeys={visibleColumnKeys}
                     serialFromTotal={history.length - (page - 1) * pageSize}
                     freshIds={freshIds}
+                    onEdit={setEditingCheckIn}
+                  />
+                )}
+                {editingCheckIn && (
+                  <CheckInRecordModal
+                    entry={editingCheckIn}
+                    locations={locations}
+                    showBranch={multiEnabled && locations.length > 1}
+                    onClose={() => setEditingCheckIn(null)}
+                    onSaved={() => { setEditingCheckIn(null); refreshBoard({ notify: false }); }}
                   />
                 )}
               </div>

@@ -5,7 +5,7 @@ import {
   optionalColumnValue,
 } from '../lib/memberDetailColumns';
 import { useI18n } from '../i18n/useI18n';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, Pencil } from 'lucide-react';
 
 /**
  * Visit rows table for Check In / Attendance.
@@ -23,6 +23,8 @@ export default function MemberVisitsTable({
   /** When true, serial counts down from entries.length (newest-first boards). */
   serialFromTotal = null,
   freshIds,
+  /** Opt-in: shows an edit button on each row. */
+  onEdit,
 }) {
   const { t } = useI18n();
   const activeOptional = canCustomize
@@ -35,6 +37,7 @@ export default function MemberVisitsTable({
     ...activeOptional.map((col) => t(col.label)),
     t('Time'),
     t('Status'),
+    ...(onEdit ? [''] : []),
   ];
 
   if (loading) {
@@ -62,7 +65,7 @@ export default function MemberVisitsTable({
           <tr style={{ background: 'var(--bg)', borderBottom: '1px solid var(--border)' }}>
             {headers.map((h) => (
               <th
-                key={h}
+                key={h || 'actions'}
                 style={{
                   padding: '10px 14px',
                   textAlign: 'start',
@@ -123,6 +126,11 @@ export default function MemberVisitsTable({
                           {t('by {name}', { name: entry.checkedInBy.name })}
                         </div>
                       )}
+                      {entry.note && (
+                        <div style={{ fontSize: 11, color: 'var(--t3)', marginTop: 2, fontStyle: 'italic' }}>
+                          {entry.note}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </td>
@@ -152,6 +160,23 @@ export default function MemberVisitsTable({
                 <td style={{ padding: '10px 14px' }}>
                   <Badge status={member.status} />
                 </td>
+                {onEdit && (
+                  <td style={{ padding: '10px 8px', width: 44 }}>
+                    <button
+                      type="button"
+                      aria-label={t('Edit check-in')}
+                      title={t('Edit check-in')}
+                      onClick={(e) => { e.stopPropagation(); onEdit(entry); }}
+                      style={{
+                        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                        width: 30, height: 30, borderRadius: 8, cursor: 'pointer',
+                        border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--t2)',
+                      }}
+                    >
+                      <Pencil size={14} aria-hidden />
+                    </button>
+                  </td>
+                )}
               </tr>
             );
           })}

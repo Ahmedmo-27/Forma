@@ -45,6 +45,13 @@ const logSchema = new mongoose.Schema({
         ref: "User",
         required: true
     },
+    // Staff note added when editing a check-in record (text stays the system description)
+    note: {
+        type: String,
+        default: null,
+        trim: true,
+        maxlength: 500,
+    },
     // Branch where a check-in (or related event) occurred
     locationId: {
         type: mongoose.Schema.Types.ObjectId,

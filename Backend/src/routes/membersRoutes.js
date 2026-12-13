@@ -45,6 +45,8 @@ const {
     getMemberSessionActivity,
     getAllMembers,
     checkInMember,
+    updateCheckIn,
+    deleteCheckIn,
     assignSalesman,
     freezeMember,
     getMembers,
@@ -102,10 +104,15 @@ router.post("/bulk-transfer-coach", protect, allowRoles("coach_transfer", "Head 
 // Body-based check-in for barcode scanners: POST /members/check-in { identifier: "FF000105" }
 // Front desk only. Body `type` is "gym" or "pt"; coaches check in PT sessions through POST /members/PTcheckin.
 router.post("/check-in", allowAnyFeature(["check_in"], "Receptionist", "Owner", "Sales Manager", "Sales"), requireFeature("checkin"), autoInvalidate(["checkins", "members", "schedule", "users"]), (req, res, next) => {
-    req.params.memberId = req.body.identifier;
+    const identifier = String(req.body.identifier ?? "").trim();
+    // Desk check-in reads member IDs only: a bare number must never land on a guest's system ID.
+    if (/^s\d+$/i.test(identifier)) {
+        return res.status(400).json({ code: "MEMBER_ID_REQUIRED", message: "Check in with the member ID, not the system ID" });
+    }
+    req.params.memberId = /^\d+$/.test(identifier) ? `M${identifier}` : identifier;
     // Scanner check-ins read the member's QR / barcode: refused at access-card branches.
     req.checkInSource = "qr";
-    checkInMember(req, res, next);
+    return checkInMember(req, res, next);
 });
 
 router.get("/", protect, cacheResponse({ ttlSeconds: 60, tags: ["members"] }), (req, res, next) => {
@@ -167,6 +174,10 @@ router.post("/:memberId/invitations", allowRoles("members", "Receptionist", "Own
 router.put("/:memberId/sales-rep", protect, allowRoles("transfer", "Sales Manager", "Owner", "Head Coach", "General Manager"), autoInvalidate(["members", "revenue"]), switchSalesRep);
 router.post("/:memberId/alerts", protect, allowRoles("members", "Receptionist", "Sales", "Sales Manager", "Owner", "General Manager"), validate(addAlertSchema), autoInvalidate(["members"]), addAlert);
 router.post("/:memberId/checkin", allowAnyFeature(["check_in"], "Receptionist", "Owner", "Sales Manager", "Sales"), requireFeature("checkin"), autoInvalidate(["checkins", "members", "schedule", "users"]), checkInMember);
+// Fix or remove a check-in record from the check-in board. :memberId is the member's Mongo _id.
+const checkInRecordAccess = [allowAnyFeature(["check_in"], "Receptionist", "Owner", "General Manager", "Sales Manager", "Sales"), requireFeature("checkin"), autoInvalidate(["checkins", "members", "schedule", "users"])];
+router.patch("/:memberId/checkins/:entryId", ...checkInRecordAccess, updateCheckIn);
+router.delete("/:memberId/checkins/:entryId", ...checkInRecordAccess, deleteCheckIn);
 router.patch("/:memberId/alerts/:alertId/deactivate", protect, allowRoles("members", "Receptionist", "Sales", "Sales Manager", "Owner"), autoInvalidate(["members"]), deactivateAlert);
 router.patch("/:memberId/assign-sales", allowRoles("members", "Receptionist", "Owner", "General Manager", "Sales Manager", "Sales"), autoInvalidate(["members", "revenue"]), assignSalesman);
 router.patch("/:memberId/freeze", allowRoles("members", "Receptionist", "Owner", "Sales", "Sales Manager"), validate(freezeMemberSchema), autoInvalidate(["members"]), freezeMember);

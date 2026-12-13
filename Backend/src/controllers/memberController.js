@@ -1646,6 +1646,8 @@ const checkInMember = async (req, res) => {
             return res.status(400).json({ message: burn.message });
         }
 
+        // Remember which package paid for this visit so deleting it can return the session.
+        entry.subscriptionId = currentSub._id || null;
         member.userlog.push(entry);
         if (typeof member.markModified === "function") member.markModified("subscriptions");
         await member.save();
@@ -2302,6 +2304,163 @@ const addInvitation = async (req, res) => {
 };
 
 // ─── 10. Get today's check-ins ────────────────────────────────────────────────
+// ─── Edit / delete a check-in record (check-in board) ────────────────────────
+// Addressed by the member's Mongo _id so a record never resolves to the wrong person.
+const MAX_CHECKIN_NOTE = 500;
+
+function checkInRecordFilter(memberId, entryId) {
+    if (!mongoose.Types.ObjectId.isValid(String(memberId)) || !mongoose.Types.ObjectId.isValid(String(entryId))) {
+        return null;
+    }
+    return {
+        _id: new mongoose.Types.ObjectId(String(memberId)),
+        userlog: { $elemMatch: { _id: new mongoose.Types.ObjectId(String(entryId)), type: "check-in" } },
+    };
+}
+
+const updateCheckIn = async (req, res) => {
+    try {
+        const filter = checkInRecordFilter(req.params.memberId, req.params.entryId);
+        if (!filter) return res.status(404).json({ message: "Check-in not found" });
+        const { time, locationId, note } = req.body || {};
+        const set = {};
+
+        if (time !== undefined) {
+            const when = new Date(time);
+            if (!time || Number.isNaN(when.getTime())) {
+                return res.status(400).json({ message: "Enter a valid check-in time" });
+            }
+            if (when.getTime() > Date.now() + 60 * 1000) {
+                return res.status(400).json({ message: "Check-in time cannot be in the future" });
+            }
+            set["userlog.$.createdAt"] = when;
+        }
+        if (locationId !== undefined) {
+            if (!locationId) return res.status(400).json({ message: "Select a branch" });
+            const loc = await resolveCheckInLocationId({ ...req, body: { locationId } });
+            if (loc.error) return res.status(loc.status || 400).json({ code: loc.code, message: loc.error });
+            set["userlog.$.locationId"] = loc.locationId;
+        }
+        if (note !== undefined) {
+            const clean = sanitizePlainText(String(note ?? "")).trim();
+            if (clean.length > MAX_CHECKIN_NOTE) {
+                return res.status(400).json({ message: `Note must be ${MAX_CHECKIN_NOTE} characters or fewer` });
+            }
+            set["userlog.$.note"] = clean || null;
+        }
+        if (!Object.keys(set).length) return res.status(400).json({ message: "Nothing to update" });
+
+        const before = await Member.findOne(filter, { "userlog.$": 1 }).lean();
+        const old = before?.userlog?.[0];
+        if (!old) return res.status(404).json({ message: "Check-in not found" });
+
+        // createdAt is immutable under Mongoose timestamps; without this the time change is dropped silently.
+        await Member.updateOne(filter, { $set: set }, { overwriteImmutable: true });
+
+        await writeAudit({
+            action: "checkin_updated",
+            actor: req.user.id,
+            actorRole: req.user.role,
+            targetType: "member",
+            targetId: before._id,
+            meta: {
+                checkInId: String(old._id),
+                before: { time: old.createdAt, locationId: old.locationId || null, note: old.note || null },
+                changes: Object.fromEntries(Object.entries(set).map(([k, v]) => [k.replace("userlog.$.", ""), v])),
+            },
+            req,
+        });
+        return res.json({ message: "Check-in updated" });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+/** Give back the credit a deleted check-in used. Returns true when one was returned. */
+async function refundCheckInCredit(member, entry) {
+    if (!entry.subscriptionId) return false;
+    const sub = (member.subscriptions || []).find((s) => String(s._id) === String(entry.subscriptionId));
+    if (!sub) return false;
+    const field = entry.sessionId ? "sessionCreditsUsed" : "sessionsUsed";
+    const limit = entry.sessionId ? sessionCreditLimit(sub) : subscriptionSessionLimit(sub);
+    if (entry.sessionId ? limit >= UNLIMITED_SESSION_CREDITS : !isSessionPackage(sub)) return false;
+
+    const { isSharedSubscription, applyGroupPoolToMember, syncHoldersFromGroup } = require("../utils/sharedPackageUtils");
+    if (isSharedSubscription(sub)) {
+        const SharedPackageGroup = require("../models/SharedPackageGroup");
+        const group = await SharedPackageGroup.findOneAndUpdate(
+            { _id: sub.sharedGroupId, [field]: { $gt: 0 } },
+            { $inc: { [field]: -1 } },
+            { new: true }
+        );
+        if (!group) return false;
+        if (group.subscriptionStatus === "completed" && (Number(group[field]) || 0) < limit) {
+            group.subscriptionStatus = "active";
+            await group.save();
+        }
+        applyGroupPoolToMember(member, group);
+        await syncHoldersFromGroup(group, { skipMemberId: member._id });
+        return true;
+    }
+
+    const used = Number(sub[field]) || 0;
+    if (used <= 0) return false;
+    sub[field] = used - 1;
+    if (sub.subscriptionStatus === "completed" && sub[field] < limit) sub.subscriptionStatus = "active";
+    return true;
+}
+
+const deleteCheckIn = async (req, res) => {
+    try {
+        const filter = checkInRecordFilter(req.params.memberId, req.params.entryId);
+        if (!filter) return res.status(404).json({ message: "Check-in not found" });
+        const entryId = filter.userlog.$elemMatch._id;
+        // Pull first and refund only what this call removed, so a double click never refunds twice.
+        const before = await Member.findOneAndUpdate(
+            filter,
+            { $pull: { userlog: { _id: entryId } } },
+            { new: false, projection: { _id: 1, name: 1, userlog: { $elemMatch: { _id: entryId } } } }
+        ).lean();
+        const entry = before?.userlog?.[0];
+        if (!entry) return res.status(404).json({ message: "Check-in not found" });
+
+        let refunded = false;
+        const member = await Member.findById(before._id);
+        if (member) {
+            refunded = await refundCheckInCredit(member, entry);
+            if (refunded) {
+                member.markModified("subscriptions");
+                await member.save();
+            }
+        }
+        if (entry.slotId) {
+            await SessionSlot.updateOne({ _id: entry.slotId }, { $pull: { attendees: { memberId: before._id } } });
+        }
+
+        await writeAudit({
+            action: "checkin_deleted",
+            actor: req.user.id,
+            actorRole: req.user.role,
+            targetType: "member",
+            targetId: before._id,
+            meta: {
+                checkInId: String(entry._id),
+                time: entry.createdAt,
+                locationId: entry.locationId || null,
+                text: entry.text,
+                refunded,
+            },
+            req,
+        });
+        return res.json({
+            message: refunded ? "Check-in deleted and the session returned to the package" : "Check-in deleted",
+            refunded,
+        });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
 const getTodayCheckIns = async (req, res) => {
     try {
         const { start, end, from, to } = resolveCheckInBoardWindow(req.query);
@@ -2406,6 +2565,9 @@ const getTodayCheckIns = async (req, res) => {
                 checkIns.push({
                     _id: log._id,
                     time: log.createdAt,
+                    locationId: log.locationId || null,
+                    note: log.note || null,
+                    text: log.text,
                     checkedInBy: staffById.get(refId(log.createdBy)) || log.createdBy,
                     member: memberRow,
                 });
@@ -5381,6 +5543,8 @@ const terminateDepositPackage = async (req, res) => {
 };
 
 module.exports = {
+    updateCheckIn,
+    deleteCheckIn,
     createMember,
     updateMember,
     getAllMembers,
