@@ -24,6 +24,7 @@ const AR = {
   'Which package is discounted?': 'ما الباقة المخفّضة؟',
   '— Choose a package —': '— اختر باقة —',
   'Discount %': 'نسبة الخصم %',
+  'Discount amount': 'مبلغ الخصم',
   '{name}: price was {oldPrice} {currency}, now it’s {newPrice} {currency} ({percent}% off)': '{name}: كان السعر {oldPrice} {currency}، وأصبح الآن {newPrice} {currency} (خصم {percent}%)',
   'Step 2 — Which packages to include?': 'الخطوة 2 — ما الباقات المراد تضمينها؟',
   'Select all': 'تحديد الكل',

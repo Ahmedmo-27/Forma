@@ -29,6 +29,7 @@ import { hasAccess } from '../../../lib/access';
 import { useMemberDates } from '../useMemberDates';
 import { rich } from '../richText';
 import { memberLookupId } from '../../../lib/memberLookupId';
+import { applyDiscountChange, discountAmountValue } from '../../../lib/saleDiscount';
 import {
   MAX_DURATION_MONTHS,
   durationToMonths,
@@ -1857,6 +1858,7 @@ function PackageFormFields({ form, set, readOnly, makeException, allEditable, lo
         </div>
       )}
       <Input label={t('Discount %')} type="number" min="0" max="100" value={form.discountPercent} onChange={e => set?.('discountPercent', e.target.value)} disabled={fieldDisabled('discountPercent')} readOnly={readOnly} />
+      <Input label={t('Discount amount')} type="number" min="0" value={discountAmountValue(form)} onChange={e => set?.('discountAmount', e.target.value)} disabled={fieldDisabled('discountPercent')} readOnly={readOnly} />
       <Input label={t('Freeze Limit (days)')} type="number" value={form.freezeLimitDays} onChange={e => set?.('freezeLimitDays', e.target.value)} disabled={fieldDisabled('freezeLimitDays')} readOnly={readOnly} />
       <Input label={t('Invitation Slots')} type="number" value={form.invitationLimit} onChange={e => set?.('invitationLimit', e.target.value)} disabled={fieldDisabled('invitationLimit')} readOnly={readOnly} />
       <Input label={t('Renewal Discount %')} type="number" min="0" max="100" value={form.renewalDiscountPercent} onChange={e => set?.('renewalDiscountPercent', e.target.value)} disabled={fieldDisabled('renewalDiscountPercent')} readOnly={readOnly} />
@@ -1950,11 +1952,7 @@ function EditPackageModal({ open, onClose, member, subscription, onSuccess }) {
 
   const set = (k, v) => setForm((f) => {
     const updated = { ...f, [k]: v };
-    if (k === 'price' || k === 'discountPercent') {
-      const price = Number(k === 'price' ? v : updated.price) || 0;
-      const discount = Math.min(100, Math.max(0, Number(k === 'discountPercent' ? v : updated.discountPercent) || 0));
-      updated.pricePaid = String(Math.round(price * (1 - discount / 100)));
-    }
+    applyDiscountChange(updated, k);
     return updated;
   });
 
@@ -2107,12 +2105,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
 
   const set = (k, v) => setForm(f => {
     const updated = { ...f, [k]: v };
-    // Auto-calculate pricePaid whenever price or discountPercent changes
-    if (k === 'price' || k === 'discountPercent') {
-      const price = Number(k === 'price' ? v : updated.price) || 0;
-      const discount = Math.min(100, Math.max(0, Number(k === 'discountPercent' ? v : updated.discountPercent) || 0));
-      updated.pricePaid = String(Math.round(price * (1 - discount / 100)));
-    }
+    applyDiscountChange(updated, k);
     if (!upgrade && (k === 'activityType' || k === 'categoryId')) {
       const activityType = k === 'activityType'
         ? (v === 'sessions' ? 'sessions' : 'gym')

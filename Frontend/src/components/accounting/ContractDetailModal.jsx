@@ -13,6 +13,7 @@ import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { formatPaymentMethods, isOpenPaymentPlan, paymentMethodLabel } from '../../lib/paymentMethods';
 import { memberLookupId } from '../../lib/memberLookupId';
+import { applyDiscountChange, discountAmountValue } from '../../lib/saleDiscount';
 import {
   MAX_DURATION_MONTHS,
   durationToMonths,
@@ -151,12 +152,7 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
         next.activityType = value === 'sessions' ? 'sessions' : 'gym';
         if (next.activityType !== 'sessions') next.categoryId = '';
       }
-      if (key === 'price' || key === 'discountPercent') {
-        const price = Number(key === 'price' ? value : next.price) || 0;
-        const discount = Math.min(100, Math.max(0, Number(key === 'discountPercent' ? value : next.discountPercent) || 0));
-        next.pricePaid = String(Math.round(price * (1 - discount / 100)));
-      }
-      return next;
+      return applyDiscountChange(next, key);
     });
   };
 
@@ -468,6 +464,7 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
               <Input label={t('Price ({currency})', { currency })} type="number" value={form.price} onChange={set('price')} disabled={termsLocked} readOnly={termsLocked} />
               <Input label={t('Price Paid ({currency})', { currency })} type="number" value={form.pricePaid} onChange={set('pricePaid')} disabled={termsLocked} readOnly={termsLocked} />
               <Input label={t('Discount %')} type="number" min="0" max="100" value={form.discountPercent} onChange={set('discountPercent')} disabled={termsLocked} readOnly={termsLocked} />
+              <Input label={t('Discount amount')} type="number" min="0" value={discountAmountValue(form)} onChange={set('discountAmount')} disabled={termsLocked} readOnly={termsLocked} />
               <Input label={t('Freeze Limit (days)')} type="number" value={form.freezeLimitDays} onChange={set('freezeLimitDays')} disabled={termsLocked} readOnly={termsLocked} />
               <Input label={t('Invitation Slots')} type="number" value={form.invitationLimit} onChange={set('invitationLimit')} disabled={termsLocked} readOnly={termsLocked} />
               <Input label={t('Renewal Discount %')} type="number" min="0" max="100" value={form.renewalDiscountPercent} onChange={set('renewalDiscountPercent')} disabled={termsLocked} readOnly={termsLocked} />

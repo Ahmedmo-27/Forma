@@ -20,6 +20,7 @@ import { tr } from '../i18n/translate';
 import { PAYMENT_METHODS } from '../lib/paymentMethods';
 import { parseManualId } from '../lib/manualId';
 import { memberLookupId } from '../lib/memberLookupId';
+import { applyDiscountChange, discountAmountValue } from '../lib/saleDiscount';
 
 // Values are sent to the API as-is; labels are translated at render time.
 const SOURCES = [
@@ -73,13 +74,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
   const [pkgErrors, setPkgErrors] = useState({});
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const setPkg = (k, v) => setPkgForm((f) => {
-    const updated = { ...f, [k]: v };
-    if (k === 'price' || k === 'discountPercent') {
-      const price = Number(k === 'price' ? v : updated.price) || 0;
-      const discount = Math.min(100, Math.max(0, Number(k === 'discountPercent' ? v : updated.discountPercent) || 0));
-      updated.pricePaid = String(Math.round(price * (1 - discount / 100)));
-    }
-    return updated;
+    return applyDiscountChange({ ...f, [k]: v }, k);
   });
 
   const canAssignDirectly = user?.role === 'Accountant'
@@ -465,6 +460,13 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
                 type="number"
                 value={pkgForm.discountPercent}
                 onChange={(e) => setPkg('discountPercent', e.target.value)}
+              />
+              <Input
+                label={t('Discount amount')}
+                type="number"
+                min="0"
+                value={discountAmountValue(pkgForm)}
+                onChange={(e) => setPkg('discountAmount', e.target.value)}
               />
               <Select
                 label={t('Payment method')}
