@@ -1180,6 +1180,20 @@ const PT_ELIGIBLE_FILTER = {
     },
 };
 
+// Members holding a not-closed package that opens sessions; they go to the slow path so the desk is asked.
+const SESSION_POOL_FILTER = {
+    subscriptions: {
+        $elemMatch: {
+            subscriptionStatus: { $nin: ["expired", "completed", "cancelled", "refunded"] },
+            $or: [
+                { "packageSnapshot.opensAllSessions": true },
+                { "packageSnapshot.opensSessionIds.0": { $exists: true } },
+                { "packageSnapshot.opensCategoryIds.0": { $exists: true } },
+            ],
+        },
+    },
+};
+
 const PT_DESK_FIELDS = "name systemId memberId status isMember isBlocked subscriptions couch_subscription_status current_couch PT_sessions used_PT_sessions PT_sessions_expDate";
 
 /**
@@ -1450,7 +1464,13 @@ const checkInMember = async (req, res) => {
                 isMember: true,
                 status: "active",
                 "subscriptions.0": { $exists: true },
-                ...(decideType && ptEnabled ? { $nor: [PT_ELIGIBLE_FILTER] } : {}),
+                // A package with session credits (e.g. open gym + 20 sessions) must ask gym vs session.
+                ...(decideType && (ptEnabled || sessionsEnabled) ? {
+                    $nor: [
+                        ...(ptEnabled ? [PT_ELIGIBLE_FILTER] : []),
+                        ...(sessionsEnabled ? [SESSION_POOL_FILTER] : []),
+                    ],
+                } : {}),
                 $expr: {
                     [activeSizeCompare]: [
                         {

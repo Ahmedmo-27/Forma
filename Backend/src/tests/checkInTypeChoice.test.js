@@ -185,6 +185,30 @@ describe("Front desk check-in: gym or PT", () => {
         }
     });
 
+    it("asks gym or session when one package has open gym plus session credits", async () => {
+        const sessionsOn = { key: "gym", behavior: { sessionsAndSchedule: true } };
+        Tenant.findById.mockReturnValue({
+            select: () => ({
+                populate: () => ({ lean: vi.fn().mockResolvedValue({ tenantTypeId: sessionsOn }) }),
+                lean: vi.fn().mockResolvedValue({ tenantTypeId: sessionsOn }),
+            }),
+        });
+        const sub = activeSub("gym", "3 Months + 20 Sessions");
+        sub.packageSnapshot.opensSessionIds = [new mongoose.Types.ObjectId()];
+        sub.packageSnapshot.sessionCredits = 20;
+        const combo = baseMember({ couch_subscription_status: null, PT_sessions: 0, used_PT_sessions: 0, subscriptions: [sub] });
+        const update = vi.spyOn(Member, "findOneAndUpdate").mockReturnValue(leanOnce(null));
+        vi.spyOn(Member, "findOne").mockReturnValue({ populate: vi.fn().mockResolvedValue(combo) });
+        const { req, res } = makeReqRes();
+
+        await checkInMember(req, res);
+
+        // Fast path must skip members whose package opens sessions.
+        expect(JSON.stringify(update.mock.calls[0][0].$nor)).toContain("packageSnapshot.opensSessionIds.0");
+        expect(res.status).toHaveBeenCalledWith(409);
+        expect(res.json.mock.calls[0][0]).toMatchObject({ code: "CHECKIN_TYPE_REQUIRED", options: ["gym", "session"] });
+    });
+
     it("keeps the gym fast path for a regular member and when the desk picks gym", async () => {
         const { req, res } = makeReqRes();
         const update = vi.spyOn(Member, "findOneAndUpdate")
