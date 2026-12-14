@@ -320,6 +320,12 @@ const AR = {
   'Give every selected session and category at least 1 credit, or leave them all empty': 'أعط كل حصة وفئة محددة رصيدًا واحدًا على الأقل، أو اتركها كلها فارغة',
   'Per-session credits are not available on shared packages': 'تقسيم الأرصدة على الحصص غير متاح في الباقات المشتركة',
   "Optional: type credits beside each selected session or category to split the package (e.g. Upper 2, Mid 3, Lower 5). A session's own number wins over its category's. The session limit becomes the total.": 'اختياري: اكتب عدد الأرصدة بجانب كل حصة أو فئة محددة لتقسيم الباقة (مثل: علوي 2، وسط 3، سفلي 5). رقم الحصة نفسها يسبق رقم فئتها. يصبح حد الحصص هو المجموع.',
+  'Scan member QR': 'مسح رمز العضو',
+  'Show class QR': 'عرض رمز الحصة',
+  'Hide class QR': 'إخفاء رمز الحصة',
+  'Class check-in QR': 'رمز تسجيل حضور الحصة',
+  'Could not make the class QR': 'تعذّر إنشاء رمز الحصة',
+  'Members scan this with the app or their phone camera. Each scan uses one session from a package that includes this class. The code changes every minute.': 'يمسح الأعضاء هذا الرمز بالتطبيق أو بكاميرا الهاتف. كل مسح يخصم حصة واحدة من باقة تشمل هذه الحصة. يتغيّر الرمز كل دقيقة.',
 };
 
 export default AR;

@@ -45,6 +45,7 @@ const {
 const { getMemberOccupancy } = require("../controllers/occupancyController");
 const { registerDevice, removeDevice } = require("../controllers/memberDeviceController");
 const { getPendingCardChoices, resolveCardChoice } = require("../controllers/memberCardCheckInController");
+const { memberClassCheckIn } = require("../controllers/memberClassCheckInController");
 
 // Member-facing API. Staff routes live under /api/members/:memberId/portal-access.
 router.use(csrfOrigin);
@@ -100,6 +101,8 @@ const cardChoice = [protectMember, requireMobileClient];
 router.get("/card-checkin/pending", ...cardChoice, getPendingCardChoices);
 router.post("/card-checkin/:entryId/resolve", ...cardChoice, resolveCardChoice);
 
+// Scan a class's QR code to check in on a package (web portal and app).
+router.post("/class-check-in", protectMember, requireFullMember, memberClassCheckIn);
 router.post("/devices", protectMember, requireMobileClient, registerDevice);
 router.post("/devices/remove", protectMember, requireMobileClient, removeDevice);
 router.post("/password", loginLimiter, protectMember, changePassword);

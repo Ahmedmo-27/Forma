@@ -11,12 +11,15 @@ import { apiOrigin } from '../../api/axios';
 import { brandingCssVars } from '../../lib/brandingTheme';
 import { memberPortalTabIds, viewerOf } from '../../lib/memberPortalTabs';
 import { ScheduleTab, ShopTab } from './CatalogTabs';
+import ClassQrScanModal from '../../components/ClassQrScanModal';
+import { CLASS_QR_PARAM, classQrToken, stashPendingClassCheckIn, takePendingClassCheckIn } from '../../lib/classQr';
 import {
   changeMemberPassword,
   getMemberAttendance,
   getMemberMe,
   isMemberAuthError,
   memberApiError,
+  memberClassCheckIn,
   memberLogout,
 } from '../../api/memberPortal';
 
@@ -169,7 +172,7 @@ function GuestWelcome({ data }) {
   );
 }
 
-function OverviewTab({ data }) {
+function OverviewTab({ data, onScanClass }) {
   const { t } = useI18n();
   const { fmtDate, fmtNumber } = useFormat();
   const { member, currentSubscription, subscriptions } = data;
@@ -195,6 +198,10 @@ function OverviewTab({ data }) {
       <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
         <CheckInCard member={member} />
         <div style={{ display: 'grid', gap: 16, alignContent: 'start' }}>
+          <Card>
+            <CardHeader title={t('Class check-in')} sub={t('In class? Scan the QR code shown by your coach or reception.')} />
+            <Btn onClick={onScanClass}>{t('Scan class QR')}</Btn>
+          </Card>
           <SubscriptionCard sub={currentSubscription} />
           {member.pt && (
             <Card>
@@ -432,6 +439,39 @@ export default function MemberPortal() {
   const tab = tabIds.includes(params.get('tab')) ? params.get('tab') : 'overview';
   const guest = viewerOf(data) === 'guest';
   const [error, setError] = useState('');
+  const [scanOpen, setScanOpen] = useState(false);
+
+  // A class QR opened with the phone camera lands here as ?classCheckIn=<code>.
+  // Keep it until the member is signed in and loaded.
+  useEffect(() => {
+    const code = params.get(CLASS_QR_PARAM);
+    if (!code) return;
+    stashPendingClassCheckIn(code);
+    const next = new URLSearchParams(params);
+    next.delete(CLASS_QR_PARAM);
+    setParams(next, { replace: true });
+  }, [params, setParams]);
+
+  const checkIntoClass = useCallback(async (token) => {
+    if (!token) {
+      toast.error(t('This isn’t a class check-in QR'));
+      return;
+    }
+    try {
+      const res = await memberClassCheckIn(token);
+      toast.success(res.sessionCreditsLeft != null
+        ? t('You’re checked in · {count} session credits left', { count: res.sessionCreditsLeft })
+        : t('You’re checked in'));
+    } catch (err) {
+      toast.error(memberApiError(err, t('Could not check you in')), { duration: 6000 });
+    }
+  }, [t]);
+
+  useEffect(() => {
+    if (!data || guest) return;
+    const pending = takePendingClassCheckIn();
+    if (pending) checkIntoClass(pending);
+  }, [data, guest, checkIntoClass]);
 
   const toLogin = useCallback(() => navigate('/member/login', { replace: true }), [navigate]);
 
@@ -526,12 +566,17 @@ export default function MemberPortal() {
           </Alert>
         )}
         <Tabs tabs={tabs} active={tab} onChange={setTab} />
-        {tab === 'overview' && (guest ? <GuestWelcome data={data} /> : <OverviewTab data={data} />)}
+        {tab === 'overview' && (guest ? <GuestWelcome data={data} /> : <OverviewTab data={data} onScanClass={() => setScanOpen(true)} />)}
         {tab === 'shop' && <ShopTab appConfig={data.appConfig} onAuthError={toLogin} />}
         {tab === 'schedule' && <ScheduleTab appConfig={data.appConfig} onAuthError={toLogin} />}
         {tab === 'visits' && <AttendanceTab onAuthError={toLogin} />}
         {tab === 'account' && <AccountTab data={data} onAuthError={toLogin} onPasswordChanged={load} />}
       </main>
+      <ClassQrScanModal
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        onScan={(raw) => { setScanOpen(false); checkIntoClass(classQrToken(raw)); }}
+      />
     </div>
   );
 }

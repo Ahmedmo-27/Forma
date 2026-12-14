@@ -38,6 +38,7 @@ const { publishLive } = require("../utils/liveEvents");
 const { qrCheckInBlocked } = require("../utils/checkInMode");
 const { subscriptionUsableAtLocation } = require("../utils/packageLocationEligibility");
 const logger = require("../utils/logger");
+const { signClassQrToken, CLASS_QR_TTL_SECONDS } = require("../utils/classQrToken");
 
 const LOOKUP_LIMIT = 8;
 // Same roles as PATCH/DELETE /members/:id/checkins/:entryId.
@@ -355,7 +356,13 @@ const checkInToSlot = async (req, res) => {
         const modeBlock = await qrCheckInBlocked(req, { locationId: slot.locationId || null });
         if (modeBlock) return res.status(403).json(modeBlock);
 
-        const identifier = String(req.body?.member || req.body?.memberId || "").trim();
+        let identifier = String(req.body?.member || req.body?.memberId || "").trim();
+        // Same rule as the desk: member IDs only. A bare number is M<n>; a System ID
+        // could match someone else's member ID inside buildMemberFilter's $or.
+        if (/^s\d+$/i.test(identifier)) {
+            return res.status(400).json({ code: "MEMBER_ID_REQUIRED", message: "Use the member ID, not the System ID" });
+        }
+        if (/^\d+$/.test(identifier) && identifier.length !== 24) identifier = `M${identifier}`;
         const filter = identifier ? buildMemberFilter(identifier) : null;
         if (!filter) return res.status(404).json({ code: "MEMBER_NOT_FOUND", message: "Member not found" });
         const member = await Member.findOne(filter).populate("subscriptions.package");
@@ -447,7 +454,7 @@ const checkInToSlot = async (req, res) => {
             member.userlog.push({
                 _id: new mongoose.Types.ObjectId(),
                 type: "check-in",
-                text: `Member checked in · class · ${sessionName}`,
+                text: `Member checked in · class · ${sessionName}${req.classQrSelfCheckIn ? " · scanned class QR" : ""}`,
                 createdBy: req.user.id,
                 createdAt: now,
                 locationId: slot.locationId || null,
@@ -503,7 +510,30 @@ const checkInToSlot = async (req, res) => {
     }
 };
 
+/**
+ * GET /api/schedule/slots/:id/qr
+ * A short-lived signed code for this class, shown on a screen for members to
+ * scan with the app or their phone camera. Only while check-in is open.
+ */
+const getSlotQr = async (req, res) => {
+    try {
+        const gate = await loadGate(req);
+        if (gate.error) return res.status(gate.error.status).json(gate.error);
+        const loaded = await loadSlotForUser(req, req.params.id);
+        if (loaded.error) return res.status(loaded.error.status).json(loaded.error);
+        const { slot, state } = loaded;
+        if (!state.ok) return res.status(errorStatus(state.code)).json({ code: state.code, message: state.message });
+        res.json({
+            token: signClassQrToken({ slotId: slot._id, tenantId: req.user.tenantId }),
+            expiresIn: CLASS_QR_TTL_SECONDS,
+        });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
 module.exports = {
+    getSlotQr,
     getMyClasses,
     getSlotRoster,
     lookupForSlot,

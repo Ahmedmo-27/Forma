@@ -226,7 +226,9 @@ export const cancelSessionSlot = (id) => api.delete(`/schedule/slots/${id}`);
 export const getMyClasses = (params) => api.get('/schedule/my-classes', { params });
 export const getSlotRoster = (id) => api.get(`/schedule/slots/${id}/roster`);
 export const lookupSlotMembers = (id, q) => api.get(`/schedule/slots/${id}/check-in/lookup`, { params: { q } });
-export const checkInToSlot = (id, member) => api.post(`/schedule/slots/${id}/check-in`, { member });
+export const checkInToSlot = (id, member, source) => api.post(`/schedule/slots/${id}/check-in`, { member, ...(source ? { source } : {}) });
+// Short-lived class code that members scan to check themselves in.
+export const getSlotQr = (id) => api.get(`/schedule/slots/${id}/qr`);
 // Class waitlist (desk): queue of a full class, manual add, hold a spot out of turn, remove.
 export const getSlotWaitlist = (id) => api.get(`/schedule/slots/${id}/waitlist`);
 export const addToSlotWaitlist = (id, memberId) => api.post(`/schedule/slots/${id}/waitlist`, { memberId });

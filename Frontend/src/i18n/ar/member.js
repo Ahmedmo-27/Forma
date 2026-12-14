@@ -575,6 +575,15 @@ const AR = {
   'Extra promotional gifts beyond the catalog package are flagged as an exception.': 'الهدايا الترويجية الإضافية التي تتجاوز الباقة الأساسية تُميَّز كاستثناء.',
   'Catalog gifts are included. Add more to request an exception.': 'هدايا الباقة الأساسية مشمولة. أضف المزيد لطلب استثناء.',
   'Extra gifts beyond the package promotions require Owner, GM, or Accountant approval.': 'تتطلب الهدايا الإضافية التي تتجاوز عروض الباقة موافقة المالك أو المدير العام أو المحاسب.',
+  'Scan class QR': 'مسح رمز الحصة',
+  'In class? Scan the QR code shown by your coach or reception.': 'في الحصة؟ امسح الرمز الذي يعرضه المدرب أو الاستقبال.',
+  'Point your camera at the QR code shown for your class.': 'وجّه الكاميرا نحو رمز الحصة المعروض.',
+  'Could not open the camera. Allow camera access and try again.': 'تعذّر فتح الكاميرا. اسمح بالوصول إلى الكاميرا وحاول مرة أخرى.',
+  'This isn’t a class check-in QR': 'هذا ليس رمز تسجيل حضور حصة',
+  'You’re checked in · {count} session credits left': 'تم تسجيل حضورك · المتبقي {count} حصص',
+  'You’re checked in': 'تم تسجيل حضورك',
+  'Could not check you in': 'تعذّر تسجيل حضورك',
+  'Class check-in': 'تسجيل حضور الحصة',
 };
 
 export default AR;

@@ -91,6 +91,10 @@ export const getCatalogSchedule = (params = {}) =>
 export const getCatalogDropIns = () =>
   memberApi.get('/member-portal/catalog/drop-ins').then((r) => r.data);
 
+/** Check into a class with the code from its QR (the token or the whole scanned URL). */
+export const memberClassCheckIn = (token) =>
+  memberApi.post('/member-portal/class-check-in', { token }).then((r) => r.data);
+
 export const getMemberAppConfig = () =>
   memberApi.get('/member-portal/config').then((r) => r.data);
 
