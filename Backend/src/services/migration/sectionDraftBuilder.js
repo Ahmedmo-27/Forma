@@ -204,8 +204,7 @@ function buildContractsSection(ctx) {
             const offer = parseOfferText(packageName, amount);
             packageKey = packageKeyFromParsed(offer) || `name:${packageName.toLowerCase()}`;
             if (!packageValues.has(packageKey)) {
-                const match = matchExistingPackage(offer, packages)
-                    || packages.find((p) => String(p.name || "").trim().toLowerCase() === packageName.toLowerCase());
+                const match = matchExistingPackage(offer, packages, packageName);
                 packageValues.set(packageKey, {
                     key: packageKey,
                     label: packageName,

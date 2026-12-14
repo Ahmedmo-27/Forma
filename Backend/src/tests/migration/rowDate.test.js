@@ -46,3 +46,17 @@ describe("import sales rep names", () => {
         expect(matchStaffCandidate("Ahmed Kam", staff)?._id).toBe("3");
     });
 });
+
+describe("matchExistingPackage", () => {
+    const { matchExistingPackage } = require("../../services/migration/draftBuilder");
+    const { parseOfferText } = require("../../services/migration/offerParser");
+    // Both are 12-month, no-freeze packages; the older one used to win on terms alone.
+    const packages = [
+        { _id: "fight", name: "100 (sessions offer fight location)", duration: "12 months", freezeLimitDays: 0, isShared: false, price: 6800 },
+        { _id: "hustle", name: "1 Year CrossFit Hustle Club", duration: "12 months", freezeLimitDays: 0, isShared: false, price: 6800 },
+    ];
+    it("picks the package with the sheet's exact name", () => {
+        const name = "1 Year  CrossFit Hustle club";
+        expect(matchExistingPackage(parseOfferText(name, 6800), packages, name).packageId).toBe("hustle");
+    });
+});

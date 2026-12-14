@@ -68,7 +68,15 @@ function fuzzyMatchLocation(branchRaw, locations) {
     return null;
 }
 
-function matchExistingPackage(parsed, packages) {
+const packageNameKey = (value) => String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
+
+function matchExistingPackage(parsed, packages, sheetName = "") {
+    // A package with the sheet's exact name wins: terms alone can't tell two 12-month packages apart.
+    const wanted = packageNameKey(sheetName || parsed?.raw);
+    const named = wanted && packages.find((pkg) => packageNameKey(pkg.name) === wanted);
+    if (named) {
+        return { packageId: String(named._id), packageName: named.name, confidence: "high", action: "match" };
+    }
     if (!parsed || !parsed.packageDuration) return null;
     const price = parsed.amountHint;
     let best = null;
