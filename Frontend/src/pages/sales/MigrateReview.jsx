@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, Btn, Spinner, Select } from '../../components/ui';
 import usePageTitle from '../../hooks/usePageTitle';
+import DatePicker from '../../components/DatePicker';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { tr } from '../../i18n/translate';
@@ -193,11 +194,33 @@ function applyRowPatches(section, patches) {
   return { ...section, rows };
 }
 
+const SALES_SECTION_TYPES = ['sales_ledger', 'members', 'contracts', 'dropins'];
+const salesLabelKey = (value) => String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+/** Included rows of the sections that get a sales rep. */
+function includedSalesRows(draft) {
+  return (draft?.sections || [])
+    .filter((s) => s.include && s.status !== 'excluded' && SALES_SECTION_TYPES.includes(s.entityType))
+    .flatMap((s) => (s.rows || []).filter((r) => r.include !== false && r.status !== 'excluded'));
+}
+
 /** Optimistic version of a draft patch body. Rebuilds (entity/columns) only update the controls. */
 function applyPatchLocally(draft, patch) {
   if (!draft) return draft;
   let next = draft;
   if (patch.assigneeUserId !== undefined) next = { ...next, assigneeUserId: patch.assigneeUserId };
+  if (Array.isArray(patch.salesmanMap)) {
+    const picks = new Map(patch.salesmanMap.map((p) => [salesLabelKey(p.label), p.userId || null]));
+    next = {
+      ...next,
+      sections: (next.sections || []).map((s) => ({
+        ...s,
+        rows: (s.rows || []).map((r) => (picks.has(salesLabelKey(r.salesman))
+          ? { ...r, salesmanId: picks.get(salesLabelKey(r.salesman)) }
+          : r)),
+      })),
+    };
+  }
   if (patch.sectionId) {
     next = {
       ...next,
@@ -460,11 +483,25 @@ export default function MigrateReview() {
     return (section.columns || []).filter((c) => c.role !== 'ignore' && !c.excluded && c.confidence === 'low');
   }, [section]);
 
-  const needsAssignee = useMemo(() => {
-    if (!draft) return false;
-    return (draft.sections || []).some(
-      (s) => s.include && ['sales_ledger', 'members', 'contracts', 'dropins'].includes(s.entityType),
-    );
+  // The general assignee only covers rows the sheet gives no (matched) sales rep.
+  const needsAssignee = useMemo(() => includedSalesRows(draft).some((r) => !r.salesmanId), [draft]);
+
+  // Each sales name in the sheet, with the person its rows are assigned to ('' when mixed or unmatched).
+  const sheetSalesNames = useMemo(() => {
+    const byKey = new Map();
+    for (const row of includedSalesRows(draft)) {
+      const key = salesLabelKey(row.salesman);
+      if (!key) continue;
+      const entry = byKey.get(key) || { label: String(row.salesman).trim(), ids: new Set(), count: 0 };
+      entry.ids.add(row.salesmanId || '');
+      entry.count += 1;
+      byKey.set(key, entry);
+    }
+    return [...byKey.values()].map((e) => ({
+      label: e.label,
+      count: e.count,
+      userId: e.ids.size === 1 ? [...e.ids][0] : '',
+    }));
   }, [draft]);
 
   const canConfirm = draft
@@ -644,9 +681,30 @@ export default function MigrateReview() {
                   </p>
                 </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {!assigneeLocked && sheetSalesNames.map((entry) => (
+                    <label key={entry.label} style={{ fontSize: 12, color: 'var(--t3)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                      {t('{name} ({count} rows)', { name: entry.label, count: fmtNumber(entry.count) })}
+                      <select
+                        value={entry.userId}
+                        onChange={(e) => mutateDraft(
+                          { salesmanMap: [{ label: entry.label, userId: e.target.value || null }] },
+                          { keys: ['assignee'] },
+                        )}
+                        style={{
+                          fontFamily: 'inherit', fontSize: 13, padding: '6px 10px',
+                          borderRadius: 8, border: `1px solid ${entry.userId ? 'var(--border)' : 'var(--amber)'}`, background: 'var(--surface)', color: 'var(--t1)',
+                        }}
+                      >
+                        <option value="">{t('Select sales person')}</option>
+                        {assignees.map((a) => (
+                          <option key={a._id} value={a._id}>{a.name} ({a.role})</option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
                   {!assigneeLocked && needsAssignee && (
                     <label style={{ fontSize: 12, color: 'var(--t3)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                      {t('Assignee')}
+                      {sheetSalesNames.length ? t('Assignee for rows without a sales rep') : t('Assignee')}
                       <select
                         value={draft.assigneeUserId || ''}
                         onChange={(e) => mutateDraft({ assigneeUserId: e.target.value || null }, { keys: ['assignee'] })}
@@ -1013,12 +1071,12 @@ export default function MigrateReview() {
                                     const rawVal = row[col.key] ? String(row[col.key]).slice(0, 10) : '';
                                     return (
                                       <td key={col.key} style={{ padding: '6px' }}>
-                                        <input
-                                          type="date"
+                                        {/* Native date inputs show month-first on en-US browsers; this shows "Mar 5, 2026". */}
+                                        <DatePicker
                                           value={rawVal}
-                                          onChange={(e) => updateLocalRow(section.id, row.line, { [col.key]: e.target.value })}
-                                          onBlur={(e) => commitLocalRow(section.id, row.line, col.key, e.target.value || null)}
-                                          style={cellInputStyle}
+                                          allowClear
+                                          onChange={(e) => patchRow(section.id, row.line, { [col.key]: e.target.value || null })}
+                                          fieldStyle={cellInputStyle}
                                         />
                                       </td>
                                     );

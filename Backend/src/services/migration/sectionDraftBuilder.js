@@ -931,6 +931,9 @@ async function validateStaffAssigneesForSections(sections) {
                 const hit = await resolveSalesUserByLabel(row.salesman, { cache, pendingStaff });
                 if (!hit) {
                     issues.push(`Unmatched sales rep: ${row.salesman}`);
+                } else if (!String(hit).startsWith("pending:")) {
+                    // Show the matched person on the row instead of leaving it to the default.
+                    row.salesmanId = hit;
                 }
             }
             if (row.coach && !row.coachId) {

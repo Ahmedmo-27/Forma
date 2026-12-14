@@ -51,6 +51,28 @@ function stripRowsForDraftDoc(section) {
     };
 }
 
+const SALES_SECTION_TYPES = new Set(["sales_ledger", "members", "contracts", "dropins"]);
+
+function salesLabelKey(value) {
+    return String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function includedSalesRows(sections) {
+    return (sections || [])
+        .filter((s) => s.include !== false && s.status !== "excluded" && SALES_SECTION_TYPES.has(s.entityType))
+        .flatMap((s) => (s.rows || []).filter((r) => r.include !== false && r.status !== "excluded"));
+}
+
+function rowsWithoutSalesRep(sections) {
+    return includedSalesRows(sections).filter((r) => !r.salesmanId).length;
+}
+
+/** The one sales rep every row of the sheet names, or null. */
+function singleSheetSalesRep(sections) {
+    const ids = new Set(includedSalesRows(sections).map((r) => (r.salesmanId ? String(r.salesmanId) : "")));
+    return ids.size === 1 && !ids.has("") ? [...ids][0] : null;
+}
+
 async function presentDraft(draft, { role, hydrate = true } = {}) {
     const assigneeLocked = role === "Sales";
     let sections = hydrate
@@ -322,7 +344,7 @@ const analyzeMigration = async (req, res) => {
         await validateStaffAssigneesForSections(gated);
         const assigneeUserId = req.user.role === "Sales"
             ? (req.user._id || req.user.id)
-            : (built.defaultAssigneeUserId || null);
+            : (singleSheetSalesRep(gated) || built.defaultAssigneeUserId || null);
 
         const sectionsForDoc = gated.map(stripRowsForDraftDoc);
         const draft = await MigrationDraft.create({
@@ -407,7 +429,7 @@ const analyzeMultiMigration = async (req, res) => {
 
         const assigneeUserId = req.user.role === "Sales"
             ? (req.user._id || req.user.id)
-            : defaultAssigneeFor(req.user);
+            : (singleSheetSalesRep(gated) || defaultAssigneeFor(req.user));
 
         const sectionsForDoc = gated.map(stripRowsForDraftDoc);
         const draft = await MigrationDraft.create({
@@ -626,6 +648,23 @@ const applyMigrationDraftPatch = async (req, res) => {
         }
 
         const hydrated = await hydrateDraftSections(draft, { fullRows: true });
+        // One pick per sales name in the sheet: [{ label, userId }] re-points every row with that name.
+        if (Array.isArray(body.salesmanMap) && req.user.role !== "Sales") {
+            for (const pick of body.salesmanMap) {
+                const userId = pick?.userId ? String(pick.userId) : null;
+                // Same people the review's sales pickers list.
+                if (userId && !(await User.exists({ _id: userId, role: { $in: ["Sales", "Sales Manager", "Owner", "General Manager"] } }))) {
+                    return res.status(400).json({ message: "Sales rep not found" });
+                }
+                const label = salesLabelKey(pick?.label);
+                if (!label) continue;
+                for (const section of hydrated) {
+                    for (const row of section.rows || []) {
+                        if (salesLabelKey(row.salesman) === label) row.salesmanId = userId;
+                    }
+                }
+            }
+        }
         await validateStaffAssigneesForSections(hydrated);
         await replaceAllSectionRows(draft._id, hydrated);
         draft.sections = hydrated.map(stripRowsForDraftDoc);
@@ -690,7 +729,8 @@ const applyMigrationDraftConfirm = async (req, res) => {
             }
         }
 
-        const needsAssignee = included.some((s) => ["sales_ledger", "members", "contracts", "dropins"].includes(s.entityType));
+        // The general assignee only covers rows the sheet gives no (matched) sales rep.
+        const needsAssignee = rowsWithoutSalesRep(included) > 0;
         if (needsAssignee && !draft.assigneeUserId) {
             return res.status(400).json({
                 message: "Pick a sales assignee before confirming this import",

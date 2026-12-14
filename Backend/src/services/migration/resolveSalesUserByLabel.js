@@ -1,6 +1,7 @@
 const { resolveStaffUserByLabel } = require("./resolveStaffUserByLabel");
 
-const SALES_ROLES = ["Sales", "Sales Manager"];
+// Everyone a member can be assigned to as their sales rep (GM included).
+const { SALES_ASSIGNEE_ROLES: SALES_ROLES } = require("../../utils/salesAssignment");
 
 /**
  * Resolve a sheet salesman label to a Sales / Sales Manager user id (or pending staff entry).

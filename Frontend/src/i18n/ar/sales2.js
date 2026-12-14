@@ -371,6 +371,8 @@ const AR = {
   '{ready} sections ready · {review} need review': '{ready} أقسام جاهزة · {review} تحتاج مراجعة',
   'Assignee': 'المسؤول',
   'Select sales person': 'اختر مندوب المبيعات',
+  '{name} ({count} rows)': '{name} ({count} صف)',
+  'Assignee for rows without a sales rep': 'المسؤول عن الصفوف بدون مندوب مبيعات',
   'Assigned to you': 'مسند إليك',
   'Confirm import': 'تأكيد الاستيراد',
   'I confirm low-confidence mappings / entity types are correct': 'أؤكد أن ربط الأعمدة وأنواع الكيانات منخفضة الثقة صحيحة',

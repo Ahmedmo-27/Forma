@@ -13,6 +13,19 @@ function parseRowDate(value) {
         return new Date(epoch).toISOString();
     }
     const s = String(value).trim();
+    // The import template writes dates day first (DD/MM/YYYY); Date.parse would read 05/03 as May 3.
+    const dmy = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})(?:\s|$)/.exec(s);
+    if (dmy) {
+        let [day, month] = [Number(dmy[1]), Number(dmy[2])];
+        // A second part over 12 can't be a month: the row was written month first.
+        if (month > 12 && day <= 12) [day, month] = [month, day];
+        // Two-digit years: up to this year → 20yy, later → 19yy (a "90" birthdate is 1990).
+        const yy = Number(dmy[3]);
+        const year = dmy[3].length === 2 ? (yy <= new Date().getUTCFullYear() % 100 ? 2000 + yy : 1900 + yy) : yy;
+        const d = new Date(Date.UTC(year, month - 1, day));
+        if (d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
+        return d.toISOString();
+    }
     const t = Date.parse(s);
     if (Number.isFinite(t)) return new Date(t).toISOString();
     return null;

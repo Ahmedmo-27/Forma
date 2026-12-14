@@ -27,7 +27,27 @@ function matchStaffCandidate(raw, candidates) {
             return u;
         }
     }
-    return null;
+    // Sheets often hold a first name or a short form ("Ahmed", "Sara N"): accept it only
+    // when exactly one person's name contains every word of the label.
+    const words = normalizeNameWords(raw);
+    if (!words.length) return null;
+    const loose = candidates.filter((u) => {
+        const nameWords = normalizeNameWords(u.name);
+        return words.every((w) => nameWords.some((n) => n === w || (w.length >= 3 && n.startsWith(w))));
+    });
+    return loose.length === 1 ? loose[0] : null;
+}
+
+/** Lower-case name words with common Arabic spelling variants folded together. */
+function normalizeNameWords(value) {
+    return String(value || "")
+        .toLowerCase()
+        .replace(/[أإآ]/g, "ا")
+        .replace(/ة/g, "ه")
+        .replace(/ى/g, "ي")
+        .replace(/[^\p{L}\p{N}\s]/gu, " ")
+        .split(/\s+/)
+        .filter(Boolean);
 }
 
 /**
@@ -74,4 +94,5 @@ async function resolveStaffUserByLabel(label, roles, { cache, pendingStaff } = {
 module.exports = {
     resolveStaffUserByLabel,
     matchStaffCandidate,
+    normalizeNameWords,
 };
