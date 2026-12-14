@@ -112,7 +112,7 @@ export const SCENARIO_FIND = {
 
   'manage-sessions': { kind: 'management', card: 'Sessions', target: 'mgmt-sessions', section: 'Operations' },
   'session-categories': { kind: 'management', card: 'Session categories', target: 'mgmt-session-categories', section: 'Operations' },
-  'session-schedule': { kind: 'management', card: 'Schedule', target: 'mgmt-schedule', section: 'Operations' },
+  'session-schedule': { kind: 'tab', tab: 'Schedule' },
   'drop-in-pricing': { kind: 'management', card: 'Drop-in pricing', target: 'mgmt-drop-in-pricing', section: 'Operations' },
   'drop-ins': {
     kind: 'management',

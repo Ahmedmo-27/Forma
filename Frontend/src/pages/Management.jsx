@@ -90,7 +90,6 @@ export default function Management() {
     packages: allow(['packages', 'packages_create', 'packages_update', 'packages_delete'], '/sales/packages'),
     sessions: hasSessions && allow('packages', '/sales/sessions'),
     sessionCategories: hasSessions && allow('packages', '/sales/session-categories'),
-    schedule: hasSessions && allow('packages', '/sales/schedule'),
     dropInPricing: (allowsOpenGymDropIns || allowsSessionDropIns) && allow('packages', '/sales/drop-in-pricing'),
     dropIns: (allowsOpenGymDropIns || allowsSessionDropIns) && allow(['check_in', 'packages'], '/sales/drop-ins'),
     appInbox: allow(['check_in', 'members'], '/app-inbox'),
@@ -124,7 +123,7 @@ export default function Management() {
       <div className="page-wrap" data-walkthrough="management-board" style={{ paddingTop: 24, paddingBottom: 40 }}>
 
         {/* ── Operations ──────────────────────────────────────── */}
-        {(show.requests || show.taskRequests || show.packages || show.sessions || show.sessionCategories || show.schedule || show.dropInPricing || show.dropIns || show.appInbox || show.appNotifications || show.whatsapp || show.coachAttendance || show.assignCoaches || show.maintenance) && (
+        {(show.requests || show.taskRequests || show.packages || show.sessions || show.sessionCategories || show.dropInPricing || show.dropIns || show.appInbox || show.appNotifications || show.whatsapp || show.coachAttendance || show.assignCoaches || show.maintenance) && (
           <Section title={t('Operations')} sub={t('Requests, packages, attendance and assignments')}>
             {show.requests && (
               <MgmtCard walkthrough="mgmt-requests" icon={ClipboardList} title={t('Requests')}    sub={t('Package assignment requests')}      to="/sales/requests"           iconBg="#F0F9FF" />
@@ -140,9 +139,6 @@ export default function Management() {
             )}
             {show.sessionCategories && (
               <MgmtCard walkthrough="mgmt-session-categories" icon={Tags} title={t('Session categories')} sub={t('Group sessions for category packages')} to="/sales/session-categories" iconBg="#F0F9FF" />
-            )}
-            {show.schedule && (
-              <MgmtCard walkthrough="mgmt-schedule" icon={CalendarDays} title={t('Schedule')} sub={t('Daily session timetable and recurring sessions')} to="/sales/schedule" iconBg="#F0F9FF" />
             )}
             {show.dropInPricing && (
               <MgmtCard walkthrough="mgmt-drop-in-pricing" icon={Ticket} title={t('Drop-in pricing')} sub={t('Defaults plus per-session and per-branch prices')} to="/sales/drop-in-pricing" iconBg="#F0F9FF" />

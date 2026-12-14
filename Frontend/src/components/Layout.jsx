@@ -462,7 +462,8 @@ function DrawerItem({ item, active, onNavigate }) {
 }
 
 // ── Main layout ───────────────────────────────────────────────────────────────
-const SESSION_SCHEDULE_PATHS = new Set(['/coach/classes']);
+const SESSION_SCHEDULE_PATHS = new Set(['/coach/classes', '/sales/schedule']);
+const COACH_ROLES = ['Coach', 'Head Coach'];
 
 export default function Layout({ children }) {
   const { user, signOut, refreshUser, adoptSessionResponse } = useAuth();
@@ -481,11 +482,14 @@ export default function Layout({ children }) {
   const [usernameStatus, setUsernameStatus] = useState('idle');
   const dropRef         = useRef(null);
 
+  // My Sessions is the coach's own session calendar: coaches and head coaches only.
+  const isCoachRole = COACH_ROLES.includes(user?.role);
   const items = useMemo(
-    // Class check-in only exists for gyms that run a session schedule.
+    // Session pages only exist for gyms that run a session schedule.
     () => visibleNavItems(user, hasFeature, showOutOfPlanFeatures)
-      .filter((item) => hasSessions || !SESSION_SCHEDULE_PATHS.has(item.to)),
-    [user, hasFeature, showOutOfPlanFeatures, hasSessions],
+      .filter((item) => hasSessions || !SESSION_SCHEDULE_PATHS.has(item.to))
+      .filter((item) => item.to !== '/coach/classes' || isCoachRole),
+    [user, hasFeature, showOutOfPlanFeatures, hasSessions, isCoachRole],
   );
   const bottomNavItems = useMemo(
     () => bottomNavFor(user?.role, user, hasFeature, showOutOfPlanFeatures),

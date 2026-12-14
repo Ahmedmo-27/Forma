@@ -27,7 +27,7 @@ function hhmm(value) {
 export default function CoachClasses() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
-  usePageTitle(t('My classes'));
+  usePageTitle(t('My Sessions'));
   const { hasSessions } = useTenant();
   const isHeadCoach = user?.role === 'Head Coach';
 
@@ -132,7 +132,7 @@ export default function CoachClasses() {
 
   return (
     <Layout>
-      <PageHeader title={t('My classes')}>
+      <PageHeader title={t('My Sessions')}>
         <div style={{ display: 'flex', gap: 6 }}>
           <Btn variant="outline" size="sm" onClick={() => setDay(addDays(day, -1))}>{t('Prev')}</Btn>
           <Btn variant={isToday ? 'blue' : 'outline'} size="sm" onClick={() => setDay(today)}>{t('Today')}</Btn>
