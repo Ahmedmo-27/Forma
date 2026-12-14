@@ -4,7 +4,7 @@ const Location = require("../models/Location");
 const logger = require("../utils/logger");
 const { writeAudit } = require("../utils/audit");
 const { resolveAllowedLocationIds, userCanAccessLocation, serializeLocation } = require("../utils/locationScope");
-const { normalizeSettings, levelFor, peakInfo } = require("../services/occupancy/rules");
+const { normalizeSettings, levelFor, capacityPercent, peakInfo } = require("../services/occupancy/rules");
 const { liveOccupancy, lastCheckInBranch, invalidateOccupancy } = require("../services/occupancy/liveOccupancy");
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:mm");
@@ -44,6 +44,7 @@ function branchStatus(location, count, now, timeZone, { forMember }) {
         locationId: String(location._id),
         name: location.name,
         level: levelFor(count, settings),
+        percent: capacityPercent(count, settings),
         ...peakInfo(settings.peakHours, now, timeZone),
     };
     if (!forMember || settings.showHeadcount) status.count = count;

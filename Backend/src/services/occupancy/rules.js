@@ -71,6 +71,14 @@ function levelFor(count, settings) {
     return "quiet";
 }
 
+/** Percent of capacity (the packed number = 100%), capped at 100; null without a busy number. */
+function capacityPercent(count, settings) {
+    const busyAt = settings?.busyAt;
+    if (!busyAt) return null;
+    const capacity = settings.packedAt || Math.ceil(busyAt * 1.5);
+    return Math.min(100, Math.round((Math.max(0, count) / capacity) * 100));
+}
+
 function toMinutes(hhmm) {
     const [h, m] = hhmm.split(":").map(Number);
     return h * 60 + m;
@@ -131,6 +139,7 @@ module.exports = {
     normalizeSettings,
     visitEnd,
     levelFor,
+    capacityPercent,
     wallClock,
     windowCovers,
     peakInfo,

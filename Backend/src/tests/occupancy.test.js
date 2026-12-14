@@ -74,6 +74,16 @@ describe("levelFor", () => {
     });
 });
 
+describe("capacityPercent", () => {
+    it("treats the packed number as 100%, capped", () => {
+        const s = rules.normalizeSettings({ busyAt: 40 }); // packed = 60
+        expect(rules.capacityPercent(15, s)).toBe(25);
+        expect(rules.capacityPercent(90, s)).toBe(100);
+        expect(rules.capacityPercent(10, rules.normalizeSettings({ busyAt: 40, packedAt: 50 }))).toBe(20);
+        expect(rules.capacityPercent(10, rules.normalizeSettings({}))).toBeNull();
+    });
+});
+
 describe("peak hours", () => {
     // Cairo is UTC+2 in December. 2026-12-12 is a Saturday (day 6).
     const tz = "Africa/Cairo";

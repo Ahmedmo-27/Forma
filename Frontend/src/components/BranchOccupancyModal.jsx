@@ -178,6 +178,7 @@ export default function BranchOccupancyModal({ location, onClose, onSaved }) {
               {liveStatus == null
                 ? t('Checking who is in…')
                 : t('{n} members in the branch now', { n: liveStatus.count ?? 0 })}
+              {liveStatus?.percent != null && ` · ${t('{p}% capacity', { p: liveStatus.percent })}`}
             </div>
             <div style={{ fontSize: 11, color: 'var(--t4)' }}>
               {t('Use this to pick a busy number that matches your floor.')}
@@ -214,7 +215,7 @@ export default function BranchOccupancyModal({ location, onClose, onSaved }) {
             value={packedAt}
             onChange={(e) => setPackedAt(e.target.value)}
             placeholder={busyNum ? String(Math.ceil(busyNum * 1.5)) : ''}
-            hint={t('Leave blank for 1.5 x the busy number')}
+            hint={t('Counts as 100% capacity. Leave blank for 1.5 x the busy number')}
           />
         </div>
 
