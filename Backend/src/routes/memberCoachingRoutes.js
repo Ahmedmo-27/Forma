@@ -21,6 +21,7 @@ const guard = [protectMember, requireMobileClient, requireFullMember, requireMem
 
 router.get("/today", ...guard, c.getToday);
 router.get("/plans", ...guard, c.getPlans);
+router.get("/exercises/:kind/:id", ...guard, c.getExerciseDetail);
 router.get("/history", ...guard, c.getHistory);
 // Idempotent upserts (one log per member, plan and date) so the app can replay queued offline ticks.
 router.put("/workout-log", ...guard, c.putWorkoutLog);

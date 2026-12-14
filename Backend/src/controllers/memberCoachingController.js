@@ -56,6 +56,18 @@ const getPlans = async (req, res) => {
     }
 };
 
+const getExerciseDetail = async (req, res) => {
+    const { kind, id } = req.params;
+    if (!["reference", "custom"].includes(kind) || !mongoose.isValidObjectId(id)) {
+        return res.status(400).json({ code: "VALIDATION_ERROR", message: "Invalid exercise" });
+    }
+    try {
+        res.json(await svc.getExerciseDetail({ memberId: memberIdOf(req), kind, id }));
+    } catch (error) {
+        sendError(res, error, "exercise detail");
+    }
+};
+
 const getHistory = async (req, res) => {
     const q = parse(historyQuerySchema, req.query, res);
     if (!q) return;
@@ -156,6 +168,7 @@ const deleteMeasurement = async (req, res) => {
 module.exports = {
     getToday,
     getPlans,
+    getExerciseDetail,
     getHistory,
     putWorkoutLog,
     putNutritionLog,

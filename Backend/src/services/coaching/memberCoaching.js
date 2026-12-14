@@ -18,6 +18,9 @@ const { isVisibleToMember } = require("../../models/coachingPlanSchemas");
 const { localDateKey, addLocalDays, weekdayOfKey } = require("../bi/time");
 const coachingNotify = require("./coachingNotify");
 const storageService = require("../storageService");
+const ReferenceExercise = require("../../models/ReferenceExercise");
+const CustomExercise = require("../../models/CustomExercise");
+const { serializeExercise, equipmentFor } = require("../exercises/exerciseSearch");
 
 const DEFAULT_TZ = "Africa/Cairo";
 // Ticks may be logged for the last week, and for tomorrow (time zone slack on the phone).
@@ -122,6 +125,8 @@ function publicThumbnail(url) {
 
 function exerciseView(ex) {
     return {
+        exerciseKind: ex.exerciseKind || null,
+        exerciseId: ex.exerciseId ? String(ex.exerciseId) : null,
         name: { en: ex.nameSnapshot?.en || null, ar: ex.nameSnapshot?.ar || null },
         primaryMuscle: ex.primaryMuscle || null,
         trackingType: ex.trackingType || "reps_weight",
@@ -508,6 +513,45 @@ async function getPlans({ memberId, now = new Date() }) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Exercise detail
+
+/**
+ * Technique, photos and the machine of one exercise in the member's current workout plan. Only exercises in that
+ * plan are served, so a member cannot browse the gym's own exercise library. Gym-uploaded photos need a staff
+ * session, so only public library photos are returned.
+ */
+async function getExerciseDetail({ memberId, kind, id, now = new Date() }) {
+    const { plan } = await activePlan(WorkoutPlan, memberId, now);
+    const planEx = (plan?.published?.days || [])
+        .flatMap((d) => d.exercises || [])
+        .find((ex) => ex.exerciseKind === kind && String(ex.exerciseId) === id);
+    if (!planEx) throw new CoachingError(404, "EXERCISE_NOT_FOUND", "This exercise is not in your plan.");
+    const Model = kind === "reference" ? ReferenceExercise : CustomExercise;
+    const raw = await Model.findById(id).lean().exec();
+    if (!raw) throw new CoachingError(404, "EXERCISE_NOT_FOUND", "This exercise is no longer available.");
+    const ex = serializeExercise(raw, kind, { detail: true, equipment: await equipmentFor(raw) });
+    const isPublic = (img) => img && !img.auth;
+    return {
+        exercise: {
+            name: { en: planEx.nameSnapshot?.en || ex.name.en, ar: planEx.nameSnapshot?.ar || ex.name.ar },
+            primaryMuscle: ex.primaryMuscle,
+            secondaryMuscles: ex.secondaryMuscles,
+            equipmentType: ex.equipmentType,
+            level: ex.level,
+            images: ex.images.filter(isPublic).map((img) => ({ url: img.url, position: img.position })),
+            mediaUrl: ex.mediaUrl,
+            instructions: ex.instructions,
+            cues: ex.cues,
+            machine: ex.equipment
+                ? { name: ex.equipment.name, imageUrl: isPublic(ex.equipment.image) ? ex.equipment.image.url : null }
+                : null,
+            // The gym's own machine the coach picked, e.g. "Chest press 3".
+            gymMachineLabel: planEx.equipmentLabel || null,
+        },
+    };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // History
 
 function daysBetween(fromKey, toKey) {
@@ -679,6 +723,7 @@ module.exports = {
     effectiveTargets,
     getToday,
     getPlans,
+    getExerciseDetail,
     getHistory,
     saveWorkoutLog,
     saveNutritionLog,

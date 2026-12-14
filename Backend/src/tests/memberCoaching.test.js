@@ -11,6 +11,9 @@ const NutritionLog = require("../models/NutritionLog");
 const BodyMeasurement = require("../models/BodyMeasurement");
 const Member = require("../models/Member");
 const CoachingPlanVersion = require("../models/CoachingPlanVersion");
+const ReferenceExercise = require("../models/ReferenceExercise");
+const CustomExercise = require("../models/CustomExercise");
+const ReferenceEquipment = require("../models/ReferenceEquipment");
 const coachingNotify = require("../services/coaching/coachingNotify");
 const svc = require("../services/coaching/memberCoaching");
 const storageService = require("../services/storageService");
@@ -111,7 +114,7 @@ function nutritionPlan(over = {}) {
 describe("module gating", () => {
     it("guards every route with member auth, mobile, full member and the coaching module", () => {
         const layers = routes.stack.filter((l) => l.route);
-        expect(layers.length).toBe(10);
+        expect(layers.length).toBe(11);
         for (const layer of layers) {
             const handles = layer.route.stack.map((s) => s.handle);
             for (const g of routes.guard) expect(handles).toContain(g);
@@ -177,6 +180,63 @@ describe("visibility", () => {
         expect(JSON.stringify(out)).not.toContain("DRAFT ONLY");
         expect(out.workout.day.exercises[0].thumbnailUrl).toBe("/media/exercises/fedb/bench/0.webp");
         expect(out.workout.day.exercises[1].thumbnailUrl).toBeNull();
+    });
+});
+
+describe("exercise detail", () => {
+    const benchId = oid();
+    const customId = oid();
+    function planWithIds() {
+        const plan = workoutPlan();
+        Object.assign(plan.published.days[0].exercises[0], { exerciseKind: "reference", exerciseId: benchId, equipmentLabel: "Bench 2" });
+        Object.assign(plan.published.days[0].exercises[1], { exerciseKind: "custom", exerciseId: customId });
+        return plan;
+    }
+
+    it("returns steps, public photos and the machine picture for an exercise in the plan", async () => {
+        vi.spyOn(WorkoutPlan, "find").mockReturnValue(query([planWithIds()]));
+        vi.spyOn(ReferenceExercise, "findById").mockReturnValue(query({
+            _id: benchId,
+            name: { en: "Barbell bench press" },
+            primaryMuscle: "chest",
+            equipmentType: "barbell",
+            equipmentKey: "flat_bench",
+            instructions: { en: ["Lie on the bench.", "Lower the bar."], ar: [] },
+            cues: { en: ["Elbows at 45°"], ar: [] },
+            images: [{ key: "exercises/fedb/bench/0.webp", source: "platform", position: "start" }],
+        }));
+        vi.spyOn(ReferenceEquipment, "findOne").mockReturnValue(query({ slug: "flat_bench", name: { en: "Flat bench" }, image: { key: "exercises/equipment/flat_bench/0.webp" } }));
+
+        const { exercise } = await svc.getExerciseDetail({ memberId, kind: "reference", id: String(benchId), now: NOW });
+        expect(exercise.name.en).toBe("Bench press");
+        expect(exercise.instructions.en).toHaveLength(2);
+        expect(exercise.cues.en).toEqual(["Elbows at 45°"]);
+        expect(exercise.images).toEqual([{ url: "/media/exercises/fedb/bench/0.webp", position: "start" }]);
+        expect(exercise.machine).toEqual({ name: { en: "Flat bench", ar: null }, imageUrl: "/media/exercises/equipment/flat_bench/0.webp" });
+        expect(exercise.gymMachineLabel).toBe("Bench 2");
+    });
+
+    it("drops private uploads and refuses exercises outside the member's plan", async () => {
+        vi.spyOn(WorkoutPlan, "find").mockReturnValue(query([planWithIds()]));
+        vi.spyOn(CustomExercise, "findById").mockReturnValue(query({
+            _id: customId,
+            name: { en: "My cable fly" },
+            primaryMuscle: "chest",
+            images: [{ key: "x.webp", source: "upload" }],
+        }));
+        const { exercise } = await svc.getExerciseDetail({ memberId, kind: "custom", id: String(customId), now: NOW });
+        expect(exercise.images).toEqual([]);
+        expect(exercise.machine).toBeNull();
+
+        await expect(svc.getExerciseDetail({ memberId, kind: "reference", id: String(oid()), now: NOW })).rejects.toMatchObject({ status: 404 });
+        await expect(svc.getExerciseDetail({ memberId, kind: "custom", id: String(benchId), now: NOW })).rejects.toMatchObject({ status: 404 });
+    });
+
+    it("exposes the exercise id in the plan so the app can open the detail", async () => {
+        vi.spyOn(WorkoutPlan, "find").mockReturnValue(query([planWithIds()]));
+        vi.spyOn(NutritionPlan, "find").mockReturnValue(query([]));
+        const out = await svc.getPlans({ memberId, now: NOW });
+        expect(out.workout.days[0].exercises[0]).toMatchObject({ exerciseKind: "reference", exerciseId: String(benchId) });
     });
 });
 
