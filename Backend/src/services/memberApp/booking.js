@@ -61,7 +61,7 @@ function findCoveringSubscription(member, { sessionId, categoryId = null, at, lo
         if (!sub.startDate || !sub.endDate) continue;
         if (new Date(sub.startDate) > when || new Date(sub.endDate) <= when) continue;
         if (!packageOpensSession(sub, sessionId, categoryId)) continue;
-        if (!hasSessionCreditQuota(sub)) continue;
+        if (!hasSessionCreditQuota(sub, sessionId, categoryId)) continue;
         if (!subscriptionUsableAtLocation(sub, locationId)) continue;
         return sub;
     }

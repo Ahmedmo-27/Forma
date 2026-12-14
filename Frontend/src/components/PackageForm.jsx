@@ -51,11 +51,33 @@ export const EMPTY_PACKAGE_FORM = {
   opensSessionIds: [],
   opensCategoryIds: [],
   sessionCredits: '',
+  // Optional credits per opened item, keyed "session:<id>" / "category:<id>".
+  sessionAllocations: {},
   locationScope: 'all',
   eligibleLocationIds: [],
   promotions: [],
   visibleInApp: true,
 };
+
+/** Opened items' allocation keys, in form order. */
+function allocationKeys(form) {
+  return [
+    ...(form.opensCategoryIds || []).map((id) => `category:${id}`),
+    ...(form.opensSessionIds || []).map((id) => `session:${id}`),
+  ];
+}
+
+/** True when the desk split the credits per session/category (any box filled). */
+export function packageFormHasAllocations(form) {
+  if (!form || form.opensAllSessions) return false;
+  const values = form.sessionAllocations || {};
+  return allocationKeys(form).some((key) => String(values[key] ?? '').trim() !== '');
+}
+
+function allocationTotal(form) {
+  const values = form.sessionAllocations || {};
+  return allocationKeys(form).reduce((sum, key) => sum + (Number(values[key]) || 0), 0);
+}
 
 /** True when the package opens a limited session/category pool (not all-access). */
 export function packageFormHasSessionPool(form) {
@@ -100,6 +122,8 @@ export function packageToForm(pkg) {
     opensSessionIds: sessionIds,
     opensCategoryIds: categoryIds,
     sessionCredits: '',
+    sessionAllocations: Object.fromEntries((opensAllSessions ? [] : (pkg?.sessionAllocations || []))
+      .map((line) => [`${line.refType}:${String(line.refId?._id || line.refId)}`, String(line.credits)])),
     locationScope: pkg.locationScope === 'branches' ? 'branches' : 'all',
     eligibleLocationIds: ids,
     promotions: promotionsToForm(pkg.promotions),
@@ -183,6 +207,16 @@ export function validatePackageForm(form) {
     }
   }
 
+  if (packageFormHasAllocations(form)) {
+    const values = form.sessionAllocations || {};
+    const bad = allocationKeys(form).some((key) => {
+      const n = Number(values[key]);
+      return String(values[key] ?? '').trim() === '' || !Number.isInteger(n) || n < 1;
+    });
+    if (bad) e.sessionAllocations = tr('Give every selected session and category at least 1 credit, or leave them all empty');
+    else if (form.isShared) e.sessionAllocations = tr('Per-session credits are not available on shared packages');
+  }
+
   if (!form.opensAllSessions) {
     const opens = form.opensSessionIds || [];
     const categories = form.opensCategoryIds || [];
@@ -241,6 +275,12 @@ export function packageFormToPayload(form) {
     opensSessionIds,
     opensCategoryIds,
     sessionCredits: opensAllSessions ? 0 : (hasPool ? limitCount : 0),
+    sessionAllocations: packageFormHasAllocations(form)
+      ? allocationKeys(form).map((key) => {
+        const [refType, refId] = key.split(':');
+        return { refType, refId, credits: Number(form.sessionAllocations[key]) };
+      })
+      : [],
     locationScope,
     eligibleLocationIds: locationScope === 'branches' ? (form.eligibleLocationIds || []) : [],
     promotions: promotionsFormToPayload(form.promotions),
@@ -349,13 +389,39 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
     return form.accessType === 'sessions' ? (form.sessionLimit || '') : '';
   };
 
+  // When credits are split per item, Session Limit is their sum.
+  const withAllocationTotal = (next) => {
+    onChange(packageFormHasAllocations(next) ? { ...next, sessionLimit: String(allocationTotal(next)) } : next);
+  };
+  const setAllocation = (key, value) => withAllocationTotal({
+    ...form,
+    sessionAllocations: { ...(form.sessionAllocations || {}), [key]: value },
+  });
+  const hasAllocations = packageFormHasAllocations(form);
+  const allocationInput = (key, label) => (
+    <input
+      type="number"
+      min="1"
+      step="1"
+      inputMode="numeric"
+      aria-label={t('Credits for {name}', { name: label })}
+      placeholder={t('Credits')}
+      value={form.sessionAllocations?.[key] ?? ''}
+      onChange={(e) => setAllocation(key, e.target.value)}
+      style={{
+        width: 76, padding: '4px 8px', fontSize: 13, borderRadius: 6,
+        border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--t1)', fontFamily: 'inherit',
+      }}
+    />
+  );
+
   const toggleSession = (id, checked) => {
     const setIds = new Set(form.opensSessionIds || []);
     if (checked) setIds.add(id);
     else setIds.delete(id);
     const opensSessionIds = [...setIds];
     const opensCategoryIds = form.opensCategoryIds || [];
-    onChange({
+    withAllocationTotal({
       ...form,
       opensSessionIds,
       sessionCredits: '',
@@ -369,7 +435,7 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
     else setIds.delete(id);
     const opensCategoryIds = [...setIds];
     const opensSessionIds = form.opensSessionIds || [];
-    onChange({
+    withAllocationTotal({
       ...form,
       opensCategoryIds,
       sessionCredits: '',
@@ -458,6 +524,7 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
             min="1"
             value={form.sessionLimit}
             error={err('sessionLimit')}
+            readOnly={hasAllocations}
             onChange={(e) => set('sessionLimit', e.target.value)}
             placeholder="10"
             hint={hasSessionPool
@@ -626,6 +693,12 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
               <p style={{ fontSize: 12, color: 'var(--t4)', margin: '0 0 8px' }}>
                 {t('Credits apply to every session in the selected categories.')}
               </p>
+              <p style={{ fontSize: 12, color: 'var(--t4)', margin: '0 0 8px' }}>
+                {t('Optional: type credits beside each selected session or category to split the package (e.g. Upper 2, Mid 3, Lower 5). A session\'s own number wins over its category\'s. The session limit becomes the total.')}
+              </p>
+              {err('sessionAllocations') && (
+                <p style={{ fontSize: 12, color: 'var(--red)', margin: '0 0 8px' }}>{err('sessionAllocations')}</p>
+              )}
               {categories.length === 0 ? (
                 <p style={{ fontSize: 12, color: 'var(--t3)', margin: '0 0 8px' }}>
                   {t('No categories yet. Add them under Management → Session categories.')}
@@ -654,6 +727,7 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
                         <span style={{ fontSize: 11, color: 'var(--t4)' }}>
                           {t('{count} sessions', { count: cat.sessionCount ?? 0 })}
                         </span>
+                        {checked && allocationInput(`category:${id}`, cat.name)}
                       </label>
                     );
                   })}
@@ -692,6 +766,7 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
                         {categoryName && (
                           <span style={{ fontSize: 11, color: 'var(--t4)' }}>{categoryName}</span>
                         )}
+                        {checked && allocationInput(`session:${id}`, cls.name)}
                       </label>
                     );
                   })}

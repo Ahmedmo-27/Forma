@@ -16,6 +16,7 @@ const {
     sessionCreditLimit,
     opensSessionIds,
     opensCategoryIds,
+    sessionAllocations,
     UNLIMITED_SESSION_CREDITS,
 } = require("./sessionPackageUtils");
 
@@ -65,6 +66,8 @@ function sessionOptionFromSub(sub) {
         sessionCredits: limit >= UNLIMITED_SESSION_CREDITS ? null : limit,
         sessionCreditsLeft: limit >= UNLIMITED_SESSION_CREDITS ? null : left,
         unlimitedSessions: limit >= UNLIMITED_SESSION_CREDITS,
+        sessionAllocations: sessionAllocations(sub),
+        sessionAllocationUsed: (sub.sessionAllocationUsed || []).map((r) => ({ refId: String(r.refId), used: Number(r.used) || 0 })),
     };
 }
 

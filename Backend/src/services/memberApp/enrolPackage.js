@@ -176,6 +176,7 @@ async function activatePaidPackageOrder({ order, actorId, now = new Date() }) {
         opensSessionIds: basePkg.opensSessionIds,
         opensCategoryIds: basePkg.opensCategoryIds,
         sessionCredits: basePkg.sessionCredits,
+        sessionAllocations: basePkg.sessionAllocations,
         promotions,
     });
 

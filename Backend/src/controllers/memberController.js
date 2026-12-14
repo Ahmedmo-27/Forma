@@ -141,6 +141,8 @@ const {
     hasSessionCreditQuota,
     burnSessionCredit,
     sessionCreditsLeft,
+    sessionCreditsLeftFor,
+    refundAllocationUse,
     sessionCreditLimit,
     UNLIMITED_SESSION_CREDITS,
     classAccessTerms,
@@ -216,7 +218,7 @@ function findActiveSessionSubscription(subscriptions, sessionId, categoryId = nu
         if (!sub.startDate || !sub.endDate) continue;
         if (new Date(sub.startDate) > now || new Date(sub.endDate) <= now) continue;
         if (!packageOpensSession(sub, sessionId, categoryId)) continue;
-        if (!hasSessionCreditQuota(sub)) continue;
+        if (!hasSessionCreditQuota(sub, sessionId, categoryId)) continue;
         return sub;
     }
     return null;
@@ -296,7 +298,7 @@ async function recordSessionAttendance(req, res, { query, deskLoc, now }) {
     const sharedSessionBurn = await burnSharedSessionCredit(member, currentSub);
     const burn = sharedSessionBurn.handled
         ? sharedSessionBurn
-        : burnSessionCredit(currentSub);
+        : burnSessionCredit(currentSub, cls._id, cls.categoryId || null);
     if (!burn.ok) {
         return res.status(400).json({ message: burn.message });
     }
@@ -304,7 +306,7 @@ async function recordSessionAttendance(req, res, { query, deskLoc, now }) {
     const pkgName = currentSub?.packageSnapshot?.name
         || (currentSub?.package && typeof currentSub.package === "object" ? currentSub.package.name : null)
         || null;
-    const left = sessionCreditsLeft(currentSub);
+    const left = sessionCreditsLeftFor(currentSub, cls._id, cls.categoryId || null);
     const limit = sessionCreditLimit(currentSub);
 
     let timeZone = CAIRO_ZONE;
@@ -2448,8 +2450,10 @@ async function switchCheckInPackage(memberId, entry, nextSubId) {
         return { error: "That package can't be used at this check-in's branch" };
     }
     const isClass = Boolean(entry.sessionId);
+    let classCategoryId = null;
     if (isClass) {
         const session = await Session.findById(entry.sessionId).select("categoryId").lean();
+        classCategoryId = session?.categoryId || null;
         if (!packageOpensSession(sub, entry.sessionId, session?.categoryId)) {
             return { error: "That package doesn't include this session" };
         }
@@ -2457,7 +2461,7 @@ async function switchCheckInPackage(memberId, entry, nextSubId) {
         return { error: "That package doesn't include open gym access" };
     }
     const shared = isClass ? await burnSharedSessionCredit(member, sub) : await burnSharedSubscriptionSession(member, sub);
-    const burn = shared.handled ? shared : (isClass ? burnSessionCredit(sub) : burnSubscriptionSession(sub));
+    const burn = shared.handled ? shared : (isClass ? burnSessionCredit(sub, entry.sessionId, classCategoryId) : burnSubscriptionSession(sub));
     if (!burn.ok) return { error: burn.message };
     await refundCheckInCredit(member, entry);
     member.markModified("subscriptions");
@@ -2498,6 +2502,10 @@ async function refundCheckInCredit(member, entry) {
     const used = Number(sub[field]) || 0;
     if (used <= 0) return false;
     sub[field] = used - 1;
+    if (entry.sessionId && (sub.sessionAllocationUsed || []).length) {
+        const session = await Session.findById(entry.sessionId).select("categoryId").lean();
+        refundAllocationUse(sub, entry.sessionId, session?.categoryId || null);
+    }
     if (sub.subscriptionStatus === "completed" && sub[field] < limit) sub.subscriptionStatus = "active";
     return true;
 }

@@ -186,6 +186,15 @@ const packageSnapshotSchema = new mongoose.Schema({
     opensSessionIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Session" }],
     opensCategoryIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "SessionCategory" }],
     sessionCredits: { type: Number, default: 0, min: 0 },
+    sessionAllocations: {
+        type: [{
+            _id: false,
+            refType: { type: String, enum: ["session", "category"], required: true },
+            refId: { type: mongoose.Schema.Types.ObjectId, required: true },
+            credits: { type: Number, required: true, min: 1 },
+        }],
+        default: [],
+    },
     locationScope: { type: String, enum: ["all", "branches"], default: "all" },
     eligibleLocationIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Location" }],
     promotions: {
@@ -419,6 +428,15 @@ const subscriptionSchema = new mongoose.Schema({
     sessionsUsed: { type: Number, default: 0, min: 0 },
     // Session attendances consumed from packageSnapshot.sessionCredits
     sessionCreditsUsed: { type: Number, default: 0, min: 0 },
+    // Uses per packageSnapshot.sessionAllocations line (refId = session or category id)
+    sessionAllocationUsed: {
+        type: [{
+            _id: false,
+            refId: { type: mongoose.Schema.Types.ObjectId, required: true },
+            used: { type: Number, default: 0, min: 0 },
+        }],
+        default: [],
+    },
     // Dual-holder shared sale (pool lives on SharedPackageGroup)
     sharedGroupId: {
         type: mongoose.Schema.Types.ObjectId,

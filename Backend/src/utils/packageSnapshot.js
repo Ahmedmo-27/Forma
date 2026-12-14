@@ -4,6 +4,7 @@
  */
 
 const { snapshotPromotions } = require("./packagePromotions");
+const { sessionAllocations } = require("./sessionPackageUtils");
 
 const SNAPSHOT_FIELDS = [
     "name",
@@ -26,6 +27,7 @@ const SNAPSHOT_FIELDS = [
     "opensSessionIds",
     "opensCategoryIds",
     "sessionCredits",
+    "sessionAllocations",
     "locationScope",
     "eligibleLocationIds",
     "promotions",
@@ -94,6 +96,7 @@ function buildPackageSnapshot(source) {
         opensSessionIds,
         opensCategoryIds,
         sessionCredits,
+        sessionAllocations: sessionAllocations(plain).map((l) => ({ ...l })),
         locationScope,
         eligibleLocationIds: locationScope === "branches" ? eligibleLocationIds : [],
         promotions: snapshotPromotions(plain.promotions),

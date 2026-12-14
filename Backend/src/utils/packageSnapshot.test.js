@@ -38,6 +38,7 @@ describe("packageSnapshot", () => {
             opensSessionIds: [],
             opensCategoryIds: [],
             sessionCredits: 0,
+            sessionAllocations: [],
             locationScope: "all",
             eligibleLocationIds: [],
             promotions: [],

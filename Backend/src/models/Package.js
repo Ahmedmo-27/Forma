@@ -155,6 +155,17 @@ const packageSchema = new mongoose.Schema({
         default: 0,
         min: 0,
     },
+    // Optional split of sessionCredits per opened session/category (e.g. Upper 2, Mid 3, Lower 5).
+    // Empty = one shared pool. When set, sessionCredits is their sum.
+    sessionAllocations: {
+        type: [{
+        _id: false,
+        refType: { type: String, enum: ["session", "category"], required: true },
+        refId: { type: mongoose.Schema.Types.ObjectId, required: true },
+        credits: { type: Number, required: true, min: 1 },
+    }],
+        default: [],
+    },
 
     // Branch eligibility: all locations, or only the listed ones (one or many)
     locationScope: {

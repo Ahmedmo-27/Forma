@@ -133,6 +133,13 @@ function SubscriptionCard({ sub }) {
             value={fmtNumber(Math.max(0, sub.sessionCredits - sub.sessionCreditsUsed))}
           />
         )}
+        {(sub.sessionSplit || []).map((line) => (
+          <Stat
+            key={line.name}
+            label={line.name}
+            value={t('{left} of {total}', { left: fmtNumber(line.left), total: fmtNumber(line.credits) })}
+          />
+        ))}
       </div>
     </Card>
   );

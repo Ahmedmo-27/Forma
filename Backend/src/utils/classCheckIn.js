@@ -8,7 +8,7 @@
 const { checkInDeniedPayload } = require("./memberRestriction");
 const { isClosedSubscription } = require("./subscriptionUtils");
 const { frozenPackage, extendForFreeze } = require("./memberFreeze");
-const { packageOpensSession, hasSessionCreditQuota, sessionCreditsLeft, sessionCreditLimit, UNLIMITED_SESSION_CREDITS } = require("./sessionPackageUtils");
+const { packageOpensSession, hasSessionCreditQuota, sessionCreditsLeftFor, sessionCreditLimit, UNLIMITED_SESSION_CREDITS } = require("./sessionPackageUtils");
 const { subscriptionUsableAtLocation } = require("./packageLocationEligibility");
 const { COACH_ROLES } = require("./checkInOptions");
 
@@ -161,7 +161,7 @@ function evaluateClassEligibility({ member, slot, session, now = new Date(), has
     // Latest purchase first, matching the front-desk check-in.
     let subscription = null;
     for (let i = atBranch.length - 1; i >= 0; i -= 1) {
-        if (hasSessionCreditQuota(atBranch[i])) {
+        if (hasSessionCreditQuota(atBranch[i], sessionId, categoryId)) {
             subscription = atBranch[i];
             break;
         }
@@ -182,7 +182,7 @@ function evaluateClassEligibility({ member, slot, session, now = new Date(), has
         message: "Eligible",
         subscription,
         packageName: subscriptionPackageName(subscription),
-        creditsLeft: limit < UNLIMITED_SESSION_CREDITS ? sessionCreditsLeft(subscription) : null,
+        creditsLeft: limit < UNLIMITED_SESSION_CREDITS ? sessionCreditsLeftFor(subscription, sessionId, categoryId) : null,
         willEndFreeze: member.status === "frozen",
     };
 }

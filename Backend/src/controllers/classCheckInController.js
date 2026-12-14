@@ -23,7 +23,7 @@ const { escapeRegex } = require("../utils/username");
 const { userCanAccessLocation } = require("../utils/locationScope");
 const { maybeClearExpiredSuspension } = require("../utils/memberRestriction");
 const { lazyExpireSubscription, isClosedSubscription } = require("../utils/subscriptionUtils");
-const { packageOpensSession, burnSessionCredit, sessionCreditsLeft, sessionCreditLimit, UNLIMITED_SESSION_CREDITS } = require("../utils/sessionPackageUtils");
+const { packageOpensSession, burnSessionCredit, sessionCreditsLeftFor, sessionCreditLimit, UNLIMITED_SESSION_CREDITS } = require("../utils/sessionPackageUtils");
 const { burnSharedSessionCredit } = require("../utils/sharedPackageUtils");
 const { markBookingAttended, hasActiveBooking } = require("../services/memberApp/booking");
 const {
@@ -437,7 +437,7 @@ const checkInToSlot = async (req, res) => {
             }
 
             const shared = await burnSharedSessionCredit(member, currentSub);
-            const burn = shared.handled ? shared : burnSessionCredit(currentSub);
+            const burn = shared.handled ? shared : burnSessionCredit(currentSub, session._id, session.categoryId || null);
             if (!burn.ok) {
                 await releaseSeat();
                 return res.status(400).json({ code: "NO_SESSION_CREDITS", message: burn.message });
@@ -496,7 +496,7 @@ const checkInToSlot = async (req, res) => {
                 packageName,
                 checkedInAt: now,
             },
-            ...(limit < UNLIMITED_SESSION_CREDITS ? { sessionCreditsLeft: sessionCreditsLeft(currentSub), sessionCredits: limit } : {}),
+            ...(limit < UNLIMITED_SESSION_CREDITS ? { sessionCreditsLeft: sessionCreditsLeftFor(currentSub, session._id, session.categoryId || null), sessionCredits: limit } : {}),
         });
     } catch (error) {
         res.status(500).json({ message: error.message });

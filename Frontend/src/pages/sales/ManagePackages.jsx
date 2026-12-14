@@ -53,7 +53,13 @@ function inclusionsLabel(pkg, t) {
   const hasPool = opens.length > 0 || cats.length > 0;
   const openGym = pkg.includesOpenGym !== false;
   const catNames = cats.map((c) => c?.name || c).filter(Boolean);
-  const sessionBit = hasPool
+  // Split package: "Upper body 2 · Mid 3 · Lower 5" (names from the populated session/category refs).
+  const names = new Map([...opens, ...cats].map((ref) => [String(ref?._id || ref), ref?.name]));
+  const split = (pkg.sessionAllocations || [])
+    .map((line) => `${names.get(String(line.refId)) || '?'} ${line.credits}`);
+  const sessionBit = hasPool && split.length
+    ? t('{credits} credits · {split}', { credits: pkg.sessionCredits || 0, split: split.join(' · ') })
+    : hasPool
     ? (catNames.length
       ? t('{credits} credits · {cats}', { credits: pkg.sessionCredits || 0, cats: catNames.join(', ') })
       : t('{count} session credits', { count: pkg.sessionCredits || 0 }))

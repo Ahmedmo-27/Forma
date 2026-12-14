@@ -648,6 +648,11 @@ const packageFieldsSchema = z.object({
     opensSessionIds: z.array(z.string().trim().min(1)).optional(),
     opensCategoryIds: z.array(z.string().trim().min(1)).optional(),
     sessionCredits: z.coerce.number().int().nonnegative().optional(),
+    sessionAllocations: z.array(z.object({
+        refType: z.enum(["session", "category"]),
+        refId: z.string().trim().min(1),
+        credits: z.coerce.number().int().min(1),
+    })).max(200).optional(),
     locationScope: z.enum(["all", "branches"]).optional(),
     eligibleLocationIds: z.array(z.string().trim().min(1)).optional(),
     promotions: packagePromotionsSchema,

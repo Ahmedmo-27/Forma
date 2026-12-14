@@ -160,7 +160,10 @@ export default function MemberProfile() {
           || '';
         if (desk) payload.locationId = String(desk);
       }
-      if (typeof type === 'string') payload.type = type;
+      if (typeof type === 'string' && type.startsWith('session:')) {
+        payload.type = 'session';
+        payload.sessionId = type.slice('session:'.length);
+      } else if (typeof type === 'string') payload.type = type;
       const res = await checkInMember(memberLookupId(id), payload);
       toast.success(res.data.message);
       fetchProfile();
@@ -168,6 +171,11 @@ export default function MemberProfile() {
     catch (e) {
       if (isCheckInTypeRequired(e)) {
         setTypePrompt(e.response.data);
+        return;
+      }
+      if (e.response?.data?.code === 'SESSION_ID_REQUIRED'
+        && (e.response.data.sessionPackages || []).some((pkg) => pkg.sessionChoices?.length)) {
+        setTypePrompt({ ...e.response.data, options: ['session'] });
         return;
       }
       toast.error(e.response?.data?.message ?? t('Check-in failed.'));

@@ -21,6 +21,9 @@ const {
     subscriptionSessionsLeft,
 } = require("../utils/subscriptionUtils");
 const { resolveSubscriptionPackage } = require("../utils/packageSnapshot");
+const { sessionSplitView, allocationNames } = require("../utils/sessionPackageUtils");
+const Session = require("../models/Session");
+const SessionCategory = require("../models/SessionCategory");
 const {
     portalUsernameFor,
     isFullMember,
@@ -335,7 +338,7 @@ function subscriptionState(sub, now) {
     return "active";
 }
 
-function formatSubscription(sub, now) {
+function formatSubscription(sub, now, splitNames = new Map()) {
     const pkg = resolveSubscriptionPackage(sub) || {};
     const sessionBased = isSessionPackage(sub);
     return {
@@ -351,6 +354,7 @@ function formatSubscription(sub, now) {
         sessionsLeft: sessionBased ? subscriptionSessionsLeft(sub) : null,
         sessionCredits: Number(pkg.sessionCredits) || 0,
         sessionCreditsUsed: Number(sub.sessionCreditsUsed) || 0,
+        sessionSplit: sessionSplitView(sub, splitNames),
         freezeLimitDays: Number(pkg.freezeLimitDays) || 0,
         invitationLimit: Number(pkg.invitationLimit) || 0,
     };
@@ -379,8 +383,9 @@ const getMe = async (req, res) => {
         if (!member) return res.status(404).json({ message: "Member not found" });
 
         const now = new Date();
+        const splitNames = await allocationNames(member.subscriptions || [], Session, SessionCategory);
         const subscriptions = (member.subscriptions || [])
-            .map((sub) => formatSubscription(sub, now))
+            .map((sub) => formatSubscription(sub, now, splitNames))
             .reverse();
         const current = subscriptions.find((s) => s.status === "active")
             || subscriptions.find((s) => s.status === "upcoming")

@@ -77,6 +77,9 @@ function promptMessage(t, prompt) {
   const hasSession = Array.isArray(prompt?.options)
     ? prompt.options.includes('session')
     : Boolean((prompt?.sessionPackages || prompt?.member?.sessionPackages || []).length);
+  if (hasSession && !packages.length && !hasPt) {
+    return t('Which session is this member attending?');
+  }
   if (hasSession && (packages.length > 0 || hasPt)) {
     return t('This member can check in for open gym and/or a session. Ask them what they are attending today, then pick one.');
   }
@@ -114,7 +117,36 @@ export default function CheckInTypeModal({ prompt, busy = false, onChoose, onClo
   );
   const sessionsLeft = member.ptSessionsLeft ?? 0;
 
-  const choices = options.map((key) => {
+  // One card per session the member's packages open, with what is left for it.
+  // Latest package first (the server charges that one); a later package only replaces a used-up line.
+  const bySession = new Map();
+  for (const pkg of [...sessionPackages].reverse()) {
+    for (const choice of pkg.sessionChoices || []) {
+      const prev = bySession.get(choice.sessionId);
+      if (prev && !(prev.left === 0 && choice.left !== 0)) continue;
+      bySession.set(choice.sessionId, { ...choice, packageName: pkg.packageName });
+    }
+  }
+  const sessionChoices = [...bySession.values()];
+
+  const sessionCard = (choice) => ({
+    key: `session:${choice.sessionId}`,
+    icon: ACTIVITY_ICONS.session,
+    title: choice.name,
+    disabled: choice.left === 0,
+    lines: [
+      choice.packageName || null,
+      choice.left == null
+        ? t('Unlimited sessions')
+        : (choice.credits != null
+          ? t('{left} out of {total} sessions', { left: choice.left, total: choice.credits })
+          : t('{count} session credits left', { count: choice.left })),
+      choice.sharedWithCategory ? t('Shared with its category') : null,
+    ],
+  });
+
+  const choices = options.flatMap((key) => {
+    if (key === 'session' && sessionChoices.length) return sessionChoices.map(sessionCard);
     if (key === 'pt') {
       return {
         key: 'pt',
@@ -196,14 +228,14 @@ export default function CheckInTypeModal({ prompt, busy = false, onChoose, onClo
       <p style={{ fontSize: 13, color: 'var(--t2)', margin: '0 0 14px', lineHeight: 1.5 }}>
         {promptMessage(t, prompt)}
       </p>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, maxHeight: '60vh', overflowY: 'auto' }}>
         {choices.map((choice) => (
           <Choice
             key={choice.key}
             icon={choice.icon}
             title={choice.title}
             lines={choice.lines}
-            disabled={busy}
+            disabled={busy || choice.disabled}
             onClick={() => onChoose(choice.key)}
           />
         ))}

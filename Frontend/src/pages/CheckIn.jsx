@@ -507,6 +507,10 @@ export default function CheckIn() {
       }
       if (err.response?.data?.code === 'SESSION_ID_REQUIRED') {
         const sessionPackages = err.response.data?.sessionPackages || [];
+        if (sessionPackages.some((pkg) => pkg.sessionChoices?.length)) {
+          setTypePrompt({ source: 'scan', identifier, data: { ...err.response.data, options: ['session'] } });
+          return;
+        }
         const allowedSessionIds = [...new Set(sessionPackages.flatMap((pkg) => pkg.opensSessionIds || []).map(String))];
         setSessionPrompt({ source: 'scan', identifier, allowedSessionIds, data: err.response.data });
         return;
@@ -708,6 +712,10 @@ export default function CheckIn() {
         return;
       }
       if (err.response?.data?.code === 'SESSION_ID_REQUIRED') {
+        if ((err.response.data?.sessionPackages || []).some((pkg) => pkg.sessionChoices?.length)) {
+          setTypePrompt({ source: 'manual', data: { ...err.response.data, options: ['session'] } });
+          return;
+        }
         setSessionPrompt({ source: 'manual', data: err.response.data });
         return;
       }
@@ -720,6 +728,12 @@ export default function CheckIn() {
     const prompt = typePrompt;
     setTypePrompt(null);
     if (!prompt) return;
+    if (type.startsWith('session:')) {
+      const sessionId = type.slice('session:'.length);
+      if (prompt.source === 'scan') submitScan(prompt.identifier, 'session', { sessionId });
+      else handleCheckIn('session', { sessionId });
+      return;
+    }
     if (type === 'session') {
       const sessionPackages = prompt.data?.sessionPackages || prompt.data?.member?.sessionPackages || [];
       const allowedSessionIds = [...new Set(sessionPackages.flatMap((pkg) => pkg.opensSessionIds || []).map(String))];

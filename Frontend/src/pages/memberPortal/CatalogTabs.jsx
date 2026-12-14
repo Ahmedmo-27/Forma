@@ -79,6 +79,9 @@ function includedLines(t, pkg) {
   const classes = [...(pkg.sessions || []), ...(pkg.sessionCategories || [])];
   if (classes.length) lines.push(t('Classes: {names}', { names: classes.join(', ') }));
   if (pkg.sessionCredits > 0) lines.push(t('{count} class credits', { count: pkg.sessionCredits }));
+  for (const line of pkg.sessionSplit || []) {
+    lines.push(t('{name}: {count} classes', { name: line.name, count: line.credits }));
+  }
   if (pkg.ptSessions > 0) lines.push(t('{count} free PT sessions', { count: pkg.ptSessions }));
   if (pkg.freezeLimitDays > 0) lines.push(t('Freeze up to {count} days', { count: pkg.freezeLimitDays }));
   if (pkg.invitationLimit > 0) lines.push(t('{count} guest invitations', { count: pkg.invitationLimit }));

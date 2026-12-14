@@ -158,6 +158,7 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
             opensSessionIds: basePkg?.opensSessionIds,
             opensCategoryIds: basePkg?.opensCategoryIds,
             sessionCredits: basePkg?.sessionCredits,
+            sessionAllocations: basePkg?.sessionAllocations,
             locationScope: basePkg?.locationScope,
             eligibleLocationIds: basePkg?.eligibleLocationIds,
         };
@@ -194,6 +195,7 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
             opensSessionIds: basePkg?.opensSessionIds,
             opensCategoryIds: basePkg?.opensCategoryIds,
             sessionCredits: basePkg?.sessionCredits,
+            sessionAllocations: basePkg?.sessionAllocations,
             locationScope: basePkg?.locationScope,
             eligibleLocationIds: basePkg?.eligibleLocationIds,
             promotions: resolvedPromotions,

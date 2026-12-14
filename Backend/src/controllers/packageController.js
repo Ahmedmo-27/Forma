@@ -67,6 +67,7 @@ async function resolvePackageInclusions(req, body) {
             opensSessionIds: [],
             opensCategoryIds: [],
             sessionCredits: 0,
+            sessionAllocations: [],
         };
     }
     const inclusions = normalizeSessionInclusions(body);
@@ -160,6 +161,7 @@ const createPackage = async (req, res) => {
             opensSessionIds: inclusions.opensSessionIds,
             opensCategoryIds: inclusions.opensCategoryIds,
             sessionCredits: inclusions.sessionCredits,
+            sessionAllocations: inclusions.sessionAllocations,
             locationScope: eligibility.locationScope,
             eligibleLocationIds: eligibility.eligibleLocationIds,
             isShared: wantsShared,
@@ -312,6 +314,7 @@ const updatePackage = async (req, res) => {
             || req.body.opensSessionIds !== undefined
             || req.body.opensCategoryIds !== undefined
             || req.body.sessionCredits !== undefined
+            || req.body.sessionAllocations !== undefined
         );
         if (inclusionTouched) {
             const inclusions = await resolvePackageInclusions(req, req.body);
@@ -321,6 +324,7 @@ const updatePackage = async (req, res) => {
             update.opensSessionIds = inclusions.opensSessionIds;
             update.opensCategoryIds = inclusions.opensCategoryIds;
             update.sessionCredits = inclusions.sessionCredits;
+            update.sessionAllocations = inclusions.sessionAllocations;
         }
 
         if (!Object.keys(update).length) {

@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import Member from "../models/Member";
 import Tenant from "../models/Tenant";
 import User from "../models/User";
+import Session from "../models/Session";
 import { checkInMember } from "../controllers/memberController";
 
 const DAY = 86400000;
@@ -194,8 +195,12 @@ describe("Front desk check-in: gym or PT", () => {
             }),
         });
         const sub = activeSub("gym", "3 Months + 20 Sessions");
-        sub.packageSnapshot.opensSessionIds = [new mongoose.Types.ObjectId()];
+        const sessionId = new mongoose.Types.ObjectId();
+        sub.packageSnapshot.opensSessionIds = [sessionId];
         sub.packageSnapshot.sessionCredits = 20;
+        vi.spyOn(Session, "find").mockReturnValue({
+            select: () => ({ lean: vi.fn().mockResolvedValue([{ _id: sessionId, name: "Upper body" }]) }),
+        });
         const combo = baseMember({ couch_subscription_status: null, PT_sessions: 0, used_PT_sessions: 0, subscriptions: [sub] });
         const update = vi.spyOn(Member, "findOneAndUpdate").mockReturnValue(leanOnce(null));
         vi.spyOn(Member, "findOne").mockReturnValue({ populate: vi.fn().mockResolvedValue(combo) });
@@ -207,6 +212,9 @@ describe("Front desk check-in: gym or PT", () => {
         expect(JSON.stringify(update.mock.calls[0][0].$nor)).toContain("packageSnapshot.opensSessionIds.0");
         expect(res.status).toHaveBeenCalledWith(409);
         expect(res.json.mock.calls[0][0]).toMatchObject({ code: "CHECKIN_TYPE_REQUIRED", options: ["gym", "session"] });
+        expect(res.json.mock.calls[0][0].sessionPackages[0].sessionChoices).toMatchObject([
+            { sessionId: String(sessionId), name: "Upper body", left: 20, credits: 20 },
+        ]);
     });
 
     it("keeps the gym fast path for a regular member and when the desk picks gym", async () => {

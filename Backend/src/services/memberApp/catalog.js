@@ -26,6 +26,7 @@ const { getTenantDropInDefaults, asMoney } = require("../../utils/dropInPricing"
 const { cairoDayBounds } = require("../../utils/revenueUtils");
 const SlotBooking = require("../../models/SlotBooking");
 const { findCoveringSubscription } = require("./booking");
+const { sessionSplitView } = require("../../utils/sessionPackageUtils");
 const { waitlistForSlots, WAITLIST_CUTOFF_MS } = require("./waitlist");
 
 const MAX_SCHEDULE_DAYS = 14;
@@ -75,6 +76,7 @@ function packageView(pkg, { showPrices, sessionNames, categoryNames, locationNam
         sessions,
         sessionCategories: categories,
         sessionCredits: Number(pkg.sessionCredits) || 0,
+        sessionSplit: sessionSplitView(pkg, new Map([...sessionNames, ...categoryNames])),
         shared: pkg.isShared === true ? { members: Number(pkg.sharedMemberCount) || 2 } : null,
         branches,
         promotions: (pkg.promotions || []).map(promotionView),
@@ -88,7 +90,7 @@ const BUYABLE = {
     forMember: null,
     ...VISIBLE,
 };
-const PACKAGE_FIELDS = "name description categoryId duration accessType sessionLimit price freezeLimitDays invitationLimit free_pt_sessions includesOpenGym opensAllSessions opensSessionIds opensCategoryIds sessionCredits isShared sharedMemberCount locationScope eligibleLocationIds promotions";
+const PACKAGE_FIELDS = "name description categoryId duration accessType sessionLimit price freezeLimitDays invitationLimit free_pt_sessions includesOpenGym opensAllSessions opensSessionIds opensCategoryIds sessionCredits sessionAllocations isShared sharedMemberCount locationScope eligibleLocationIds promotions";
 const PACKAGE_SORT = { price: 1, name: 1, _id: 1 };
 
 /** Category filter value for packages without a category. */
