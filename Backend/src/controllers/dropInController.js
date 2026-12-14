@@ -17,7 +17,7 @@ const {
 const { publishLive } = require("../utils/liveEvents");
 const { findMemberByIdentifier } = require("../utils/memberLookup");
 const { cairoDayBounds } = require("../utils/revenueUtils");
-const { resolveDropInSoldBy } = require("../utils/salesCredit");
+const { resolveDropInSeller } = require("../utils/salesCredit");
 const { resolveDropInGuest, createDropInGuest } = require("../utils/dropInGuest");
 const { hasActiveBooking, markBookingAttended, findPrepaidDropIn } = require("../services/memberApp/booking");
 const { fulfilDropInOrder } = require("../services/memberApp/orders");
@@ -239,6 +239,8 @@ const recordOpenGymDropIn = async (req, res) => {
             }
         }
 
+        // Decide the seller before a new guest gets the default sales manager as rep.
+        const soldBy = await resolveDropInSeller(req.user, member);
         let guestCreated = false;
         if (!member && person.pendingGuest) {
             member = await createDropInGuest(req, person.pendingGuest);
@@ -256,7 +258,7 @@ const recordOpenGymDropIn = async (req, res) => {
             paymentMethod: paymentMethodOrDefault(req.body.paymentMethod),
             note: String(req.body.note || "").trim().slice(0, 300),
             createdBy: req.user.id,
-            soldBy: resolveDropInSoldBy(req.user, member),
+            soldBy,
         });
 
         if (member) {
@@ -415,6 +417,8 @@ const recordSessionDropIn = async (req, res) => {
         let guestCreated = false;
         let dropIn;
         try {
+        // Decide the seller before a new guest gets the default sales manager as rep.
+        const soldBy = await resolveDropInSeller(req.user, member);
         if (!member && person.pendingGuest) {
             member = await createDropInGuest(req, person.pendingGuest);
             guestCreated = true;
@@ -433,7 +437,7 @@ const recordSessionDropIn = async (req, res) => {
             paymentMethod: paymentMethodOrDefault(req.body.paymentMethod),
             note: String(req.body.note || "").trim().slice(0, 300),
             createdBy: req.user.id,
-            soldBy: resolveDropInSoldBy(req.user, member),
+            soldBy,
         });
 
         await SessionSlot.updateOne(

@@ -38,6 +38,25 @@ function resolveDropInSoldBy(actor, member) {
     return refId(member?.assignedSales) || null;
 }
 
+/** Oldest active General Manager: the default seller for unassigned drop-ins. */
+async function primaryGeneralManagerId() {
+    const User = require("../models/User");
+    const gm = await User.findOne({ role: "General Manager", status: { $ne: "disabled" } })
+        .sort({ createdAt: 1, _id: 1 })
+        .select("_id")
+        .lean();
+    return gm?._id ? String(gm._id) : null;
+}
+
+/**
+ * resolveDropInSoldBy, then the gym's GM when nobody else would be credited
+ * (Owner / Receptionist recording a drop-in for someone with no sales rep).
+ * Pass the person as found before any new guest record is created.
+ */
+async function resolveDropInSeller(actor, member, findDefaultSeller = primaryGeneralManagerId) {
+    return resolveDropInSoldBy(actor, member) || findDefaultSeller();
+}
+
 /**
  * Seller for a stored drop-in. Expects createdBy populated with `role` and
  * memberId populated with `assignedSales` for legacy rows without soldBy.
@@ -151,6 +170,7 @@ function buildTeamRevenue(members, sellerIds, now = new Date(), dropIns = []) {
 }
 
 module.exports = {
+    resolveDropInSeller,
     SELLER_ROLES,
     CREDITED_SELLER_ROLES,
     refId,

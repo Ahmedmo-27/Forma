@@ -3,6 +3,7 @@ import { formatSystemId } from '../lib/systemId';
 import {
   OPTIONAL_VISIT_COLUMNS,
   optionalColumnValue,
+  attendanceTypeOf,
 } from '../lib/memberDetailColumns';
 import { useI18n } from '../i18n/useI18n';
 import { CheckCircle2, Pencil } from 'lucide-react';
@@ -35,6 +36,7 @@ export default function MemberVisitsTable({
     t('#'),
     t('Name'),
     ...activeOptional.map((col) => t(col.label)),
+    t('Attendance Type'),
     t('Time'),
     t('Status'),
     ...(onEdit ? [''] : []),
@@ -154,6 +156,17 @@ export default function MemberVisitsTable({
                     </td>
                   );
                 })}
+                <td style={{ padding: '10px 14px', whiteSpace: 'nowrap', color: 'var(--t2)' }}>
+                  {(() => {
+                    const kind = attendanceTypeOf(entry);
+                    return (
+                      <>
+                        <span style={{ fontWeight: 600, color: 'var(--t1)' }}>{t(kind.type)}</span>
+                        {kind.detail && <span style={{ color: 'var(--t3)' }}>{' · '}{kind.detail}</span>}
+                      </>
+                    );
+                  })()}
+                </td>
                 <td style={{ padding: '10px 14px', whiteSpace: 'nowrap', fontWeight: 700, color: 'var(--t1)' }}>
                   {fmtTime ? fmtTime(entry.time) : '—'}
                 </td>

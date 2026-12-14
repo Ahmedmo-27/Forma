@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { CheckCircle2, ScanLine, Users } from 'lucide-react';
 import { Modal, Btn, Spinner, Input, Alert, Avatar, EmptyState } from './ui';
+import CheckInRecordModal from './CheckInRecordModal';
 import { getSlotRoster, lookupSlotMembers, checkInToSlot } from '../api/endpoints';
 import { useI18n } from '../i18n/useI18n';
 import { parseScannedIdentifier } from '../lib/scannerParser';
@@ -87,6 +88,7 @@ export default function ClassCheckInModal({ slotId, open, onClose, onChanged }) 
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const [busyId, setBusyId] = useState(null);
+  const [editing, setEditing] = useState(null);
   const searchSeq = useRef(0);
 
   const loadRoster = useCallback(async () => {
@@ -305,12 +307,28 @@ export default function ClassCheckInModal({ slotId, open, onClose, onChanged }) 
                       {' · '}
                       {hhmm(row.checkedInAt)}
                     </span>
+                    {row.entryId && (
+                      <Btn variant="ghost" size="sm" onClick={() => setEditing(row)}>{t('Edit')}</Btn>
+                    )}
                   </div>
                 ))}
               </div>
             )}
           </div>
         </div>
+      )}
+      {editing && (
+        <CheckInRecordModal
+          entry={{
+            _id: editing.entryId,
+            time: editing.checkedInAt,
+            subscriptionId: editing.subscriptionId,
+            member: { _id: editing.memberId, name: editing.memberName },
+          }}
+          packageOptions={editing.packageOptions || []}
+          onClose={() => setEditing(null)}
+          onSaved={() => { setEditing(null); loadRoster(); onChanged?.(); }}
+        />
       )}
     </Modal>
   );

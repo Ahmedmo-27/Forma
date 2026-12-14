@@ -4,6 +4,7 @@ import Member from "../models/Member";
 import Tenant from "../models/Tenant";
 import AuditLog from "../models/AuditLog";
 import SessionSlot from "../models/SessionSlot";
+import Session from "../models/Session";
 import router from "../routes/membersRoutes";
 import { updateCheckIn, deleteCheckIn } from "../controllers/memberController";
 
@@ -80,6 +81,78 @@ describe("Editing a check-in record", () => {
         update.mockRestore();
         const q = Member.updateOne({}, { $set: { "userlog.$.createdAt": when } }, opts);
         expect(q._castUpdate(q._update).$set["userlog.$.createdAt"]).toEqual(when);
+    });
+
+    it("moves a class check-in onto another package: new one charged, old one refunded, roster synced", async () => {
+        const sessionId = new mongoose.Types.ObjectId();
+        const slotId = new mongoose.Types.ObjectId();
+        const oldSub = new mongoose.Types.ObjectId();
+        const newSub = new mongoose.Types.ObjectId();
+        const terms = (name) => ({ name, accessType: "unlimited", includesOpenGym: false, opensSessionIds: [sessionId], sessionCredits: 8 });
+        const doc = new Member({
+            _id: memberId,
+            name: "Mona",
+            subscriptions: [
+                { _id: oldSub, startDate: new Date(Date.now() - 864e5), endDate: new Date(Date.now() + 864e5), sessionCreditsUsed: 3, packageSnapshot: terms("Old pack") },
+                { _id: newSub, startDate: new Date(Date.now() - 864e5), endDate: new Date(Date.now() + 864e5), sessionCreditsUsed: 0, packageSnapshot: terms("New pack") },
+            ],
+        });
+        vi.spyOn(doc, "save").mockResolvedValue(doc);
+        vi.spyOn(Member, "findOne").mockReturnValue(lean({
+            _id: memberId,
+            userlog: [{ _id: entryId, createdAt: new Date(), sessionId, slotId, subscriptionId: oldSub }],
+        }));
+        vi.spyOn(Member, "findById").mockReturnValue({ populate: vi.fn().mockResolvedValue(doc) });
+        vi.spyOn(Session, "findById").mockReturnValue({ select: () => lean({ categoryId: null }) });
+        const update = vi.spyOn(Member, "updateOne").mockResolvedValue({ modifiedCount: 1 });
+        const roster = vi.spyOn(SessionSlot, "updateOne").mockResolvedValue({});
+
+        const res = await call(updateCheckIn, { subscriptionId: String(newSub) });
+
+        expect(res.json).toHaveBeenCalledWith({ message: "Check-in updated" });
+        expect(doc.subscriptions.id(newSub).sessionCreditsUsed).toBe(1);
+        expect(doc.subscriptions.id(oldSub).sessionCreditsUsed).toBe(2);
+        expect(update.mock.calls[0][1].$set["userlog.$.packageName"]).toBe("New pack");
+        expect(roster).toHaveBeenCalledWith(
+            { _id: slotId, "attendees.memberId": memberId },
+            { $set: { "attendees.$.subscriptionId": doc.subscriptions.id(newSub)._id, "attendees.$.packageName": "New pack" } },
+        );
+    });
+
+    it("refuses a package that doesn't include the class and changes nothing", async () => {
+        const sessionId = new mongoose.Types.ObjectId();
+        const otherSub = new mongoose.Types.ObjectId();
+        const doc = new Member({
+            _id: memberId,
+            subscriptions: [{ _id: otherSub, startDate: new Date(), endDate: new Date(Date.now() + 864e5), packageSnapshot: { name: "Gym only" } }],
+        });
+        vi.spyOn(Member, "findOne").mockReturnValue(lean({ _id: memberId, userlog: [{ _id: entryId, sessionId, subscriptionId: null }] }));
+        vi.spyOn(Member, "findById").mockReturnValue({ populate: vi.fn().mockResolvedValue(doc) });
+        vi.spyOn(Session, "findById").mockReturnValue({ select: () => lean({ categoryId: null }) });
+        const update = vi.spyOn(Member, "updateOne");
+        const res = await call(updateCheckIn, { subscriptionId: String(otherSub) });
+        expect(res.status).toHaveBeenCalledWith(400);
+        expect(update).not.toHaveBeenCalled();
+    });
+
+    it("refuses a renewal that hadn't started on the day of the check-in", async () => {
+        const sessionId = new mongoose.Types.ObjectId();
+        const renewal = new mongoose.Types.ObjectId();
+        const doc = new Member({
+            _id: memberId,
+            subscriptions: [{
+                _id: renewal,
+                startDate: new Date(Date.now() + 864e5),
+                endDate: new Date(Date.now() + 30 * 864e5),
+                packageSnapshot: { name: "Renewal", opensSessionIds: [sessionId], sessionCredits: 8 },
+            }],
+        });
+        vi.spyOn(Member, "findOne").mockReturnValue(lean({ _id: memberId, userlog: [{ _id: entryId, createdAt: new Date(), sessionId }] }));
+        vi.spyOn(Member, "findById").mockReturnValue({ populate: vi.fn().mockResolvedValue(doc) });
+        const update = vi.spyOn(Member, "updateOne");
+        const res = await call(updateCheckIn, { subscriptionId: String(renewal) });
+        expect(res.status).toHaveBeenCalledWith(400);
+        expect(update).not.toHaveBeenCalled();
     });
 
     it("rejects a future time", async () => {

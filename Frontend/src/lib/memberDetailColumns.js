@@ -7,6 +7,7 @@ export const MEMBER_DETAIL_COLUMNS_STORAGE_KEY = 'ff_member_detail_columns';
 export const CORE_VISIT_COLUMNS = [
   { key: 'serial', label: tr('#') },
   { key: 'name', label: tr('Name') },
+  { key: 'attendanceType', label: tr('Attendance Type') },
   { key: 'time', label: tr('Time') },
   { key: 'status', label: tr('Status') },
 ];
@@ -61,4 +62,28 @@ export function optionalColumnValue(entry, key) {
     default:
       return '—';
   }
+}
+
+const TYPE_LABELS = {
+  gym: tr('Gym'), pt: tr('PT'), class: tr('Class'), classes: tr('Class'),
+  session: tr('Session'), sessions: tr('Session'),
+};
+
+/**
+ * What a check-in was for, read from its log text:
+ * { type: 'Class' | 'Session' | 'Drop-in' | 'Gym' | <package activity>, detail: session name or '' }.
+ */
+export function attendanceTypeOf(entry) {
+  const text = String(entry?.text || '');
+  const parts = text.split(' · ').map((p) => p.trim());
+  if (/drop-in/i.test(parts[0] || '')) {
+    const detail = /^(session|class) drop-in/i.test(parts[0]) ? (parts[1] || '') : '';
+    return { type: tr('Drop-in'), detail };
+  }
+  if (parts[0] === 'Member checked in' && parts[1]) {
+    const kind = parts[1].toLowerCase();
+    if (kind === 'class' || kind === 'session') return { type: TYPE_LABELS[kind], detail: parts[2] || '' };
+    return { type: TYPE_LABELS[kind] || parts[1].charAt(0).toUpperCase() + parts[1].slice(1), detail: '' };
+  }
+  return { type: TYPE_LABELS.gym, detail: '' };
 }

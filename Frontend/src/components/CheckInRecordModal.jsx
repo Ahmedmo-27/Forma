@@ -6,11 +6,12 @@ import { toCairoInputValue, fromCairoInputValue } from '../lib/cairoTime';
 import { useI18n } from '../i18n/useI18n';
 
 /** Fix a check-in record's time, branch and note, or delete it. */
-export default function CheckInRecordModal({ entry, locations = [], showBranch = false, onClose, onSaved }) {
+export default function CheckInRecordModal({ entry, locations = [], showBranch = false, packageOptions = null, onClose, onSaved }) {
   const { t } = useI18n();
   const [time, setTime] = useState(() => toCairoInputValue(entry.time));
   const [locationId, setLocationId] = useState(() => (entry.locationId ? String(entry.locationId) : ''));
   const [note, setNote] = useState(entry.note || '');
+  const [subscriptionId, setSubscriptionId] = useState(() => (entry.subscriptionId ? String(entry.subscriptionId) : ''));
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const memberId = entry.member?._id;
@@ -23,6 +24,7 @@ export default function CheckInRecordModal({ entry, locations = [], showBranch =
     if (when.getTime() !== new Date(entry.time).getTime()) body.time = when.toISOString();
     if (showBranch && locationId && locationId !== String(entry.locationId || '')) body.locationId = locationId;
     if (note.trim() !== (entry.note || '')) body.note = note.trim();
+    if (packageOptions && subscriptionId && subscriptionId !== String(entry.subscriptionId || '')) body.subscriptionId = subscriptionId;
     if (!Object.keys(body).length) { onClose(); return; }
     setSaving(true);
     try {
@@ -83,6 +85,17 @@ export default function CheckInRecordModal({ entry, locations = [], showBranch =
               options={[
                 ...(locationId ? [] : [{ value: '', label: t('Select a branch') }]),
                 ...locations.map((loc) => ({ value: String(loc._id), label: loc.name })),
+              ]}
+            />
+          )}
+          {packageOptions?.length > 0 && (
+            <Select
+              label={t('Package used')}
+              value={subscriptionId}
+              onChange={(e) => setSubscriptionId(e.target.value)}
+              options={[
+                ...(subscriptionId ? [] : [{ value: '', label: t('Select a package') }]),
+                ...packageOptions.map((opt) => ({ value: String(opt._id), label: opt.name || t('Package') })),
               ]}
             />
           )}

@@ -227,6 +227,7 @@ const AR = {
   'You do not have access to this feature': 'ليست لديك صلاحية الوصول إلى هذه الميزة',
   'You do not have access to this location': 'ليست لديك صلاحية الوصول إلى هذا الموقع',
   'You do not have access to this branch': 'ليست لديك صلاحية الوصول إلى هذا الفرع',
+  "Your staff account isn't allowed to work at this branch. Ask a manager to add the branch to your account.": 'حساب الموظف الخاص بك غير مسموح له بالعمل في هذا الفرع. اطلب من المدير إضافة الفرع إلى حسابك.',
   'You cannot edit this user': 'لا يمكنك تعديل هذا المستخدم',
   "You cannot edit this user's access": 'لا يمكنك تعديل صلاحيات هذا المستخدم',
   'Only the owner can manage locations': 'المالك فقط يمكنه إدارة المواقع',

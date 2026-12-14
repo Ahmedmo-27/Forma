@@ -340,6 +340,9 @@ const AR = {
   'Check-in deleted and the session returned to the package': 'تم حذف تسجيل الدخول وإرجاع الجلسة إلى الباقة',
   'Delete check-in?': 'حذف تسجيل الدخول؟',
   'This removes the visit from the check-in log. If it used a session from a package, the session is returned.': 'سيتم حذف الزيارة من سجل الدخول. إذا استهلكت جلسة من باقة، تُرجع الجلسة إليها.',
+  'Package used': 'الباقة المستخدمة',
+  'Attendance Type': 'نوع الحضور',
+  'Select a package': 'اختر باقة',
 };
 
 export default AR;

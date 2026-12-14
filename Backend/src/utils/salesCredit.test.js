@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 const {
     subscriptionSellerId,
     resolveDropInSoldBy,
+    resolveDropInSeller,
     dropInSellerId,
     buildRepStats,
     buildTeamRevenue,
@@ -114,5 +115,17 @@ describe("target progress", () => {
             dropInRevenue: 150 + 80 + 60,
             monthlyRevenue: 2500 + 290,
         });
+    });
+});
+
+describe("resolveDropInSeller", () => {
+    const gm = async () => "gm-default";
+    it("credits the GM when the Owner or Receptionist records for someone with no rep", async () => {
+        expect(await resolveDropInSeller({ id: "owner", role: "Owner" }, { assignedSales: null }, gm)).toBe("gm-default");
+        expect(await resolveDropInSeller({ id: "desk", role: "Receptionist" }, null, gm)).toBe("gm-default");
+    });
+    it("keeps the person's rep, or the recording seller, ahead of the GM", async () => {
+        expect(await resolveDropInSeller({ id: "desk", role: "Receptionist" }, { assignedSales: "rep-a" }, gm)).toBe("rep-a");
+        expect(await resolveDropInSeller({ id: "rep-b", role: "Sales" }, { assignedSales: "rep-a" }, gm)).toBe("rep-b");
     });
 });

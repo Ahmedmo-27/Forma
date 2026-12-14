@@ -22,8 +22,8 @@ const { buildMemberFilter } = require("../utils/memberLookup");
 const { escapeRegex } = require("../utils/username");
 const { userCanAccessLocation } = require("../utils/locationScope");
 const { maybeClearExpiredSuspension } = require("../utils/memberRestriction");
-const { lazyExpireSubscription } = require("../utils/subscriptionUtils");
-const { burnSessionCredit, sessionCreditsLeft, sessionCreditLimit, UNLIMITED_SESSION_CREDITS } = require("../utils/sessionPackageUtils");
+const { lazyExpireSubscription, isClosedSubscription } = require("../utils/subscriptionUtils");
+const { packageOpensSession, burnSessionCredit, sessionCreditsLeft, sessionCreditLimit, UNLIMITED_SESSION_CREDITS } = require("../utils/sessionPackageUtils");
 const { burnSharedSessionCredit } = require("../utils/sharedPackageUtils");
 const { markBookingAttended, hasActiveBooking } = require("../services/memberApp/booking");
 const {
@@ -36,9 +36,12 @@ const {
 } = require("../utils/classCheckIn");
 const { publishLive } = require("../utils/liveEvents");
 const { qrCheckInBlocked } = require("../utils/checkInMode");
+const { subscriptionUsableAtLocation } = require("../utils/packageLocationEligibility");
 const logger = require("../utils/logger");
 
 const LOOKUP_LIMIT = 8;
+// Same roles as PATCH/DELETE /members/:id/checkins/:entryId.
+const RECORD_EDIT_ROLES = ["Receptionist", "Owner", "General Manager", "Sales Manager", "Sales"];
 
 const ERROR_STATUS = {
     MEMBER_NOT_FOUND: 404,
@@ -81,13 +84,19 @@ async function loadSlotForUser(req, slotId) {
     // Desk staff stay inside their branches; a coach follows the classes they teach.
     if (!isCoach(req.user) && req.user.role !== "Owner"
         && !userCanAccessLocation(req.user, req.tenant, slot.locationId)) {
-        return { error: { status: 403, code: "LOCATION_FORBIDDEN", message: "You do not have access to this branch" } };
+        return { error: { status: 403, code: "LOCATION_FORBIDDEN", message: "Your staff account isn't allowed to work at this branch. Ask a manager to add the branch to your account." } };
     }
     const state = slotCheckInState(req.user, slot);
     if (state.code === "NOT_CLASS_COACH") {
         return { error: { status: 403, code: state.code, message: state.message } };
     }
     return { slot, state };
+}
+
+/** The package was running at that moment (same window the switch endpoint checks). */
+function coversDate(sub, when) {
+    const at = new Date(when || Date.now());
+    return Boolean(sub.startDate && sub.endDate && new Date(sub.startDate) <= at && new Date(sub.endDate) > at);
 }
 
 function memberCard(member) {
@@ -199,13 +208,42 @@ const getSlotRoster = async (req, res) => {
         if (loaded.error) return res.status(loaded.error.status).json(loaded.error);
         const { slot, state } = loaded;
 
-        const attendees = (slot.attendees || []).map((row) => ({
-            memberId: row.memberId || null,
-            memberName: row.memberName || "",
-            method: row.method || "package",
-            packageName: row.packageName || "",
-            checkedInAt: row.checkedInAt || row.createdAt || null,
-        }));
+        // Desk staff and managers may fix or remove a check-in: they need its log record
+        // and the member's packages that open this class.
+        const canEdit = RECORD_EDIT_ROLES.includes(req.user.role);
+        const records = new Map();
+        const attendeeIds = (slot.attendees || []).map((row) => row.memberId).filter(Boolean);
+        if (canEdit && attendeeIds.length) {
+            const rows = await Member.find(
+                { _id: { $in: attendeeIds } },
+                { userlog: { $elemMatch: { slotId: slot._id, type: "check-in" } }, subscriptions: 1 }
+            ).lean();
+            for (const m of rows) records.set(String(m._id), m);
+        }
+        const sessionId = slot.sessionId?._id || slot.sessionId;
+        const categoryId = slot.sessionId?.categoryId || null;
+        const attendees = (slot.attendees || []).map((row) => {
+            const record = records.get(String(row.memberId));
+            const entry = record?.userlog?.[0];
+            return {
+                memberId: row.memberId || null,
+                memberName: row.memberName || "",
+                method: row.method || "package",
+                packageName: row.packageName || "",
+                checkedInAt: row.checkedInAt || row.createdAt || null,
+                ...(entry ? {
+                    entryId: entry._id,
+                    subscriptionId: entry.subscriptionId || row.subscriptionId || null,
+                    packageOptions: (record.subscriptions || [])
+                        .filter((sub) => String(sub._id) === String(entry.subscriptionId)
+                            || (!isClosedSubscription(sub)
+                                && packageOpensSession(sub, sessionId, categoryId)
+                                && coversDate(sub, entry.createdAt)
+                                && subscriptionUsableAtLocation(sub, slot.locationId)))
+                        .map((sub) => ({ _id: sub._id, name: sub.packageSnapshot?.name || "", endDate: sub.endDate || null })),
+                } : {}),
+            };
+        });
 
         const bookings = await SlotBooking.find({
             slotId: slot._id,

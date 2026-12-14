@@ -16,6 +16,8 @@ import {
 import DatePicker from '../../components/DatePicker';
 import ClassCheckInModal from '../../components/ClassCheckInModal';
 import SlotWaitlistPanel from '../../components/SlotWaitlistPanel';
+import SlotDropInModal from '../../components/SlotDropInModal';
+import { useAuth } from '../../context/AuthContext';
 import {
   getSchedule, getSessionSeries, getSessionSlot, getAppBookings,
   createSessionSeries, updateSessionSeries, deleteSessionSeries,
@@ -77,7 +79,11 @@ function dateKey(date) {
 
 export default function SessionSchedule() {
   const { t, lang, isRtl } = useI18n();
-  const { hasSessions, timezone, hasFeature } = useTenant();
+  const { hasSessions, timezone, hasFeature, allowsSessionDropIns } = useTenant();
+  const { user } = useAuth();
+  // Same roles the drop-in endpoint accepts.
+  const canDropIn = Boolean(allowsSessionDropIns)
+    && ['Receptionist', 'Owner', 'Sales Manager', 'Sales', 'General Manager'].includes(user?.role);
   const { selectedLocationId } = useLocationScope();
   usePageTitle(t('Schedule'));
   const coachingEnabled = hasFeature('coaching');
@@ -109,6 +115,7 @@ export default function SessionSchedule() {
   const [deleteSlotTarget, setDeleteSlotTarget] = useState(null);
   const [busy, setBusy] = useState(false);
   const [checkInSlotId, setCheckInSlotId] = useState(null);
+  const [dropInSlot, setDropInSlot] = useState(null);
 
   const selectedKey = dateKey(selectedDate);
   const scopeLocationId = selectedLocationId && selectedLocationId !== ALL_LOCATIONS
@@ -388,6 +395,9 @@ export default function SessionSchedule() {
   const renderSlotActions = (slot) => (
     <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
       <Btn variant="success" size="xs" onClick={() => setCheckInSlotId(slot._id)}>{t('Check in')}</Btn>
+      {canDropIn && (
+        <Btn variant="blue" size="xs" onClick={() => setDropInSlot(slot)}>{t('Drop-in')}</Btn>
+      )}
       <Btn variant="outline" size="xs" onClick={() => openAttendance(slot)}>{t('Attendance')}</Btn>
       <Btn variant="outline" size="xs" onClick={() => openEditSlot(slot)}>{t('Edit')}</Btn>
       <Btn variant="danger" size="xs" onClick={() => setDeleteSlotTarget(slot)}>{t('Delete')}</Btn>
@@ -826,6 +836,13 @@ export default function SessionSchedule() {
           </div>
         )}
       </Modal>
+
+      <SlotDropInModal
+        slot={dropInSlot}
+        open={Boolean(dropInSlot)}
+        onClose={() => setDropInSlot(null)}
+        onRecorded={load}
+      />
 
       <ClassCheckInModal
         slotId={checkInSlotId}
