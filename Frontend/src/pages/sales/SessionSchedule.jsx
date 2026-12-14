@@ -5,7 +5,7 @@ import { addDays, format, isSameDay, startOfDay } from 'date-fns';
 import { ar as arLocale } from 'date-fns/locale';
 import { DayPicker } from 'react-day-picker';
 import { ar as dayPickerAr } from 'react-day-picker/locale';
-import { CalendarDays, ChevronDown, ChevronUp } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronUp, Pencil, Trash2 } from 'lucide-react';
 import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
@@ -393,14 +393,14 @@ export default function SessionSchedule() {
   };
 
   const renderSlotActions = (slot) => (
-    <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+    // Attendance has no button: clicking the row opens it.
+    <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'nowrap' }}>
       <Btn variant="success" size="xs" onClick={() => setCheckInSlotId(slot._id)}>{t('Check in')}</Btn>
       {canDropIn && (
         <Btn variant="blue" size="xs" onClick={() => setDropInSlot(slot)}>{t('Drop-in')}</Btn>
       )}
-      <Btn variant="outline" size="xs" onClick={() => openAttendance(slot)}>{t('Attendance')}</Btn>
-      <Btn variant="outline" size="xs" onClick={() => openEditSlot(slot)}>{t('Edit')}</Btn>
-      <Btn variant="danger" size="xs" onClick={() => setDeleteSlotTarget(slot)}>{t('Delete')}</Btn>
+      <Btn variant="outline" size="xs" title={t('Edit')} onClick={() => openEditSlot(slot)}><Pencil size={14} /></Btn>
+      <Btn variant="danger" size="xs" title={t('Delete')} onClick={() => setDeleteSlotTarget(slot)}><Trash2 size={14} /></Btn>
     </div>
   );
 

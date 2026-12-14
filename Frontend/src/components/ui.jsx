@@ -280,12 +280,12 @@ const BS = {
   md: { p: '9px 18px',  fs: 13, r: 8 },
   lg: { p: '11px 22px', fs: 14, r: 8 },
 };
-export function Btn({ children, variant = 'primary', size = 'md', onClick, disabled, type = 'button', fullWidth = false, style: ex = {} }) {
+export function Btn({ children, variant = 'primary', size = 'md', onClick, disabled, type = 'button', fullWidth = false, style: ex = {}, title }) {
   const v = BV[variant] ?? BV.primary;
   const s = BS[size] ?? BS.md;
   return (
     <button
-      type={type} onClick={onClick} disabled={disabled}
+      type={type} onClick={onClick} disabled={disabled} title={title} aria-label={title}
       style={{
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6,
         padding: s.p, fontSize: s.fs, fontWeight: 600, borderRadius: s.r,
