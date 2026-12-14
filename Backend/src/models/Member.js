@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const tenantPlugin = require("../plugins/tenantPlugin");
 const { packagePromotionSchema } = require("./packagePromotionSchema");
+const { stripPhoneSpaces } = require("../utils/stripPhoneSpaces");
 
 const noteSchema = new mongoose.Schema({
     text: {
@@ -502,9 +503,11 @@ const memberSchema = new mongoose.Schema({
         default: false
     },
 
+    // Spaces inside a number are dropped: "0100 123 1258" -> "01001231258".
     phones: {
         type: String,
-        required: true
+        required: true,
+        set: stripPhoneSpaces,
     },
 
     // Canonical phone used for global uniqueness. Display stays on phones.

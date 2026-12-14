@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const tenantPlugin = require("../plugins/tenantPlugin");
+const { stripPhoneSpaces } = require("../utils/stripPhoneSpaces");
 
 const STAFF_ROLE_ENUM = [
     "Owner",
@@ -61,7 +62,11 @@ const userSchema = new mongoose.Schema({
         trim: true,
         lowercase: true,
     },
-    mobile_number: String,
+    // Stored without spaces: "0100 123 1258" -> "01001231258".
+    mobile_number: {
+        type: String,
+        set: stripPhoneSpaces,
+    },
     // Canonical phone used for global uniqueness. Display stays on mobile_number.
     phoneKey: {
         type: String,
