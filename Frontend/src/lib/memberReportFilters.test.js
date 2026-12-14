@@ -83,6 +83,12 @@ describe('member report API params', () => {
     expect(params.dateField).toBe('endDate');
   });
 
+  it('asks for the status during the dates when Active/Expired has a range', () => {
+    expect(buildExpiredReportApiParams({ status: 'active', fromDate: '2026-04-01' }).statusInPeriod).toBe('true');
+    expect(buildExpiredReportApiParams({ status: 'expired' }).statusInPeriod).toBeUndefined();
+    expect(buildExpiredReportApiParams({ status: 'frozen', fromDate: '2026-04-01' }).statusInPeriod).toBeUndefined();
+  });
+
   it('keeps an explicit expired status', () => {
     expect(buildExpiredReportApiParams({
       status: 'expired',
@@ -250,6 +256,14 @@ describe('applyExpiredReportExtraFilters', () => {
 });
 
 describe('matchedSubscriptionForReport', () => {
+  it('shows the package that was active during the period for Active', () => {
+    const member = { subscriptions: [
+      { _id: 'jan', startDate: '2026-01-01', endDate: '2026-01-31' },
+      { _id: 'feb', startDate: '2026-02-01', endDate: '2026-02-28' },
+    ] };
+    expect(matchedSubscriptionForReport(member, { status: 'active', fromDate: '2026-01-10', toDate: '2026-01-20' })._id).toBe('jan');
+  });
+
   const member = {
     subscriptions: [
       { package: { _id: 'pkgA' }, endDate: '2026-04-15T10:00:00Z', packageSnapshot: { activityType: 'gym' } },

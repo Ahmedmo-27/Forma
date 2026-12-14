@@ -160,6 +160,32 @@ const PACKAGE_NOT_VALID_AT_BRANCH = {
     code: "PACKAGE_NOT_VALID_AT_BRANCH",
     message: "Cannot check in — this member's package can't be used at this branch",
 };
+
+/** Branch refusal that names the package, where it works, and the branch the check-in was for. */
+async function packageNotValidAtBranch(sub, deskLocationId) {
+    const terms = sub?.packageSnapshot || (sub?.package && typeof sub.package === "object" ? sub.package : null);
+    const allowedIds = (terms?.eligibleLocationIds || []).map((id) => String(id?._id || id));
+    const ids = [...new Set([...allowedIds, deskLocationId ? String(deskLocationId) : null].filter(Boolean))];
+    const names = new Map((await Location.find({ _id: { $in: ids } }).select("name").lean())
+        .map((loc) => [String(loc._id), loc.name]));
+    const packageName = terms?.name || "This member's package";
+    const allowed = allowedIds.map((id) => names.get(id) || "a removed branch");
+    const desk = deskLocationId ? names.get(String(deskLocationId)) || "an unknown branch" : null;
+    if (!allowedIds.length) {
+        // A branch-limited package saved with no branches works nowhere: a package setup problem, not the member.
+        return {
+            code: PACKAGE_NOT_VALID_AT_BRANCH.code,
+            message: `Cannot check in — ${packageName} is limited to branches but has none set. Fix the package's branches, then check in again.`,
+            details: { packageName, allowedBranches: [], checkInBranch: desk },
+        };
+    }
+    if (!desk) return PACKAGE_NOT_VALID_AT_BRANCH;
+    return {
+        code: PACKAGE_NOT_VALID_AT_BRANCH.code,
+        message: `Cannot check in — ${packageName} can only be used at ${allowed.join(", ")}; this check-in is at ${desk}`,
+        details: { packageName, allowedBranches: allowed, checkInBranch: desk },
+    };
+}
 const Tenant = require("../models/Tenant");
 const Session = require("../models/Session");
 const SessionSlot = require("../models/SessionSlot");
@@ -252,8 +278,9 @@ async function recordSessionAttendance(req, res, { query, deskLoc, now }) {
         now
     );
     if (!currentSub) {
-        if (findActiveSessionSubscription(member.subscriptions, sessionId, cls.categoryId || null, now)) {
-            return res.status(400).json(PACKAGE_NOT_VALID_AT_BRANCH);
+        const elsewhere = findActiveSessionSubscription(member.subscriptions, sessionId, cls.categoryId || null, now);
+        if (elsewhere) {
+            return res.status(400).json(await packageNotValidAtBranch(elsewhere, deskLoc.locationId));
         }
         return res.status(400).json({
             message: "Cannot check in — this member has no active package that opens this session",
@@ -756,6 +783,7 @@ const getAllMembers = async (req, res) => {
             source:          req.query.source,
             activityType:    req.query.activityType || req.query.type,
             categories:      req.query.categories,
+            statusInPeriod:  req.query.statusInPeriod,
         });
 
         const statsFilter = statsFilterFromListFilter(filter);
@@ -1160,7 +1188,7 @@ async function resolveCheckInLocationId(req) {
 
     if (!userCanAccessLocation(req.user, req.tenant, raw) && req.user.role !== "Owner") {
         return {
-            error: "You do not have access to this location",
+            error: "Your staff account isn't allowed to work at this branch. Ask a manager to add the branch to your account.",
             code: "LOCATION_FORBIDDEN",
             status: 403,
         };
@@ -1569,14 +1597,15 @@ const checkInMember = async (req, res) => {
             && !findActiveSubscription(usableSubs, now)
             && Boolean(findActiveSubscription(member.subscriptions, now));
         if (blockedAtBranch) {
-            return res.status(400).json(PACKAGE_NOT_VALID_AT_BRANCH);
+            return res.status(400).json(await packageNotValidAtBranch(findActiveSubscription(member.subscriptions, now), deskLoc.locationId));
         }
 
         if (membershipType) {
             const typedSub = findActiveSubscription(usableSubs, now, membershipType);
             if (!typedSub) {
-                if (findActiveSubscription(member.subscriptions, now, membershipType)) {
-                    return res.status(400).json(PACKAGE_NOT_VALID_AT_BRANCH);
+                const elsewhere = findActiveSubscription(member.subscriptions, now, membershipType);
+                if (elsewhere) {
+                    return res.status(400).json(await packageNotValidAtBranch(elsewhere, deskLoc.locationId));
                 }
                 return res.status(400).json({
                     message: `Cannot check in — this member has no active ${membershipType} package`,
@@ -1863,6 +1892,7 @@ const getMembers = async (req, res) => {
             source: req.query.source,
             activityType: req.query.activityType || req.query.type,
             categories: req.query.categories,
+            statusInPeriod: req.query.statusInPeriod,
         });
 
         const statsFilter = statsFilterFromListFilter(filter);
@@ -2323,7 +2353,7 @@ const updateCheckIn = async (req, res) => {
     try {
         const filter = checkInRecordFilter(req.params.memberId, req.params.entryId);
         if (!filter) return res.status(404).json({ message: "Check-in not found" });
-        const { time, locationId, note } = req.body || {};
+        const { time, locationId, note, subscriptionId } = req.body || {};
         const set = {};
 
         if (time !== undefined) {
@@ -2349,14 +2379,38 @@ const updateCheckIn = async (req, res) => {
             }
             set["userlog.$.note"] = clean || null;
         }
-        if (!Object.keys(set).length) return res.status(400).json({ message: "Nothing to update" });
+        if (!Object.keys(set).length && subscriptionId === undefined) {
+            return res.status(400).json({ message: "Nothing to update" });
+        }
 
         const before = await Member.findOne(filter, { "userlog.$": 1 }).lean();
         const old = before?.userlog?.[0];
         if (!old) return res.status(404).json({ message: "Check-in not found" });
 
+        // Moving the visit onto another package: charge the new one, give the old one its session back.
+        if (subscriptionId !== undefined && String(subscriptionId || "") !== String(old.subscriptionId || "")) {
+            const moved = await switchCheckInPackage(before._id, old, subscriptionId);
+            if (moved.error) return res.status(400).json({ message: moved.error });
+            set["userlog.$.subscriptionId"] = moved.sub._id;
+            set["userlog.$.packageName"] = moved.packageName;
+        }
+        if (!Object.keys(set).length) return res.status(400).json({ message: "Nothing to update" });
+
         // createdAt is immutable under Mongoose timestamps; without this the time change is dropped silently.
         await Member.updateOne(filter, { $set: set }, { overwriteImmutable: true });
+
+        // A class check-in also lives on the class roster: keep its row in step.
+        if (old.slotId) {
+            const rosterSet = {};
+            if (set["userlog.$.createdAt"]) rosterSet["attendees.$.checkedInAt"] = set["userlog.$.createdAt"];
+            if (set["userlog.$.subscriptionId"]) {
+                rosterSet["attendees.$.subscriptionId"] = set["userlog.$.subscriptionId"];
+                rosterSet["attendees.$.packageName"] = set["userlog.$.packageName"];
+            }
+            if (Object.keys(rosterSet).length) {
+                await SessionSlot.updateOne({ _id: old.slotId, "attendees.memberId": before._id }, { $set: rosterSet });
+            }
+        }
 
         await writeAudit({
             action: "checkin_updated",
@@ -2376,6 +2430,43 @@ const updateCheckIn = async (req, res) => {
         res.status(500).json({ message: error.message });
     }
 };
+
+/**
+ * Re-point a check-in at another of the member's packages: one credit is taken from
+ * the new package (refused when it can't cover the visit) and the old one is refunded.
+ */
+async function switchCheckInPackage(memberId, entry, nextSubId) {
+    if (!mongoose.Types.ObjectId.isValid(String(nextSubId || ""))) return { error: "Select a package" };
+    const member = await Member.findById(memberId).populate("subscriptions.package");
+    const sub = member?.subscriptions?.id(nextSubId);
+    if (!sub || isClosedSubscription(sub)) return { error: "That package can't be used for this check-in" };
+    const at = new Date(entry.createdAt || Date.now());
+    if (!sub.startDate || !sub.endDate || new Date(sub.startDate) > at || new Date(sub.endDate) <= at) {
+        return { error: "That package wasn't running on the day of this check-in" };
+    }
+    if (!subscriptionUsableAtLocation(sub, entry.locationId || null)) {
+        return { error: "That package can't be used at this check-in's branch" };
+    }
+    const isClass = Boolean(entry.sessionId);
+    if (isClass) {
+        const session = await Session.findById(entry.sessionId).select("categoryId").lean();
+        if (!packageOpensSession(sub, entry.sessionId, session?.categoryId)) {
+            return { error: "That package doesn't include this session" };
+        }
+    } else if (!includesOpenGym(sub)) {
+        return { error: "That package doesn't include open gym access" };
+    }
+    const shared = isClass ? await burnSharedSessionCredit(member, sub) : await burnSharedSubscriptionSession(member, sub);
+    const burn = shared.handled ? shared : (isClass ? burnSessionCredit(sub) : burnSubscriptionSession(sub));
+    if (!burn.ok) return { error: burn.message };
+    await refundCheckInCredit(member, entry);
+    member.markModified("subscriptions");
+    await member.save();
+    const packageName = sub.packageSnapshot?.name
+        || (sub.package && typeof sub.package === "object" ? sub.package.name : "")
+        || "";
+    return { sub, packageName };
+}
 
 /** Give back the credit a deleted check-in used. Returns true when one was returned. */
 async function refundCheckInCredit(member, entry) {

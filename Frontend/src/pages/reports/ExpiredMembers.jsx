@@ -157,7 +157,7 @@ export default function ExpiredMembers() {
 
       if (seq !== searchSeq.current) return;
       setResults(members);
-      setSearchedFilters({ packageId, type, fromDate, toDate });
+      setSearchedFilters({ packageId, type, fromDate, toDate, status });
     } catch {
       if (seq === searchSeq.current) setResults([]);
     } finally {
@@ -326,7 +326,9 @@ export default function ExpiredMembers() {
                   <tbody>
                     {paginatedResults.map(m => {
                       const lastSub = matchedSubscriptionForReport(m, searchedFilters);
-                      const ended = lastSub?.endDate && new Date(lastSub.endDate) < new Date();
+                      // With dates picked, "ended" is read at the end of the period, not today.
+                      const asOf = searchedFilters.toDate ? new Date(`${searchedFilters.toDate}T23:59:59.999`) : new Date();
+                      const ended = lastSub?.endDate && new Date(lastSub.endDate) < asOf;
                       const pkg = lastSub?.packageSnapshot ?? lastSub?.package;
                       const genderKey = String(m.gender ?? '').toLowerCase();
                       const memberCode = `M${m.memberId}`;

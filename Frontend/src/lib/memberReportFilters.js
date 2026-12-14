@@ -65,6 +65,8 @@ export function buildExpiredReportApiParams({
   const statusParam = isAllSentinel(status) ? undefined : status;
   return omitEmpty({
     status: statusParam,
+    // Active / Expired with dates = the member's state during those dates, not today's.
+    statusInPeriod: (statusParam === 'active' || statusParam === 'expired') && (fromDate || toDate) ? 'true' : undefined,
     limit,
     page,
     dateFrom: fromDate,
@@ -204,7 +206,7 @@ export function latestSubscriptionForReport(member, { preferActivityType } = {})
  * so the row shows what the filters found instead of a later renewal.
  * Falls back to latestSubscriptionForReport when no row matches.
  */
-export function matchedSubscriptionForReport(member, { packageId, type, fromDate, toDate } = {}) {
+export function matchedSubscriptionForReport(member, { packageId, type, fromDate, toDate, status } = {}) {
   const subs = member?.subscriptions ?? [];
   const pkgVal = !isAllSentinel(packageId) ? String(packageId) : null;
   const typeVal = !isAllSentinel(type) ? String(type).toLowerCase() : null;
@@ -218,6 +220,12 @@ export function matchedSubscriptionForReport(member, { packageId, type, fromDate
     const end = sub.endDate ? new Date(sub.endDate) : null;
     if ((from || to) && !end) continue;
     if (from && end < from) continue;
+    if (status === 'active') {
+      // Active in the period: the open package overlapping it.
+      if (isClosedSubscription(sub)) continue;
+      if (to && sub.startDate && new Date(sub.startDate) > to) continue;
+      return sub;
+    }
     if (to && end > to) continue;
     return sub;
   }

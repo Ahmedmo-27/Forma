@@ -412,3 +412,33 @@ describe("buildMemberListFilter categories", () => {
         expect(buildMemberListFilter({ categories: "All" })).toEqual({});
     });
 });
+
+describe("members report: status during the chosen dates", () => {
+    const sift = require("sift").default || require("sift");
+    const d = (s) => new Date(`${s}T12:00:00Z`);
+    const sub = (start, end, extra = {}) => ({ startDate: d(start), endDate: d(end), ...extra });
+    const members = [
+        { name: "jan-only", status: "expired", subscriptions: [sub("2026-01-01", "2026-01-31")] },
+        { name: "renewed", status: "active", subscriptions: [sub("2026-01-01", "2026-01-31"), sub("2026-01-31", "2026-03-31")] },
+        { name: "refunded-jan", status: "expired", subscriptions: [sub("2026-01-01", "2026-01-31", { refunded: true })] },
+        { name: "march", status: "active", subscriptions: [sub("2026-03-01", "2026-03-31")] },
+    ];
+    const run = (status, dateFrom, dateTo) => {
+        const filter = buildMemberListFilter({ status, dateFrom, dateTo, statusInPeriod: "true" });
+        return members.filter(sift(filter)).map((m) => m.name).sort();
+    };
+
+    it("active means a package overlapping the period, whatever today's status", () => {
+        expect(run("active", "2026-01-10", "2026-01-20")).toEqual(["jan-only", "renewed"]);
+        expect(run("active", "2026-03-10", "2026-03-20")).toEqual(["march", "renewed"]);
+    });
+
+    it("expired means a package ended in the period with nothing covering its close", () => {
+        expect(run("expired", "2026-01-25", "2026-02-05")).toEqual(["jan-only"]);
+    });
+
+    it("keeps today's status when the flag is off", () => {
+        const filter = buildMemberListFilter({ status: "active", dateFrom: "2026-01-10", dateTo: "2026-01-20" });
+        expect(filter.status).toBe("active");
+    });
+});

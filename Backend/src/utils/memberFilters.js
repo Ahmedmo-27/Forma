@@ -152,8 +152,16 @@ function pushSubscriptionConstraints(filter, {
     startDateRange,
     endDateRange,
     activityType,
+    openOnly = false,
 } = {}) {
     const elem = {};
+    if (openOnly) {
+        // Refunded / cancelled packages never made the member active.
+        elem.refunded = { $ne: true };
+        elem.cancelled = { $ne: true };
+        elem.subscriptionStatus = { $ne: "cancelled" };
+        elem.refundAmount = { $not: { $gt: 0 } };
+    }
 
     if (packageId) {
         elem.package = packageId;
@@ -212,11 +220,22 @@ function buildMemberListFilter({
     source,
     activityType,
     categories,
+    statusInPeriod,
 }) {
     // No branch filter: members and guests belong to the gym, not to a branch.
     const filter = {};
 
-    if (status === "blocked") {
+    // Reports: "active" / "expired" mean the member's state during dateFrom–dateTo,
+    // read from their packages, not today's stored status.
+    const periodStatus = (statusInPeriod === true || statusInPeriod === "true")
+        && (status === "active" || status === "expired")
+        && (dateFrom || dateTo)
+        ? status
+        : null;
+
+    if (periodStatus) {
+        filter.isBlocked = { $ne: true };
+    } else if (status === "blocked") {
         filter.isBlocked = true;
     } else if (status && status !== "all" && status !== "All") {
         filter.status = status;
@@ -279,7 +298,31 @@ function buildMemberListFilter({
 
     let startDateRange = null;
     let endDateRange = null;
-    if (periodRange && normalizedDateField !== "transferDate") {
+    if (periodStatus) {
+        // Active: a package overlapping the period. Expired: a package ending in the period.
+        if (periodStatus === "active") {
+            if (periodRange.$lte) startDateRange = { $lte: periodRange.$lte };
+            if (periodRange.$gte) endDateRange = { $gte: periodRange.$gte };
+        } else {
+            endDateRange = periodRange;
+            // ...and nothing covering them when the period closes (open-ended: today).
+            const asOf = periodRange.$lte || new Date();
+            pushAnd(filter, {
+                subscriptions: {
+                    $not: {
+                        $elemMatch: {
+                            startDate: { $lte: asOf },
+                            endDate: { $gt: asOf },
+                            refunded: { $ne: true },
+                            cancelled: { $ne: true },
+                            subscriptionStatus: { $nin: ["cancelled", "completed"] },
+                            refundAmount: { $not: { $gt: 0 } },
+                        },
+                    },
+                },
+            });
+        }
+    } else if (periodRange && normalizedDateField !== "transferDate") {
         if (normalizedDateField === "createdAt") {
             setCreatedAtRange(filter, periodRange);
         } else if (normalizedDateField === "startDate") {
@@ -303,6 +346,7 @@ function buildMemberListFilter({
             startDateRange,
             endDateRange,
             activityType: normalizedActivityType,
+            openOnly: Boolean(periodStatus),
         });
     }
 

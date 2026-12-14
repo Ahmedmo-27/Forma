@@ -3,7 +3,7 @@ const User = require("../../models/User");
 const Sale = require("../../models/Sale");
 const SalesRepRequest = require("../../models/SalesRepRequest");
 const PackageExceptionRequest = require("../../models/PackageExceptionRequest");
-const { buildMemberListFilter } = require("../../utils/memberFilters");
+const { buildMemberListFilter, buildDateRange } = require("../../utils/memberFilters");
 const { redactMemberForViewer } = require("../../utils/memberPrivacy");
 const {
     filterUsersByLocationScope,
@@ -75,10 +75,21 @@ function matchedSubscription(member, query = {}) {
     const typeVal = rawType && !/^all$/i.test(rawType) ? String(rawType).toLowerCase() : null;
     const byEndDate = !query.dateField || query.dateField === "endDate";
     const hasRange = byEndDate && (query.dateFrom || query.dateTo);
+    const activeInPeriod = String(query.statusInPeriod) === "true" && query.status === "active" && hasRange;
+    const range = activeInPeriod ? buildDateRange(query.dateFrom, query.dateTo) : null;
+    const from = range?.$gte || null;
+    const to = range?.$lte || null;
     for (let i = subs.length - 1; i >= 0; i -= 1) {
         const sub = subs[i];
         if (pkgVal && String(sub.package?._id ?? sub.package) !== pkgVal) continue;
         if (typeVal && String(subscriptionActivityType(sub)).toLowerCase() !== typeVal) continue;
+        if (activeInPeriod) {
+            // "Active during the dates": the package overlapping them (same as the report screen).
+            if (!sub.endDate || (from && new Date(sub.endDate) < from)) continue;
+            if (to && sub.startDate && new Date(sub.startDate) > to) continue;
+            if (sub.refunded || sub.cancelled || sub.subscriptionStatus === "cancelled" || Number(sub.refundAmount) > 0) continue;
+            return sub;
+        }
         if (hasRange && (!sub.endDate || !inDateRange(sub.endDate, query.dateFrom, query.dateTo))) continue;
         return sub;
     }
@@ -144,6 +155,7 @@ function memberListQuery(req) {
         source: req.query.source,
         activityType: req.query.activityType || req.query.type,
         categories: req.query.categories,
+        statusInPeriod: req.query.statusInPeriod,
     };
 }
 
