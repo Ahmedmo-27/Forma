@@ -10,6 +10,7 @@ const NutritionPlan = requireCjs("../models/NutritionPlan");
 const WorkoutLog = requireCjs("../models/WorkoutLog");
 const NutritionLog = requireCjs("../models/NutritionLog");
 const BodyMeasurement = requireCjs("../models/BodyMeasurement");
+const CoachingPlanVersion = requireCjs("../models/CoachingPlanVersion");
 const Notification = requireCjs("../models/Notification");
 const notificationService = requireCjs("../utils/notificationService");
 const alerts = requireCjs("../services/coaching/adherenceAlerts");
@@ -312,6 +313,38 @@ describe("member detail", () => {
         expect(res.series.at(-2)).toMatchObject({ date: "2026-12-09", workoutPct: 1, workoutScheduled: true, workoutCompleted: true });
         expect(res.series.at(-1)).toMatchObject({ date: TODAY, workoutPct: null, mealsPct: null });
         expect(res.metrics.streaks.workout.current).toBe(1);
+    });
+
+    it("returns the sets the member logged, named from the plan version they trained on", async () => {
+        setupMember(member);
+        const day = (en) => ({ days: [{ key: "a", name: "Push", exercises: [{ exerciseId: "64b000000000000000000f01", nameSnapshot: { en }, sets: [{ reps: 8, targetWeightKg: 60 }, { reps: 8 }] }] }] });
+        const entries = [{ exerciseIdx: 0, setIdx: 0, done: true, actualReps: 10, actualWeightKg: 62.5 }];
+        const log = (date, planVersion) => ({ memberId: MEMBER, planId: WPLAN, planVersion, dayKey: "a", date, entries });
+        WorkoutPlan.find.mockReturnValue(chain([workoutPlan({ version: 3 }, day("Squat"))]));
+        WorkoutLog.find.mockReturnValue(chain([log("2026-12-01", 2), log("2026-12-07", 1), log("2026-12-08", 2), log("2026-12-09", 3)]));
+        const find = vi.spyOn(CoachingPlanVersion, "find").mockReturnValue(chain([{ planId: WPLAN, version: 2, content: day("Bench") }]));
+
+        const { workouts } = await adherence.memberDetail({ id: COACH_A, role: "Coach", tenantId: TENANT }, MEMBER, { days: 7, now: NOW });
+        expect(find.mock.calls[0][0].$or).toEqual([{ planId: WPLAN, version: 1 }, { planId: WPLAN, version: 2 }]);
+        // 12-01 is outside the 7 days; version 1 has no stored copy, so its exercise stays unnamed.
+        expect(workouts.map((w) => [w.date, w.exercises[0].nameSnapshot?.en ?? null, w.setsDone, w.setsTotal])).toEqual([
+            ["2026-12-09", "Squat", 1, 2],
+            ["2026-12-08", "Bench", 1, 2],
+            ["2026-12-07", null, 1, null],
+        ]);
+        expect(workouts.map((w) => w.exercises[0].exerciseId)).toEqual(["64b000000000000000000f01", "64b000000000000000000f01", null]);
+        expect(workouts[0].exercises[0].sets).toMatchObject([
+            { number: 1, done: true, actualReps: 10, actualWeightKg: 62.5, target: { reps: 8, targetWeightKg: 60 } },
+            { number: 2, done: false, actualReps: null, actualWeightKg: null },
+        ]);
+    });
+
+    it("leaves out logs with nothing in them and keeps values typed without a tick", () => {
+        const base = { planId: WPLAN, planVersion: 1, dayKey: "a" };
+        const typed = { ...base, date: "2026-12-08", entries: [{ exerciseIdx: 0, setIdx: 1, done: false, actualReps: 6 }] };
+        const res = adherence.workoutSessions([{ ...base, date: "2026-12-09", entries: [] }, typed], [workoutPlan()]);
+        expect(res).toHaveLength(1);
+        expect(res[0].exercises[0].sets[1]).toMatchObject({ done: false, actualReps: 6 });
     });
 
     it("refuses another coach's client", async () => {

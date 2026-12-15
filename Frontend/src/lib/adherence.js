@@ -101,6 +101,39 @@ export function daysBetween(from, to) {
 }
 
 /**
+ * Each exercise's best working set per logged workout, oldest first, for the progress chart. The heaviest weight, or the
+ * most reps when the exercise never carries weight. A set ticked without numbers counts as done at its planned numbers.
+ * Warm-ups are left out, and so are exercises we can't identify. Most-trained exercise first.
+ * @param {object[]} workouts  `workouts` from GET /coaching/oversight/member/:id
+ * @returns {{ id: string, nameSnapshot: object, unit: 'kg'|'reps', points: { id: string, t: number, v: number }[] }[]}
+ */
+export function exerciseProgress(workouts) {
+  const byId = new Map();
+  for (const w of [...(workouts || [])].sort((a, b) => (a.date < b.date ? -1 : 1))) {
+    for (const ex of w.exercises) {
+      if (!ex.exerciseId) continue;
+      if (!byId.has(ex.exerciseId)) byId.set(ex.exerciseId, { kg: new Map(), reps: new Map() });
+      const entry = byId.get(ex.exerciseId);
+      entry.nameSnapshot = ex.nameSnapshot;
+      const keep = (best, value) => { if (value > 0) best.set(w.date, Math.max(value, best.get(w.date) ?? 0)); };
+      for (const s of ex.sets) {
+        if (s.target?.type === 'warmup') continue;
+        keep(entry.kg, s.actualWeightKg ?? (s.done ? s.target?.targetWeightKg : null));
+        keep(entry.reps, s.actualReps ?? (s.done ? s.target?.reps : null));
+      }
+    }
+  }
+  return [...byId]
+    .map(([id, e]) => {
+      const unit = e.kg.size ? 'kg' : 'reps';
+      const points = [...e[unit]].map(([date, v]) => ({ id: date, t: new Date(`${date}T12:00:00`).getTime(), v }));
+      return { id, nameSnapshot: e.nameSnapshot, unit, points };
+    })
+    .filter((e) => e.points.length)
+    .sort((a, b) => b.points.length - a.points.length);
+}
+
+/**
  * Bar geometry for a daily ratio series (0..1 or null). x is in viewBox units, left to right in time.
  * @returns {{ date: string, x: number, width: number, height: number, value: number|null }[]}
  */

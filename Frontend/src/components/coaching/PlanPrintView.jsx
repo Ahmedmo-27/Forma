@@ -3,7 +3,7 @@ import { useI18n } from '../../i18n/useI18n';
 import { useTenant } from '../../context/TenantContext';
 import { snapshotName } from '../../lib/workoutPlan';
 import { foodName, dayTypeTotals, round1, NUTRIENTS } from '../../lib/nutritionPlan';
-import { goalLabels as workoutGoals, setTypeLabels, weekdayShortLabels } from './workout/workoutLabels';
+import { goalLabels as workoutGoals, setSummary, setTypeLabels, weekdayShortLabels } from './workout/workoutLabels';
 import { goalLabels as nutritionGoals, nutrientLabels } from './nutrition/labels';
 
 /**
@@ -12,22 +12,6 @@ import { goalLabels as nutritionGoals, nutrientLabels } from './nutrition/labels
  */
 
 const dateText = (v) => (v ? String(v).slice(0, 10) : null);
-
-function setSummary(set, trackingType, t, types) {
-  const parts = [];
-  if (trackingType === 'time') {
-    if (set.durationSec) parts.push(t('{n} sec', { n: set.durationSec }));
-  } else if (trackingType === 'distance_time') {
-    if (set.distanceM) parts.push(t('{n} m', { n: set.distanceM }));
-    if (set.durationSec) parts.push(t('{n} sec', { n: set.durationSec }));
-  } else {
-    if (set.reps != null) parts.push(set.repsMax ? `${set.reps}–${set.repsMax}` : String(set.reps));
-    if (set.targetWeightKg != null) parts.push(`${set.targetWeightKg} ${t('kg')}`);
-  }
-  if (set.targetRpe) parts.push(`RPE ${set.targetRpe}`);
-  const kind = set.type && set.type !== 'working' ? ` (${types[set.type]})` : '';
-  return (parts.join(' · ') || '—') + kind;
-}
 
 function Header({ title, member, plan, goal }) {
   const { t } = useI18n();

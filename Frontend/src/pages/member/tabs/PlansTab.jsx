@@ -3,6 +3,7 @@ import { Spinner, Alert } from '../../../components/ui';
 import { getMemberPlans } from '../../../api/coaching';
 import { useI18n } from '../../../i18n/useI18n';
 import WorkoutPlansSection from '../../../components/coaching/WorkoutPlansSection';
+import MemberWorkoutLogs from '../../../components/coaching/adherence/MemberWorkoutLogs';
 import NutritionPlansSection from '../../../components/coaching/NutritionPlansSection';
 
 /**
@@ -55,6 +56,7 @@ export default function PlansTab({ member, user, hasFeature }) {
       {showWorkouts && (
         <WorkoutPlansSection member={member} user={user} access={access} plans={workoutPlans} onRefresh={load} />
       )}
+      {showWorkouts && workoutPlans.length > 0 && <MemberWorkoutLogs memberId={member._id} />}
       {showNutrition && (
         <NutritionPlansSection member={member} user={user} access={access} plans={nutritionPlans} onRefresh={load} />
       )}

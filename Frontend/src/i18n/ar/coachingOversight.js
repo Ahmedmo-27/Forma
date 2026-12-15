@@ -40,6 +40,22 @@ const AR = {
   'Meals ticked per day': 'الوجبات المتعلّمة كل يوم',
   'Weight (kg)': 'الوزن (كجم)',
   'No weight entries in this period': 'مفيش قياسات وزن في الفترة دي',
+  'Logged workouts': 'التمارين المسجّلة',
+  'Logged workouts (last 90 days)': 'التمارين المسجّلة (آخر 90 يوم)',
+  'No workouts logged in this period': 'مفيش تمارين متسجّلة في الفترة دي',
+  'Could not load logged workouts': 'مقدرناش نحمّل التمارين المسجّلة',
+  '{done} of {total} sets': '{done} من {total} مجموعة',
+  '{done} sets done': '{done} مجموعة اتعملت',
+  'Exercise {number}': 'تمرين {number}',
+  'Planned': 'المطلوب',
+  'Logged': 'اللي اتسجّل',
+  'Done as planned': 'اتعمل زي المطلوب',
+  'Not ticked': 'مش متعلّم عليه',
+  'Exercise progress': 'تطوّر التمرين',
+  'Heaviest set per workout': 'أتقل مجموعة في كل تمرينة',
+  'Most reps in a set per workout': 'أكتر عدات في مجموعة في كل تمرينة',
+  'Warm-ups are left out. A set ticked without numbers counts as planned.': 'الإحماء مش محسوب. المجموعة المتعلّم عليها من غير أرقام بتتحسب زي المطلوب.',
+  '{n} reps': '{n} عدة',
 };
 
 export default AR;

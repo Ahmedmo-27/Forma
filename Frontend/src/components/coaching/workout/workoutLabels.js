@@ -15,6 +15,23 @@ export function weekdayShortLabels(t) {
   return [t('Sun'), t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat')];
 }
 
+/** One planned set as text: "8–12 · 60 kg (Warm-up)". */
+export function setSummary(set, trackingType, t, types) {
+  const parts = [];
+  if (trackingType === 'time') {
+    if (set.durationSec) parts.push(t('{n} sec', { n: set.durationSec }));
+  } else if (trackingType === 'distance_time') {
+    if (set.distanceM) parts.push(t('{n} m', { n: set.distanceM }));
+    if (set.durationSec) parts.push(t('{n} sec', { n: set.durationSec }));
+  } else {
+    if (set.reps != null) parts.push(set.repsMax ? `${set.reps}–${set.repsMax}` : String(set.reps));
+    if (set.targetWeightKg != null) parts.push(`${set.targetWeightKg} ${t('kg')}`);
+  }
+  if (set.targetRpe) parts.push(`RPE ${set.targetRpe}`);
+  const kind = set.type && set.type !== 'working' ? ` (${types[set.type]})` : '';
+  return (parts.join(' · ') || '—') + kind;
+}
+
 /** A message for one problem from lib/workoutPlan.js draftProblems. Days, exercises and sets count from 1. */
 export function problemMessage(problem, t) {
   const day = (problem.day ?? 0) + 1;

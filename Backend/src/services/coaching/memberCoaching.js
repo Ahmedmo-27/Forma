@@ -21,6 +21,8 @@ const storageService = require("../storageService");
 const ReferenceExercise = require("../../models/ReferenceExercise");
 const CustomExercise = require("../../models/CustomExercise");
 const { serializeExercise, equipmentFor } = require("../exercises/exerciseSearch");
+const { serializeImage } = require("../../utils/exerciseMedia");
+const logger = require("../../utils/logger");
 
 const DEFAULT_TZ = "Africa/Cairo";
 // Ticks may be logged for the last week, and for tomorrow (time zone slack on the phone).
@@ -28,6 +30,7 @@ const LOG_PAST_DAYS = 7;
 const LOG_FUTURE_DAYS = 1;
 const HISTORY_DEFAULT_DAYS = 30;
 const HISTORY_MAX_DAYS = 120;
+const EXERCISE_IMAGE_URL_SECONDS = 24 * 60 * 60;
 const DELETE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const PLAN_FIELDS = "memberId title notes startDate endDate status version publishedAt visibleToMember hiddenReason published";
 const MEASUREMENT_FIELDS = [
@@ -116,21 +119,48 @@ function planHeader(plan) {
     };
 }
 
-// Private custom-exercise uploads (served under /api/...) need a staff session, so the member gets no picture.
-function publicThumbnail(url) {
-    if (!url || typeof url !== "string") return null;
-    if (url.startsWith("/api/")) return null;
-    return url;
+/**
+ * An exercise's pictures as the app can load them: { url, position }. Gym uploads are private and the app's image
+ * widget sends no token, so they get a temporary signed link. A picture that can't be signed is left out.
+ */
+async function memberImages(exercise) {
+    const out = await Promise.all((exercise.images || []).map(async (image) => {
+        if (image?.source !== "upload") {
+            const shared = serializeImage(image);
+            return shared && { url: shared.url, position: shared.position };
+        }
+        try {
+            const url = await storageService.getSignedUrl(String(exercise.tenantId), image.key, EXERCISE_IMAGE_URL_SECONDS);
+            return { url, position: image.position || "demo" };
+        } catch (error) {
+            logger.error("coaching", "Could not sign exercise picture", { exerciseId: String(exercise._id), error: error.message });
+            return null;
+        }
+    }));
+    return out.filter(Boolean);
 }
 
-function exerciseView(ex) {
+/** Current first picture of each custom exercise in these days, by id; the plan's own copy may predate the upload. */
+async function customThumbnails(days) {
+    const ids = [...new Set(days.flatMap((d) => d.exercises || [])
+        .filter((ex) => ex.exerciseKind === "custom" && ex.exerciseId)
+        .map((ex) => String(ex.exerciseId)))];
+    if (!ids.length) return new Map();
+    const exercises = await CustomExercise.find({ _id: { $in: ids } }).select("images tenantId").lean().exec();
+    return new Map(await Promise.all(exercises.map(async (ex) => {
+        const [first] = await memberImages({ ...ex, images: (ex.images || []).slice(0, 1) });
+        return [String(ex._id), first?.url || null];
+    })));
+}
+
+function exerciseView(ex, thumbnails) {
     return {
         exerciseKind: ex.exerciseKind || null,
         exerciseId: ex.exerciseId ? String(ex.exerciseId) : null,
         name: { en: ex.nameSnapshot?.en || null, ar: ex.nameSnapshot?.ar || null },
         primaryMuscle: ex.primaryMuscle || null,
         trackingType: ex.trackingType || "reps_weight",
-        thumbnailUrl: publicThumbnail(ex.thumbnailUrl),
+        thumbnailUrl: ex.exerciseKind === "custom" ? thumbnails.get(String(ex.exerciseId)) || null : ex.thumbnailUrl || null,
         equipmentLabel: ex.equipmentLabel || null,
         supersetGroup: ex.supersetGroup || null,
         restSec: ex.restSec ?? null,
@@ -159,13 +189,13 @@ function daySummary(day) {
     };
 }
 
-function dayView(day) {
+function dayView(day, thumbnails) {
     return {
         key: day.key,
         name: day.name,
         weekdays: day.weekdays || [],
         notes: day.notes || "",
-        exercises: (day.exercises || []).map(exerciseView),
+        exercises: (day.exercises || []).map((ex) => exerciseView(ex, thumbnails)),
     };
 }
 
@@ -465,7 +495,7 @@ async function getToday({ memberId, tenant, date, dayKey, now = new Date() }) {
             available: true,
             plan: planHeader(w.plan),
             restDay: !picked,
-            day: picked ? dayView(picked) : null,
+            day: picked ? dayView(picked, await customThumbnails([picked])) : null,
             days: days.map(daySummary),
             log: workoutLogView(wLog && picked && wLog.dayKey === picked.key ? wLog : null),
             progress: picked ? workoutProgress(picked, wLog && wLog.dayKey === picked.key ? wLog : null) : null,
@@ -497,9 +527,11 @@ async function getToday({ memberId, tenant, date, dayKey, now = new Date() }) {
 
 async function getPlans({ memberId, now = new Date() }) {
     const [w, n] = await Promise.all([activePlan(WorkoutPlan, memberId, now), activePlan(NutritionPlan, memberId, now)]);
+    const days = w.plan?.published.days || [];
+    const thumbnails = await customThumbnails(days);
     return {
         workout: w.plan
-            ? { available: true, plan: planHeader(w.plan), days: (w.plan.published.days || []).map(dayView) }
+            ? { available: true, plan: planHeader(w.plan), days: days.map((d) => dayView(d, thumbnails)) }
             : { available: false, reason: w.reason },
         nutrition: n.plan
             ? {
@@ -517,8 +549,7 @@ async function getPlans({ memberId, now = new Date() }) {
 
 /**
  * Technique, photos and the machine of one exercise in the member's current workout plan. Only exercises in that
- * plan are served, so a member cannot browse the gym's own exercise library. Gym-uploaded photos need a staff
- * session, so only public library photos are returned.
+ * plan are served, so a member cannot browse the gym's own exercise library.
  */
 async function getExerciseDetail({ memberId, kind, id, now = new Date() }) {
     const { plan } = await activePlan(WorkoutPlan, memberId, now);
@@ -530,7 +561,6 @@ async function getExerciseDetail({ memberId, kind, id, now = new Date() }) {
     const raw = await Model.findById(id).lean().exec();
     if (!raw) throw new CoachingError(404, "EXERCISE_NOT_FOUND", "This exercise is no longer available.");
     const ex = serializeExercise(raw, kind, { detail: true, equipment: await equipmentFor(raw) });
-    const isPublic = (img) => img && !img.auth;
     return {
         exercise: {
             name: { en: planEx.nameSnapshot?.en || ex.name.en, ar: planEx.nameSnapshot?.ar || ex.name.ar },
@@ -538,12 +568,12 @@ async function getExerciseDetail({ memberId, kind, id, now = new Date() }) {
             secondaryMuscles: ex.secondaryMuscles,
             equipmentType: ex.equipmentType,
             level: ex.level,
-            images: ex.images.filter(isPublic).map((img) => ({ url: img.url, position: img.position })),
+            images: await memberImages(raw),
             mediaUrl: ex.mediaUrl,
             instructions: ex.instructions,
             cues: ex.cues,
             machine: ex.equipment
-                ? { name: ex.equipment.name, imageUrl: isPublic(ex.equipment.image) ? ex.equipment.image.url : null }
+                ? { name: ex.equipment.name, imageUrl: ex.equipment.image?.url || null }
                 : null,
             // The gym's own machine the coach picked, e.g. "Chest press 3".
             gymMachineLabel: planEx.equipmentLabel || null,

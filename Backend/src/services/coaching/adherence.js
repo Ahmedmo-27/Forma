@@ -5,6 +5,7 @@ const NutritionPlan = require("../../models/NutritionPlan");
 const WorkoutLog = require("../../models/WorkoutLog");
 const NutritionLog = require("../../models/NutritionLog");
 const BodyMeasurement = require("../../models/BodyMeasurement");
+const CoachingPlanVersion = require("../../models/CoachingPlanVersion");
 const Tenant = require("../../models/Tenant");
 const { canCoachMember, activePtSubscription, PT_MEMBER_FIELDS } = require("../../utils/coachingAccess");
 const { runAsPlatform } = require("../../context/tenantContext");
@@ -394,6 +395,64 @@ function computeFlags(metrics, recent, today) {
     return flags;
 }
 
+const versionKey = (planId, version) => `${idOf(planId)}:${version}`;
+
+/**
+ * What the member logged, set by set, newest first. Entries are positions in the plan version they were logged
+ * against, so they are only ever named from that version: without a copy of it the exercise stays unnamed
+ * (nameSnapshot null) rather than taking the name of whatever sits at that position now.
+ * @param {object[]} logs      WorkoutLogs
+ * @param {object[]} plans     the member's WorkoutPlans (title, version, published)
+ * @param {object[]} versions  CoachingPlanVersions for logs made against an older version
+ */
+function workoutSessions(logs, plans, versions = []) {
+    const planById = new Map((plans || []).map((p) => [idOf(p._id), p]));
+    const contents = new Map((plans || []).map((p) => [versionKey(p._id, p.version), p.published]));
+    for (const v of versions) contents.set(versionKey(v.planId, v.version), v.content);
+
+    return (logs || [])
+        .filter((log) => log.completedAt || (log.entries || []).some((e) => e.done || e.actualReps != null || e.actualWeightKg != null))
+        .sort((a, b) => (a.date < b.date ? 1 : -1))
+        .map((log) => {
+            const day = (contents.get(versionKey(log.planId, log.planVersion))?.days || []).find((d) => d.key === log.dayKey);
+            const logged = new Map((log.entries || []).map((e) => [`${e.exerciseIdx}:${e.setIdx}`, e]));
+            const setView = (set, e, setIdx) => ({
+                number: setIdx + 1,
+                target: set,
+                done: Boolean(e?.done),
+                actualReps: e?.actualReps ?? null,
+                actualWeightKg: e?.actualWeightKg ?? null,
+            });
+            let exercises;
+            if (day) {
+                exercises = (day.exercises || []).map((ex, i) => ({
+                    number: i + 1,
+                    exerciseId: idOf(ex.exerciseId),
+                    nameSnapshot: ex.nameSnapshot || null,
+                    trackingType: ex.trackingType || "reps_weight",
+                    sets: (ex.sets || []).map((set, s) => setView(set, logged.get(`${i}:${s}`), s)),
+                }));
+            } else {
+                const byExercise = new Map();
+                for (const e of log.entries || []) {
+                    if (!byExercise.has(e.exerciseIdx)) byExercise.set(e.exerciseIdx, []);
+                    byExercise.get(e.exerciseIdx).push(setView(null, e, e.setIdx));
+                }
+                exercises = [...byExercise].map(([i, sets]) => ({ number: i + 1, exerciseId: null, nameSnapshot: null, trackingType: null, sets }));
+            }
+            const sets = exercises.flatMap((ex) => ex.sets);
+            return {
+                planId: idOf(log.planId),
+                date: log.date,
+                planTitle: planById.get(idOf(log.planId))?.title || "",
+                dayName: day?.name || "",
+                setsDone: sets.filter((s) => s.done).length,
+                setsTotal: day ? sets.length : null,
+                exercises,
+            };
+        });
+}
+
 function parseDays(raw, fallback = 14) {
     const n = Number(raw);
     return ALLOWED_DAYS.includes(n) ? n : fallback;
@@ -434,6 +493,18 @@ async function loadCoachingData(memberIds, from, to) {
     push("nutritionLogs", nLogs);
     push("measurements", measurements);
     return by;
+}
+
+/** The stored copies of older plan versions these logs were made against. */
+async function loadLoggedVersions(logs, plans) {
+    const current = new Set(plans.map((p) => versionKey(p._id, p.version)));
+    const older = new Map();
+    for (const log of logs) {
+        const key = versionKey(log.planId, log.planVersion);
+        if (!current.has(key)) older.set(key, { planId: log.planId, version: log.planVersion });
+    }
+    if (!older.size) return [];
+    return CoachingPlanVersion.find({ kind: "workout", $or: [...older.values()] }).select("planId version content").lean();
 }
 
 /**
@@ -506,7 +577,7 @@ async function summary(user, { days = 14, coachId = null, now = new Date() } = {
     return { days: period, from, to: today, coaches, rows };
 }
 
-/** GET /member/:memberId — the daily series behind the charts, plus the same metrics and flags as the summary. */
+/** GET /member/:memberId — the daily series behind the charts, the sets logged, plus the same metrics and flags as the summary. */
 async function memberDetail(user, memberId, { days = 30, now = new Date() } = {}) {
     const period = parseDays(days, 30);
     const { member } = await lifecycle.loadMemberForCoaching(user, memberId, "view");
@@ -518,6 +589,8 @@ async function memberDetail(user, memberId, { days = 30, now = new Date() } = {}
     const data = (await loadCoachingData([member._id], loadFrom, today)).get(String(member._id));
     const metrics = computeAdherence({ ...data, from, to: today, today, timeZone });
     const recent = computeAdherence({ ...data, from: recentFrom, to: today, today, timeZone });
+    const logs = data.workoutLogs.filter((l) => l.date >= from);
+    const versions = await loadLoggedVersions(logs, data.workoutPlans);
     return {
         days: period,
         from,
@@ -534,6 +607,7 @@ async function memberDetail(user, memberId, { days = 30, now = new Date() } = {}
             weightKg: d.weightKg,
         })),
         weightPoints: metrics.weight.points,
+        workouts: workoutSessions(logs, data.workoutPlans, versions),
     };
 }
 
@@ -553,6 +627,7 @@ module.exports = {
     computeAdherence,
     computeFlags,
     weightAgainstGoal,
+    workoutSessions,
     parseDays,
     // queries
     gymTimeZone,

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createRequire } from "module";
 
 // Load through require so spies reach the same module copies the service uses.
@@ -49,6 +49,20 @@ function mockRes() {
 afterEach(() => vi.restoreAllMocks());
 
 const memberId = oid();
+const customId = oid();
+const gymId = oid();
+const customFly = () => ({
+    _id: customId,
+    tenantId: gymId,
+    name: { en: "My cable fly" },
+    primaryMuscle: "chest",
+    images: [{ key: "x.webp", source: "upload" }],
+});
+
+beforeEach(() => {
+    vi.spyOn(CustomExercise, "find").mockReturnValue(query([customFly()]));
+    vi.spyOn(storageService, "getSignedUrl").mockImplementation(async (tenantId, key) => `https://r2.test/${tenantId}/${key}?sig`);
+});
 
 function workoutPlan(over = {}) {
     return {
@@ -75,7 +89,10 @@ function workoutPlan(over = {}) {
                         },
                         {
                             nameSnapshot: { en: "My cable fly", ar: null },
-                            thumbnailUrl: "/api/exercises/custom/abc/images/x.webp",
+                            exerciseKind: "custom",
+                            exerciseId: customId,
+                            // The picture was uploaded after the coach saved the plan.
+                            thumbnailUrl: null,
                             sets: [{ type: "working", reps: 12 }],
                         },
                     ],
@@ -171,7 +188,7 @@ describe("visibility", () => {
         expect((await svc.activePlan({ find: () => query([draftOnly]) }, memberId, NOW)).plan).toBeNull();
     });
 
-    it("returns only published content and drops private custom-exercise pictures", async () => {
+    it("returns only published content, with a signed link to the current custom-exercise picture", async () => {
         const plan = workoutPlan();
         vi.spyOn(WorkoutPlan, "find").mockReturnValue(query([plan]));
         vi.spyOn(NutritionPlan, "find").mockReturnValue(query([]));
@@ -179,13 +196,17 @@ describe("visibility", () => {
         const out = await svc.getToday({ memberId, tenant, now: NOW });
         expect(JSON.stringify(out)).not.toContain("DRAFT ONLY");
         expect(out.workout.day.exercises[0].thumbnailUrl).toBe("/media/exercises/fedb/bench/0.webp");
-        expect(out.workout.day.exercises[1].thumbnailUrl).toBeNull();
+        expect(out.workout.day.exercises[1].thumbnailUrl).toBe(`https://r2.test/${gymId}/x.webp?sig`);
+
+        // A storage problem costs the picture, not the plan.
+        storageService.getSignedUrl.mockRejectedValue(new Error("no bucket"));
+        const unsigned = await svc.getToday({ memberId, tenant, now: NOW });
+        expect(unsigned.workout.day.exercises[1].thumbnailUrl).toBeNull();
     });
 });
 
 describe("exercise detail", () => {
     const benchId = oid();
-    const customId = oid();
     function planWithIds() {
         const plan = workoutPlan();
         Object.assign(plan.published.days[0].exercises[0], { exerciseKind: "reference", exerciseId: benchId, equipmentLabel: "Bench 2" });
@@ -216,16 +237,11 @@ describe("exercise detail", () => {
         expect(exercise.gymMachineLabel).toBe("Bench 2");
     });
 
-    it("drops private uploads and refuses exercises outside the member's plan", async () => {
+    it("signs gym uploads and refuses exercises outside the member's plan", async () => {
         vi.spyOn(WorkoutPlan, "find").mockReturnValue(query([planWithIds()]));
-        vi.spyOn(CustomExercise, "findById").mockReturnValue(query({
-            _id: customId,
-            name: { en: "My cable fly" },
-            primaryMuscle: "chest",
-            images: [{ key: "x.webp", source: "upload" }],
-        }));
+        vi.spyOn(CustomExercise, "findById").mockReturnValue(query(customFly()));
         const { exercise } = await svc.getExerciseDetail({ memberId, kind: "custom", id: String(customId), now: NOW });
-        expect(exercise.images).toEqual([]);
+        expect(exercise.images).toEqual([{ url: `https://r2.test/${gymId}/x.webp?sig`, position: "demo" }]);
         expect(exercise.machine).toBeNull();
 
         await expect(svc.getExerciseDetail({ memberId, kind: "reference", id: String(oid()), now: NOW })).rejects.toMatchObject({ status: 404 });

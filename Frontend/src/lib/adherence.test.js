@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  pctText, pctTone, signedKg, sortRows, filterRows, summarize, daysBetween, barLayout, weightLayout, flagTone,
+  pctText, pctTone, signedKg, sortRows, filterRows, summarize, daysBetween, barLayout, weightLayout, flagTone, exerciseProgress,
 } from './adherence';
 
 const rows = [
@@ -65,6 +65,30 @@ describe('filter and summary', () => {
     expect(s.workout).toBeCloseTo(0.7);
     expect(s.nutrition).toBeCloseTo(0.55);
     expect(summarize([])).toEqual({ clients: 0, flagged: 0, workout: null, nutrition: null });
+  });
+});
+
+describe('exerciseProgress', () => {
+  const set = (target, logged = {}) => ({ target, done: false, actualReps: null, actualWeightKg: null, ...logged });
+  const workout = (date, ...exercises) => ({ date, exercises: exercises.map(([exerciseId, ...sets]) => ({ exerciseId, nameSnapshot: { en: exerciseId }, sets })) });
+  const values = (list) => list.map((e) => [e.id, e.unit, e.points.map((p) => [p.id, p.v])]);
+
+  it('takes the best working set per workout, oldest first', () => {
+    const work = { type: 'working', reps: 8, targetWeightKg: 40 };
+    const res = exerciseProgress([
+      workout('2026-12-09', ['bench', set({ type: 'warmup' }, { done: true, actualWeightKg: 90 }), set(work, { actualWeightKg: 45 }), set(work, { done: true, actualWeightKg: 42 })]),
+      workout('2026-12-05', ['pullup', set({ reps: 8 }, { done: true, actualReps: 11 })], ['bench', set(work)]),
+      workout('2026-12-02', ['bench', set(work, { done: true })], [null, set(null, { done: true, actualWeightKg: 70 })]),
+    ]);
+    expect(values(res)).toEqual([
+      ['bench', 'kg', [['2026-12-02', 40], ['2026-12-09', 45]]],
+      ['pullup', 'reps', [['2026-12-05', 11]]],
+    ]);
+  });
+
+  it('is empty without logged sets', () => {
+    expect(exerciseProgress(undefined)).toEqual([]);
+    expect(exerciseProgress([workout('2026-12-02', ['bench', set({ targetWeightKg: 40 })])])).toEqual([]);
   });
 });
 

@@ -9,6 +9,7 @@ import { pctText, signedKg } from '../../../lib/adherence';
 import FlagPill from './FlagPill';
 import DailyBars from './DailyBars';
 import WeightLine from './WeightLine';
+import WorkoutLogList from './WorkoutLogList';
 import { activityText } from './activityText';
 
 function ChartBlock({ title, children, sub }) {
@@ -115,6 +116,11 @@ export default function AdherenceDetail({ row, days, onClose }) {
                 label={t('Workout completion per day')}
                 formatDay={(b) => `${dayText(b.date)}: ${b.value == null ? t('Rest day') : pctText(b.value)}`}
               />
+            </ChartBlock>
+          )}
+          {(m.workout.hasPlan || data.workouts?.length > 0) && (
+            <ChartBlock title={t('Logged workouts')}>
+              <WorkoutLogList workouts={data.workouts} />
             </ChartBlock>
           )}
           {m.nutrition.hasPlan && (
