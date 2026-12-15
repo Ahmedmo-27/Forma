@@ -26,6 +26,7 @@ export const FEATURE_LABELS = {
   locations: "Branch settings",
   notifications: "Notifications & announcements",
   mobile_app: "Member mobile app",
+  forma_bot: "Forma Bot",
 };
 
 export function labelFeature(key) {

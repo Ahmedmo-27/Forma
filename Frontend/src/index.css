@@ -98,6 +98,10 @@
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
+@keyframes botTyping {
+  0%, 60%, 100% { opacity: 0.3; }
+  30% { opacity: 1; }
+}
 @keyframes fadeUp {
   from { opacity: 0; transform: translateY(6px) scale(0.98); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
@@ -209,7 +213,13 @@
 .animate-in.duration-150 { animation-duration: 150ms; }
 .animate-in.duration-200 { animation-duration: 200ms; }
 
+.bot-typing { display: inline-flex; gap: 4px; align-items: center; height: 12px; }
+.bot-typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--t3); animation: botTyping 1s infinite; }
+.bot-typing i:nth-child(2) { animation-delay: 0.15s; }
+.bot-typing i:nth-child(3) { animation-delay: 0.3s; }
+
 @media (prefers-reduced-motion: reduce) {
+  .bot-typing i,
   .fade-up,
   .overlay-in,
   .fade-only-in,

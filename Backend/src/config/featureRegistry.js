@@ -79,6 +79,11 @@ const MODULE_GROUPS = [
         description: "What members and guests can do in the member app and portal, and how they pay",
     },
     {
+        id: "assistant",
+        name: "Assistant",
+        description: "Forma Bot, the chat helper for staff",
+    },
+    {
         id: "integrations",
         name: "Integrations",
         description: "Spreadsheet import and export tools",
@@ -513,6 +518,17 @@ const FEATURES = [
         isCore: false,
         backfill: null,
         pages: ["App notifications"],
+    },
+    {
+        key: "forma_bot",
+        name: "Forma Bot",
+        category: "operations",
+        kind: "feature",
+        moduleGroup: "assistant",
+        description: "Staff ask the dashboard for a page or the gym's numbers, in English, Arabic, or Franco",
+        isCore: false,
+        backfill: null,
+        pages: ["Ask Forma button in the top bar"],
     },
 ];
 

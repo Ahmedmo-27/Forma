@@ -10,7 +10,9 @@ import {
   ChevronRight,
   ClipboardList,
   Headphones,
+  HelpCircle,
   LayoutDashboard,
+  Megaphone,
   Phone,
   ShoppingCart,
   Tag,
@@ -30,6 +32,8 @@ import { bottomNavFor, visibleNavItems } from '../lib/tenantNav';
 import { navWalkthroughId } from '../tutorials/tutorial-find';
 import { routeFeatureAllowed } from '../lib/canSeeRoute';
 import HelpButton from './tutorials/HelpButton';
+import BotButton from './bot/BotButton';
+import { useWalkthrough } from '../tutorials/walkthrough-context';
 import { MenuSelect, PasswordInput } from './ui';
 import LanguageSwitch from './LanguageSwitch';
 import { useI18n } from '../i18n/useI18n';
@@ -469,10 +473,12 @@ export default function Layout({ children }) {
   const { tenant, branding, hasFeature, showOutOfPlanFeatures, hasSessions } = useTenant();
   const { version: locationVersion } = useLocationScope();
   const { t, isRtl } = useI18n();
+  const { openHelpModal } = useWalkthrough();
   const navigate = useNavigate();
   const location = useLocation();
   const [mob, setMob]         = useState(false);
   const [drop, setDrop]       = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [showMobileSearch, setShowMobileSearch] = useState(false);
   const [editProfile, setEditProfile] = useState(false);
   const [profileForm, setProfileForm] = useState({ name: '', username: '', currentPassword: '', newPassword: '', confirmPassword: '' });
@@ -690,12 +696,11 @@ export default function Layout({ children }) {
               </svg>
             </button>
 
+            {hasFeature('forma_bot') && <BotButton />}
             <HelpButton />
 
             {showWhatsNew && (
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <WhatsNewButton />
-              </div>
+              <WhatsNewButton open={whatsNewOpen} onOpenChange={setWhatsNewOpen} />
             )}
 
             {/* Notification Bell (Visible on both desktop & mobile) */}
@@ -883,6 +888,16 @@ export default function Layout({ children }) {
             </div>
           </div>
           <LanguageSwitch tone="dark" style={{ marginBottom: 10 }} />
+          <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+            <button type="button" onClick={() => { setMob(false); openHelpModal(); }} style={{ flex: '1 1 auto', whiteSpace: 'nowrap', minHeight: 42, padding: '9px 12px', borderRadius: 8, background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.14)', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <HelpCircle size={15} aria-hidden="true" /> {t('Guides')}
+            </button>
+            {showWhatsNew && (
+              <button type="button" onClick={() => { setMob(false); setWhatsNewOpen(true); }} style={{ flex: '1 1 auto', whiteSpace: 'nowrap', minHeight: 42, padding: '9px 12px', borderRadius: 8, background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.14)', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Megaphone size={15} aria-hidden="true" /> {t("What's new")}
+              </button>
+            )}
+          </div>
           {showConnectWhatsApp && (
             <button onClick={() => { setMob(false); navigate('/account/whatsapp'); }} style={{ width: '100%', minHeight: 42, padding: '9px 12px', borderRadius: 8, background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.14)', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
               {t('Connect WhatsApp')}
@@ -1091,6 +1106,8 @@ export default function Layout({ children }) {
       <style>{`
         #tab-nav-bar .tab-nav-scroll::-webkit-scrollbar { display: none; }
         #desk-search > * { width: 100% !important; max-width: 100% !important; flex: none !important; }
+        .bot-btn { padding-inline: 8px 14px !important; gap: 8px; }
+        .bot-btn-badge { display: none; }
         @media (max-width: 1280px) { #prof-text, #prof-arrow { display: none !important; } }
         @media (max-width: 1024px) {
           .app-topbar { max-width: 100%; }
@@ -1129,8 +1146,18 @@ export default function Layout({ children }) {
             height: auto !important;
             flex-shrink: 0;
           }
+          .bot-btn { padding: 0 !important; }
+          .bot-btn-label { display: none; }
+          .bot-btn-badge { display: flex; }
           #tab-nav-bar, #desk-search { display: none !important; }
           #mob-btn, #mob-search-btn, .mobile-bottom-nav { display: flex !important; }
+        }
+        @media (max-width: 640px) {
+          /* Guides and What's new are in the More menu on a phone. */
+          .topbar-actions > [data-walkthrough="help-btn"],
+          .topbar-actions > .whats-new-btn { display: none !important; }
+          .topbar-actions { gap: 8px !important; }
+          .topbar-inner { gap: 8px !important; }
         }
         @media (max-width: 380px) {
           #mob-btn { display: none !important; }

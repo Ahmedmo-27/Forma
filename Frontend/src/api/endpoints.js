@@ -37,23 +37,25 @@ export const suspendStaffUser = (id, data) =>
   api.patch(`/users/${id}/suspend`, data);
 export const unlockStaffUser = (id) =>
   api.patch(`/users/${id}/unlock`);
-export const getSalesManagerRevenue = (params = {}) =>
-  api.get('/users/sales-manager/revenue', { params });
+/** `from` and `to` (YYYY-MM-DD) return only that range. */
+export const getSalesManagerRevenue = (params = {}, config = {}) =>
+  api.get('/users/sales-manager/revenue', { ...config, params });
 export const getChurnAnalytics = (params = {}) => api.get('/analytics/churn', { params });
 export const getRevenueForecast = () => api.get('/analytics/forecast');
 export const getRetentionCohorts = (params = {}) => api.get('/analytics/cohorts', { params });
 export const getAttendanceHeatmap = (params = {}) => api.get('/analytics/attendance', { params });
 export const getConversionFunnel = (params = {}) => api.get('/analytics/funnel', { params });
 export const getExecutiveSummary = () => api.get('/analytics/executive');
-export const getBiDashboard = () => api.get('/bi/dashboard');
+/** Optional from / to, with prevFrom / prevTo to compare against. */
+export const getBiDashboard = (params = {}, config = {}) => api.get('/bi/dashboard', { ...config, params });
 export const getBiCohorts = () => api.get('/bi/cohorts');
 export const getBiHeatmap = () => api.get('/bi/heatmap');
 export const getBiForecast = () => api.get('/bi/forecast');
 export const getBiFunnel = (params = {}) => api.get('/bi/funnel', { params });
-export const getBiInsights = () => api.get('/bi/insights');
+export const getBiInsights = (config = {}) => api.get('/bi/insights', config);
 export const dismissBiInsight = (id, reason) => api.post(`/bi/insights/${id}/dismiss`, { reason });
 export const getBiObjectives = () => api.get('/bi/objectives');
-export const suggestBiObjectives = () => api.post('/bi/objectives/suggest');
+export const suggestBiObjectives = (config = {}) => api.post('/bi/objectives/suggest', undefined, config);
 export const createBiObjective = (data) => api.post('/bi/objectives', data);
 export const updateBiObjective = (id, data) => api.patch(`/bi/objectives/${id}`, data);
 export const getSubscriptionsByDate = (params = {}) =>
@@ -116,7 +118,7 @@ export const dismissAllAnnouncements = () =>
   api.post('/announcements/dismiss-all');
 
 // ── Members ───────────────────────────────────────────────────────────────────
-export const getAllMembers     = (params) => api.get('/members', { params });
+export const getAllMembers     = (params, config = {}) => api.get('/members', { ...config, params });
 /** Debounced typeahead for GlobalSearch — never prefetch the full member book. */
 export const searchMembersQuick = (search, { signal, status, field } = {}) =>
   api.get('/members/all', {
@@ -506,7 +508,7 @@ export const getRetailStockMovements = (id) => api.get(`/retail/products/${id}/m
 export const createRetailSale = (data) => api.post('/retail/sales', data);
 export const getRetailSales = (params = {}) => api.get('/retail/sales', { params });
 export const refundRetailSale = (id, data = {}) => api.post(`/retail/sales/${id}/refund`, data);
-export const getRetailSummary = (params = {}) => api.get('/retail/reports/summary', { params });
+export const getRetailSummary = (params = {}, config = {}) => api.get('/retail/reports/summary', { ...config, params });
 export const getRetailPayouts = (params = {}) => api.get('/retail/payouts', { params });
 export const createRetailPayout = (data) => api.post('/retail/payouts', data);
 export const settleRetailPayout = (id) => api.post(`/retail/payouts/${id}/settle`);

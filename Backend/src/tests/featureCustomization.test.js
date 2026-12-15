@@ -57,6 +57,13 @@ function routerFeatureKeys(router, { path, method } = {}) {
 }
 
 describe("feature registry", () => {
+    it("keeps Forma Bot off until it is turned on for a gym", () => {
+        expect(MODULE_KEYS).not.toContain("forma_bot");
+        const plan = { features: MODULE_KEYS };
+        expect(getEffectiveFeatures({ featureOverrides: { add: [], remove: [] } }, plan)).not.toContain("forma_bot");
+        expect(getEffectiveFeatures({ featureOverrides: { add: ["forma_bot"], remove: [] } }, plan)).toContain("forma_bot");
+    });
+
     it("has unique keys, valid categories and at least one page per feature", () => {
         expect(new Set(FEATURE_KEYS).size).toBe(FEATURE_KEYS.length);
         for (const feature of FEATURES) {

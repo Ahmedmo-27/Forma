@@ -12,6 +12,7 @@ module.exports = defineConfig({
       "../Frontend/src/pages/**/*.test.js",
       "../Frontend/src/platform/lib/**/*.test.js",
       "../Frontend/src/tutorials/**/*.test.js",
+      "../Frontend/src/bot/**/*.test.js",
     ],
     exclude: [
       "**/node_modules/**",
