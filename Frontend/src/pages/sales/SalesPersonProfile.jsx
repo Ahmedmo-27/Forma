@@ -3,6 +3,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
 import usePageTitle from '../../hooks/usePageTitle';
+import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
 import {
   PageHeader, Card, Table, Badge, Btn, Spinner,
@@ -120,7 +121,7 @@ export default function SalesPersonProfile() {
     } finally { setLoading(false); }
   }, [id, navigate, t]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  useLocationEffect(() => { fetchData(); }, [fetchData]);
 
   useEffect(() => {
     if (profileTab !== 'members' && profileTab !== 'access') return undefined;

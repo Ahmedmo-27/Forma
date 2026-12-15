@@ -27,6 +27,7 @@ const ROUTE_TO_CONTROLLER = {
     sessionRoutes: "sessionController",
     scheduleRoutes: "scheduleController",
     dropInRoutes: "dropInController",
+    appInboxRoutes: "appInboxController",
     exportRoutes: "exportController",
     migrationRoutes: "migrationController",
 };
@@ -41,6 +42,9 @@ const MUST_USE_LOCATION = new Set([
     // they list members, and members are never tied to a branch.
     "packageExceptionController",
     "maintenanceController",
+    "dropInController",
+    "scheduleController",
+    "appInboxController",
     "retailController",
     "retailSalesController",
     "retailReportController",

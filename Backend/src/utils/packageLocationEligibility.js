@@ -82,7 +82,7 @@ function allOrBranchesContaining(ids) {
 
 /**
  * Mongo filter fragment for listing packages visible at the active branch scope.
- * - catalog=all → full catalog (Manage Packages)
+ * - catalog=all → full catalog (promotion picker)
  * - unrestricted / all selection → full catalog
  * - single branch → all-scope OR eligible for that branch
  * - subset → all-scope OR intersects granted branch ids

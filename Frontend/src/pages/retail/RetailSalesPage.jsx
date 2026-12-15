@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { Printer, Receipt } from 'lucide-react';
 import { Btn, EmptyState, Input, Modal, Spinner } from '../../components/ui';
 import usePageTitle from '../../hooks/usePageTitle';
+import useLocationPage from '../../hooks/useLocationPage';
 import { useAuth } from '../../context/AuthContext';
 import { hasAccess } from '../../lib/access';
 import { getRetailSales, refundRetailSale } from '../../api/endpoints';
@@ -40,7 +41,7 @@ export default function RetailSalesPage() {
   const [dateFrom, setDateFrom] = useState(dateKey());
   const [dateTo, setDateTo] = useState(dateKey());
   const [receiptQuery, setReceiptQuery] = useState('');
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useLocationPage(branchId);
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState({ sales: [], pagination: null });
 
@@ -163,9 +164,9 @@ export default function RetailSalesPage() {
 
           {pagination && pagination.totalPages > 1 && (
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
-              <Btn variant="ghost" size="sm" disabled={!pagination.hasPrevPage} onClick={() => setPage((p) => Math.max(1, p - 1))}>{t('Previous')}</Btn>
+              <Btn variant="ghost" size="sm" disabled={!pagination.hasPrevPage} onClick={() => setPage(Math.max(1, page - 1))}>{t('Previous')}</Btn>
               <span style={{ fontSize: 13, color: 'var(--t3)' }}>{t('Page {page} of {total}', { page: fmtNumber(pagination.page), total: fmtNumber(pagination.totalPages) })}</span>
-              <Btn variant="ghost" size="sm" disabled={!pagination.hasNextPage} onClick={() => setPage((p) => p + 1)}>{t('Next')}</Btn>
+              <Btn variant="ghost" size="sm" disabled={!pagination.hasNextPage} onClick={() => setPage(page + 1)}>{t('Next')}</Btn>
             </div>
           )}
         </div>

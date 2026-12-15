@@ -32,7 +32,7 @@ export default function DropInPricing() {
     if (!canUseDropIns) return;
     setLoading(true);
     try {
-      const res = await getDropInPricing();
+      const res = await getDropInPricing({ branchOnly: true });
       setDefaults(res.data?.defaults || { defaultSessionDropInPrice: 0, defaultOpenGymDropInPrice: 0 });
       setOpenGym(res.data?.openGym || []);
       setSessions(res.data?.sessions || []);

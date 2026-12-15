@@ -8,6 +8,7 @@ const { protect } = require("../middleware/authMiddleware");
 const { enforceSubscriptionStatus } = require("../middleware/tenantStatus");
 const { allowAnyFeature } = require("../middleware/accessMiddleware");
 const { requireFeature } = require("../middleware/featureGating");
+const { locationScopeOptional } = require("../middleware/locationScope");
 const { autoInvalidate } = require("../utils/cacheInvalidator");
 const {
     listAppOrders,
@@ -29,6 +30,7 @@ const desk = allowAnyFeature(["check_in", "members"], ...DESK_ROLES);
 router.use(protect);
 router.use(enforceSubscriptionStatus);
 router.use(requireFeature("mobile_app"));
+router.use(locationScopeOptional);
 
 router.get("/summary", desk, getAppInboxSummary);
 router.get("/orders", desk, listAppOrders);

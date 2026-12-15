@@ -406,7 +406,7 @@ export default function CheckIn() {
       .catch(() => {});
   }, [showAppInbox]);
 
-  useEffect(() => { refreshAppInbox(); }, [refreshAppInbox]);
+  useLocationEffect(() => { refreshAppInbox(); }, [refreshAppInbox]);
 
   useEffect(() => {
     const stop = subscribeLiveEvents((event) => {

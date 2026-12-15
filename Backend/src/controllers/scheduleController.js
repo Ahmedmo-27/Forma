@@ -146,7 +146,7 @@ const listSeries = async (req, res) => {
         const gate = await assertSessionsEnabled(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
 
-        const filter = {};
+        const filter = { ...req.locationFilter };
         if (req.query.includeInactive !== "true" && req.query.includeInactive !== "1") {
             filter.isActive = true;
         }
@@ -288,7 +288,7 @@ const getSchedule = async (req, res) => {
             fromKey,
             toKey,
             timeZone,
-            locationId: req.query.locationId || null,
+            locationId: req.query.locationId || req.locationFilter?.locationId || null,
             includeCancelled: req.query.includeCancelled === "true",
         });
 

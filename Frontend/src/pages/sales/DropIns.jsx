@@ -57,6 +57,10 @@ export default function DropIns() {
 
   const debouncedMember = useDebounce(memberQuery, 300);
 
+  // A slot picked for the previous branch is no longer listed. Keep this above the
+  // App inbox preset below, which must win when the page opens.
+  useLocationEffect(() => { setSlotId(''); }, []);
+
   // Opened from the App inbox ("Take drop-in payment" for a class booked in the
   // member app): pre-select the class and the person, whose booking then closes.
   const [searchParams] = useSearchParams();

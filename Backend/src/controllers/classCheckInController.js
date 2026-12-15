@@ -169,6 +169,11 @@ const getMyClasses = async (req, res) => {
         const filter = { status: "scheduled", startAt: { $gte: start, $lte: end } };
         const everyone = req.user.role !== "Coach" && req.query.scope === "all";
         if (!everyone) filter.coachIds = req.user.id;
+        // Explicit param only, not req.locationFilter: coaches may teach at a branch
+        // outside their access list and must still see those classes.
+        if (mongoose.Types.ObjectId.isValid(String(req.query.locationId || ""))) {
+            filter.locationId = String(req.query.locationId);
+        }
 
         const slots = await SessionSlot.find(filter)
             .populate("sessionId", "name")

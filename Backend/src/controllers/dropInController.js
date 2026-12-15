@@ -14,6 +14,7 @@ const {
     resolveSessionDropInPrice,
     asMoney,
 } = require("../utils/dropInPricing");
+const { packageListLocationFilter } = require("../utils/packageLocationEligibility");
 const { publishLive } = require("../utils/liveEvents");
 const { findMemberByIdentifier } = require("../utils/memberLookup");
 const { cairoDayBounds } = require("../utils/revenueUtils");
@@ -82,12 +83,15 @@ const getDropInPricing = async (req, res) => {
         if (blocked) return res.status(blocked.status).json(blocked);
 
         const defaults = await getTenantDropInDefaults(req.user.tenantId);
-        const locations = await Location.find({})
+        // Sale screens need every price; the pricing page asks for the navbar branch only.
+        const branchOnly = req.query.branchOnly === "true";
+        const branchClause = branchOnly && req.locationFilter?.locationId;
+        const locations = await Location.find(branchClause ? { _id: branchClause } : {})
             .select("name locationId openGymDropInPrice")
             .sort({ name: 1 })
             .lean();
         const Session = require("../models/Session");
-        const sessions = await Session.find({ isActive: true })
+        const sessions = await Session.find({ isActive: true, ...(branchOnly ? packageListLocationFilter(req) : {}) })
             .select("name allowDropIn dropInPrice")
             .sort({ name: 1 })
             .lean();
@@ -498,7 +502,7 @@ const listDropIns = async (req, res) => {
         const blocked = await assertAnyDropIns(req);
         if (blocked) return res.status(blocked.status).json(blocked);
 
-        const filter = {};
+        const filter = { ...req.locationFilter };
         if (req.query.kind === "open_gym" || req.query.kind === "session") {
             filter.kind = req.query.kind;
         }

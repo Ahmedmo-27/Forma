@@ -76,6 +76,14 @@ async function locationNames(ids) {
     return new Map(rows.map((l) => [String(l._id), l.name]));
 }
 
+/** Package orders carry no branch, so every branch sees them; drop-ins belong to their class's branch. */
+function orderLocationFilter(req) {
+    const clause = req.locationFilter?.locationId;
+    if (!clause) return {};
+    if (req.locationScope?.mode === "none") return { "item.locationId": clause };
+    return { $or: [{ "item.locationId": clause }, { "item.locationId": null }] };
+}
+
 const listAppOrders = async (req, res) => {
     try {
         const open = req.query.status !== "closed";
@@ -86,7 +94,7 @@ const listAppOrders = async (req, res) => {
         // Paid by card but waiting for reception (package could not go on by itself).
         if (req.query.status === "needs_attention") filter = { status: "paid", activationProblem: { $type: "string" } };
         if (req.query.kind === "package" || req.query.kind === "slot_drop_in") filter.kind = req.query.kind;
-        const orders = await MemberOrder.find(filter)
+        const orders = await MemberOrder.find({ ...filter, ...orderLocationFilter(req) })
             .sort(open ? { createdAt: 1 } : { updatedAt: -1 })
             .limit(Math.min(200, Number(req.query.limit) || 100))
             .lean()
@@ -216,6 +224,7 @@ const listAppBookings = async (req, res) => {
         const days = Math.min(14, Math.max(1, Number(req.query.days) || 7));
         const now = new Date();
         const filter = {
+            ...req.locationFilter,
             active: true,
             endAt: { $gte: now },
             startAt: { $lte: new Date(now.getTime() + days * DAY_MS) },
@@ -223,6 +232,8 @@ const listAppBookings = async (req, res) => {
         if (req.query.slotId && mongoose.Types.ObjectId.isValid(String(req.query.slotId))) {
             filter.slotId = req.query.slotId;
             delete filter.startAt;
+            // The caller opened one known class, whatever the navbar branch is.
+            delete filter.locationId;
         }
         const bookings = await SlotBooking.find(filter).sort({ startAt: 1 }).limit(500).lean().exec();
         const orderIds = bookings.map((b) => b.orderId).filter(Boolean);
@@ -381,13 +392,14 @@ const refundAppOrder = async (req, res) => {
 const getAppInboxSummary = async (req, res) => {
     try {
         const now = new Date();
+        const branch = orderLocationFilter(req);
         const [packageOrders, dropInOrders, requests, bookingsToday, toVerify, needsAttention] = await Promise.all([
-            MemberOrder.countDocuments({ kind: "package", status: { $in: OPEN_ORDER_STATUSES } }).exec(),
-            MemberOrder.countDocuments({ kind: "slot_drop_in", status: { $in: OPEN_ORDER_STATUSES } }).exec(),
+            MemberOrder.countDocuments({ kind: "package", status: { $in: OPEN_ORDER_STATUSES }, ...branch }).exec(),
+            MemberOrder.countDocuments({ kind: "slot_drop_in", status: { $in: OPEN_ORDER_STATUSES }, ...branch }).exec(),
             MemberRequest.countDocuments({ status: "pending" }).exec(),
-            SlotBooking.countDocuments({ active: true, endAt: { $gte: now }, startAt: { $lte: new Date(now.getTime() + DAY_MS) } }).exec(),
-            MemberOrder.countDocuments({ status: "awaiting_verification" }).exec(),
-            MemberOrder.countDocuments({ status: "paid", activationProblem: { $type: "string" } }).exec(),
+            SlotBooking.countDocuments({ ...req.locationFilter, active: true, endAt: { $gte: now }, startAt: { $lte: new Date(now.getTime() + DAY_MS) } }).exec(),
+            MemberOrder.countDocuments({ status: "awaiting_verification", ...branch }).exec(),
+            MemberOrder.countDocuments({ status: "paid", activationProblem: { $type: "string" }, ...branch }).exec(),
         ]);
         return res.json({ packageOrders, dropInOrders, requests, bookingsToday, toVerify, needsAttention });
     } catch (error) {

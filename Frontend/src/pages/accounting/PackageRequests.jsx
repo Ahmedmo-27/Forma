@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
 import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
+import useLocationPage from '../../hooks/useLocationPage';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, Table, Badge, Btn, ConfirmDialog, EmptyState, Modal, Pagination, CAIRO_ZONE } from '../../components/ui';
 import { getPackageExceptions, updatePackageExceptionStatus } from '../../api/endpoints';
@@ -167,8 +168,8 @@ export default function PackageRequests() {
   const [resolved, setResolved] = useState([]);
   const [pendingPagination, setPendingPagination] = useState({ page: 1, totalPages: 1, total: 0, limit: PAGE_SIZE });
   const [resolvedPagination, setResolvedPagination] = useState({ page: 1, totalPages: 1, total: 0, limit: PAGE_SIZE });
-  const [pendingPage, setPendingPage] = useState(1);
-  const [resolvedPage, setResolvedPage] = useState(1);
+  const [pendingPage, setPendingPage] = useLocationPage();
+  const [resolvedPage, setResolvedPage] = useLocationPage();
   const [loadingPending, setLoadingPending] = useState(true);
   const [loadingResolved, setLoadingResolved] = useState(true);
   const [selected, setSelected] = useState(null);

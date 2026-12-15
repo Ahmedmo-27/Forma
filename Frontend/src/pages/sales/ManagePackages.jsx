@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
+import useLocationPage from '../../hooks/useLocationPage';
 import Layout from '../../components/Layout';
 import {
   PageHeader, Card, CardHeader, Btn,
@@ -88,7 +89,7 @@ export default function ManagePackages() {
 
   const [packages, setPackages] = useState([]);
   const [loading,  setLoading]  = useState(true);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useLocationPage();
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0, limit: PAGE_SIZE });
 
   const [showCreate,    setShowCreate]    = useState(false);
@@ -109,7 +110,7 @@ export default function ManagePackages() {
     const pageNum = override.page ?? page;
     setLoading(true);
     try {
-      const res = await getPackages({ page: pageNum, limit: PAGE_SIZE, catalog: 'all' });
+      const res = await getPackages({ page: pageNum, limit: PAGE_SIZE });
       setPackages(res.data.packages ?? []);
       setPagination(res.data.pagination ?? { page: 1, totalPages: 1, total: 0, limit: PAGE_SIZE });
     } catch { toast.error(t('Failed to load packages')); }

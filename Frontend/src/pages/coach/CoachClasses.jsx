@@ -12,6 +12,7 @@ import { classCheckInReason } from '../../lib/classCheckInReason';
 import { getMyClasses } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
+import { useLocationScope, ALL_LOCATIONS } from '../../context/LocationContext';
 import { useI18n } from '../../i18n/useI18n';
 
 const REFRESH_MS = 60 * 1000;
@@ -29,6 +30,9 @@ export default function CoachClasses() {
   const { user } = useAuth();
   usePageTitle(t('My Sessions'));
   const { hasSessions } = useTenant();
+  const { showSwitcher, selectedLocationId } = useLocationScope();
+  // Staff locked to one branch have no switcher; they still see classes they teach elsewhere.
+  const branchId = showSwitcher && selectedLocationId !== ALL_LOCATIONS ? selectedLocationId : '';
   const isHeadCoach = user?.role === 'Head Coach';
 
   const today = startOfDay(new Date());
@@ -45,6 +49,7 @@ export default function CoachClasses() {
     try {
       const params = { date: dayKey };
       if (isHeadCoach && scope === 'all') params.scope = 'all';
+      if (branchId) params.locationId = branchId;
       const res = await getMyClasses(params);
       setClasses(res.data?.classes || []);
     } catch (err) {
@@ -52,7 +57,7 @@ export default function CoachClasses() {
     } finally {
       if (!quiet) setLoading(false);
     }
-  }, [dayKey, isHeadCoach, scope, t]);
+  }, [dayKey, isHeadCoach, scope, branchId, t]);
 
   useEffect(() => { load(); }, [load]);
 

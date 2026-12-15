@@ -121,7 +121,8 @@ export default function SessionSchedule() {
   const scopeLocationId = selectedLocationId && selectedLocationId !== ALL_LOCATIONS
     ? String(selectedLocationId)
     : '';
-  const effectiveLocationId = branchFilter || scopeLocationId || '';
+  // The navbar branch wins; the page's own picker is for "All locations".
+  const effectiveLocationId = scopeLocationId || branchFilter;
 
   const load = useCallback(async () => {
     setLoading(true);

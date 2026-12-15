@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import usePageTitle from '../../hooks/usePageTitle';
+import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
 import { PageHeader, Spinner, EmptyState, Avatar } from '../../components/ui';
 import { getCoachTeam } from '../../api/endpoints';
@@ -26,7 +27,7 @@ export default function CoachTargets() {
     } finally { setLoading(false); }
   }, [t]);
 
-  useEffect(() => { load(); }, [load]);
+  useLocationEffect(() => { load(); }, [load]);
 
   const totalMembers = team.reduce((s, c) => s + (c.stats?.total ?? 0), 0);
   const totalActive = team.reduce((s, c) => s + (c.stats?.active ?? 0), 0);
