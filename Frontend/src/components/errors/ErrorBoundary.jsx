@@ -1,7 +1,7 @@
 import { Component } from "react";
 import { AlertTriangle, RefreshCw, Copy, Check, DownloadCloud } from "lucide-react";
 import { captureException } from "../../lib/monitoring";
-import { isChunkLoadError } from "../../lib/isChunkLoadError";
+import { claimChunkReload, isChunkLoadError } from "../../lib/isChunkLoadError";
 import { useI18n } from "../../i18n/useI18n";
 
 export { isChunkLoadError };
@@ -116,6 +116,7 @@ export class ErrorBoundary extends Component {
       errorInfo: null,
       copied: false,
       isChunkError: false,
+      showUpdateCard: false,
     };
   }
 
@@ -127,7 +128,10 @@ export class ErrorBoundary extends Component {
     const chunkError = isChunkLoadError(error);
     this.setState({ errorInfo, isChunkError: chunkError });
     console.error(`[ErrorBoundary:${this.props.level || "app"}]`, error, errorInfo);
-    if (!chunkError) {
+    if (chunkError) {
+      if (claimChunkReload()) window.location.reload();
+      else this.setState({ showUpdateCard: true });
+    } else {
       captureException(error, {
         tags: { boundary: this.props.level || "app" },
         extra: { componentStack: errorInfo?.componentStack },
@@ -158,7 +162,7 @@ export class ErrorBoundary extends Component {
     }
 
     const { level = "app", title, fallback } = this.props;
-    const { isChunkError, copied, error } = this.state;
+    const { isChunkError, showUpdateCard, copied, error } = this.state;
 
     // Custom fallback provided by parent
     if (typeof fallback === "function") {
@@ -168,7 +172,8 @@ export class ErrorBoundary extends Component {
     }
 
     if (isChunkError) {
-      return <ChunkErrorView onReload={this.handleReload} />;
+      // Blank while the automatic reload runs; the card is only for when that did not help.
+      return showUpdateCard ? <ChunkErrorView onReload={this.handleReload} /> : null;
     }
 
     if (level === "widget") {
