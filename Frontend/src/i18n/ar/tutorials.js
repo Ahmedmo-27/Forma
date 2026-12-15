@@ -513,7 +513,6 @@ const AR = {
   'This page groups the tools for running the gym: requests, packages, teams, staff accounts, and access.': 'تجمع هذه الصفحة أدوات إدارة الجيم: الطلبات والباقات والفرق وحسابات الموظفين والصلاحيات.',
   'This page is the Head Coach’s view of the coaching staff.': 'هذه صفحة رئيس المدربين لعرض طاقم التدريب.',
   'This page lists every channel linked to the gym. Use Open inbox to jump back to the message queue.': 'تعرض هذه الصفحة كل قناة مربوطة بالجيم. استخدم فتح صندوق الوارد للعودة إلى قائمة الرسائل.',
-  'This question mark opens the guide list again. Each tour only includes pages you are allowed to use.': 'علامة الاستفهام هذه تفتح قائمة الأدلة مجدداً. كل جولة تشمل فقط الصفحات المسموح لك باستخدامها.',
   'This tab shows whether the gym number is connected and how many messages the plan has used.': 'يعرض هذا التبويب ما إذا كان رقم الجيم مربوطاً وكم رسالة استخدمتها الخطة.',
   'Tick the people who should move. Select all filtered grabs everyone currently in the list.': 'حدّد من يجب نقلهم. تحديد الكل يأخذ كل من في القائمة المصفاة.',
   'Today, month, year': 'اليوم والشهر والسنة',

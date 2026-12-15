@@ -6,6 +6,7 @@ import { useLocationScope } from '../context/LocationContext';
 import useDebounce from '../hooks/useDebounce';
 import { Avatar } from './ui';
 import AddMemberModal from './AddMemberModal';
+import { MEMBER_CREATE_ROLES } from '../lib/roles';
 import { useI18n } from '../i18n/useI18n';
 
 const STATUS_DOT = {
@@ -64,8 +65,7 @@ export default function GlobalSearch() {
   const [activeField, setActiveField] = useState('phone'); // 'phone' or 'id'
   const [searching, setSearching]   = useState(false);
 
-  // Keep in sync with POST /members allowRoles("members", …) — GM gets in via members area.
-  const canAdd = ['Receptionist', 'Owner', 'General Manager', 'Sales', 'Sales Manager'].includes(user?.role);
+  const canAdd = MEMBER_CREATE_ROLES.includes(user?.role);
 
   const rawQuery = (activeField === 'phone' ? phoneQuery : idQuery).trim();
   const debouncedQuery = useDebounce(rawQuery, 250);

@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
 import { useWalkthrough } from '../../tutorials/walkthrough-context';
 import { sectionsForUser } from '../../tutorials/tutorial-data';
+import { matchingIds } from '../../bot/catalog';
 import { useI18n } from '../../i18n/useI18n';
 
 export default function HelpScenariosDialog() {
@@ -36,6 +37,7 @@ function HelpDialog({ onClose, onStart }) {
     const base = sectionsForUser(user, hasFeature, hasSessions);
     const q = query.trim().toLowerCase();
     if (!q) return base;
+    const matched = matchingIds(q);
     return base
       .map((section) => ({
         ...section,
@@ -48,7 +50,7 @@ function HelpDialog({ onClose, onStart }) {
             ...(scenario.keywords || []),
             ...scenario.steps.flatMap((item) => [item.title, item.description, tx(item.title), tx(item.description)]),
           ].join(' ').toLowerCase();
-          return haystack.includes(q);
+          return matched.has(scenario.id) || haystack.includes(q);
         }),
       }))
       .filter((section) => section.scenarios.length > 0);

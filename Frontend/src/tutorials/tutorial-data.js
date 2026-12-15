@@ -18,6 +18,7 @@ export const ALL_TENANT_ROLES = [
 ];
 
 const CHECKIN_ROLES = ['Receptionist', 'Owner', 'General Manager', 'Sales Manager', 'Sales'];
+const ADD_MEMBER_ROLES = ['Receptionist', 'Owner', 'General Manager', 'Sales Manager'];
 const DIRECTORY_ROLES = ['Owner', 'General Manager', 'Sales Manager', 'Accountant', 'Head Coach', 'Receptionist'];
 const SALES_ROLES = ['Sales', 'Sales Manager', 'Owner', 'General Manager'];
 const SALES_LEAD_ROLES = ['Sales Manager', 'Owner', 'General Manager'];
@@ -149,11 +150,21 @@ export const tutorialSections = [
           },
           step(
             'Guides',
-            'This question mark opens the guide list again. Each tour only includes pages you are allowed to use.',
+            'This question mark opens the guide list again. Each tour only includes pages you are allowed to use. On a phone, Guides is in the More menu.',
             'help-btn',
             '',
-            '',
+            '[data-walkthrough="mobile-nav"]',
           ),
+          {
+            ...step(
+              'Forma Bot',
+              'Ask Forma opens Forma Bot. Tell it what you want to do, and it takes you to the page or shows you how.',
+              'bot-btn',
+              '',
+              '',
+            ),
+            feature: 'forma_bot',
+          },
         ],
       },
       {
@@ -356,6 +367,33 @@ export const tutorialSections = [
             'members-board',
             '/members',
           ),
+        ],
+      },
+      {
+        id: 'add-member',
+        title: 'Add a member',
+        subtitle: 'Register someone new from the Members page',
+        badge: 'Front desk',
+        roles: ADD_MEMBER_ROLES,
+        access: 'members',
+        feature: 'members',
+        keywords: ['add member', 'add person', 'guest', 'register'],
+        steps: [
+          step(
+            'Add Person button',
+            'Use this button to register someone new. They start as a guest until they have a package.',
+            'add-person-btn',
+            '/members',
+            '[data-walkthrough="members-header"]',
+          ),
+          {
+            title: 'Name and phone',
+            description: 'The name and phone are required; the rest is optional. Add saves the person. This form closes when the tour ends, so press Add Person again to fill it in.',
+            target: 'add-guest-form',
+            route: '/members',
+            reveal: 'add-person',
+            fallback: '[data-walkthrough="members-board"]',
+          },
         ],
       },
       {
@@ -628,6 +666,33 @@ export const tutorialSections = [
             'sales-members-board',
             '/sales/members',
           ),
+          step(
+            'Add a guest',
+            'Someone without a membership yet is added as a guest from this button.',
+            'add-guest-btn',
+            '/sales/members',
+          ),
+          {
+            title: 'Name and phone',
+            description: 'The name and phone are required. Gender, birthdate, and source are optional. Saving puts them on your list.',
+            target: 'add-guest-form',
+            route: '/sales/members',
+            reveal: 'add-guest',
+            fallback: '[data-walkthrough="sales-members-board"]',
+          },
+        ],
+      },
+      {
+        id: 'add-guest',
+        title: 'Add a guest',
+        subtitle: 'Register someone new on your own list',
+        badge: 'Sales',
+        // Everyone else adds people from the Members page (add-member).
+        roles: ['Sales'],
+        access: 'sales_members',
+        feature: 'sales_crm',
+        keywords: ['add guest', 'add member', 'register'],
+        steps: [
           step(
             'Add a guest',
             'Someone without a membership yet is added as a guest from this button.',

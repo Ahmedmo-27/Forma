@@ -84,6 +84,7 @@ export const SCENARIO_FIND = {
   },
   'check-in': { kind: 'tab', tab: 'Check In' },
   'member-directory': { kind: 'tab', tab: 'Members' },
+  'add-member': { kind: 'tab', tab: 'Members' },
   contacts: { kind: 'tab', tab: 'Contacts' },
   maintenance: {
     kind: 'tab',
@@ -103,6 +104,7 @@ export const SCENARIO_FIND = {
 
   'sales-dashboard': { kind: 'tab', tab: 'Dashboard' },
   'my-members': { kind: 'tab', tab: 'Members' },
+  'add-guest': { kind: 'tab', tab: 'Members' },
   'my-call-center': { kind: 'tab', tab: 'Call Center' },
   'manager-call-center': { kind: 'tab', tab: 'Call Center' },
   'sales-requests': { kind: 'management', card: 'Requests', target: 'mgmt-requests', section: 'Operations' },

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal, Btn } from './ui';
+import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/useI18n';
 import { tr } from '../i18n/translate';
 
@@ -18,19 +19,25 @@ const TYPE_COLOR = {
 };
 
 /**
- * Auto-opens once per browser session when there are unread announcements.
+ * Auto-opens once per browser session for each unread announcement.
+ * Remembered in sessionStorage because every page mounts its own Layout, and so its own copy of this modal.
  */
 export default function WhatsNewModal({ unread = [], onDismissAll, dismissing = false }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const shownSessionRef = useRef(false);
+  const { user } = useAuth();
+  const storageKey = `forma:whats-new-shown:${user?.id || user?._id || ''}`;
+  const unreadIds = unread.map((item) => item._id).join(',');
 
   useEffect(() => {
-    if (shownSessionRef.current) return;
-    if (!unread.length) return;
-    shownSessionRef.current = true;
+    if (!unreadIds) return;
+    try {
+      const shown = (sessionStorage.getItem(storageKey) || '').split(',');
+      if (unreadIds.split(',').every((id) => shown.includes(id))) return;
+      sessionStorage.setItem(storageKey, unreadIds);
+    } catch { /* private mode */ }
     setOpen(true);
-  }, [unread.length]);
+  }, [unreadIds, storageKey]);
 
   if (!unread.length && !open) return null;
 

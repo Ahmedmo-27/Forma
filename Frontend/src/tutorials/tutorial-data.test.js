@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { EXPECTED_KEYS } from '../../../Backend/src/tests/roles/expectedAccess.js';
+import AR from '../i18n/ar.js';
 import { REPORT_FEATURES as GUARD_REPORT_FEATURES } from '../lib/tenantGuards.js';
 import { featureKeys, guardForPath } from '../lib/canSeeRoute.js';
 import { canEnterRoute } from '../lib/routeAccess.js';
@@ -251,6 +252,7 @@ const VIRTUAL_TARGETS = new Set([
   'tab-nav',
   'mobile-nav',
   'help-btn',
+  'bot-btn',
   'global-search',
   'profile-menu',
   'notif-bell',
@@ -308,5 +310,26 @@ describe('tutorial walkthrough target consistency', () => {
     }
     const missing = [...used].filter((key) => !revealKeys.has(key)).sort();
     expect(missing).toEqual([]);
+  });
+});
+
+describe('Arabic guides', () => {
+  // The i18n audit only scans pages and components, so guide text is checked here.
+  it('has Arabic for every guide text, including the generated find steps', () => {
+    const texts = tutorialSections.flatMap((section) => [
+      section.title,
+      ...section.scenarios.flatMap((scenario) => [
+        scenario.title,
+        scenario.subtitle,
+        scenario.badge,
+        ...scenario.steps.flatMap((item) => [item.title, item.description]),
+      ]),
+    ]);
+    for (const role of Object.keys(EXPECTED_KEYS)) {
+      for (const scenario of sectionsForUser({ role, access: EXPECTED_KEYS[role] }, () => true, true).flatMap((section) => section.scenarios)) {
+        texts.push(...scenario.steps.flatMap((item) => [item.title, item.description]));
+      }
+    }
+    expect([...new Set(texts)].filter((text) => text && !AR[text])).toEqual([]);
   });
 });

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import useWhatsNew from '../hooks/useWhatsNew';
 import { useI18n } from '../i18n/useI18n';
 import WhatsNewModal from './WhatsNewModal';
@@ -6,10 +5,10 @@ import WhatsNewDrawer from './WhatsNewDrawer';
 
 /**
  * Top-bar What's New control + auto modal + history drawer.
+ * The header owns `open` because on a phone the More menu opens the drawer instead of this button.
  */
-export default function WhatsNewButton() {
+export default function WhatsNewButton({ open, onOpenChange }) {
   const { t } = useI18n();
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const {
     items,
     unread,
@@ -24,7 +23,8 @@ export default function WhatsNewButton() {
     <>
       <button
         type="button"
-        onClick={() => setDrawerOpen(true)}
+        className="whats-new-btn"
+        onClick={() => onOpenChange(true)}
         aria-label={unreadCount ? t("What's new, {count} unread", { count: unreadCount }) : t("What's new")}
         title={t("What's new")}
         style={{
@@ -92,8 +92,8 @@ export default function WhatsNewButton() {
       />
 
       <WhatsNewDrawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
+        open={open}
+        onClose={() => onOpenChange(false)}
         items={items}
         onDismiss={dismiss}
         onDismissAll={dismissAll}
