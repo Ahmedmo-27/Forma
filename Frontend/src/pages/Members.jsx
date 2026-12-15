@@ -1,17 +1,20 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import usePageTitle from '../hooks/usePageTitle';
 import useDebounce from '../hooks/useDebounce';
 import useLocationEffect from '../hooks/useLocationEffect';
+import useLocationPage from '../hooks/useLocationPage';
 import Layout from '../components/Layout';
 import { PageHeader, Card, StatCard, Table, Badge, FilterTabs, Btn, EmptyState, SearchInput, Avatar, Pagination, PageSizeFilter } from '../components/ui';
 import { getAllMembers } from '../api/endpoints';
 import AddMemberModal from '../components/AddMemberModal';
 import ExportExcelButton from '../components/ExportExcelButton';
+import { MEMBER_CREATE_ROLES } from '../lib/roles';
 import { formatSystemId } from '../lib/systemId';
 import { packageDurationLabel } from '../lib/packageDuration';
+import { useTourReveal } from '../tutorials/walkthrough-context';
 import { useI18n } from '../i18n/useI18n';
 import { useFormat } from '../i18n/useFormat';
 
@@ -36,13 +39,15 @@ export default function Members() {
   const [loading, setLoading]   = useState(true);
   const [filter, setFilter]     = useState('all');
   const [search, setSearch]     = useState('');
-  const [page, setPage]         = useState(1);
+  const [page, setPage]         = useLocationPage();
+  const fetchSeq = useRef(0);
   const [sortNewest, setSortNewest] = useState(true);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0, limit: DEFAULT_PAGE_SIZE });
   const [stats, setStats]       = useState({ total: 0, active: 0, frozen: 0, expired: 0, guest: 0 });
   const [showAdd, setShowAdd]   = useState(false);
   const debouncedSearch = useDebounce(search, 300);
-  const canAdd = ['Receptionist', 'Owner', 'Sales Manager'].includes(user?.role);
+  const canAdd = MEMBER_CREATE_ROLES.includes(user?.role);
+  useTourReveal('add-person', () => setShowAdd(true), () => setShowAdd(false));
 
   const fetchMembers = useCallback(async (override = {}) => {
     const status = override.status ?? filter;
@@ -50,6 +55,7 @@ export default function Members() {
     const search = override.search ?? debouncedSearch;
     const newest = override.sortNewest ?? sortNewest;
     const currentLimit = override.limit ?? pageSize;
+    const seq = ++fetchSeq.current;
     setLoading(true);
     try {
       const res = await getAllMembers({
@@ -60,15 +66,17 @@ export default function Members() {
         sortBy: 'createdAt',
         sortDir: newest ? -1 : 1,
       });
+      // A slower reply for the previous branch must not overwrite this one.
+      if (seq !== fetchSeq.current) return;
       setMembers(res.data.members ?? []);
       setPagination(res.data.pagination ?? { page: 1, totalPages: 1, total: 0, limit: currentLimit });
       if (res.data.stats) setStats(res.data.stats);
     } catch { toast.error(t('Failed to load members.')); }
-    finally { setLoading(false); }
+    finally { if (seq === fetchSeq.current) setLoading(false); }
   }, [page, pageSize, filter, debouncedSearch, sortNewest, t]);
 
   useLocationEffect(() => { fetchMembers(); }, [fetchMembers]);
-  useEffect(() => { setPage(1); }, [filter, debouncedSearch, sortNewest]);
+  useEffect(() => { setPage(1); }, [filter, debouncedSearch, sortNewest, setPage]);
 
   const handlePageSizeChange = (newSize, order) => {
     const valid = Math.max(1, Math.min(500, parseInt(newSize, 10) || DEFAULT_PAGE_SIZE));
@@ -101,7 +109,11 @@ export default function Members() {
             sortDir: sortNewest ? -1 : 1,
           }}
         />
-        {canAdd && <Btn size="sm" onClick={() => setShowAdd(true)}>+ {t('Add Person')}</Btn>}
+        {canAdd && (
+          <span data-walkthrough="add-person-btn">
+            <Btn size="sm" onClick={() => setShowAdd(true)}>+ {t('Add Person')}</Btn>
+          </span>
+        )}
       </PageHeader>
 
       <div className="page-wrap" data-walkthrough="members-board" style={{ paddingTop: 20, paddingBottom: 32 }}>

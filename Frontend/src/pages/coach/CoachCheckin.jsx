@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
 import usePageTitle from '../../hooks/usePageTitle';
+import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
 import QrCheckInCamera from '../../components/QrCheckInCamera';
 import { PageHeader, Card, CardHeader, Btn, Spinner, Badge, Avatar, Input, EmptyState, CAIRO_ZONE } from '../../components/ui';
@@ -91,7 +92,7 @@ export default function CoachCheckin() {
     finally { setHistoryLoad(false); }
   }, [user?._id, isManager]);
 
-  useEffect(() => { loadHistory(); }, [loadHistory]);
+  useLocationEffect(() => { loadHistory(); }, [loadHistory]);
 
   const runCheckInForMember = useCallback(async (foundMember) => {
     if (!foundMember) return;

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import usePageTitle from '../../hooks/usePageTitle';
 import useDebounce from '../../hooks/useDebounce';
+import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, Table, Badge, Btn, Spinner, EmptyState, SearchInput, Avatar, Modal, Select, formatSystemId, MenuSelect } from '../../components/ui';
 import { getAllMembers, getCoachTeam, switchCoach, assignCoach, bulkTransferCoach } from '../../api/endpoints';
@@ -51,7 +52,9 @@ export default function CoachTransfer() {
     } finally { setLoading(false); }
   }, [t]);
 
-  useEffect(() => { load(); }, [load]);
+  useLocationEffect(() => { load(); }, [load]);
+  // Never bulk-transfer members the new branch no longer shows.
+  useLocationEffect(() => { setPage(1); setSelectedIds(new Set()); }, []);
   useEffect(() => { setPage(1); }, [filter, debouncedSearch]);
 
   // Client-side filtering — ALL members shown

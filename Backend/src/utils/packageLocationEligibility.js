@@ -1,4 +1,6 @@
 const mongoose = require("mongoose");
+const { scopeLocationIdStrings } = require("./locationScope");
+const { coveringSubscriptionMatch } = require("./subscriptionUtils");
 
 /**
  * Normalize location eligibility fields from a request body / package doc.
@@ -119,7 +121,38 @@ function packageListLocationFilter(req) {
     return {};
 }
 
+/**
+ * Mongo filter fragment for members whose packages can be used at the active branch scope.
+ * Current and upcoming packages decide. Without any, past packages decide, so expired
+ * members stay listed. People with no package, or only refunded / cancelled ones
+ * (guests), are listed at the branch they were first added at, or everywhere if unknown.
+ * Ids are ObjectIds because aggregate $match does not cast.
+ */
+function memberPackageLocationFilter(scope) {
+    const ids = scopeLocationIdStrings(scope);
+    if (ids === null) return {};
+    const branchIds = ids.map((id) => new mongoose.Types.ObjectId(id));
+    const usableHere = {
+        $or: [
+            { "packageSnapshot.locationScope": { $ne: "branches" } },
+            { "packageSnapshot.eligibleLocationIds": { $in: branchIds } },
+        ],
+    };
+    const { startDate: _startDate, ...open } = coveringSubscriptionMatch();
+    // A used-up ("completed") pack is still a real past package.
+    const { endDate: _endDate, ...rest } = open;
+    const notVoided = { ...rest, subscriptionStatus: { $ne: "cancelled" } };
+    return {
+        $or: [
+            { subscriptions: { $not: { $elemMatch: notVoided } }, createdLocationId: { $in: [...branchIds, null] } },
+            { subscriptions: { $elemMatch: { ...open, ...usableHere } } },
+            { subscriptions: { $not: { $elemMatch: open }, $elemMatch: { ...notVoided, ...usableHere } } },
+        ],
+    };
+}
+
 module.exports = {
+    memberPackageLocationFilter,
     normalizeLocationEligibility,
     packageUsableAtLocation,
     subscriptionUsableAtLocation,

@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const { escapeRegex } = require("./username");
 const { cairoDayBounds } = require("./revenueUtils");
 const { normalizePhone, phoneCandidates } = require("./identityUniqueness");
+const { memberPackageLocationFilter } = require("./packageLocationEligibility");
 
 function numericId(value) {
     const raw = String(value ?? "").trim().replace(/^[sS]/, "");
@@ -221,9 +222,13 @@ function buildMemberListFilter({
     activityType,
     categories,
     statusInPeriod,
+    locationScope,
 }) {
-    // No branch filter: members and guests belong to the gym, not to a branch.
     const filter = {};
+
+    // Members belong to the gym, not to a branch: their packages decide which branches list them.
+    const branchFilter = memberPackageLocationFilter(locationScope);
+    if (branchFilter.$or) pushAnd(filter, branchFilter);
 
     // Reports: "active" / "expired" mean the member's state during dateFrom–dateTo,
     // read from their packages, not today's stored status.

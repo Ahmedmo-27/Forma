@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
 import usePageTitle from '../../hooks/usePageTitle';
 import useDebounce from '../../hooks/useDebounce';
+import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, StatCard, Table, Btn, EmptyState, SearchInput, Avatar, CAIRO_ZONE } from '../../components/ui';
 import { useI18n } from '../../i18n/useI18n';
@@ -31,8 +32,10 @@ export default function SalesExpiring() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);
+  const fetchSeq = useRef(0);
 
   const fetchMembers = useCallback(async () => {
+    const seq = ++fetchSeq.current;
     setLoading(true);
     try {
       // The API sorts by ID, so fetch every page and sort by expiry here;
@@ -46,6 +49,8 @@ export default function SalesExpiring() {
           expiringWithinDays: EXPIRY_WINDOW_DAYS,
           search: debouncedSearch || undefined,
         });
+        // A slower reply for the previous branch must not overwrite this one.
+        if (seq !== fetchSeq.current) return;
         const batch = res.data.members ?? [];
         all.push(...batch);
         serverTotal = res.data.pagination?.total ?? res.data.count ?? all.length;
@@ -56,11 +61,11 @@ export default function SalesExpiring() {
     } catch {
       toast.error(t('Failed to load data.'));
     } finally {
-      setLoading(false);
+      if (seq === fetchSeq.current) setLoading(false);
     }
   }, [debouncedSearch, t]);
 
-  useEffect(() => { fetchMembers(); }, [fetchMembers]);
+  useLocationEffect(() => { fetchMembers(); }, [fetchMembers]);
 
   const rows = useMemo(() => sortBySoonestExpiry(members), [members]);
   const counts = useMemo(() => {

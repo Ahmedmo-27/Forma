@@ -73,6 +73,42 @@ describe("updateMember edit_member_profile access", () => {
         expect(member).not.toHaveProperty("locationIds");
     });
 
+    it("changes the branch a guest was first added at, only to a branch the editor can reach", async () => {
+        const locationA = new mongoose.Types.ObjectId();
+        const edit = async (member, createdLocationId, allowedLocationIds = []) => {
+            Member.findOne.mockReturnValue({ populate: vi.fn().mockResolvedValue(member) });
+            const { req, res } = makeReqRes({ role: "Sales Manager", body: { name: "Nour", createdLocationId } });
+            req.user.allowedLocationIds = allowedLocationIds;
+            await updateMember(req, res);
+            return res;
+        };
+
+        const member = makeMember({ createdLocationId: locationA });
+        await edit(member, String(locationB));
+        expect(String(member.createdLocationId)).toBe(String(locationB));
+
+        await edit(member, null);
+        expect(member.createdLocationId).toBeNull();
+
+        const other = makeMember({ createdLocationId: locationA });
+        const refused = await edit(other, String(locationB), [locationA]);
+        expect(refused.status).toHaveBeenCalledWith(403);
+        expect(other.save).not.toHaveBeenCalled();
+
+        // Saving other fields still works when the stored branch is out of reach.
+        const kept = await edit(other, String(locationA), [locationB]);
+        expect(kept.status).not.toHaveBeenCalled();
+        expect(other.createdLocationId).toBe(locationA);
+    });
+
+    it("leaves the branch alone when it is not sent", async () => {
+        const member = makeMember({ createdLocationId: locationB });
+        Member.findOne.mockReturnValue({ populate: vi.fn().mockResolvedValue(member) });
+        const { req, res } = makeReqRes({ role: "Owner", body: { name: "Nour" } });
+        await updateMember(req, res);
+        expect(member.createdLocationId).toBe(locationB);
+    });
+
     it("lets every role edit name and gender by default (edit_member_name_gender)", async () => {
         for (const role of ["Sales", "Receptionist", "Accountant"]) {
             const member = makeMember();

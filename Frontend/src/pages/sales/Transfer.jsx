@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import usePageTitle from '../../hooks/usePageTitle';
 import useDebounce from '../../hooks/useDebounce';
+import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
 import {
   PageHeader, Card, CardHeader, Table, Badge, Btn, Spinner, EmptyState,
@@ -59,7 +60,9 @@ export default function Transfer() {
   }, [t]);
 
   useEffect(() => { fetchSalesUsers(); }, [fetchSalesUsers]);
-  useEffect(() => { fetchMembers(); }, [fetchMembers]);
+  useLocationEffect(() => { fetchMembers(); }, [fetchMembers]);
+  // Never bulk-transfer members the new branch no longer shows.
+  useLocationEffect(() => { setPage(1); setSelectedIds(new Set()); }, []);
   useEffect(() => { setPage(1); }, [repFilter, debouncedSearch]);
 
   // Client-side filtering

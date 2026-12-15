@@ -184,7 +184,7 @@ const createMemberSchema = z.object({
     packageId: nullableObjectId,
     assignedSales: nullableObjectId,
     coachId: nullableObjectId,
-    // Desk branch the starting package is sold at (reporting only; members are gym-wide).
+    // Branch the person is first added at (lists guests there; it ties them to nothing).
     locationId: nullableObjectId,
     // Optional hand-entered System ID (S-number). Blank = next automatic id (500+).
     systemId: optionalManualId("System ID"),
@@ -196,13 +196,15 @@ const updateMemberSchema = z.object({
     gender: z.preprocess(emptyToNull, z.enum(["male", "female"]).nullable().optional()),
     birthdate: z.preprocess(emptyToNull, z.string().max(40).nullable().optional()),
     source: z.preprocess(emptyToNull, memberSource.nullable().optional()),
+    createdLocationId: nullableObjectId,
 }).superRefine((data, ctx) => {
     const hasPersonal =
         data.name !== undefined
         || data.phones !== undefined
         || data.gender !== undefined
         || data.birthdate !== undefined
-        || data.source !== undefined;
+        || data.source !== undefined
+        || data.createdLocationId !== undefined;
     if (!hasPersonal) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, message: "At least one field is required", path: ["name"] });
         return;

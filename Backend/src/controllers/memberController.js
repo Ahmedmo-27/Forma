@@ -156,6 +156,7 @@ const { addSubscriptionToMember } = require("../services/memberApp/enrolPackage"
 const {
     subscriptionUsableAtLocation,
     subscriptionUsableAtLocationMongoCond,
+    memberPackageLocationFilter,
 } = require("../utils/packageLocationEligibility");
 
 const PACKAGE_NOT_VALID_AT_BRANCH = {
@@ -446,6 +447,7 @@ const hydrateMemberRefs = async (member, { userlogLimit = null, summary = false 
     }
 
     const locationIds = new Set();
+    if (member.createdLocationId) locationIds.add(refId(member.createdLocationId));
     for (const sub of member.subscriptions || []) {
         if (sub.locationId) locationIds.add(refId(sub.locationId));
     }
@@ -466,6 +468,9 @@ const hydrateMemberRefs = async (member, { userlogLimit = null, summary = false 
 
     member.assignedSales = fillUser(member.assignedSales);
     const locationsById = new Map(locations.map((loc) => [String(loc._id), loc]));
+    if (member.createdLocationId) {
+        member.createdLocationId = locationsById.get(refId(member.createdLocationId)) || member.createdLocationId;
+    }
     for (const sub of member.subscriptions || []) {
         sub.package = packagesById.get(refId(sub.package)) || sub.package;
         if (sub.locationId) sub.locationId = locationsById.get(refId(sub.locationId)) || sub.locationId;
@@ -572,6 +577,12 @@ const createMember = async (req, res) => {
         }
         const phoneKey = conflict.phoneKey;
 
+        const addedAt = await resolveSaleLocationId(req, req.body.locationId);
+        // Unlike a sale, a person can be added without picking a branch.
+        if (addedAt.error && addedAt.code !== "SALE_LOCATION_REQUIRED") {
+            return res.status(addedAt.status).json({ code: addedAt.code, message: addedAt.error });
+        }
+
         // A hand-entered id may be any free number (including below the automatic 500 floor).
         if (hasManualSystemId && await Member.exists({ systemId: manualSystemId })) {
             return res.status(409).json(systemIdTakenPayload(manualSystemId));
@@ -606,6 +617,7 @@ const createMember = async (req, res) => {
             assignedSales: salesAssignee,
             current_couch: coachAssigneeId || null,
             couch_subscription_status: coachAssigneeId ? "active" : undefined,
+            createdLocationId: addedAt.locationId || null,
             createdBy:     req.user.id
         };
 
@@ -786,6 +798,8 @@ const getAllMembers = async (req, res) => {
             activityType:    req.query.activityType || req.query.type,
             categories:      req.query.categories,
             statusInPeriod:  req.query.statusInPeriod,
+            // /all is the lookup behind check-in, POS and the top search: it finds anyone in the gym.
+            locationScope:   req.route?.path === "/all" ? undefined : req.locationScope,
         });
 
         const statsFilter = statsFilterFromListFilter(filter);
@@ -1857,6 +1871,7 @@ const getMembers = async (req, res) => {
         if (req.user.role === "Coach") {
             const coachFilter = {
                 current_couch: req.user.id,
+                ...memberPackageLocationFilter(req.locationScope),
             };
             const members = await Member.find(coachFilter)
                 .select(memberListProjection())
@@ -1895,6 +1910,7 @@ const getMembers = async (req, res) => {
             activityType: req.query.activityType || req.query.type,
             categories: req.query.categories,
             statusInPeriod: req.query.statusInPeriod,
+            locationScope: req.locationScope,
         });
 
         const statsFilter = statsFilterFromListFilter(filter);
@@ -5242,6 +5258,7 @@ const bulkImportMembers = async (req, res) => {
             userId: req.user.id,
             tenantId: req.user.tenantId,
             tenantSlug: req.user.tenantSlug,
+            locationId: req.locationScope?.locationId || null,
         });
         res.status(202).json(job);
     } catch (error) {
@@ -5262,13 +5279,14 @@ const updateMember = async (req, res) => {
         }
         const member = memberDoc;
 
-        const { name, phones, gender, birthdate, source } = req.body;
+        const { name, phones, gender, birthdate, source, createdLocationId } = req.body;
         const canFullEdit = hasAccess(req.user, "edit_member_profile");
         const canEditNameGender = hasAccess(req.user, "edit_member_name_gender");
         const hasOtherPersonalUpdate =
             phones !== undefined
             || birthdate !== undefined
-            || source !== undefined;
+            || source !== undefined
+            || createdLocationId !== undefined;
 
         // Name & gender only (no phone/birthdate/source).
         if (!canFullEdit && canEditNameGender && !hasOtherPersonalUpdate
@@ -5300,6 +5318,17 @@ const updateMember = async (req, res) => {
 
         if (!name || !String(name).trim()) {
             return res.status(400).json({ message: "Name is required" });
+        }
+
+        // Unchanged is fine even when this person has no access to the stored branch.
+        if (createdLocationId !== undefined && refId(createdLocationId) !== refId(member.createdLocationId)) {
+            if (createdLocationId) {
+                const addedAt = await resolveSaleLocationId(req, createdLocationId);
+                if (addedAt.error) {
+                    return res.status(addedAt.status).json({ code: addedAt.code, message: addedAt.error });
+                }
+            }
+            member.createdLocationId = createdLocationId || null;
         }
 
         const visible = redactMemberForViewer(member.toObject(), req.user);

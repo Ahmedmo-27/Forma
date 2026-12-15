@@ -247,7 +247,7 @@ const recordOpenGymDropIn = async (req, res) => {
         const soldBy = await resolveDropInSeller(req.user, member);
         let guestCreated = false;
         if (!member && person.pendingGuest) {
-            member = await createDropInGuest(req, person.pendingGuest);
+            member = await createDropInGuest(req, person.pendingGuest, locationId);
             guestCreated = true;
         }
 
@@ -424,7 +424,7 @@ const recordSessionDropIn = async (req, res) => {
         // Decide the seller before a new guest gets the default sales manager as rep.
         const soldBy = await resolveDropInSeller(req.user, member);
         if (!member && person.pendingGuest) {
-            member = await createDropInGuest(req, person.pendingGuest);
+            member = await createDropInGuest(req, person.pendingGuest, slot.locationId);
             guestCreated = true;
         }
 

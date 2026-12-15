@@ -1,9 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
 import usePageTitle from '../../hooks/usePageTitle';
 import useDebounce from '../../hooks/useDebounce';
+import useLocationEffect from '../../hooks/useLocationEffect';
+import useLocationPage from '../../hooks/useLocationPage';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, StatCard, Table, Badge, FilterTabs, Btn, EmptyState, SearchInput, Avatar, CAIRO_ZONE, Pagination, Select, PageSizeFilter } from '../../components/ui';
 import ExportExcelButton from '../../components/ExportExcelButton';
@@ -36,7 +38,8 @@ export default function SalesMembers() {
   const [loading,  setLoading]  = useState(true);
   const [filter,   setFilter]   = useState('all');
   const [search,   setSearch]   = useState('');
-  const [page,     setPage]     = useState(1);
+  const [page,     setPage]     = useLocationPage();
+  const fetchSeq = useRef(0);
   const [sortNewest, setSortNewest] = useState(true);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0, limit: DEFAULT_PAGE_SIZE });
   const [stats, setStats] = useState({ total: 0, active: 0, frozen: 0, expired: 0, guest: 0 });
@@ -52,6 +55,7 @@ export default function SalesMembers() {
     const extraFilter = override.extra ?? extra;
     const newest = override.sortNewest ?? sortNewest;
     const currentLimit = override.limit ?? pageSize;
+    const seq = ++fetchSeq.current;
     setLoading(true);
     try {
       const res = await getAllMembers({
@@ -66,15 +70,17 @@ export default function SalesMembers() {
         expiringSoon: extraFilter === 'expiring' ? 'true' : undefined,
         allMembers: extraFilter === 'all' ? 'true' : undefined,
       });
+      // A slower reply for the previous branch must not overwrite this one.
+      if (seq !== fetchSeq.current) return;
       setMembers(res.data.members ?? []);
       setPagination(res.data.pagination ?? { page: 1, totalPages: 1, total: 0, limit: currentLimit });
       if (res.data.stats) setStats(res.data.stats);
     } catch { toast.error(t('Failed to load data.')); }
-    finally { setLoading(false); }
+    finally { if (seq === fetchSeq.current) setLoading(false); }
   }, [t, page, pageSize, filter, debouncedSearch, extra, sortNewest]);
 
-  useEffect(() => { fetchMembers(); }, [fetchMembers]);
-  useEffect(() => { setPage(1); }, [filter, debouncedSearch, extra, sortNewest]);
+  useLocationEffect(() => { fetchMembers(); }, [fetchMembers]);
+  useEffect(() => { setPage(1); }, [filter, debouncedSearch, extra, sortNewest, setPage]);
 
   const handlePageSizeChange = (newSize, order) => {
     const valid = Math.max(1, Math.min(500, parseInt(newSize, 10) || DEFAULT_PAGE_SIZE));

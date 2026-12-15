@@ -7,6 +7,7 @@ import WhatsAppTemplateSendModal from '../../../components/WhatsAppTemplateSendM
 import { mapFieldErrors, focusFirstInvalidField } from '../../../lib/formErrors';
 import { isValidPhone, isDateInFuture } from '../../../lib/validation';
 import { useTenant } from '../../../context/TenantContext';
+import { useLocationScope } from '../../../context/LocationContext';
 import { hasAccess } from '../../../lib/access';
 import { useI18n } from '../../../i18n/useI18n';
 import { tr } from '../../../i18n/translate';
@@ -40,6 +41,13 @@ export default function PersonalTab({ member, user, onRefresh }) {
   const { fmtDate } = useMemberDates();
   const { hasFeature } = useTenant();
   const coachingEnabled = hasFeature('coaching');
+  const { multiEnabled, locations } = useLocationScope();
+  const addedAt = member.createdLocationId;
+  const addedAtId = String(addedAt?._id ?? addedAt ?? '');
+  // Keep the stored branch pickable for staff who have no access to it.
+  const branchOptions = addedAtId && !locations.some((loc) => String(loc._id) === addedAtId)
+    ? [{ _id: addedAtId, name: addedAt?.name || '—' }, ...locations]
+    : locations;
   const [showAssign, setShowAssign] = useState(false);
   const [showAssignCoach, setShowAssignCoach] = useState(false);
   const [showPhone, setShowPhone]   = useState(false);
@@ -67,7 +75,6 @@ export default function PersonalTab({ member, user, onRefresh }) {
   const canFullEdit = hasAccess(user, EDIT_MEMBER_PROFILE_ACCESS);
   // Name & gender only (no phone, birthdate, source)
   const canEditNameGender = !canFullEdit && hasAccess(user, EDIT_MEMBER_NAME_GENDER_ACCESS);
-  // Members and guests are gym-wide; no branch is kept on the person.
   const canEdit = canFullEdit || canEditNameGender;
   const canEditPhone = Boolean(member.phones && member.phones !== 'hidden');
 
@@ -142,6 +149,7 @@ export default function PersonalTab({ member, user, onRefresh }) {
         gender: member.gender || '',
         birthdate: toDateInput(member.birthdate),
         source: member.source || '',
+        createdLocationId: addedAtId,
       });
     }
     setEditErrors({});
@@ -184,6 +192,7 @@ export default function PersonalTab({ member, user, onRefresh }) {
         source: editForm.source || null,
       };
       if (canEditPhone) payload.phones = editForm.phones.trim();
+      if (multiEnabled) payload.createdLocationId = editForm.createdLocationId || null;
     }
 
     setSaving(true);
@@ -278,6 +287,7 @@ export default function PersonalTab({ member, user, onRefresh }) {
         <InfoRow label={t('Member ID')}         value={member.memberId ? <bdi dir="ltr">{'M' + member.memberId}</bdi> : '—'} />
         <InfoRow label={t('Status')}            value={<Badge status={member.status} />} />
         <InfoRow label={t('Added By')}          value={member.createdBy?.name} />
+        {multiEnabled && <InfoRow label={t('Added at branch')} value={addedAt?.name || t('Not set')} />}
         <InfoRow label={t('Added On')}          value={fmtDate(member.createdAt)} />
         <InfoRow label={t('Assigned Sales Rep')} value={member.assignedSales ? `${member.assignedSales.name} (${t(member.assignedSales.role)})` : '—'} />
         <InfoRow label={t('Assigned Coach')} value={coachLabel(member.current_couch, t)} />
@@ -322,6 +332,19 @@ export default function PersonalTab({ member, user, onRefresh }) {
                 <option value="">{t('— Select —')}</option>
                 {SOURCES.map((source) => <option key={source} value={source}>{t(source)}</option>)}
               </Select>
+              {multiEnabled && (
+                <Select
+                  label={t('Added at branch')}
+                  name="createdLocationId"
+                  value={editForm.createdLocationId}
+                  onChange={(e) => setEdit('createdLocationId', e.target.value)}
+                  error={editErrors.createdLocationId}
+                  hint={t('Guests are listed at this branch. It does not limit where they can buy or train.')}
+                >
+                  <option value="">{t('Not set (listed at every branch)')}</option>
+                  {branchOptions.map((loc) => <option key={loc._id} value={loc._id}>{loc.name}</option>)}
+                </Select>
+              )}
             </div>
           )
         )}

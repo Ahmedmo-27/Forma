@@ -161,6 +161,7 @@ function memberListQuery(req) {
         activityType: req.query.activityType || req.query.type,
         categories: req.query.categories,
         statusInPeriod: req.query.statusInPeriod,
+        locationScope: req.locationScope,
     };
 }
 

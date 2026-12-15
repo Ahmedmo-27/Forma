@@ -54,7 +54,7 @@ describe("drop-in guest records", () => {
         vi.spyOn(sequence, "nextSystemId").mockResolvedValue(501);
         const create = vi.spyOn(Member, "create").mockImplementation(async (doc) => ({ _id: "new", ...doc }));
 
-        const guest = await createDropInGuest(req({}, "Sales"), resolved.pendingGuest);
+        const guest = await createDropInGuest(req({}, "Sales"), resolved.pendingGuest, "branch1");
         expect(create).toHaveBeenCalledOnce();
         expect(guest).toMatchObject({
             systemId: 501,
@@ -65,6 +65,7 @@ describe("drop-in guest records", () => {
             isMember: false,
             assignedSales: userId,
             createdBy: userId,
+            createdLocationId: "branch1",
         });
         expect(guest).not.toHaveProperty("locationId");
         expect(guest).not.toHaveProperty("locationIds");

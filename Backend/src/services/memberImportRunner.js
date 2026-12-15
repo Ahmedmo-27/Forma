@@ -50,7 +50,7 @@ function rememberError(bucket, entry) {
     if (bucket.samples.length < MAX_STORED_ERRORS) bucket.samples.push(entry);
 }
 
-async function importChunk(slice, { userId, salesAssignee, coachAssignee, seenPhones, floor, capacity }) {
+async function importChunk(slice, { userId, locationId, salesAssignee, coachAssignee, seenPhones, floor, capacity }) {
     const outcome = { created: 0, skipped: 0, errors: { count: 0, samples: [] }, processed: slice.length };
     const candidates = [];
 
@@ -112,6 +112,7 @@ async function importChunk(slice, { userId, salesAssignee, coachAssignee, seenPh
         assignedSales: salesAssignee || null,
         current_couch: coachAssignee || null,
         couch_subscription_status: coachAssignee ? "active" : undefined,
+        createdLocationId: locationId ? new mongoose.Types.ObjectId(locationId) : null,
         createdBy: userId,
     }));
 
@@ -142,7 +143,7 @@ async function saveProgress(jobId, fields) {
     await MemberImportJob.updateOne({ _id: jobId }, { $set: fields });
 }
 
-async function runJob(jobId, rows, userId) {
+async function runJob(jobId, rows, { userId, locationId }) {
     const salesAssignee = await resolveSalesAssignee(null);
     const coachAssignee = await resolveCoachAssignee(null);
     const top = await Member.findOne({ systemId: { $type: "number" } })
@@ -167,7 +168,7 @@ async function runJob(jobId, rows, userId) {
             chunkCount: parts,
         });
 
-        const outcome = await importChunk(slice, { userId, salesAssignee, coachAssignee, seenPhones, floor, capacity });
+        const outcome = await importChunk(slice, { userId, locationId, salesAssignee, coachAssignee, seenPhones, floor, capacity });
         createdCount += outcome.created;
         skippedCount += outcome.skipped;
         errorCount += outcome.errors.count;
@@ -204,7 +205,7 @@ function scheduleJob(jobId, rows, context) {
     setImmediate(() => {
         runWithTenant(context, async () => {
             try {
-                await runJob(jobId, rows, context.userId);
+                await runJob(jobId, rows, context);
             } catch (error) {
                 logger.error("import", "Member import failed", { jobId: String(jobId), error: error.message });
                 await saveProgress(jobId, {
@@ -220,7 +221,7 @@ function scheduleJob(jobId, rows, context) {
     });
 }
 
-async function startMemberImport({ buffer, fileName, userId, tenantId, tenantSlug }) {
+async function startMemberImport({ buffer, fileName, userId, tenantId, tenantSlug, locationId = null }) {
     const active = await MemberImportJob.findOne({ status: "processing" }).select("_id").lean();
     if (active) {
         const error = new Error("An import is already running for this gym. Wait for it to finish, then try again.");
@@ -252,7 +253,7 @@ async function startMemberImport({ buffer, fileName, userId, tenantId, tenantSlu
         throw error;
     }
 
-    scheduleJob(job._id, rows, { tenantId, tenantSlug, userId });
+    scheduleJob(job._id, rows, { tenantId, tenantSlug, userId, locationId });
     return presentJob(job);
 }
 

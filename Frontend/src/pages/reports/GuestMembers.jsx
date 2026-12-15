@@ -4,6 +4,7 @@ import Layout from '../../components/Layout';
 import { PageHeader, Card, Btn, Spinner, EmptyState, Pagination, Avatar, toLocalDateString, Table, MenuSelect } from '../../components/ui';
 import DatePicker from '../../components/DatePicker';
 import usePageTitle from '../../hooks/usePageTitle';
+import useLocationEffect from '../../hooks/useLocationEffect';
 import { getAllMembers, getSalesUsers, getCoachTeam } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
@@ -143,6 +144,9 @@ export default function GuestMembers() {
       if (seq === searchSeq.current) setLoading(false);
     }
   }, [salesMan, fromDate, toDate, trainerName, source]);
+
+  // Results already on screen follow the navbar branch.
+  useLocationEffect(() => { if (searched) handleSearch(); }, []);
 
   const headers = HEADERS.map(h => t(h));
 

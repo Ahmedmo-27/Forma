@@ -54,9 +54,9 @@ async function resolveDropInGuest(req) {
 
 /**
  * Create the guest Member record for a drop-in. Guests are gym-wide like members;
- * the branch of the visit lives on the drop-in itself.
+ * locationId (the visit's branch) is only kept as the branch they were first added at.
  */
-async function createDropInGuest(req, pendingGuest, maxAttempts = 5) {
+async function createDropInGuest(req, pendingGuest, locationId, maxAttempts = 5) {
     const assignedSales = await salesAssignment.resolveSalesAssignee(
         salesAssignment.SALES_ASSIGNEE_ROLES.includes(req.user.role) ? req.user.id : null
     );
@@ -71,6 +71,7 @@ async function createDropInGuest(req, pendingGuest, maxAttempts = 5) {
         assignedSales,
         current_couch: coachId || null,
         couch_subscription_status: coachId ? "active" : undefined,
+        createdLocationId: locationId || null,
         createdBy: req.user.id,
         status: "guest",
         isMember: false,

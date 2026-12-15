@@ -23,6 +23,7 @@ describe("migrateMembersOffBranches", () => {
         expect(update.$unset).toEqual({ locationId: "", locationIds: "" });
         expect(update.$set["subscriptions.$[s].locationId"]).toBe(home);
         expect(update.$set["userlog.$[l].locationId"]).toBe(home);
+        expect(update.$set.createdLocationId).toBe(home);
         expect(arrayFilters).toHaveLength(2);
     });
 
@@ -30,6 +31,7 @@ describe("migrateMembersOffBranches", () => {
         const [stamped] = buildMemberOps([{
             _id: "m2",
             locationId: home,
+            createdLocationId: other,
             subscriptions: [{ locationId: other }],
             userlog: [{ type: "check-in", locationId: other }],
         }]);
@@ -39,6 +41,7 @@ describe("migrateMembersOffBranches", () => {
         const [logsOnly] = buildMemberOps([{
             _id: "m3",
             locationId: home,
+            createdLocationId: other,
             subscriptions: [{ locationId: other }],
             userlog: [{ type: "pt-session" }],
         }]);

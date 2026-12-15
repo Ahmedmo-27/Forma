@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const Location = require("../models/Location");
+const Member = require("../models/Member");
 const Tenant = require("../models/Tenant");
 const { CHECK_IN_MODES, normalizeMode, tenantDefaultCheckInMode } = require("../utils/checkInMode");
 const Package = require("../models/Package");
@@ -341,6 +342,8 @@ const deleteLocation = async (req, res) => {
         }
 
         await Location.deleteOne({ _id: location._id });
+        // Guests first added here would otherwise be listed at no branch.
+        await Member.updateMany({ createdLocationId: location._id }, { $set: { createdLocationId: null } });
         await syncBranchCount(req.user.tenantId);
 
         await writeAudit({

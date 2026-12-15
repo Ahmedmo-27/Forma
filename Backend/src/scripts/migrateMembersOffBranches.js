@@ -14,6 +14,8 @@
  *   - subscriptions without a sale branch          → subscriptions[].locationId
  *   - check-in / PT check-in logs without a branch  → userlog[].locationId
  *   - package requests without a desk branch        → PackageExceptionRequest.locationId
+ *   - the member, as the branch they were first added at → createdLocationId
+ *     (lists guests at that branch)
  * then removes Member.locationId / Member.locationIds and their indexes. Idempotent.
  *
  * Usage:
@@ -59,7 +61,8 @@ function buildMemberOps(members) {
             const needsLog = (member.userlog || []).some(
                 (log) => STAMPED_LOG_TYPES.includes(log.type) && !log.locationId,
             );
-            if (needsSub || needsLog) update.$set = {};
+            if (needsSub || needsLog || !member.createdLocationId) update.$set = {};
+            if (!member.createdLocationId) update.$set.createdLocationId = home;
             if (needsSub) {
                 update.$set["subscriptions.$[s].locationId"] = home;
                 arrayFilters.push({ "s.locationId": null });
@@ -98,6 +101,7 @@ async function migrateMembersOffBranches({ isDryRun = process.argv.includes("--d
         projection: {
             locationId: 1,
             locationIds: 1,
+            createdLocationId: 1,
             "subscriptions.locationId": 1,
             "userlog.type": 1,
             "userlog.locationId": 1,

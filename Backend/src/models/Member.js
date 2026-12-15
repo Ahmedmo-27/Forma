@@ -560,6 +560,14 @@ const memberSchema = new mongoose.Schema({
     // used is set on the package (locationScope / eligibleLocationIds); the branch a
     // sale happened at is stamped on each subscription (subscriptions.locationId).
 
+    // Branch the person was first added at. It only decides which branch lists a guest;
+    // it never limits what they can buy or where they can train. null = every branch.
+    createdLocationId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Location",
+        default: null
+    },
+
     createdBy: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "User",

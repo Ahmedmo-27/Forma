@@ -176,6 +176,10 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
       e.systemId = t('System ID must be a whole number');
     }
 
+    if (mustPickSaleBranch && !form.locationId) {
+      e.locationId = t('Select the branch this person is added at');
+    }
+
     setErrors(e);
     return !Object.keys(e).length;
   };
@@ -194,6 +198,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
         source: form.source || null,
         assignedSales: form.assignedSales || defaultSalesRep || null,
         coachId: form.coachId || null,
+        locationId: form.locationId || null,
         ...(manualSystemId != null ? { systemId: manualSystemId } : {}),
       }, { skipGlobalError: true });
       goToPackageStep(res.data?.member);
@@ -526,6 +531,21 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
                 error={errors.systemId}
                 hint={t('Leave blank to assign the next ID automatically (from S500)')}
               />
+              {mustPickSaleBranch && (
+                <Select
+                  label={t('Added at branch')}
+                  name="locationId"
+                  value={form.locationId}
+                  onChange={e => set('locationId', e.target.value)}
+                  error={errors.locationId}
+                  hint={t('Guests are listed at this branch. It does not limit where they can buy or train.')}
+                >
+                  <option value="">{t('Select branch')}</option>
+                  {locations.map((loc) => (
+                    <option key={loc._id} value={loc._id}>{loc.name}</option>
+                  ))}
+                </Select>
+              )}
             </div>
             <div className="grid-2-form" style={{ marginTop: 12 }}>
               <Select label={t('Assign Sales Rep')} value={form.assignedSales} onChange={e => set('assignedSales', e.target.value)}>

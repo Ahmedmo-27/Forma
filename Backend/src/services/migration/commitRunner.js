@@ -377,6 +377,7 @@ async function upsertMember({
         assignedSales: assigneeId || null,
         current_couch: coachId || null,
         couch_subscription_status: coachId ? "active" : null,
+        createdLocationId: locationObjectId || null,
         createdBy: userId,
     });
     counters.createdMembers += 1;
@@ -414,6 +415,7 @@ async function findOrCreateCoHolder(name, { userId, locationObjectId, assigneeId
         isMember: false,
         source: "data entry",
         assignedSales: assigneeId || null,
+        createdLocationId: locationObjectId || null,
         createdBy: userId,
     });
     counters.createdMembers += 1;

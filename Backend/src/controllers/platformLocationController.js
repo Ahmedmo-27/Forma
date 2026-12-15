@@ -280,6 +280,8 @@ const deleteTenantLocation = async (req, res) => {
                     locationId: location.locationId,
                 };
                 await Location.deleteOne({ _id: location._id });
+                // Guests first added here would otherwise be listed at no branch.
+                await Member.updateMany({ createdLocationId: location._id }, { $set: { createdLocationId: null } });
                 return { deleted: snapshot };
             }
         );
