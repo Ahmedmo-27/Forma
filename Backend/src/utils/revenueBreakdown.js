@@ -87,6 +87,35 @@ function buildRevenueBreakdown({
     };
 }
 
+/**
+ * Totals for the local days `from`..`to`, by the same rules as the Revenue page.
+ * PT packs are not on that page, so they stay out of `revenue`.
+ */
+function buildRevenueRange({ members = [], dropIns = [], from, to, timeZone = CAIRO_ZONE }) {
+    const range = emptyBucket({ from, to, ptPacksRevenue: 0, ptPacksCount: 0 });
+    const inRange = (date) => {
+        const key = date ? dayKey(date, timeZone) : "";
+        return key >= from && key <= to;
+    };
+    for (const member of members) {
+        for (const sub of member.subscriptions || []) {
+            const amount = subscriptionSalePrice(sub);
+            if (amount && inRange(sub.startDate)) addTo(range, "subscriptions", amount);
+        }
+        for (const pack of member.pt_subscriptions || []) {
+            const amount = Math.max(0, (Number(pack.pricePaid) || 0) - (Number(pack.refundAmount) || 0));
+            if (!amount || !inRange(pack.createdAt)) continue;
+            range.ptPacksRevenue += amount;
+            range.ptPacksCount += 1;
+        }
+    }
+    for (const dropIn of dropIns) {
+        const amount = Math.max(0, Number(dropIn.amount) || 0);
+        if (amount && inRange(dropIn.createdAt)) addTo(range, dropInSource(dropIn.kind), amount);
+    }
+    return range;
+}
+
 /** Start of the oldest month the breakdown covers, with a day of slack for time zones. */
 function revenueWindowStart(now = new Date(), timeZone = CAIRO_ZONE, monthsBack = 12) {
     const oldest = Object.keys(buildMonthlyMap(monthsBack, now, timeZone))[0];
@@ -94,4 +123,4 @@ function revenueWindowStart(now = new Date(), timeZone = CAIRO_ZONE, monthsBack 
     return new Date(Date.UTC(y, m - 1, 1) - 24 * 60 * 60 * 1000);
 }
 
-module.exports = { buildRevenueBreakdown, revenueWindowStart, dropInSource, SOURCES };
+module.exports = { buildRevenueBreakdown, buildRevenueRange, revenueWindowStart, dropInSource, SOURCES };

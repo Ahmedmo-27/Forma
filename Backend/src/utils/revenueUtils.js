@@ -70,6 +70,23 @@ function cairoDayBounds(dateFrom, dateTo, timeZone = CAIRO_ZONE) {
     return { start, end, from, to };
 }
 
+const MAX_RANGE_DAYS = 366;
+
+/** Why a YYYY-MM-DD report range is not usable, or null when it is fine. */
+function dateRangeError(from, to) {
+    for (const value of [from, to]) {
+        // The round trip refuses days that do not exist, such as 2026-02-31.
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value)) || addLocalDays(String(value), 0) !== String(value)) {
+            return "Dates must be YYYY-MM-DD";
+        }
+    }
+    if (from > to) return "The start date must be before the end date";
+    if ((Date.parse(to) - Date.parse(from)) / 86400000 > MAX_RANGE_DAYS) {
+        return `Choose a range of ${MAX_RANGE_DAYS} days or less`;
+    }
+    return null;
+}
+
 const { resolveSubscriptionPackage } = require("./packageSnapshot");
 const { currentPackageSubscription } = require("./subscriptionUtils");
 
@@ -161,6 +178,7 @@ module.exports = {
     isSameDay,
     buildMonthlyMap,
     cairoDayBounds,
+    dateRangeError,
     zonedMidnightUtc,
     addLocalDays,
     getCurrentSubscription,

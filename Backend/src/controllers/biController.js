@@ -18,6 +18,7 @@ const {
 } = require("../services/bi/metrics");
 const { snapshotTenant, ensureBranchSnapshots, snapshotsRebuilding } = require("../services/bi/snapshotJob");
 const logger = require("../utils/logger");
+const { dateRangeError } = require("../utils/revenueUtils");
 
 function toObjectId(id) {
     if (id == null || id === "") return null;
@@ -322,7 +323,7 @@ function sum(days, key) {
 }
 
 function delta(current, previous) {
-    if (previous == null) return null;
+    if (previous == null || current == null) return null;
     return current - previous;
 }
 
@@ -347,8 +348,17 @@ function sliceWindow(days, from, to) {
     return days.filter((day) => (!from || day.localDate >= from) && (!to || day.localDate <= to));
 }
 
+/** Optional from/to, with prevFrom/prevTo to compare against. Null without them. */
+function dashboardRange({ from, to, prevFrom, prevTo }) {
+    if (!from && !to && !prevFrom && !prevTo) return null;
+    const error = dateRangeError(from, to) || ((prevFrom || prevTo) ? dateRangeError(prevFrom, prevTo) : null);
+    if (error) throw new ValidationError(error);
+    return { from, to, prevFrom: prevFrom || null, prevTo: prevTo || null };
+}
+
 async function getDashboard(req, res, next) {
     try {
+        const range = dashboardRange(req.query || {});
         privateCache(res);
         const role = req.user.role;
         const features = featuresOf(req);
@@ -370,9 +380,13 @@ async function getDashboard(req, res, next) {
         const latest = days[days.length - 1];
         const stale = latest.localDate < yesterday;
         const monthStart = `${today.slice(0, 7)}-01`;
-        const month = days.filter((day) => day.localDate >= monthStart && day.localDate <= today);
+        const month = range
+            ? sliceWindow(days, range.from, range.to)
+            : days.filter((day) => day.localDate >= monthStart && day.localDate <= today);
         const priorStart = addLocalDays(monthStart, -30);
-        const prior = days.filter((day) => day.localDate >= priorStart && day.localDate < monthStart);
+        const prior = range
+            ? (range.prevFrom ? sliceWindow(days, range.prevFrom, range.prevTo) : [])
+            : days.filter((day) => day.localDate >= priorStart && day.localDate < monthStart);
         const rates = windowRates(month);
         const kpis = [];
         if (canSee(role, "members", features)) {
@@ -384,7 +398,11 @@ async function getDashboard(req, res, next) {
         }
         if (canSee(role, "checkin", features) || role === "Receptionist") {
             const todayRow = days.find((day) => day.localDate === today);
-            kpis.push(kpi("checkIns", todayRow?.metrics?.checkIns || 0, days.find((day) => day.localDate === yesterday)?.metrics?.checkIns || 0));
+            kpis.push(range
+                ? kpi("checkIns", sum(month, "checkIns"), sum(prior, "checkIns"))
+                : kpi("checkIns", todayRow?.metrics?.checkIns || 0, days.find((day) => day.localDate === yesterday)?.metrics?.checkIns || 0));
+            // Stored per day, so someone who came on two days cannot be told apart over a longer range.
+            if (range) kpis.push(kpi("distinctVisitors", month.length === 1 && range.from === range.to ? sum(month, "distinctVisitors") : null, null));
         }
         if (canSee(role, "pt_tracking", features)) {
             kpis.push(kpi("ptSessionsSold", sum(month, "ptSessionsSold"), sum(prior, "ptSessionsSold")));
@@ -393,7 +411,7 @@ async function getDashboard(req, res, next) {
         }
         if (canSee(role, "accounting", features)) {
             kpis.push(kpi("refundsPiasters", sum(month, "refundsPiasters"), sum(prior, "refundsPiasters")));
-            kpis.push(kpi("discountGapPiasters", sum(month, "discountGapPiasters"), null, { rate: rates.discountShare }));
+            kpis.push(kpi("discountGapPiasters", sum(month, "discountGapPiasters"), range ? sum(prior, "discountGapPiasters") : null, { rate: rates.discountShare }));
         }
         if (canSee(role, "funnels", features)) {
             kpis.push(kpi("peopleAdded", sum(month, "peopleAdded"), sum(prior, "peopleAdded")));
@@ -401,12 +419,16 @@ async function getDashboard(req, res, next) {
         }
         if (canSee(role, "exec_analytics", features)) {
             const recent = days.filter((day) => day.localDate > addLocalDays(today, -90));
-            kpis.push(kpi("renewalRate", windowRates(recent).renewalRate.value, null, { rate: windowRates(recent).renewalRate }));
+            const renewal = range ? rates.renewalRate : windowRates(recent).renewalRate;
+            kpis.push(kpi("renewalRate", renewal.value, range ? windowRates(prior).renewalRate.value : null, { rate: renewal }));
             kpis.push(kpi("churnEvents", sum(month, "churnEvents"), sum(prior, "churnEvents")));
         }
 
         const operational = role === "Receptionist";
+        const leadership = ["Owner", "General Manager", "Accountant", "Sales Manager"].includes(role);
         res.json({
+            // How many daily counts each window really has, so a gap is not read as zero.
+            ...(range && { range: { ...range, firstDay: days[0].localDate, days: month.length, prevDays: prior.length } }),
             empty: false,
             stale,
             timezone: timeZone,
@@ -431,6 +453,7 @@ async function getDashboard(req, res, next) {
                     atRisk: canSee(role, "exec_analytics", features) ? (latest.lists?.atRisk || []) : [],
                     declining: canSee(role, "exec_analytics", features) ? (latest.lists?.declining || []) : [],
                     ptExpiring: canSee(role, "pt_tracking", features) ? (latest.lists?.ptExpiring || []) : [],
+                    ...(range && leadership && features.includes("members") && { frozenDue: latest.lists?.frozenDue || [] }),
                 },
             pending: canSee(role, "accounting", features) || role === "Owner" ? latest.pending : null,
             forecast: canSee(role, "exec_analytics", features) ? forecastFrom(latest, days.filter((day) => day.localDate > addLocalDays(today, -90))) : null,

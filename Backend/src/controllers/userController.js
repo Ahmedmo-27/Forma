@@ -56,6 +56,7 @@ const {
     dayKey,
     buildMonthlyMap,
     cairoDayBounds,
+    dateRangeError,
     subscriptionSalePrice,
 } = require("../utils/revenueUtils");
 const { resolveSubscriptionPackage } = require("../utils/packageSnapshot");
@@ -727,11 +728,39 @@ const getSalesManagerRevenue = async (req, res) => {
 
         const DropIn = require("../models/DropIn");
         const { dropInLocationFilter } = require("../utils/dropInContracts");
-        const { buildRevenueBreakdown, revenueWindowStart } = require("../utils/revenueBreakdown");
+        const { buildRevenueBreakdown, buildRevenueRange, revenueWindowStart } = require("../utils/revenueBreakdown");
 
         const now          = new Date();
         const timeZone     = req.tenant?.settings?.locale?.timezone || "Africa/Cairo";
         const selectedDate = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date || "") ? req.query.date : null;
+
+        const currency     = req.tenant?.settings?.locale?.currency || "EGP";
+
+        const { from, to } = req.query;
+        if (from || to) {
+            const rangeError = dateRangeError(from, to);
+            if (rangeError) return res.status(400).json({ message: rangeError });
+            const { start, end } = cairoDayBounds(from, to, timeZone);
+            const sold = { $gte: start, $lte: end };
+            const [members, dropIns] = await Promise.all([
+                // PT packs store no branch: the location filter gives them to every branch the member bought a package at.
+                Member.find({
+                    ...memberSaleLocationFilter(req.locationScope),
+                    $or: [
+                        { subscriptions: { $elemMatch: { startDate: sold } } },
+                        { pt_subscriptions: { $elemMatch: { createdAt: sold } } },
+                    ],
+                })
+                    .select("subscriptions pt_subscriptions")
+                    .populate("subscriptions.package", "name price")
+                    .lean()
+                    .then((rows) => keepSubscriptionsInLocationScope(rows, req.locationScope)),
+                DropIn.find({ ...dropInLocationFilter(req.locationFilter || {}), createdAt: sold })
+                    .select("amount kind createdAt")
+                    .lean(),
+            ]);
+            return res.json({ currency, range: buildRevenueRange({ members, dropIns, from, to, timeZone }) });
+        }
 
         // Drop-ins: the 12-month window, reaching back further when a past date is picked.
         let dropInFrom = revenueWindowStart(now, timeZone);
@@ -754,8 +783,6 @@ const getSalesManagerRevenue = async (req, res) => {
                 .select("amount kind createdAt")
                 .lean(),
         ]);
-
-        const currency = req.tenant?.settings?.locale?.currency || "EGP";
 
         // Totals include subscriptions + gym drop-ins + class drop-ins; each
         // bucket also carries the split so the page can filter by source.

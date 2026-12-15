@@ -4,7 +4,7 @@ const Vendor = require("../models/Vendor");
 const Product = require("../models/Product");
 const VendorPayout = require("../models/VendorPayout");
 const { writeAudit } = require("../utils/audit");
-const { cairoDayBounds, dayKey, addLocalDays, CAIRO_ZONE } = require("../utils/revenueUtils");
+const { cairoDayBounds, dateRangeError, dayKey, addLocalDays, CAIRO_ZONE } = require("../utils/revenueUtils");
 const { summarizeSales, roundMoney } = require("../utils/retailMath");
 const {
     httpError,
@@ -16,11 +16,6 @@ const {
 } = require("../services/retailService");
 
 const oid = (id) => new mongoose.Types.ObjectId(String(id));
-const MAX_RANGE_DAYS = 366;
-
-function daysBetween(from, to) {
-    return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
-}
 
 async function scopedSaleFilter(req) {
     const filter = locationFilterFor(req);
@@ -39,13 +34,8 @@ const getSummary = async (req, res) => {
         const today = dayKey(new Date());
         const dateFrom = req.query.dateFrom || addLocalDays(today, -29);
         const dateTo = req.query.dateTo || today;
-        for (const value of [dateFrom, dateTo]) {
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value))) throw httpError(400, "Dates must be YYYY-MM-DD");
-        }
-        if (dateFrom > dateTo) throw httpError(400, "The start date must be before the end date");
-        if (daysBetween(dateFrom, dateTo) > MAX_RANGE_DAYS) {
-            throw httpError(400, `Choose a range of ${MAX_RANGE_DAYS} days or less`);
-        }
+        const rangeError = dateRangeError(dateFrom, dateTo);
+        if (rangeError) throw httpError(400, rangeError);
 
         const filter = await scopedSaleFilter(req);
         const { start, end } = cairoDayBounds(dateFrom, dateTo);

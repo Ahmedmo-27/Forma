@@ -71,6 +71,11 @@ describe("sales manager revenue feature gate", () => {
         expect(res.body.feature).toBe("accounting");
     });
 
+    it("opens for a General Manager, who is let in by the role checklist and not by the route list", async () => {
+        const res = await dispatch({ role: "General Manager", features: ["accounting"] });
+        expect(res.statusCode).toBe(200);
+    });
+
     it("blocks a sales rep before the feature check", async () => {
         const calls = userController.getSalesManagerRevenue.mock.calls.length;
         const res = await dispatch({ role: "Sales", features: ["accounting", "exec_analytics"] });
