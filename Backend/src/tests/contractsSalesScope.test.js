@@ -12,6 +12,7 @@ const {
     getContracts,
     isSalesOwnContract,
 } = require("../controllers/contractController");
+const { getResource } = require("../services/export/resources");
 
 const salesA = new mongoose.Types.ObjectId();
 const salesB = new mongoose.Types.ObjectId();
@@ -309,5 +310,79 @@ describe("contracts sales scope", () => {
         }, review);
         expect(dropInFind).not.toHaveBeenCalled();
         expect(review.json.mock.calls[0][0]).toMatchObject({ count: 0 });
+    });
+
+    describe("sales rep and package date filters", () => {
+        const sub = (rep, subscriptionId, startDate, endDate) => ({
+            _id: new mongoose.Types.ObjectId(),
+            subscriptionId,
+            packageSnapshot: { name: "Gold", price: 1000, duration: "1 month", activityType: "gym" },
+            startDate: new Date(startDate),
+            endDate: new Date(endDate),
+            pricePaid: 1000,
+            createdAt: new Date("2026-11-01"),
+            createdBy: { _id: accountant, name: "Acc", role: "Accountant" },
+            approvedBy: { _id: accountant, name: "Acc", role: "Accountant" },
+            salesManager: { _id: rep, name: "Rep", role: "Sales" },
+        });
+
+        // The page and the Excel export must keep the same rows for the same filters.
+        async function run(query) {
+            const subscriptions = [
+                // Ends 1 Dec 00:30 in Cairo, still 30 Nov in UTC.
+                sub(salesA, 301, "2026-11-01T10:00:00Z", "2026-11-30T22:30:00Z"),
+                sub(salesB, 302, "2026-11-20T10:00:00Z", "2027-01-20T10:00:00Z"),
+            ];
+            const member = { _id: new mongoose.Types.ObjectId(), name: "M", systemId: 1, memberId: 1, status: "active", subscriptions };
+            const stub = () => {
+                vi.spyOn(Member, "find").mockReturnValue(memberFindChain([member]));
+                const reqChain = { populate: vi.fn() };
+                reqChain.populate.mockReturnValueOnce(reqChain).mockResolvedValueOnce([]);
+                vi.spyOn(PackageExceptionRequest, "find").mockReturnValue(reqChain);
+                vi.spyOn(User, "find").mockReturnValue({ select: vi.fn().mockResolvedValue([{ _id: accountant }]) });
+                vi.spyOn(ContractSignature, "find").mockReturnValue({
+                    select: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue([]) }),
+                });
+                vi.spyOn(DropIn, "find").mockReturnValue(dropInFindChain([sessionDropIn(salesA, 150), sessionDropIn(salesB, 200)]));
+            };
+            const req = {
+                query,
+                user: { id: String(accountant), role: "Accountant" },
+                tenant: { settings: { locale: { timezone: "Africa/Cairo" } } },
+            };
+            stub();
+            const res = mockRes();
+            await getContracts(req, res);
+            stub();
+            // The export populates members one step fewer than the page.
+            const exportChain = { populate: vi.fn() };
+            exportChain.populate
+                .mockReturnValueOnce(exportChain)
+                .mockReturnValueOnce(exportChain)
+                .mockReturnValueOnce(exportChain)
+                .mockResolvedValueOnce([member]);
+            Member.find.mockReturnValue(exportChain);
+            const exported = await getResource("contracts").fetchRows(req);
+            const body = res.json.mock.calls[0][0];
+            expect(exported.rows.map((r) => r.netPaid).sort()).toEqual(body.contracts.map((c) => c.netPaid).sort());
+            return body;
+        }
+        const ids = (body) => body.contracts.filter((c) => c.type === "subscription").map((c) => c.subscriptionId);
+
+        it("keeps one rep's packages and drop-ins, totals included", async () => {
+            const body = await run({ salesRep: String(salesA) });
+            expect(ids(body)).toEqual([301]);
+            expect(body).toMatchObject({ count: 2, totalRevenue: 1150, dropInCount: 1, dropInRevenue: 150 });
+        });
+
+        it("filters by package start and end day in the gym's timezone, without drop-ins", async () => {
+            const starts = await run({ startFrom: "2026-11-20", startTo: "2026-11-20" });
+            expect(ids(starts)).toEqual([302]);
+            expect(starts).toMatchObject({ count: 1, dropInCount: 0 });
+
+            expect(ids(await run({ endFrom: "2026-12-01", endTo: "2026-12-01" }))).toEqual([301]);
+            expect(ids(await run({ endTo: "2026-11-30" }))).toEqual([]);
+            expect(ids(await run({ startFrom: "2026-11-01", endFrom: "2027-01-01", salesRep: String(salesA) }))).toEqual([]);
+        });
     });
 });

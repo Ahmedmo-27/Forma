@@ -1,21 +1,21 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import Layout from '../../components/Layout';
-import { PageHeader, Card, CardHeader, EmptyState, Badge, Avatar, CAIRO_ZONE, toLocalDateString, DashboardSkeleton, StatCardSkeleton, Table, Skeleton, MenuSelect } from '../../components/ui';
+import { PageHeader, Card, CardHeader, EmptyState, Badge, Avatar, CAIRO_ZONE, toLocalDateString, DashboardSkeleton, StatCardSkeleton, Table, Skeleton, MenuSelect, Select } from '../../components/ui';
 import DatePicker from '../../components/DatePicker';
 import ScrollStrip from '../../components/ScrollStrip';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
-import { getSalesManagerRevenue, getSubscriptionsByDate, getSalesUsers, getCoachTeam, getAllMembers, getPackages } from '../../api/endpoints';
+import { getSalesManagerRevenue, getDropInPayments, getSubscriptionsByDate, getSalesUsers, getCoachTeam, getAllMembers, getPackages } from '../../api/endpoints';
 import { useTenant } from '../../context/TenantContext';
 import { primaryByRole } from '../tasks/taskMembers';
 import {
   buildPackageOptions, filterByPackage, sharePercent, subscriptionNet, summarizePackages,
 } from './packageSales';
-import { ClipboardList, Dumbbell, Package } from 'lucide-react';
+import { ClipboardList, Dumbbell, Package, Ticket } from 'lucide-react';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const TODAY = toLocalDateString();
@@ -959,6 +959,136 @@ function CoachSessionsContent() {
   );
 }
 
+// ── Tab: Drop-in payments ─────────────────────────────────────────────────────
+const DROP_IN_METHODS = { cash: 'Cash', card: 'Card', wallet: 'Wallet' };
+const DROP_IN_CELL = { padding: '10px 18px', fontSize: 12, color: 'var(--t2)' };
+
+function DropInPaymentsTab() {
+  const { t } = useI18n();
+  const { fmt } = useLocaleFmt();
+  const { fmtDateTime } = useFormat();
+  const { currency = 'EGP' } = useTenant() || {};
+  const [dateFrom,   setDateFrom]   = useState(MONTH_START);
+  const [dateTo,     setDateTo]     = useState(TODAY);
+  const [kind,       setKind]       = useState('');
+  const [salesRepId, setSalesRepId] = useState('');
+  const [salesReps,  setSalesReps]  = useState([]);
+  const [data,       setData]       = useState(null);
+  const [loading,    setLoading]    = useState(true);
+
+  useEffect(() => {
+    getSalesUsers()
+      .then(r => setSalesReps(r.data.salesUsers ?? []))
+      .catch(() => {});
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = { dateFrom, dateTo };
+      if (kind) params.kind = kind;
+      if (salesRepId) params.salesRepId = salesRepId;
+      const res = await getDropInPayments(params);
+      setData(res.data);
+    } catch {
+      setData(null);
+      toast.error(t('Failed to load drop-ins'));
+    } finally {
+      setLoading(false);
+    }
+  }, [dateFrom, dateTo, kind, salesRepId, t]);
+
+  useLocationEffect(() => { load(); }, [load]);
+
+  const rows = data?.dropIns ?? [];
+  const summary = data?.summary;
+  const money = (n) => `${fmt(n)} ${currency}`;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <Card>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
+          <div style={{ flex: 1, minWidth: 150 }}>
+            <DatePicker label={t('From')} value={dateFrom} max={dateTo || TODAY} onChange={(e) => setDateFrom(e.target.value)} fieldStyle={{ marginBottom: 0 }} />
+          </div>
+          <div style={{ flex: 1, minWidth: 150 }}>
+            <DatePicker label={t('To')} value={dateTo} min={dateFrom} max={TODAY} onChange={(e) => setDateTo(e.target.value)} fieldStyle={{ marginBottom: 0 }} />
+          </div>
+          <div style={{ flex: 1, minWidth: 150 }}>
+            <Select label={t('Type')} value={kind} onChange={(e) => setKind(e.target.value)} fieldStyle={{ marginBottom: 0 }}>
+              <option value="">{t('All drop-ins')}</option>
+              <option value="gym">{t('Gym drop-ins')}</option>
+              <option value="class">{t('Class drop-ins')}</option>
+            </Select>
+          </div>
+          <div style={{ flex: 1, minWidth: 150 }}>
+            <Select label={t('Sales Rep')} value={salesRepId} onChange={(e) => setSalesRepId(e.target.value)} fieldStyle={{ marginBottom: 0 }}>
+              <option value="">{t('All Sales Reps')}</option>
+              {salesReps.map(r => <option key={r._id} value={r._id}>{r.name} ({t(r.role)})</option>)}
+            </Select>
+          </div>
+        </div>
+      </Card>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+        {loading ? (
+          <>
+            <StatCardSkeleton />
+            <StatCardSkeleton />
+            <StatCardSkeleton />
+          </>
+        ) : (
+          <>
+            <Stat label={t('Drop-in payments')} value={money(summary?.revenue)}      sub={fmt(summary?.count)}      accent="var(--green)" color="var(--green)" />
+            <Stat label={t('Gym drop-ins')}     value={money(summary?.gymRevenue)}   sub={fmt(summary?.gymCount)}   accent="var(--amber)" />
+            <Stat label={t('Class drop-ins')}   value={money(summary?.classRevenue)} sub={fmt(summary?.classCount)} accent="var(--sky)" />
+          </>
+        )}
+      </div>
+
+      <Card noPad>
+        {!loading && rows.length === 0 ? (
+          <EmptyState icon={Ticket} message={t('No drop-in payments in this period')} sub={t('Try adjusting the dates or filters')} />
+        ) : (
+          <Table
+            loading={loading}
+            skeletonRows={6}
+            headers={[t('When'), t('Person'), t('Type'), t('Branch'), t('Amount'), t('Payment method'), t('Sales person'), t('Recorded by'), t('Note')]}
+          >
+            {rows.map((row) => (
+              <tr key={row._id} style={{ borderBottom: '1px solid var(--border)' }}>
+                <td style={{ ...DROP_IN_CELL, whiteSpace: 'nowrap' }}>
+                  {fmtDateTime(row.createdAt, { timeZone: CAIRO_ZONE, day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }, 'en-GB')}
+                </td>
+                <td style={{ ...DROP_IN_CELL, fontSize: 13, fontWeight: 600 }}>
+                  {row.member?.systemId ? (
+                    <Link to={`/members/${row.member.systemId}`} style={{ color: 'var(--blue)', textDecoration: 'none' }}>{row.member.name}</Link>
+                  ) : row.member?.name}
+                </td>
+                <td style={DROP_IN_CELL}>
+                  {row.dropIn.kind === 'session' ? t('Class drop-in') : t('Gym drop-in')}
+                  {row.dropIn.sessionName && <div style={{ fontSize: 11, color: 'var(--t4)' }}>{row.dropIn.sessionName}</div>}
+                </td>
+                <td style={DROP_IN_CELL}>{row.dropIn.locationName ?? '—'}</td>
+                <td style={{ ...DROP_IN_CELL, fontSize: 13, fontWeight: 700, color: 'var(--green)', whiteSpace: 'nowrap' }}>
+                  {money(row.netPaid)}
+                  {row.dropIn.listPrice !== row.netPaid && (
+                    <div style={{ fontSize: 11, fontWeight: 400, color: 'var(--t4)' }}>{t('List price')}: {money(row.dropIn.listPrice)}</div>
+                  )}
+                </td>
+                <td style={DROP_IN_CELL}>{DROP_IN_METHODS[row.paymentMethod] ? t(DROP_IN_METHODS[row.paymentMethod]) : '—'}</td>
+                <td style={DROP_IN_CELL}>{row.salesManager?.name ?? '—'}</td>
+                <td style={DROP_IN_CELL}>{row.approvedBy?.name ?? '—'}</td>
+                <td style={DROP_IN_CELL}>{row.dropIn.note || '—'}</td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Card>
+    </div>
+  );
+}
+
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function TargetDashboard() {
   const { t } = useI18n();
@@ -995,9 +1125,10 @@ export default function TargetDashboard() {
     { id: 'monthly',       label: t('Monthly') },
     { id: 'annual',        label: t('Annual') },
     { id: 'subscriptions', label: t('Subscriptions') },
+    { id: 'dropins',       label: t('Drop-in payments') },
   ];
 
-  const showBoardSkeleton = loading && !data && tab !== 'subscriptions' && tab !== 'today';
+  const showBoardSkeleton = loading && !data && tab !== 'subscriptions' && tab !== 'dropins' && tab !== 'today';
 
   return (
     <Layout>
@@ -1013,6 +1144,8 @@ export default function TargetDashboard() {
 
         {tab === 'subscriptions' ? (
           <SubscriptionsTab />
+        ) : tab === 'dropins' ? (
+          <DropInPaymentsTab />
         ) : showBoardSkeleton ? (
           <DashboardSkeleton stats={4} listRows={6} />
         ) : (

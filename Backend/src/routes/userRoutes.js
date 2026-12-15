@@ -18,6 +18,7 @@ const {
     updateCoachRepAbilities,
     getSalesTeam,
     getSalesProfile,
+    getDropInPayments,
     getSubscriptionsByDate,
     getSalesMySubscriptions,
     change_Role,
@@ -90,6 +91,7 @@ router.get("/access/search", allowRoles("access_control", "Owner", "General Mana
 router.get("/sales-revenue", allowRoles("sales_dashboard", "Sales"), requireFeature("sales_crm"), cacheResponse({ ttlSeconds: 60, scope: "user", tags: ["revenue"] }), getSalesRevenue);
 router.get("/sales-manager/revenue", allowRoles("reports", "Sales Manager", "Owner", "Accountant"), requireFeature("accounting"), cacheResponse({ ttlSeconds: 120, tags: ["revenue"] }), getSalesManagerRevenue);
 router.get("/sales-manager/subscriptions", allowRoles("reports", "Sales Manager", "Owner", "Accountant"), requireFeature("accounting"), cacheResponse({ ttlSeconds: 120, tags: ["revenue", "contracts"] }), getSubscriptionsByDate);
+router.get("/sales-manager/drop-ins", allowRoles("targets", "Sales Manager", "Owner", "General Manager", "Accountant"), requireFeature("accounting"), cacheResponse({ ttlSeconds: 120, tags: ["revenue", "contracts"] }), getDropInPayments);
 router.get("/my-subscriptions", allowRoles("sales_dashboard", "Sales"), requireFeature("sales_crm"), cacheResponse({ ttlSeconds: 60, scope: "user", tags: ["revenue"] }), getSalesMySubscriptions);
 router.get("/sales-reps", allowRoles("sales_team", "Sales Manager", "Owner"), requireFeature("sales_crm"), cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getSalesReps);
 router.get("/sales", allowAnyFeature(["sales_team", "members", "sales_members", "member_profile", "reports", "contracts"], "Sales Manager", "Owner", "Accountant", "Receptionist", "Sales", "General Manager", "Head Coach"), cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getSalesUsers);

@@ -12,7 +12,12 @@ const {
 } = require("../../utils/locationScope");
 const { findStaffInTenant, withMembershipContext } = require("../../utils/staffMembership");
 const { formatUserResponse } = require("../../utils/userAbilities");
-const { resolveContractMeta } = require("../../controllers/contractController");
+const {
+    resolveContractMeta,
+    hasPackageDateFilter,
+    isSoldBy,
+    matchesContractFilters,
+} = require("../../controllers/contractController");
 const { loadDropInContracts, parseContractTypeFilter } = require("../../utils/dropInContracts");
 const { resolveSubscriptionPackage } = require("../../utils/packageSnapshot");
 const { isForfeitedCancellation, subscriptionActivityType } = require("../../utils/subscriptionUtils");
@@ -281,6 +286,7 @@ async function fetchContracts(req, page = {}) {
             if (!subscriptionInLocationScope(sub, req.locationScope)) continue;
             const meta = resolveContractMeta(sub, member._id, acceptedRequests, financeUserIds, timeZone);
             if (!meta) continue;
+            if (!matchesContractFilters(sub, meta, req.query, timeZone)) continue;
             const addedAt = sub.createdAt ?? sub.startDate;
             if (!inDateRange(addedAt, dateFrom, dateTo, timeZone)) continue;
 
@@ -307,7 +313,7 @@ async function fetchContracts(req, page = {}) {
         }
     }
 
-    const dropIns = !typeScope.includeDropIns ? [] : await loadDropInContracts({
+    const dropIns = !typeScope.includeDropIns || hasPackageDateFilter(req.query) ? [] : await loadDropInContracts({
         dateFrom,
         dateTo,
         timeZone,
@@ -315,6 +321,7 @@ async function fetchContracts(req, page = {}) {
         kind: typeScope.dropInKind,
     });
     for (const row of dropIns) {
+        if (!isSoldBy(row.salesManager, req.query.salesRep)) continue;
         allRows.push({
             type: row.dropIn?.kind === "session" ? "Class drop-in" : "Gym drop-in",
             memberName: row.member?.name || "",

@@ -89,6 +89,22 @@ const inDateRange = (date, dateFrom, dateTo, timeZone = CAIRO_ZONE) => {
     return true;
 };
 
+/** Package start/end filters are set; drop-ins have no package period, so callers leave them out. */
+const hasPackageDateFilter = ({ startFrom, startTo, endFrom, endTo } = {}) =>
+    Boolean(startFrom || startTo || endFrom || endTo);
+
+/** salesRep matches the sales person named on the contract row (packages and drop-ins). */
+const isSoldBy = (salesManager, salesRep) => !salesRep || userRefId(salesManager) === String(salesRep);
+
+/** Contracts-page filters on sales person and package start/end days, shared with the Excel export. */
+const matchesContractFilters = (sub, meta, query = {}, timeZone = CAIRO_ZONE) => {
+    const { salesRep, startFrom, startTo, endFrom, endTo } = query;
+    if (!isSoldBy(meta.salesManager, salesRep)) return false;
+    if ((startFrom || startTo) && !(sub.startDate && inDateRange(sub.startDate, startFrom, startTo, timeZone))) return false;
+    if ((endFrom || endTo) && !(sub.endDate && inDateRange(sub.endDate, endFrom, endTo, timeZone))) return false;
+    return true;
+};
+
 /** Compact payment-plan projection for accounting contract views. */
 const serializeContractPaymentPlan = (plan) => {
     if (!plan || typeof plan !== "object") return null;
@@ -138,8 +154,8 @@ const getContracts = async (req, res) => {
         // type: "subscription" | "drop_in" | "drop_in_gym" | "drop_in_class" (omit for all)
         const typeScope = parseContractTypeFilter(req.query.type);
         const { includeSubscriptions } = typeScope;
-        // Drop-ins have no review step, so a review filter shows packages only.
-        const includeDropIns = typeScope.includeDropIns && !reviewStatusFilter;
+        // Drop-ins have no review step or package period, so those filters show packages only.
+        const includeDropIns = typeScope.includeDropIns && !reviewStatusFilter && !hasPackageDateFilter(req.query);
         const salesScoped = req.user?.role === "Sales";
         const salesUserId = salesScoped
             ? (req.user.id?.toString() || req.user._id?.toString() || null)
@@ -151,7 +167,7 @@ const getContracts = async (req, res) => {
             ...memberSaleLocationFilter(req.locationScope),
         };
 
-        const [members, acceptedRequests, financeUsers, dropInRows] = await Promise.all([
+        const [members, acceptedRequests, financeUsers, allDropInRows] = await Promise.all([
             (includeSubscriptions ? Member.find(memberFilter) : Member.find({ _id: null }))
                 .populate(`subscriptions.package`, PACKAGE_FIELDS)
                 .populate("subscriptions.createdBy", "name email role")
@@ -175,6 +191,7 @@ const getContracts = async (req, res) => {
         ]);
 
         const financeUserIds = new Set(financeUsers.map((u) => u._id.toString()));
+        const dropInRows = allDropInRows.filter((row) => isSoldBy(row.salesManager, req.query.salesRep));
 
         const contracts = [];
         let pendingReviewCount = 0;
@@ -184,6 +201,7 @@ const getContracts = async (req, res) => {
                 const meta = resolveContractMeta(sub, member._id, acceptedRequests, financeUserIds, timeZone);
                 if (!meta) return;
                 if (salesScoped && !isSalesOwnContract(sub, meta, salesUserId)) return;
+                if (!matchesContractFilters(sub, meta, req.query, timeZone)) return;
 
                 const addedAt = sub.createdAt ?? sub.startDate;
                 if (!inDateRange(addedAt, dateFrom, dateTo, timeZone)) return;
@@ -425,4 +443,12 @@ const getContracts = async (req, res) => {
     }
 };
 
-module.exports = { getContracts, isSalesOwnContract, resolveContractMeta, serializeContractPaymentPlan };
+module.exports = {
+    getContracts,
+    isSalesOwnContract,
+    resolveContractMeta,
+    serializeContractPaymentPlan,
+    hasPackageDateFilter,
+    isSoldBy,
+    matchesContractFilters,
+};

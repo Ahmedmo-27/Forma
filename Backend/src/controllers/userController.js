@@ -1428,6 +1428,39 @@ const getSubscriptionsByDate = async (req, res) => {
     }
 };
 
+/** Targets page: every drop-in payment in the date range, with who paid, how, and who is credited. */
+const getDropInPayments = async (req, res) => {
+    try {
+        if (!FINANCE_ROLES.includes(req.user.role)) {
+            return res.status(403).json({ message: "Not authorized" });
+        }
+
+        const { loadDropInContracts, summarizeDropInRows } = require("../utils/dropInContracts");
+
+        const timeZone = req.tenant?.settings?.locale?.timezone || "Africa/Cairo";
+        const { start, end, from: dateFrom, to: dateTo } = cairoDayBounds(req.query.dateFrom, req.query.dateTo, timeZone);
+        if (end < start) {
+            return res.status(400).json({ message: "dateTo must be on or after dateFrom" });
+        }
+
+        const rows = await loadDropInContracts({
+            dateFrom,
+            dateTo,
+            timeZone,
+            locationFilter: req.locationFilter || {},
+            kind: req.query.kind,
+        });
+        const { salesRepId } = req.query;
+        const dropIns = salesRepId
+            ? rows.filter((row) => String(row.salesManager?._id) === String(salesRepId))
+            : rows;
+
+        res.json({ dateFrom, dateTo, summary: summarizeDropInRows(dropIns), dropIns });
+    } catch (error) {
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
 // Sales rep version — same logic but scoped to req.user.id automatically
 const getSalesMySubscriptions = async (req, res) => {
     try {
@@ -2541,6 +2574,7 @@ module.exports = {
     getReceptionistTeam,
     getSalesTeam,
     getSalesProfile,
+    getDropInPayments,
     getSubscriptionsByDate,
     getSalesMySubscriptions,
     change_Role,

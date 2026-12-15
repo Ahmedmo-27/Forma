@@ -1,12 +1,13 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
+import useLocationPage from '../../hooks/useLocationPage';
 import Layout from '../../components/Layout';
 import { PageHeader, Card, Table, EmptyState, Pagination, toLocalDateString, StatCardSkeleton, CAIRO_ZONE, Select } from '../../components/ui';
 import DatePicker from '../../components/DatePicker';
-import { getContracts } from '../../api/endpoints';
+import { getContracts, getSalesUsers } from '../../api/endpoints';
 import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
 import ContractDetailModal from '../../components/accounting/ContractDetailModal';
@@ -40,6 +41,7 @@ function thirtyDaysAgo() {
 }
 
 const TODAY = toLocalDateString();
+const NO_PKG_DATES = { startFrom: '', startTo: '', endFrom: '', endTo: '' };
 
 function dropInName(c, t) {
   if (c.dropIn?.kind === 'session') {
@@ -64,11 +66,33 @@ export default function ContractHistory() {
   const [totalRevenue, setTotalRevenue] = useState(0);
   const [dropInStats, setDropInStats] = useState({ gymCount: 0, gymRevenue: 0, classCount: 0, classRevenue: 0 });
   const [typeFilter, setTypeFilter] = useState('');
-  const [page, setPage] = useState(1);
+  const [salesRep, setSalesRep] = useState('');
+  const [salesUsers, setSalesUsers] = useState([]);
+  const [pkgDates, setPkgDates] = useState(NO_PKG_DATES);
+  const [page, setPage] = useLocationPage();
   const [dateFrom, setDateFrom] = useState(thirtyDaysAgo());
   const [dateTo, setDateTo] = useState(TODAY);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
+
+  // Sales reps only ever see their own contracts, so the filter is for everyone else.
+  const canFilterByRep = user?.role !== 'Sales';
+  useEffect(() => {
+    if (!canFilterByRep) return;
+    getSalesUsers()
+      .then((r) => setSalesUsers(r.data.salesUsers ?? []))
+      .catch(() => {});
+  }, [canFilterByRep]);
+
+  const setPkgDate = (key, value) => {
+    setPage(1);
+    setPkgDates((cur) => ({ ...cur, [key]: value }));
+    // The default "added in the last 30 days" window would hide most matching packages.
+    if (value && dateFrom === thirtyDaysAgo() && dateTo === TODAY) {
+      setDateFrom('');
+      setDateTo('');
+    }
+  };
 
   const fetchContracts = useCallback(async () => {
     setLoading(true);
@@ -77,6 +101,8 @@ export default function ContractHistory() {
       if (dateFrom) params.dateFrom = dateFrom;
       if (dateTo) params.dateTo = dateTo;
       if (typeFilter) params.type = typeFilter;
+      if (salesRep) params.salesRep = salesRep;
+      for (const [key, value] of Object.entries(pkgDates)) if (value) params[key] = value;
       const res = await getContracts(params);
       const list = res.data.contracts ?? [];
       setContracts(list);
@@ -96,7 +122,7 @@ export default function ContractHistory() {
     } finally {
       setLoading(false);
     }
-  }, [page, dateFrom, dateTo, typeFilter, t]);
+  }, [page, dateFrom, dateTo, typeFilter, salesRep, pkgDates, t]);
 
   // Drop-ins have no subscription detail; open the person's session activity instead.
   const openRow = (c) => {
@@ -130,6 +156,11 @@ export default function ContractHistory() {
             dateFrom: dateFrom || undefined,
             dateTo: dateTo || undefined,
             type: typeFilter || undefined,
+            salesRep: salesRep || undefined,
+            startFrom: pkgDates.startFrom || undefined,
+            startTo: pkgDates.startTo || undefined,
+            endFrom: pkgDates.endFrom || undefined,
+            endTo: pkgDates.endTo || undefined,
           }}
         />
       </PageHeader>
@@ -138,7 +169,7 @@ export default function ContractHistory() {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
             <div style={{ flex: 1, minWidth: 150 }}>
               <DatePicker
-                label={t('From')}
+                label={t('Added from')}
                 value={dateFrom}
                 max={dateTo || TODAY}
                 onChange={(e) => { setPage(1); setDateFrom(e.target.value); }}
@@ -148,7 +179,7 @@ export default function ContractHistory() {
             </div>
             <div style={{ flex: 1, minWidth: 150 }}>
               <DatePicker
-                label={t('To')}
+                label={t('Added to')}
                 value={dateTo}
                 min={dateFrom}
                 max={TODAY}
@@ -171,6 +202,19 @@ export default function ContractHistory() {
                 <option value="drop_in_class">{t('Class drop-ins')}</option>
               </Select>
             </div>
+            {canFilterByRep && (
+              <div style={{ flex: 1, minWidth: 150 }}>
+                <Select
+                  label={t('Sales Rep')}
+                  value={salesRep}
+                  onChange={(e) => { setPage(1); setSalesRep(e.target.value); }}
+                  fieldStyle={{ marginBottom: 0 }}
+                >
+                  <option value="">{t('All sales reps')}</option>
+                  {salesUsers.map((u) => <option key={u._id} value={u._id}>{u.name}</option>)}
+                </Select>
+              </div>
+            )}
             <button
               type="button"
               onClick={() => { setPage(1); setDateFrom(''); setDateTo(''); }}
@@ -178,6 +222,48 @@ export default function ContractHistory() {
             >
               {t('All Time')}
             </button>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', marginTop: 12 }}>
+            <div style={{ flex: 1, minWidth: 150 }}>
+              <DatePicker
+                label={t('Starts from')}
+                value={pkgDates.startFrom}
+                max={pkgDates.startTo || undefined}
+                onChange={(e) => setPkgDate('startFrom', e.target.value)}
+                allowClear
+                fieldStyle={{ marginBottom: 0 }}
+              />
+            </div>
+            <div style={{ flex: 1, minWidth: 150 }}>
+              <DatePicker
+                label={t('Starts to')}
+                value={pkgDates.startTo}
+                min={pkgDates.startFrom || undefined}
+                onChange={(e) => setPkgDate('startTo', e.target.value)}
+                allowClear
+                fieldStyle={{ marginBottom: 0 }}
+              />
+            </div>
+            <div style={{ flex: 1, minWidth: 150 }}>
+              <DatePicker
+                label={t('Ends from')}
+                value={pkgDates.endFrom}
+                max={pkgDates.endTo || undefined}
+                onChange={(e) => setPkgDate('endFrom', e.target.value)}
+                allowClear
+                fieldStyle={{ marginBottom: 0 }}
+              />
+            </div>
+            <div style={{ flex: 1, minWidth: 150 }}>
+              <DatePicker
+                label={t('Ends to')}
+                value={pkgDates.endTo}
+                min={pkgDates.endFrom || undefined}
+                onChange={(e) => setPkgDate('endTo', e.target.value)}
+                allowClear
+                fieldStyle={{ marginBottom: 0 }}
+              />
+            </div>
           </div>
         </Card>
 

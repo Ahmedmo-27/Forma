@@ -58,6 +58,7 @@ export const createBiObjective = (data) => api.post('/bi/objectives', data);
 export const updateBiObjective = (id, data) => api.patch(`/bi/objectives/${id}`, data);
 export const getSubscriptionsByDate = (params = {}) =>
   api.get('/users/sales-manager/subscriptions', { params });
+export const getDropInPayments = (params) => api.get('/users/sales-manager/drop-ins', { params });
 export const getSalesMySubscriptions = (params = {}) =>
   api.get('/users/my-subscriptions', { params });
 
@@ -236,7 +237,7 @@ export const removeFromSlotWaitlist = (id, entryId) => api.delete(`/schedule/slo
 export const promoteSlotWaitlistEntry = (id, entryId) => api.post(`/schedule/slots/${id}/waitlist/${entryId}/promote`);
 
 // ── Drop-ins ──────────────────────────────────────────────────────────────────
-export const getDropInPricing = () => api.get('/drop-ins/pricing');
+export const getDropInPricing = (params) => api.get('/drop-ins/pricing', { params });
 export const updateDropInDefaults = (data) => api.patch('/drop-ins/defaults', data);
 export const updateBranchOpenGymPrice = (locationId, data) =>
   api.patch(`/drop-ins/branches/${locationId}/open-gym-price`, data);
