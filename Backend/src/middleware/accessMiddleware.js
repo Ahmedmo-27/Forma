@@ -138,4 +138,4 @@ function hasExtraAccess(req, featureKey) {
     return gate === "allow" || hasExplicitGrant(req.user, featureKey);
 }
 
-module.exports = { allowRoles, allowAnyFeature, requireAccess, roleAreaDecision, hasExtraAccess };
+module.exports = { featureDecision, allowRoles, allowAnyFeature, requireAccess, roleAreaDecision, hasExtraAccess };

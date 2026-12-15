@@ -28,6 +28,7 @@ const wordSet = (text) => new Set(fold(text).split(' ').filter(Boolean).map(stem
 const FILLER = wordSet(`
   much many i need to want would like a an the how do does can could you me in on of for please is are it this that with and
   where what which show open go get find see page screen help take hi hello hey
+  tell know have has had pls plz kindly right
   all not at was were be been so he she they them his her their we us our if but just now about
   عايز عايزه عاوز عاوزه محتاج محتاجه ازاي اعمل اعرف ممكن في من علي الي لو سمحت فين اروح افتح وريني انا ده دي هو صفحه
   كل كان بس عشان علشان انه ان يعني دلوقتي
@@ -104,6 +105,9 @@ export function rank(index, query, guess = false) {
   const asked = [...new Set([...wordSet(query)].map((word) => correct(index, word)))]
     .filter((word) => !FILLER.has(word) && (!guess || index.counts.has(word)));
   if (!asked.length) return [];
+  // "creatine" is not "create": a word this common proves nothing when it is only a guess at a typo.
+  const typed = wordSet(query);
+  if (asked.every((word) => GENERIC.has(word) && !typed.has(word))) return [];
   const total = (words) => words.reduce((sum, word) => sum + index.rarity(word), 0);
   const askedTotal = total(asked);
   return index.docs
@@ -121,10 +125,19 @@ export function rank(index, query, guess = false) {
     .sort((a, b) => b.score - a.score);
 }
 
+const QUESTION = wordSet('who which what why when مين ايه ليه امتي كام عدد meen eh leh emta kam 3adad number total');
+
+/** Words of the message that no single phrase of the entry accounts for: "per rep" in "discounts per rep". */
+export function leftover(index, id, query) {
+  const asked = [...new Set([...wordSet(query)].map((word) => correct(index, word)))].filter((word) => !FILLER.has(word) && !QUESTION.has(word));
+  const { phrases } = index.docs.find((doc) => doc.id === id);
+  return Math.min(asked.length, ...phrases.map(({ words }) => asked.filter((word) => !words.includes(word)).length));
+}
+
 /**
  * One of:
  *   { type: 'answer', id }     a clear winner the person may open
- *   { type: 'choices', ids }   not sure: one to three candidates to ask about
+ *   { type: 'choices', ids, unsure }   not sure: one to three candidates to ask about. unsure: they only share a word or two
  *   { type: 'denied', id }     understood, but not available to this person
  *   { type: 'none' }
  */
@@ -139,7 +152,7 @@ export function resolve(index, query, isAllowed) {
   if (!top) {
     const guesses = rank(index, query, true).filter((row) => isAllowed(row.id));
     const ids = guesses.filter((row) => row.score >= guesses[0].score * TIE).slice(0, 3).map((row) => row.id);
-    return ids.length ? { type: 'choices', ids } : { type: 'none' };
+    return ids.length ? { type: 'choices', ids, unsure: true } : { type: 'none' };
   }
   const tied = open.filter((row) => row.score >= top.score * TIE);
   if (top.score >= SURE_SCORE && tied.length === 1) return { type: 'answer', id: top.id };

@@ -2,8 +2,9 @@ import AR from '../i18n/ar.js';
 import { canSeeRoute } from '../lib/canSeeRoute.js';
 import { tutorialSections, visibleSteps } from '../tutorials/tutorial-data.js';
 import { ANSWERS } from './answers.js';
+import { CUSTOM, routesFor, specPeriod } from './custom.js';
 import { followUp, partsAsked } from './followUp.js';
-import { buildIndex, fold, rank, resolve } from './match.js';
+import { buildIndex, fold, leftover, rank, resolve, tokens } from './match.js';
 import { parseAhead, parsePeriod, withDates } from './period.js';
 import { PHRASES } from './phrases.js';
 
@@ -33,7 +34,8 @@ export const ENTRIES = [
   ...ANSWERS.map((answer) => ({ id: answer.id, title: answer.title, answer })),
 ];
 
-const BY_ID = new Map(ENTRIES.map((entry) => [entry.id, entry]));
+// CUSTOM answers what the AI model turned into a spec. It is never matched or offered by itself.
+const BY_ID = new Map([...ENTRIES, { id: CUSTOM.id, title: CUSTOM.title, answer: CUSTOM }].map((entry) => [entry.id, entry]));
 
 /** Suggested questions, in the words the person would send. */
 export const QUESTIONS = {
@@ -156,9 +158,11 @@ export function describe(id, ctx) {
 }
 
 const SMALL_TALK = Object.entries({
-  hello: ['hi', 'hello', 'hey', 'hi there', 'hello there', 'good morning', 'good evening', 'اهلا', 'اهلا وسهلا', 'هاي', 'مرحبا', 'السلام عليكم', 'سلام عليكم', 'صباح الخير', 'مساء الخير', 'ازيك', 'ahlan', 'salam', 'salam 3alekom', 'ezayak', 'ezayek', 'saba7 el 5eer', 'masa2 el 5eer'],
+  hello: ['hi', 'hello', 'hey', 'hi there', 'hello there', 'how are you', 'how are you doing', 'good morning', 'good evening', 'اهلا', 'اهلا وسهلا', 'هاي', 'مرحبا', 'السلام عليكم', 'سلام عليكم', 'صباح الخير', 'مساء الخير', 'ازيك', 'ahlan', 'salam', 'salam 3alekom', 'ezayak', 'ezayek', 'saba7 el 5eer', 'masa2 el 5eer'],
   thanks: ['thanks', 'thank you', 'thank you so much', 'thx', 'شكرا', 'شكرا جدا', 'متشكر', 'تسلم', 'shokran', 'teslam', 'merci', 'ميرسي'],
-  help: ['help', 'help me', 'what can you do', 'who are you', 'مساعده', 'ساعدني', 'بتعمل ايه', 'انت مين', 'sa3edny', 'bte3mel eh', 'enta meen'],
+  help: ['help', 'help me', 'what can you do', 'who are you', 'what is your name', 'are you a robot', 'are you human', 'are you ai', 'مساعده', 'ساعدني', 'بتعمل ايه', 'انت مين', 'sa3edny', 'bte3mel eh', 'enta meen'],
+  bye: ['bye', 'bye bye', 'goodbye', 'good night', 'see you', 'مع السلامه', 'باي', 'تصبح علي خير', 'سلام', 'bye bye', 'ma3 el salama', 'tesba7 3ala 5eer'],
+  now: ['what time is it', 'what is the time', 'what is the date', 'what is the date today', 'what day is it', 'what day is today', 'الساعه كام', 'الساعه كام دلوقتي', 'النهارده كام', 'النهارده ايه', 'النهارده يوم ايه', 'el sa3a kam', 'elsa3a kam', 'el naharda kam', 'el naharda eh'],
   yes: ['yes', 'yeah', 'yep', 'ok', 'sure', 'ايوه', 'ايوا', 'اه', 'نعم', 'تمام', 'aywa', 'ah', 'tamam'],
   no: ['no', 'nope', 'not that', 'لا', 'لا مش دي', 'la', 'la2', 'la2a'],
 }).flatMap(([type, phrases]) => phrases.map((text) => [fold(text), type]));
@@ -175,7 +179,7 @@ export function denied(id, ctx) {
 }
 
 /** Replies that do not change what is being talked about. */
-const ASIDES = ['hello', 'thanks', 'help', 'yes', 'no', 'untracked', 'failed', 'unread'];
+const ASIDES = ['hello', 'thanks', 'help', 'bye', 'now', 'yes', 'no', 'untracked', 'failed', 'unread', 'chat'];
 
 /** The data answer a short follow-up belongs to, or null once the talk moved on. */
 function beingDiscussed(messages) {
@@ -185,12 +189,20 @@ function beingDiscussed(messages) {
 
 /**
  * A reply for one entry. Data entries come back as { type: 'data', id, query } for the caller to fetch.
- * asked: what the message said besides the question: { period, ahead, parts, keepParts }.
+ * asked: what the message said besides the question: { period, ahead, parts, keepParts, unread, spec }.
  */
 export function answerWith(id, ctx, messages = [], asked = {}) {
   const entry = describe(id, ctx);
   if (!entry) return denied(id, ctx);
   if (!entry.data) return { type: 'answer', entries: [entry] };
+  if (id === CUSTOM.id) {
+    const { spec } = asked;
+    if (asked.unread && !spec.from) return { type: 'unread' };
+    const route = routesFor(spec).find((path) => canSeeRoute(ctx.user, ctx.hasFeature, path)) || null;
+    return { type: 'data', id, entries: [{ ...entry, route }], query: { spec, ...specPeriod(spec, asked.period, ctx.today) } };
+  }
+  // Other dates than the ones asked for would look like an answer.
+  if (asked.unread) return { type: 'unread' };
   const period = asked.period || BY_ID.get(id).answer.defaultPeriod || { unit: 'month', offset: 0 };
   return {
     type: 'data',
@@ -209,6 +221,10 @@ export function answerWith(id, ctx, messages = [], asked = {}) {
 
 /** Words that ask for a number or a name, not for how to do something. */
 const ASKS = /(?:^| )(?:how (?:much|many)|who|which|what|total|number|average|best|كام|مين|عدد|ايه|kam|meen|3adad|eh)(?= |$)/;
+
+/** Words that ask to split, rank or explain numbers, which the ready answers do not do. */
+const SPLITS = /(?:^| )(?:by|per|each|every|compare|compared|versus|vs|why|explain|breakdown|split|most|least|top|highest|lowest|biggest|smallest|busiest|average|rank(?:ing)?|حسب|لكل|كل واحد|قارن|مقارنه|ليه|اشرح|اكتر|اكثر|اقل|اعلي|متوسط|اكبر|انهي|اشهر|aktar|aktr|a2al|akbar|leh|leih|anhy|motawaset|2aren|likol|lekol)(?= |$)/;
+const HOW_TO = /(?:^| )(?:how (?:do|can|to|should)|ازاي|ezay|ezzay|ezai)(?= |$)/;
 
 const COUNTS = /(?:^| )(?:how (?:much|many)|كام|عدد|kam|3adad)(?= |$)/;
 
@@ -239,16 +255,34 @@ function understand(text, { period, rest, ahead }, isAllowed) {
   return whole.type === 'answer' || undated.type === 'none' ? whole : undated;
 }
 
-/** ctx: { user, hasFeature, hasSessions, today }. messages: the chat so far, for "and last month?". */
+/** The words of a message in any order, and whether it asks for a number. */
+const wordKey = (text) => `${COUNTS.test(fold(text))} ${tokens(text).sort().join(' ')}`;
+const KNOWN = new Set(DOCS.flatMap(({ phrases }) => phrases.map(wordKey)));
+
+/** A question about data that says more than these entries answer: "discounts per rep" is not "discounts". */
+function saysMore(text, rest, ids, parts) {
+  const message = fold(text);
+  const splits = SPLITS.test(message);
+  if (HOW_TO.test(message) || !(splits || ASKS.test(message))) return false;
+  if (parts && !splits && ids.some((id) => MONEY.includes(id))) return false; // "without the shop" is part of the revenue answer
+  if (KNOWN.has(wordKey(text)) || KNOWN.has(wordKey(rest))) return false;
+  if (COUNTS.test(message) && !ids.some((id) => BY_ID.get(id).answer)) return true; // a page is not a number
+  return ids.every((id) => Math.min(leftover(INDEX, id, rest), leftover(INDEX, id, text)) > 0);
+}
+
+/**
+ * ctx: { user, hasFeature, hasSessions, today }. messages: the chat so far, for "and last month?".
+ * A reply for which needsAi() is true is only the fallback: the caller asks the AI model first.
+ */
 export function ask(text, ctx, messages = []) {
   const chat = SMALL_TALK_TYPE.get(fold(text));
-  if (chat) return { type: chat };
+  if (chat) return chat === 'now' ? { type: chat, at: Date.now() } : { type: chat };
   const last = beingDiscussed(messages);
   const change = last && followUp(text, last);
   if (change?.untracked) return { type: 'untracked' };
   if (change) {
     const { period, implied, ahead, parts } = last.query;
-    const asked = { ahead: period && change.period ? null : ahead, parts, keepParts: last.query.keepParts || Boolean(change.parts), ...change };
+    const asked = { spec: last.query.spec, ahead: period && change.period ? null : ahead, parts, keepParts: last.query.keepParts || Boolean(change.parts), ...change };
     if (!asked.period && !implied) asked.period = period;
     const reply = answerWith(last.id, ctx, messages, asked);
     // Same dates: the numbers are already here.
@@ -257,13 +291,51 @@ export function ask(text, ctx, messages = []) {
   const { period, rest, unread } = parsePeriod(text, last?.query.period);
   const ahead = parseAhead(text);
   const result = understand(text, { period, rest, ahead }, (id) => Boolean(describe(id, ctx)));
-  if (result.type === 'denied') return denied(result.id, ctx);
-  if (result.type === 'none') return unread && last ? { type: 'unread' } : result;
-  // Other dates than the ones asked for would look like an answer.
-  if (unread && !ahead.days && (result.ids || [result.id]).some((id) => BY_ID.get(id).answer)) return { type: 'unread' };
-  const asked = { period, ahead: ahead.days, parts: partsAsked(rest) };
-  if (result.type === 'answer') return answerWith(result.id, ctx, messages, asked);
-  return { type: 'choices', entries: result.ids.map((id) => describe(id, ctx)), asked };
+  const asked = { period, ahead: ahead.days, parts: partsAsked(rest), unread: Boolean(unread && !ahead.days) };
+  const ids = result.ids || [result.id].filter(Boolean);
+  const more = ids.length > 0 && saysMore(text, rest, ids, asked.parts);
+  if (result.type === 'denied') return more ? { ...denied(result.id, ctx), asked, unsure: true } : denied(result.id, ctx);
+  if (result.type === 'none') return unread && last ? { type: 'unread' } : { type: 'none', asked };
+  if (asked.unread && ids.some((id) => BY_ID.get(id).answer)) return more && SPLITS.test(fold(text)) ? { type: 'unread', asked, unsure: true } : { type: 'unread' };
+  if (result.type === 'answer' && !more) return answerWith(result.id, ctx, messages, asked);
+  return { type: 'choices', entries: ids.map((id) => describe(id, ctx)), asked, question: text, unsure: more || result.unsure };
+}
+
+/** "None of these": the AI model gets the question, unless these choices are already what is left after asking it. */
+export const rejected = ({ asked, question, entries, unsure }) => (unsure === false
+  ? { type: 'no' }
+  : { type: 'none', asked, question, skip: entries.map(({ id }) => id) });
+
+/** True when the built-in answers are used up: nothing found, or only entries that miss part of the question. */
+export const needsAi = ({ type, unsure }) => type === 'none' || Boolean(unsure);
+
+/**
+ * What the AI model gets: the new message, the earlier ones it answered itself, and which question a number
+ * answer was for, with its dates, so "and by package?" makes sense. Never the numbers.
+ * skip: entries the person already said no to.
+ */
+export function aiRequest(message, ctx, messages = [], skip = []) {
+  return {
+    message,
+    history: messages.flatMap(({ type, id, query, question, text }, index) => {
+      if (type === 'chat') return [{ mine: true, text: question }, { mine: false, text }];
+      const before = messages[index - 1];
+      if (type !== 'data' || !before?.mine) return [];
+      const { from, to } = query.period || {};
+      const reply = query.spec ? `QUERY: ${JSON.stringify({ ...query.spec, from, to })}` : `OPEN: ${id}${from ? ` (${from} to ${to})` : ''}`;
+      return [{ mine: true, text: before.text }, { mine: false, text: reply }];
+    })
+      .slice(-6),
+    entries: ENTRIES.filter(({ id }) => !skip.includes(id) && describe(id, ctx)).map(({ id, title }) => ({ id, title })),
+  };
+}
+
+/** The AI's { id }, { spec } or { text } as a reply, or the fallback when it had nothing. */
+export function aiReply({ id, spec, text } = {}, fallback, ctx, messages = []) {
+  if (spec) return answerWith(CUSTOM.id, ctx, messages, { ...fallback.asked, spec });
+  if (id && describe(id, ctx)) return answerWith(id, ctx, messages, fallback.asked);
+  // No longer unsure: "yes" to these choices must not ask the AI again.
+  return text ? { type: 'chat', text } : { ...fallback, unsure: false };
 }
 
 export const fetchAnswer = ({ id, query }, api, ctx) => BY_ID.get(id).answer.fetch(api, query, ctx);

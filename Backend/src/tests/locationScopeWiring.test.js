@@ -30,6 +30,7 @@ const ROUTE_TO_CONTROLLER = {
     appInboxRoutes: "appInboxController",
     exportRoutes: "exportController",
     migrationRoutes: "migrationController",
+    botRoutes: "../services/botData",
 };
 
 const MUST_USE_LOCATION = new Set([
@@ -48,6 +49,7 @@ const MUST_USE_LOCATION = new Set([
     "retailController",
     "retailSalesController",
     "retailReportController",
+    "../services/botData",
 ]);
 
 function listRouteFilesUsingLocationScope() {

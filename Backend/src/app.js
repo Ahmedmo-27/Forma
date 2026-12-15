@@ -219,6 +219,7 @@ app.use("/api/platform", platformRoutes);
 const analyticsLimiter = require("./middleware/analyticsLimiter");
 app.use("/api/analytics", analyticsLimiter, analyticsRoutes);
 app.use("/api/bi", analyticsLimiter, biRoutes);
+app.use("/api/bot", require("./routes/botRoutes"));
 app.use("/api/tasks", taskRoutes);
 app.use("/api/locations", locationRoutes);
 app.use("/api/maintenance", maintenanceRoutes);

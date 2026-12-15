@@ -14,4 +14,9 @@ module.exports = {
     /** Heavy BI / exec analytics (per IP). */
     ANALYTICS_MAX: 120,
     ANALYTICS_WINDOW_MS: 15 * 60 * 1000,
+    /** Forma Bot messages that reach the AI model. */
+    BOT_USER_MAX: 20,
+    BOT_USER_WINDOW_MS: 15 * 60 * 1000,
+    BOT_GYM_MAX: 50,
+    BOT_GYM_WINDOW_MS: 24 * 60 * 60 * 1000,
 };

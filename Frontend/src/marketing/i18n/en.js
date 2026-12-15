@@ -434,7 +434,7 @@ export default {
         "How Forma handles gym, staff, and member information for operators in Egypt — public signup, workspace data, bank-transfer billing, and requests.",
       h1: "Privacy policy",
       updatedLabel: "Updated",
-      updated: "11 December 2026",
+      updated: "15 December 2026",
       intro:
         "This policy explains what Forma collects on the public site and inside a gym workspace, and why.",
       sections: [
@@ -528,6 +528,7 @@ export default {
           heading: "Services that process information for us",
           paragraphs: [
             "Email — invitations, password setup, invoices, and messages a gym sends — is delivered through Brevo. The public site is hosted on Vercel. The application API runs on Railway. Gym data is stored in MongoDB and files on Cloudflare R2.",
+            "If your gym uses Forma Bot, questions its built-in answers cannot place are sent to Groq, which runs the AI model that replies. We send the typed text with phone numbers and email addresses removed, and never member records or the gym’s figures. Names typed in a question may be included.",
             "These providers process information so Forma can run the service.",
           ],
         },

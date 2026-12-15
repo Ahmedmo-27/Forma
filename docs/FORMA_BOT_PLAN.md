@@ -1,10 +1,10 @@
 # Forma Bot: implementation plan
 
-Status: **Phases 1 and 2 built, not committed; phases 3–5 not started** · 2026-12-15
+Status: **Phases 1, 2 and 5 built; phases 3 and 4 not started** · 2026-12-15
 
 Staff type or tap a question in the dashboard. The bot either **takes them to the right page** ("I need to add a
 member") or **answers with the gym's own numbers** ("how much did we sell this month?"). It works in English, Egyptian
-Arabic and Franco-Arabic. No AI model is needed for the first two phases.
+Arabic and Franco-Arabic. Questions off its list go to an AI model (Phase 5).
 
 Question list: `FORMA_BOT_QUESTIONS.md` (currently in the parent folder, outside this repo; move it into `docs/`).
 
@@ -157,7 +157,7 @@ don't have access"; every guide is reachable by at least one phrase in each lang
 
 Code: `bot/period.js` (dates), `bot/answers.js` (one entry per question), `bot/followUp.js` ("and last month?",
 "without the shop"), `bot/catalog.js` (matching and permissions), `components/bot/BotPanel.jsx` (chat).
-Built-in matching, no AI model: nothing typed leaves Forma.
+Built-in matching: the numbers never go to the AI model of Phase 5.
 
 | Question | Source | Who |
 |---|---|---|
@@ -199,11 +199,21 @@ overwrites the branch header on every call.
 The bot opens the existing form with fields filled in, and the user presses Save. No new write endpoints, so permissions,
 validation and audit logs stay as they are.
 
-### Phase 5 (optional): AI model for understanding questions
+### Phase 5: AI model for everything else (built 2026-12-15)
 
-Only if the log shows many questions the matcher can't place. The model receives the typed question and the list of
-entry IDs, and returns one ID. It never receives gym records and never writes numbers. Typed questions can contain member
-names, so this needs a privacy decision first.
+The owner reversed the earlier "no AI model" choice: staff should feel that most questions can be answered.
+
+- **When:** as the last resort (`needsAi()` in `bot/catalog.js`): the matcher found nothing, or only entries sharing a word or
+  two. After a real "Do you mean…?" it is asked only when the person says "None of these" (`rejected()`). Greetings, the time
+  and refusals stay local. A test checks that no written phrase, plain or politely worded, reaches it for any role.
+- **How:** `POST /api/bot/chat` → `services/botChat.js` → Groq, model `openai/gpt-oss-120b`. The model either picks an entry
+  from the list this person may use, which then gets its normal answer, or writes a short reply labelled as AI.
+- **Topics:** running a gym, training, basic nutrition, light chat. It never writes the gym's numbers; it cannot see them.
+- **Privacy:** it gets the typed message, the earlier messages it answered itself, and entry titles. Phones and emails are
+  removed on the server; typed names are not. The route never returns a 5xx, because those log the request body.
+- **Limits:** 20 AI messages per person per 15 minutes and 50 per gym per day (`rateLimitBudgets.js`). Groq's own quota is
+  shared by all gyms: the account had 100 requests a day and 8,000 tokens a minute (about 5 questions) on 2026-12-15.
+- **No key, no quota or an error:** the bot gives its built-in reply, as before.
 
 ---
 

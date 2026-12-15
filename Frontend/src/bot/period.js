@@ -13,7 +13,7 @@ export const addDays = (key, n) => toKey(toMs(key) + n * DAY_MS);
 export const daysIn = (from, to) => Math.round((toMs(to) - toMs(from)) / DAY_MS) + 1;
 
 /** First and last day of a whole period. offset 0 is the current one, -1 the one before. Weeks start on Monday. */
-function bounds({ unit, offset, n }, today) {
+function bounds({ unit, offset, n, range }, today) {
   if (unit === 'day') return [addDays(today, offset), addDays(today, offset)];
   if (unit === 'days') {
     const to = addDays(today, offset * n);
@@ -24,6 +24,7 @@ function bounds({ unit, offset, n }, today) {
     return [monday, addDays(monday, 6)];
   }
   const [year, month] = today.split('-').map(Number);
+  if (unit === 'range') return [addDays(range.from, offset * n), addDays(range.to, offset * n)];
   if (unit === 'year') return [`${year + offset}-01-01`, `${year + offset}-12-31`];
   return [toKey(Date.UTC(year, month - 1 + offset, 1)), toKey(Date.UTC(year, month + offset, 0))];
 }
@@ -144,6 +145,7 @@ const NAMES = {
   month: [tr('this month so far'), tr('last month'), tr('that month')],
   year: [tr('this year so far'), tr('last year'), tr('that year')],
   days: [tr('in the last {n} days'), tr('in the {n} days before'), tr('in those {n} days')],
+  range: [tr('in these dates'), tr('in the {n} days before'), tr('in those {n} days')],
 };
 /** What the period is compared with: [while it is still running, once it is over]. */
 const PREVIOUS_NAMES = {
@@ -152,6 +154,7 @@ const PREVIOUS_NAMES = {
   month: [tr('the same days last month'), tr('the month before')],
   year: [tr('the same days last year'), tr('the year before')],
   days: [tr('the {n} days before'), tr('the {n} days before')],
+  range: [tr('the {n} days before'), tr('the {n} days before')],
 };
 
 export const periodName = ({ unit, offset, n }, t) => t(NAMES[unit][Math.min(-offset, 2)], { n });

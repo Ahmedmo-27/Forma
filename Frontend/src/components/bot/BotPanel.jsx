@@ -7,9 +7,10 @@ import { useAuth } from '../../context/AuthContext';
 import { useLocationScope } from '../../context/LocationContext';
 import { useTenant } from '../../context/TenantContext';
 import { useWalkthrough } from '../../tutorials/walkthrough-context';
+import { formatDateTime } from '../../i18n/format';
 import { useI18n } from '../../i18n/useI18n';
 import { createFormat, PARTS } from '../../bot/answers';
-import { answerWith, ask, denied, fetchAnswer, renderAnswer, suggestionsFor } from '../../bot/catalog';
+import { aiReply, aiRequest, answerWith, ask, denied, fetchAnswer, needsAi, rejected, renderAnswer, suggestionsFor } from '../../bot/catalog';
 import { tr, translate } from '../../i18n/translate';
 import { Btn, toLocalDateString } from '../ui';
 
@@ -40,6 +41,18 @@ function requestScope() {
   }
 }
 
+/** Asks the AI model when the bot could not place the message. Any failure leaves the bot's own reply. */
+async function placed(reply, message, ctx, messages) {
+  if (!needsAi(reply)) return reply;
+  const question = reply.question || message;
+  try {
+    const final = aiReply((await api.askBot(aiRequest(question, ctx, messages, reply.skip))).data, reply, ctx, messages);
+    return final.type === 'chat' ? { ...final, question } : final;
+  } catch {
+    return aiReply({}, reply, ctx, messages);
+  }
+}
+
 async function finish(reply, ctx, scope) {
   if (reply.type !== 'data') return reply;
   const { id, query } = reply;
@@ -57,8 +70,9 @@ async function finish(reply, ctx, scope) {
 /** Adds the message, then the reply once it is ready. Runs outside the panel, so closing it loses nothing. */
 async function say(owner, message, reply, ctx, scope) {
   const typing = { type: 'typing' };
-  save(owner, [...(saved.owner === owner ? saved.messages : []), message, typing]);
-  const [done] = await Promise.all([finish(reply, ctx, scope), new Promise((resolve) => { setTimeout(resolve, TYPING_MS); })]);
+  const before = saved.owner === owner ? saved.messages : [];
+  save(owner, [...before, message, typing]);
+  const [done] = await Promise.all([placed(reply, message.text, ctx, before).then((final) => finish(final, ctx, scope)), new Promise((resolve) => { setTimeout(resolve, TYPING_MS); })]);
   if (saved.owner === owner) save(owner, saved.messages.map((item) => (item === typing ? done : item)));
 }
 
@@ -149,6 +163,7 @@ export default function BotPanel({ onClose }) {
     let reply = ask(message, ctx, messages);
     // "Yes" to a single "Do you mean…?" is the answer; to a list it is not enough to go on.
     if (reply.type === 'yes' && last?.type === 'choices') reply = last.entries.length === 1 ? answerWith(last.entries[0].id, ctx, messages, last.asked) : last;
+    if (reply.type === 'no' && last?.type === 'choices') reply = rejected(last);
     respond(message, reply);
   };
 
@@ -170,11 +185,19 @@ export default function BotPanel({ onClose }) {
     startTutorial(id);
   };
 
-  const replyText = ({ type, title, entries, moved }) => {
+  const replyText = ({ type, title, entries, moved, text: aiText, at }) => {
     switch (type) {
+      case 'chat': return (
+        <>
+          <span style={{ whiteSpace: 'pre-line' }}>{aiText}</span>
+          <p dir="auto" style={{ fontSize: 12.5, color: 'var(--t3)', margin: '6px 0 0' }}>{t('AI answer. It can be wrong.')}</p>
+        </>
+      );
       case 'hello': return t('Hi {name}! How can I help you today?', { name });
       case 'thanks': return t('You’re welcome, {name}! Anything else I can help with?', { name });
-      case 'help': return t('I can answer questions about the gym, such as “how many people joined last week?”. I can also take you to a page or show you how to do something step by step. You only see what your account allows.');
+      case 'bye': return t('Bye, {name}! I’m here whenever you need me.', { name });
+      case 'now': return t('It is {time}.', { time: formatDateTime(lang, at, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) });
+      case 'help': return t('I can answer questions about the gym, such as “how many people joined last week?”. I can take you to a page or show you how to do something step by step. You can also ask me for offer ideas, messages to members, or training and nutrition basics. You only see what your account allows.');
       case 'yes': return t('Great! What do you want to do?');
       case 'no': return t('No problem. Tell me in other words what you want to do.');
       case 'denied': return t('{title} is not available for your account or this gym’s plan. Ask your manager if you need it.', { title: tx(title) });
@@ -183,7 +206,7 @@ export default function BotPanel({ onClose }) {
         : t('I couldn’t reach Forma just now, so I have no numbers to show. Please try again.');
       case 'untracked': return t('Forma does not record costs such as rent and salaries, so I cannot take them off. I can add or remove these: {list}.', { list: Object.values(PARTS).map((part) => tx(part.label)).join(t(', ')) });
       case 'unread': return t('I can’t read that date yet. Try “yesterday”, “last week”, “last 10 days”, “last month” or “in November”.');
-      case 'none': return t('Sorry, I didn’t get that. Can you say it in other words? You can also pick a question below.');
+      case 'none': return t('I can’t answer that one right now. Try it in other words, or pick a question below.');
       case 'choices': return entries.length === 1
         ? t('Do you mean “{title}”?', { title: tx(entries[0].title) })
         : t('I’m not sure which one. Do you mean one of these?');
@@ -241,7 +264,7 @@ export default function BotPanel({ onClose }) {
         label: last.entries.length === 1 ? t('Yes') : tx(entry.title),
         reply: () => answerWith(entry.id, ctx, messages, last.asked),
       })),
-      { key: 'no', label: last.entries.length === 1 ? t('No') : t('None of these'), reply: () => ({ type: 'no' }) },
+      { key: 'no', label: last.entries.length === 1 ? t('No') : t('None of these'), reply: () => rejected(last) },
     ];
   } else if (last?.type === 'failed') {
     quickReplies = [{ key: 'again', label: t('Try again'), reply: () => answerWith(last.id, ctx, messages, last.asked) }];

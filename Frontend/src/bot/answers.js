@@ -53,20 +53,20 @@ export function createFormat({ lang, currency = 'EGP', today, branch = null, one
 const fromPiasters = (value) => (Number(value) || 0) / 100;
 
 /** "That is 6,200 EGP more than the week before." */
-function compare(now, before, period, f, show) {
+export function compare(now, before, period, f, show) {
   const change = now - before;
   const vars = { change: show(Math.abs(change)), before: previousName(period, f.t) };
   if (!change) return f.t(tr('That is the same as {before}.'), vars);
   return change > 0 ? f.t(tr('That is {change} more than {before}.'), vars) : f.t(tr('That is {change} less than {before}.'), vars);
 }
 
-function periodChip({ unit, offset }, t) {
+export function periodChip({ unit, offset }, t) {
   if (unit === 'day') return offset ? t(tr('And today?')) : t(tr('And yesterday?'));
   if (unit === 'week') return offset ? t(tr('And this week?')) : t(tr('And last week?'));
   return unit === 'month' && !offset ? t(tr('And last month?')) : t(tr('And this month?'));
 }
 
-const impliedNote = ({ implied }, t) => implied && t(tr('You did not say which dates, so I used this month. You can ask “and last week?”.'));
+export const impliedNote = ({ implied }, t) => implied && t(tr('You did not say which dates, so I used this month. You can ask “and last week?”.'));
 
 // ── Revenue ──────────────────────────────────────────────────────────────────
 

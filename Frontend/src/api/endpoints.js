@@ -1,5 +1,9 @@
 import api, { apiBaseURL } from './axios';
 
+/** Forma Bot: { text }, { id } of one of the entries sent, { spec } for getBotData, or {} when the AI has no answer. */
+export const askBot = (body) => api.post('/bot/chat', body, { skipGlobalError: true, timeout: 45000 });
+export const getBotData = (spec, config = {}) => api.post('/bot/data', spec, config);
+
 // ── Auth ──────────────────────────────────────────────────────────────────────
 export const login = (username, password, extras = {}) => {
   const id = String(username || '').trim();
