@@ -333,7 +333,6 @@ export default function AccountantDashboard() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
           <QuickLink user={user} hasFeature={hasFeature} to="/accounting/package-requests" label={t('Package Requests')} sub={t('Review & approve packages')} accent="var(--amber)" />
           <QuickLink user={user} hasFeature={hasFeature} to="/accounting/contract-history" label={t('Contract History')} sub={t('All processed contracts')} accent="var(--blue)" />
-          <QuickLink user={user} hasFeature={hasFeature} to="/sales/targets" label={t('Revenue')} sub={t('Revenue breakdown & reports')} accent="var(--green)" />
           <QuickLink user={user} hasFeature={hasFeature} to="/members" label={t('Members')} sub={t('Browse member profiles')} accent="var(--navy)" />
         </div>
       </div>

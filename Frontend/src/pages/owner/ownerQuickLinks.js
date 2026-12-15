@@ -15,7 +15,6 @@ export const OWNER_QUICK_LINK_DEFS = [
   { key: 'packages', to: '/sales/packages', access: ['packages', 'packages_create', 'packages_update', 'packages_delete'] },
   { key: 'transfer', to: '/management/quick-transfer', access: ['transfer', 'coach_transfer'] },
   { key: 'contracts', to: '/accounting/contract-history', access: 'contracts' },
-  { key: 'revenue', to: '/sales/targets', access: 'targets' },
   { key: 'package_requests', to: '/accounting/package-requests', access: 'package_approvals' },
   { key: 'check_in', to: '/checkin', access: 'check_in' },
   { key: 'role_access', to: '/owner/access', access: 'access_control' },

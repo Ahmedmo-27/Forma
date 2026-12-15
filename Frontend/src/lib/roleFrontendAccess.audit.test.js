@@ -86,7 +86,6 @@ const MANAGEMENT_CARD_BY_KEY = {
   package_approvals: "/accounting/package-requests",
   maintenance_checklist: "/maintenance",
   manage_maintenance: "/maintenance",
-  targets: "/sales/targets",
   retail_reports: "/retail/reports",
   accounting_dashboard: "/accounting/dashboard",
   check_in: "/checkin", // primary check-in; drop-ins card is separate and plan-gated
@@ -111,7 +110,7 @@ const EQUIVALENT_NAV = {
   my_call_center: ["/sales/my-callcenter", "/sales/callcenter"],
   manager_call_center: ["/sales/callcenter", "/sales/my-callcenter"],
   coach_targets: ["/coach/team", "/coach/targets", "/management"],
-  targets: ["/sales/targets", "/management"],
+  targets: ["/reports"],
   retail_reports: ["/retail/reports", "/management"],
   reports: ["/reports", "/analytics"],
   access_control: ["/owner/access", "/management/access", "/management"],

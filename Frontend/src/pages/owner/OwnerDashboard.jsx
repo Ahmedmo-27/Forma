@@ -41,7 +41,6 @@ import {
   Shield,
   TrendingUp,
   Users,
-  Wallet,
   X,
 } from 'lucide-react';
 import { useI18n } from '../../i18n/useI18n';
@@ -55,7 +54,6 @@ const QUICK_LINK_UI = {
   packages: { labelKey: 'Packages', icon: Package, accent: 'var(--green)' },
   transfer: { labelKey: 'Transfer', icon: RefreshCw, accent: 'var(--amber)' },
   contracts: { labelKey: 'Contracts', icon: ClipboardList, accent: 'var(--sky)' },
-  revenue: { labelKey: 'Revenue', icon: Wallet, accent: 'var(--green)' },
   package_requests: { labelKey: 'Pkg Requests', icon: Bell, accent: 'var(--amber)' },
   check_in: { labelKey: 'Check-In', icon: CheckCircle2, accent: 'var(--green)' },
   role_access: { labelKey: 'Role Access', icon: Shield, accent: 'var(--navy)' },

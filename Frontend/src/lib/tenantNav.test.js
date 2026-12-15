@@ -13,7 +13,7 @@ const NAV_PATHS = {
     "Head Coach": ["/coach/dashboard", "/coach/members", "/tasks", "/coach/checkin", "/coach/classes", "/coach/foods", "/coach/exercises", "/coach/clients", "/coach/attendance", "/reports", "/management", "/contacts"],
     Coach: ["/coach/dashboard", "/coach/members", "/tasks", "/coach/checkin", "/coach/classes", "/coach/foods", "/coach/exercises", "/coach/clients", "/coach/my-transfers", "/management", "/contacts"],
     Receptionist: ["/checkin", "/members", "/maintenance", "/retail/pos", "/management", "/contacts"],
-    Accountant: ["/accounting/dashboard", "/members", "/tasks", "/sales/import", "/accounting/contract-history", "/sales/targets", "/accounting/package-requests", "/retail/reports", "/analytics", "/reports", "/management", "/contacts"],
+    Accountant: ["/accounting/dashboard", "/members", "/tasks", "/sales/import", "/accounting/contract-history", "/accounting/package-requests", "/retail/reports", "/analytics", "/reports", "/management", "/contacts"],
     Retail: ["/retail/pos", "/contacts"],
 };
 

@@ -139,7 +139,6 @@ export function isNavItemActive(item, pathname, visibleItems = []) {
       '/coach/whatsapp-templates',
       '/sales/team',
       '/sales/staff',
-      '/sales/targets',
       '/sales/subscriptions',
       '/coach/team',
       '/coach/staff',
@@ -170,9 +169,9 @@ export function isNavItemActive(item, pathname, visibleItems = []) {
     return cleanPath === '/coach/members' || cleanPath.startsWith('/coach/members/');
   }
 
-  // 6. Reports tab: matches /reports and /reports/*
+  // 6. Reports tab: matches /reports, /reports/* and Targets (opened from the Reports hub)
   if (itemTo === '/reports') {
-    return cleanPath === '/reports' || cleanPath.startsWith('/reports/');
+    return cleanPath === '/reports' || cleanPath.startsWith('/reports/') || cleanPath === '/sales/targets';
   }
 
   // 7. Check In: matches /checkin or /coach/checkin

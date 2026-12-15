@@ -350,7 +350,7 @@ const ACCESS_CATALOG = [
         defaultRoles: ["Sales Manager", "Owner", "Accountant"],
         planFeature: "accounting",
         path: "/sales/targets",
-        nav: { to: "/sales/targets", label: "Targets" },
+        // No sidebar nav entry — opened from Reports.
     },
     {
         key: "approve_requests",

@@ -23,7 +23,7 @@ export const REPORT_HUB_PATHS = [
 ];
 
 /** Access keys that unlock the Reports hub (sidebar + /reports route). */
-export const REPORTS_ACCESS_KEYS = ['reports', 'accounting_dashboard'];
+export const REPORTS_ACCESS_KEYS = ['reports', 'accounting_dashboard', 'targets'];
 
 /** True when this person may open the Reports hub under the current plan. */
 export function hasReportsAccess(user, hasFeature = () => true) {

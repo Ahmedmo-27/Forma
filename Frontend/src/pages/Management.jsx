@@ -15,7 +15,6 @@ import {
   Smartphone,
   BellRing,
   Tags,
-  Target,
   Ticket,
   UserRound,
   Users,
@@ -111,7 +110,6 @@ export default function Management() {
     teams: allow('teams_overview', '/owner/teams'),
     accessControl: allow('access_control', '/management/access'),
     packageRequests: allow('package_approvals', '/accounting/package-requests'),
-    targets: allow('targets', '/sales/targets'),
     accountingDashboard: allow('accounting_dashboard', '/accounting/dashboard'),
     retailReports: allow('retail_reports', '/retail/reports'),
     quickTransfer: (hasAccess(user, 'transfer') || hasAccess(user, 'coach_transfer')) && routeFeatureAllowed(hasFeature, '/management/quick-transfer'),
@@ -217,13 +215,10 @@ export default function Management() {
           </Section>
         )}
 
-        {(show.packageRequests || show.targets || show.accountingDashboard || show.retailReports) && (
+        {(show.packageRequests || show.accountingDashboard || show.retailReports) && (
           <Section title={t('Accounting')} sub={t('Financial management tools')}>
             {show.accountingDashboard && (
               <MgmtCard walkthrough="mgmt-accounting-dashboard" icon={LayoutDashboard} title={t('Accounting')} sub={t('Accounting dashboard')} to="/accounting/dashboard" iconBg="#F0FDF4" />
-            )}
-            {show.targets && (
-              <MgmtCard walkthrough="mgmt-targets" icon={Target} title={t('Targets')} sub={t('Sales and revenue targets')} to="/sales/targets" iconBg="#F0FDF4" />
             )}
             {show.packageRequests && (
               <MgmtCard walkthrough="mgmt-package-requests" icon={Mail} title={t('Package Requests')} sub={t('Pending package approvals')} to="/accounting/package-requests" iconBg="#F0FDF4" />

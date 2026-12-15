@@ -32,7 +32,6 @@ export const MANAGEMENT_ACCESS_KEYS = [
   'transfer',
   'maintenance_checklist',
   'manage_maintenance',
-  'targets',
   'retail_reports',
   'accounting_dashboard',
 ];

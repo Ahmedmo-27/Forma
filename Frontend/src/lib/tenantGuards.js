@@ -87,7 +87,7 @@ export const TENANT_GUARDS = [
   { path: '/management/access', roles: ['Owner', 'General Manager', 'Sales Manager', 'Head Coach'], feature: 'access_control', access: 'access_control', page: 'AccessControl' },
   { path: '/management/quick-transfer', feature: 'tasks', access: ['transfer', 'coach_transfer'], page: 'QuickTransfer' },
   { path: '/analytics', roles: ANALYTICS_ROLES, feature: 'members', page: 'AnalyticsHome' },
-  { path: '/reports', roles: ['Owner', 'General Manager', 'Sales Manager', 'Sales', 'Head Coach', 'Accountant'], feature: REPORT_FEATURES, access: ['reports', 'accounting_dashboard'], page: 'Reports' },
+  { path: '/reports', roles: ['Owner', 'General Manager', 'Sales Manager', 'Sales', 'Head Coach', 'Accountant'], feature: REPORT_FEATURES, access: ['reports', 'accounting_dashboard', 'targets'], page: 'Reports' },
   { path: '/reports/executive', roles: ANALYTICS_ROLES, feature: 'business_intelligence', page: 'ExecutiveSummary' },
   { path: '/reports/churn', roles: ANALYTICS_ROLES, feature: 'exec_analytics', page: 'ChurnReport' },
   { path: '/reports/forecast', roles: ANALYTICS_ROLES, feature: 'exec_analytics', page: 'ForecastReport' },

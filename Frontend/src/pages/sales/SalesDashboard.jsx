@@ -14,7 +14,6 @@ import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { getAllMembers, getSalesTeam, getRequests, getTodayCheckIns, getSalesManagerRevenue, getSalesMySubscriptions, getContracts } from '../../api/endpoints';
 import {
-  BarChart3,
   Check,
   FileText,
   Package,
@@ -352,7 +351,6 @@ export default function SalesDashboard() {
                 {/* Manager: Quick Management Shortcuts */}
                 {isManager && (() => {
                   const shortcuts = [
-                    { label: t('Targets'), sub: t('Revenue tracking'), to: '/sales/targets', icon: BarChart3 },
                     { label: t('Packages'), sub: t('Manage plans'), to: '/sales/packages', icon: Package },
                     { label: t('Task Assignment'), sub: t('Distribute members'), to: '/tasks', icon: RefreshCw },
                     { label: t('Staff Accounts'), sub: t('Manage team access'), to: '/sales/staff', icon: Users },
