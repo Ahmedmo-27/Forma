@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { applyDiscountChange, discountAmountValue } from './saleDiscount';
+import { applyDiscountChange, discountAmountValue, applyRenewalDiscountChange, renewalDiscountAmountValue } from './saleDiscount';
 
 describe('applyDiscountChange', () => {
   it('fixed amount sets percent and pricePaid', () => {
@@ -22,5 +22,23 @@ describe('applyDiscountChange', () => {
   });
   it('derives amount for loaded forms', () => {
     expect(discountAmountValue({ price: '2000', discountPercent: '10' })).toBe('200');
+  });
+});
+
+describe('applyRenewalDiscountChange', () => {
+  it('typed amount stays fixed when the price changes, sale fields untouched', () => {
+    const f = applyRenewalDiscountChange({ price: '1500', pricePaid: '1500', renewalDiscountAmount: '100' }, 'renewalDiscountAmount');
+    expect(f.renewalDiscountPercent).toBe('6.6667');
+    const g = applyRenewalDiscountChange({ ...f, price: '2000' }, 'price');
+    expect(g).toMatchObject({ renewalDiscountPercent: '5', renewalDiscountAmount: '100', pricePaid: '1500' });
+  });
+  it('typed percent drives the amount again', () => {
+    const f = applyRenewalDiscountChange({ price: '1000', renewalDiscountAmount: '100', renewalDiscountPercent: '15' }, 'renewalDiscountPercent');
+    expect(renewalDiscountAmountValue(f)).toBe('150');
+  });
+  it('amount survives save and reload, and is capped at the price', () => {
+    const f = applyRenewalDiscountChange({ price: '30000', renewalDiscountAmount: '333' }, 'renewalDiscountAmount');
+    expect(renewalDiscountAmountValue({ price: '30000', renewalDiscountPercent: f.renewalDiscountPercent })).toBe('333');
+    expect(applyRenewalDiscountChange({ price: '500', renewalDiscountAmount: '900' }, 'renewalDiscountAmount').renewalDiscountPercent).toBe('100');
   });
 });

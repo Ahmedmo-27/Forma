@@ -29,7 +29,7 @@ import { hasAccess } from '../../../lib/access';
 import { useMemberDates } from '../useMemberDates';
 import { rich } from '../richText';
 import { memberLookupId } from '../../../lib/memberLookupId';
-import { applyDiscountChange, discountAmountValue } from '../../../lib/saleDiscount';
+import { applyDiscountChange, discountAmountValue, applyRenewalDiscountChange, renewalDiscountAmountValue } from '../../../lib/saleDiscount';
 import {
   MAX_DURATION_MONTHS,
   durationToMonths,
@@ -1862,6 +1862,7 @@ function PackageFormFields({ form, set, readOnly, makeException, allEditable, lo
       <Input label={t('Freeze Limit (days)')} type="number" value={form.freezeLimitDays} onChange={e => set?.('freezeLimitDays', e.target.value)} disabled={fieldDisabled('freezeLimitDays')} readOnly={readOnly} />
       <Input label={t('Invitation Slots')} type="number" value={form.invitationLimit} onChange={e => set?.('invitationLimit', e.target.value)} disabled={fieldDisabled('invitationLimit')} readOnly={readOnly} />
       <Input label={t('Renewal Discount %')} type="number" min="0" max="100" value={form.renewalDiscountPercent} onChange={e => set?.('renewalDiscountPercent', e.target.value)} disabled={fieldDisabled('renewalDiscountPercent')} readOnly={readOnly} />
+      <Input label={t('Renewal discount amount')} type="number" min="0" value={renewalDiscountAmountValue(form)} onChange={e => set?.('renewalDiscountAmount', e.target.value)} disabled={fieldDisabled('renewalDiscountPercent')} readOnly={readOnly} />
       <Input
         label={t('Start Date')}
         type="date"
@@ -1953,6 +1954,7 @@ function EditPackageModal({ open, onClose, member, subscription, onSuccess }) {
   const set = (k, v) => setForm((f) => {
     const updated = { ...f, [k]: v };
     applyDiscountChange(updated, k);
+    applyRenewalDiscountChange(updated, k);
     return updated;
   });
 
@@ -2106,6 +2108,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
   const set = (k, v) => setForm(f => {
     const updated = { ...f, [k]: v };
     applyDiscountChange(updated, k);
+    applyRenewalDiscountChange(updated, k);
     if (!upgrade && (k === 'activityType' || k === 'categoryId')) {
       const activityType = k === 'activityType'
         ? (v === 'sessions' ? 'sessions' : 'gym')
@@ -2148,6 +2151,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       description: pkg.description ?? '',
       pricePaid: computedPricePaid,
       discountAmount: undefined, // re-derived from the percent and the new price
+      renewalDiscountAmount: undefined,
       endDate: '',
       shareAsShared: Boolean(pkg.isShared),
       sharePartners: ensureSharePartnerSlots(
@@ -2210,6 +2214,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
           pricePaid: String(pkg.price),
           discountPercent: '0',
           discountAmount: undefined,
+          renewalDiscountAmount: undefined,
           endDate: '',
           shareAsShared: Boolean(pkg.isShared),
           sharePartners: ensureSharePartnerSlots(

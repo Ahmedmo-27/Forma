@@ -255,6 +255,7 @@ const AR = {
   'Max freeze days': 'أقصى عدد لأيام التجميد',
   'Invitation Slots': 'عدد الدعوات',
   'Renewal Discount %': 'خصم التجديد %',
+  'Renewal discount amount': 'مبلغ خصم التجديد',
   'Description': 'الوصف',
   'Optional notes…': 'ملاحظات اختيارية…',
   'Branch eligibility': 'الفروع المتاحة',

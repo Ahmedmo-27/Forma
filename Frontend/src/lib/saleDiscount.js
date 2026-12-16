@@ -15,6 +15,24 @@ export function applyDiscountChange(next, key) {
   return next;
 }
 
+// Renewal discount: same pairing, but a typed amount stays fixed when the price changes.
+// Only renewalDiscountPercent is sent; 4 decimals so the amount survives a save and reload.
+export function applyRenewalDiscountChange(next, key) {
+  if (key === 'renewalDiscountPercent') {
+    next.renewalDiscountAmount = undefined;
+  } else if ((key === 'price' || key === 'renewalDiscountAmount') && next.renewalDiscountAmount !== undefined) {
+    const price = Number(next.price) || 0;
+    const amount = Math.min(price, Math.max(0, Number(next.renewalDiscountAmount) || 0));
+    next.renewalDiscountPercent = price ? String(Number(((amount / price) * 100).toFixed(4))) : '0';
+  }
+  return next;
+}
+
+export function renewalDiscountAmountValue(form) {
+  if (form.renewalDiscountAmount !== undefined) return form.renewalDiscountAmount;
+  return String(Math.round(((Number(form.price) || 0) * (Number(form.renewalDiscountPercent) || 0)) / 100));
+}
+
 // Amount shown in the field when the form was loaded without one (e.g. an existing contract).
 export function discountAmountValue(form) {
   if (form.discountAmount !== undefined) return form.discountAmount;

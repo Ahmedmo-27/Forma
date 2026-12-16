@@ -13,7 +13,7 @@ import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { formatPaymentMethods, isOpenPaymentPlan, paymentMethodLabel } from '../../lib/paymentMethods';
 import { memberLookupId } from '../../lib/memberLookupId';
-import { applyDiscountChange, discountAmountValue } from '../../lib/saleDiscount';
+import { applyDiscountChange, discountAmountValue, applyRenewalDiscountChange, renewalDiscountAmountValue } from '../../lib/saleDiscount';
 import {
   MAX_DURATION_MONTHS,
   durationToMonths,
@@ -152,7 +152,7 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
         next.activityType = value === 'sessions' ? 'sessions' : 'gym';
         if (next.activityType !== 'sessions') next.categoryId = '';
       }
-      return applyDiscountChange(next, key);
+      return applyRenewalDiscountChange(applyDiscountChange(next, key), key);
     });
   };
 
@@ -468,6 +468,7 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
               <Input label={t('Freeze Limit (days)')} type="number" value={form.freezeLimitDays} onChange={set('freezeLimitDays')} disabled={termsLocked} readOnly={termsLocked} />
               <Input label={t('Invitation Slots')} type="number" value={form.invitationLimit} onChange={set('invitationLimit')} disabled={termsLocked} readOnly={termsLocked} />
               <Input label={t('Renewal Discount %')} type="number" min="0" max="100" value={form.renewalDiscountPercent} onChange={set('renewalDiscountPercent')} disabled={termsLocked} readOnly={termsLocked} />
+              <Input label={t('Renewal discount amount')} type="number" min="0" value={renewalDiscountAmountValue(form)} onChange={set('renewalDiscountAmount')} disabled={termsLocked} readOnly={termsLocked} />
               <Input label={t('Start Date')} type="date" value={form.startDate} onChange={set('startDate')} disabled={termsLocked} readOnly={termsLocked} />
               <Input label={t('End Date')} type="date" value={form.endDate} onChange={set('endDate')} disabled={termsLocked} readOnly={termsLocked} />
               <div style={{ gridColumn: '1 / -1' }}>

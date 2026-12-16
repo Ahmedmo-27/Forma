@@ -6,6 +6,7 @@ import { useLocationScope, ALL_LOCATIONS } from '../context/LocationContext';
 import { listLocations, getSessions, getSessionCategories } from '../api/endpoints';
 import { useI18n } from '../i18n/useI18n';
 import { tr } from '../i18n/translate';
+import { applyRenewalDiscountChange, renewalDiscountAmountValue } from '../lib/saleDiscount';
 import {
   MAX_DURATION_MONTHS,
   durationToMonths,
@@ -306,7 +307,7 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
   const productLocationId = selectedLocationId && selectedLocationId !== ALL_LOCATIONS
     ? selectedLocationId
     : null;
-  const set = (k, v) => onChange({ ...form, [k]: v });
+  const set = (k, v) => onChange(applyRenewalDiscountChange({ ...form, [k]: v }, k));
   // Validation messages arrive as English source strings; server messages pass through untouched.
   const err = (key) => (errors?.[key] ? t(errors[key]) : errors?.[key]);
   const [locations, setLocations] = useState([]);
@@ -543,7 +544,7 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
         label={t('Price ({currency}) *', { currency })} type="number" min="0" value={form.price} error={err('price')}
         onChange={e => set('price', e.target.value)} placeholder="0"
       />
-      <div className="grid-3">
+      <div className="grid-2">
         <Input
           label={t('Freeze Limit (days)')} type="number" min="0"
           value={form.freezeLimitDays} error={err('freezeLimitDays')}
@@ -559,6 +560,11 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
           label={t('Renewal Discount %')} type="number" min="0" max="100"
           value={form.renewalDiscountPercent} error={err('renewalDiscountPercent')}
           onChange={e => set('renewalDiscountPercent', e.target.value)}
+        />
+        <Input
+          label={t('Renewal discount amount')} type="number" min="0"
+          value={renewalDiscountAmountValue(form)}
+          onChange={e => set('renewalDiscountAmount', e.target.value)}
         />
       </div>
       <Textarea
