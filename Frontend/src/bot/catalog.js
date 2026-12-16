@@ -5,6 +5,8 @@ import { ANSWERS } from './answers.js';
 import { CUSTOM, routesFor, specPeriod } from './custom.js';
 import { asksForCosts, followUp, partsAsked } from './followUp.js';
 import { COACHING, TRAINING } from './coaching.js';
+import { awayIn, DESK, packageIn } from './desk.js';
+import { HISTORY } from './history.js';
 import { buildIndex, fold, leftover, rank, resolve, tokens } from './match.js';
 import { PERSON, personIn } from './person.js';
 import { addDays, daysIn, parseAhead, parsePeriod, withDates } from './period.js';
@@ -13,6 +15,7 @@ import { MARKETING } from './marketing.js';
 import { OPERATIONS, WAITING } from './operations.js';
 import { OWN } from './own.js';
 import { PHRASES } from './phrases.js';
+import { TEAM, TEAM_ID, teamIn } from './team.js';
 import { tr } from '../i18n/translate.js';
 
 /** Pages no guide opens yet: the bot can only link to them. */
@@ -24,6 +27,7 @@ const PAGES = [
   { id: 'page.task-requests', title: 'Task assignment requests', route: '/tasks/requests' },
   { id: 'page.coach-classes', title: 'My Sessions', route: '/coach/classes' },
   { id: 'page.pt-clients', title: 'PT Clients', route: '/coach/clients' },
+  { id: 'page.pt-report', title: 'PT Report', route: '/reports/pt' },
   { id: 'page.foods', title: 'Foods', route: '/coach/foods' },
   { id: 'page.exercises', title: 'Exercises', route: '/coach/exercises' },
   { id: 'page.adherence', title: 'Adherence', route: '/coach/adherence' },
@@ -38,7 +42,7 @@ export const ENTRIES = [
     scenario,
   })),
   ...PAGES,
-  ...[...ANSWERS, ...MONEY_ANSWERS, ...OPERATIONS, ...COACHING, ...MARKETING, ...OWN].map((answer) => ({ id: answer.id, title: answer.title, answer })),
+  ...[...ANSWERS, ...MONEY_ANSWERS, ...OPERATIONS, ...COACHING, ...MARKETING, ...TEAM, ...DESK, ...OWN].map((answer) => ({ id: answer.id, title: answer.title, answer })),
 ];
 
 // CUSTOM answers what the AI model turned into a spec, PERSON a name or number in the message. Neither is matched or offered by itself.
@@ -115,6 +119,10 @@ const NEXT_QUESTIONS = {
   'data.ages': 'How old are our members?',
   'data.sources': 'How do new people find us?',
   'data.app-notifications': 'How did the last app notification do?',
+  'data.coach-team': 'How are the coaches doing?',
+  'data.sales-team': 'How is the sales team doing?',
+  'data.away': 'Who has not come in 30 days?',
+  'data.packages': 'How much are the packages?',
 };
 
 const DOCS = ENTRIES.map((entry) => {
@@ -267,7 +275,16 @@ export function answerWith(id, ctx, messages = [], asked = {}) {
     return answerWith(CUSTOM.id, ctx, messages, { ...asked, spec: { ...WAITING, ...dates } });
   }
   if (id === PERSON.id && asked.person.training && !TRAINING.allowed(ctx)) return { type: 'denied', title: TRAINING.title, entries: [] };
-  if (id === PERSON.id) return { type: 'data', id, entries: [entry], query: { person: asked.person } };
+  if (id === PERSON.id) {
+    const { show, period: typed, unread } = asked.person;
+    if (!show) return { type: 'data', id, entries: [entry], query: { person: asked.person } };
+    if (!ctx.hasFeature(HISTORY[show].feature)) return { type: 'denied', title: HISTORY[show].title, entries: [] };
+    if (unread) return { type: 'unread' };
+    const dates = typed || (show === 'visits' ? { unit: 'month', offset: 0 } : null);
+    const period = dates && withDates(dates, ctx.today);
+    if (dates && (!period || !countable(period))) return { type: 'dates' };
+    return { type: 'data', id, entries: [entry], query: { person: asked.person, ...(period && { period, implied: !typed }) } };
+  }
   if (id === CUSTOM.id) {
     const { spec } = asked;
     if (asked.unread && !spec.from) return { type: 'unread' };
@@ -287,6 +304,9 @@ export function answerWith(id, ctx, messages = [], asked = {}) {
     id,
     entries: [entry],
     query: {
+      ...(asked.name && { name: asked.name }),
+      ...(asked.pace && { pace: true }),
+      ...(asked.lacks && { lacks: true }),
       period,
       implied: !asked.period && !defaultPeriod,
       ahead: asked.ahead ?? null,
@@ -387,6 +407,13 @@ function saysMore(text, rest, ids, parts) {
   return ids.every((id) => Math.min(leftover(INDEX, id, rest), leftover(INDEX, id, text)) > 0);
 }
 
+/** Someone without the whole team's numbers gets a no, with their own numbers next to it. */
+function teamAnswer(id, ctx, messages, asked) {
+  if (describe(id, ctx)) return answerWith(id, ctx, messages, asked);
+  const own = { [TEAM_ID.rep]: 'data.my-sales', [TEAM_ID.coach]: 'data.my-clients' }[id];
+  return { ...denied(id, ctx), entries: [describe(own, ctx)].filter(Boolean) };
+}
+
 /**
  * ctx: { user, hasFeature, hasSessions, today, branchId }. branchId: the branch selected, if one is. messages: the chat so far, for "and last month?".
  * A reply for which needsAi() is true is only the fallback: the caller asks the AI model first.
@@ -394,6 +421,19 @@ function saysMore(text, rest, ids, parts) {
 export function ask(text, ctx, messages = []) {
   const chat = SMALL_TALK_TYPE.get(fold(text));
   if (chat) return chat === 'now' ? { type: chat, at: Date.now() } : { type: chat };
+  const team = teamIn(text, { isWord });
+  // Pay is not recorded for anyone, and is nobody else's business.
+  if (team?.pay) return describe('data.revenue', ctx) ? { type: 'untracked' } : denied('data.revenue', ctx);
+  if (team) {
+    const { period, unread } = parsePeriod(text, messages.findLast(({ type }) => type === 'data')?.query.period);
+    const before = beingDiscussed(messages);
+    const kept = !period && before?.id === TEAM_ID[team.kind] && !before.query.implied ? before.query.period : null; // "and coach Sara?"
+    return teamAnswer(TEAM_ID[team.kind], ctx, messages, { period: period || kept, unread, name: team.name, lacks: team.lacks, pace: team.pace });
+  }
+  const away = awayIn(text);
+  if (away) return answerWith('data.away', ctx, messages, away);
+  const pack = packageIn(text);
+  if (pack && describe('data.packages', ctx)) return answerWith('data.packages', ctx, messages, pack);
   const person = personIn(text, { isWord, last: lastPerson(messages) });
   if (person) return answerWith(PERSON.id, ctx, messages, { person });
   const last = beingDiscussed(messages);
@@ -401,7 +441,7 @@ export function ask(text, ctx, messages = []) {
   if (change?.untracked) return { type: 'untracked' };
   if (change) {
     const { period, implied, ahead, parts } = last.query;
-    const asked = { spec: last.query.spec, ahead: period && change.period ? null : ahead, parts, keepParts: last.query.keepParts || Boolean(change.parts), ...change };
+    const asked = { name: last.query.name, spec: last.query.spec, ahead: period && change.period ? null : ahead, parts, keepParts: last.query.keepParts || Boolean(change.parts), ...change };
     if (!asked.period && !implied) asked.period = period;
     const reply = answerWith(last.id, ctx, messages, asked);
     // Same dates: the numbers are already here.
@@ -449,7 +489,7 @@ export function aiRequest(message, ctx, messages = [], skip = []) {
     history: messages.flatMap(({ type, id, query, question, text }, index) => {
       if (type === 'chat') return [{ mine: true, text: question }, { mine: false, text }];
       const before = messages[index - 1];
-      if (type !== 'data' || id === PERSON.id || !before?.mine) return [];
+      if (type !== 'data' || id === PERSON.id || query.name || !before?.mine) return [];
       const { from, to } = query.period || {};
       const reply = query.spec ? `QUERY: ${JSON.stringify({ ...query.spec, from, to })}` : `OPEN: ${id}${from ? ` (${from} to ${to})` : ''}`;
       return [{ mine: true, text: before.text }, { mine: false, text: reply }];

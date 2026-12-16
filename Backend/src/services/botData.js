@@ -290,7 +290,33 @@ function birthFields(birthdate, today, from = today) {
     return { age, agegroup: AGES.find(([under]) => age < under)[1], birthday: inYear(year) >= from ? inYear(year) : inYear(year + 1) };
 }
 
-async function loadMembers(req, range) {
+/** A question about how long people have been away. Only then are the visits read, because they are the heaviest part of a member. */
+const asksAway = ({ field, where = [] }) => field === "away" || where.some((filter) => filter.field === "away");
+
+/** "Active members away" needs no visits of guests and expired members. */
+const withStatus = (members, { where = [] }) => {
+    const status = where.find(({ field, is = "is" }) => field === "status" && is === "is")?.value;
+    return status ? members.filter((member) => (member.status || "guest") === status) : members;
+};
+
+/** Days since each member's last visit to any branch: a check-in, a PT session or an open-gym drop-in, as on the profile. */
+async function daysAway(members, timeZone, today) {
+    const visits = await withQueryMaxTime(Member.aggregate([
+        { $match: { _id: { $in: members.map((member) => member._id) } } },
+        { $project: { logs: { $filter: { input: { $ifNull: ["$userlog", []] }, as: "log", cond: { $or: [
+            { $in: ["$$log.type", ["check-in", "pt-session"]] },
+            { $and: [{ $eq: ["$$log.type", "other"] }, { $eq: [{ $indexOfCP: [{ $ifNull: ["$$log.text", ""] }, "Open gym drop-in"] }, 0] }] },
+        ] } } } } },
+        { $project: { last: { $max: "$logs.createdAt" } } },
+    ]));
+    const last = new Map(visits.map((row) => [String(row._id), row.last]));
+    // Someone who never came is away since they were added.
+    return new Map(members.map((member) => [String(member._id), daysBetween(dayKey(last.get(String(member._id)) || member.createdAt, timeZone), today)]));
+}
+
+const daysBetween = (from, to) => Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 86400000));
+
+async function loadMembers(req, range, spec) {
     require("../models/Package");
     const timeZone = timeZoneOf(req);
     const today = dayKey(new Date(), timeZone);
@@ -302,6 +328,7 @@ async function loadMembers(req, range) {
             .populate("subscriptions.package", "name").lean(),
         staffNames(req),
     ]);
+    const away = asksAway(spec) ? await daysAway(withStatus(members, spec), timeZone, today) : null;
     return members.map((member) => {
         const last = member.subscriptions?.at(-1);
         return {
@@ -316,6 +343,7 @@ async function loadMembers(req, range) {
             blocked: member.isBlocked ? "yes" : "no",
             joined: dayKey(member.createdAt, timeZone),
             ends: last?.endDate ? dayKey(last.endDate, timeZone) : "",
+            ...(away && { away: away.get(String(member._id)) }),
             ...birthFields(member.birthdate, today, range?.from),
         };
     });
@@ -329,12 +357,13 @@ async function loadVisits(req, range, type) {
     const log = { "userlog.type": type, "userlog.createdAt": when, ...(branchIds && { "userlog.locationId": { $in: branchIds.map(oid) } }) };
     const logs = await withQueryMaxTime(Member.aggregate([
         { $match: { userlog: { $elemMatch: { type, createdAt: when } } } },
-        { $project: { name: 1, "userlog.type": 1, "userlog.createdAt": 1, "userlog.locationId": 1, "userlog.sessionName": 1, "userlog.coachId": 1, "userlog.createdBy": 1, "userlog.sessionCount": 1 } },
+        { $project: { name: 1, current_couch: 1, "userlog.type": 1, "userlog.createdAt": 1, "userlog.locationId": 1, "userlog.sessionName": 1, "userlog.coachId": 1, "userlog.createdBy": 1, "userlog.sessionCount": 1 } },
         { $unwind: "$userlog" },
         { $match: log },
         {
             $project: {
                 name: 1,
+                current_couch: 1,
                 log: "$userlog",
                 date: { $dateToString: { format: "%Y-%m-%d", date: "$userlog.createdAt", timezone: timeZone } },
                 hour: { $hour: { date: "$userlog.createdAt", timezone: timeZone } },
@@ -343,12 +372,13 @@ async function loadVisits(req, range, type) {
     ]));
     const pt = type === "pt-session";
     const [branches, staff] = await Promise.all([branchNames(logs.map((row) => row.log.locationId)), pt ? staffNames(req) : new Map()]);
-    return logs.map(({ _id, name, log: entry, date, hour }) => ({
+    return logs.map(({ _id, name, current_couch, log: entry, date, hour }) => ({
         member: name || "",
         memberKey: String(_id),
         branch: branches.get(refId(entry.locationId)) || "",
         class: entry.sessionName || "",
-        coach: staff.get(refId(entry.coachId) || refId(entry.createdBy)) || "",
+        // As on the coach pages: older records have no coach, so the member's coach now is credited.
+        coach: staff.get(refId(entry.coachId === undefined ? current_couch : entry.coachId)) || "",
         sessions: Number(entry.sessionCount) || 1,
         date,
         hour,
@@ -470,8 +500,9 @@ const LOADERS = {
 /** Answers a checked spec, or null when this person may not read that table. */
 async function answer(req, spec) {
     if (!ALLOWED[spec.table](req)) return null;
-    const rows = await LOADERS[spec.table](req, loadRange(spec));
+    if (spec.table === "members" && asksAway(spec) && !has(req, "checkin")) return null;
+    const rows = await LOADERS[spec.table](req, loadRange(spec), spec);
     return { ...summarise(rows, spec), currency: req.tenant?.settings?.locale?.currency || "EGP", own: spec.table === "members" && ["Sales", "Coach"].includes(req.user.role) && memberScope(req) === "scoped" };
 }
 
-module.exports = { ALLOWED, tablesFor, answer, timeZoneOf, loadPayments, loadWaitlist, unpaidRows, birthFields };
+module.exports = { ALLOWED, tablesFor, answer, timeZoneOf, loadPayments, loadWaitlist, unpaidRows, birthFields, loadVisits, loadMembers };

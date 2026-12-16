@@ -32,7 +32,7 @@ export const PHRASES = {
   'my-call-center': { en: ['call center', 'my calls', 'who should i call'], ar: ['الكول سنتر', 'مكالماتي', 'اكلم مين'], franco: ['akalem meen', 'mokalmaty', 'call center'] },
   'manager-call-center': { en: ['call center', 'team calls', 'sales team call notes'], ar: ['الكول سنتر', 'مكالمات التيم', 'مكالمات السيلز'], franco: ['mokalmat el team', 'call center'] },
   'sales-requests': { en: ['change sales rep requests', 'takeover requests', 'approve member assignment'], ar: ['طلبات تغيير السيلز', 'طلبات نقل الاعضاء للسيلز'], franco: ['talabat ta8yeer el sales'] },
-  packages: { en: ['create a package', 'new package', 'add a package to the catalog', 'edit package price', 'membership prices'], ar: ['باقة جديدة', 'اعمل باكدج جديد', 'اسعار الباقات', 'تعديل سعر باقة', 'الباقات'], franco: ['package gdeed', 'as3ar el packages', 'el packages'] },
+  packages: { en: ['create a package', 'new package', 'add a package to the catalog', 'edit package price'], ar: ['باقة جديدة', 'اعمل باكدج جديد', 'تعديل سعر باقة', 'الباقات'], franco: ['package gdeed', 'el packages'] },
   'whatsapp-templates': { en: ['message templates', 'create a whatsapp template'], ar: ['رسايل الواتساب الجاهزة', 'قالب واتساب جديد', 'تمبلت واتساب'], franco: ['template whatsapp gdeed', 'rasayel el whatsapp el gahza'] },
   'import-members': { en: ['import members from excel', 'upload an excel sheet', 'bulk add members'], ar: ['استيراد من اكسيل', 'ارفع شيت اكسيل', 'ادخل اعضاء من شيت'], franco: ['arfa3 sheet excel', 'import excel'] },
 
@@ -105,14 +105,14 @@ export const PHRASES = {
   'member-activity': { en: ['who changed this member', 'member history log'], ar: ['مين عدل على العضو', 'سجل العضو'], franco: ['meen 3adel 3ala el 3odw', 'log el 3odw'] },
 
   // Team tools and staff profiles
-  'sales-team': { en: ['sales reps', 'how are the reps doing'], ar: ['فريق السيلز', 'السيلز', 'تيم السيلز'], franco: ['team el sales', 'el sales reps'] },
+  'sales-team': { en: ['sales reps'], ar: ['فريق السيلز', 'السيلز', 'تيم السيلز'], franco: ['team el sales', 'el sales reps'] },
   'create-staff': { en: ['add staff', 'new employee', 'add a receptionist', 'add a sales rep', 'invite staff'], ar: ['اضافة موظف', 'موظف جديد', 'اضيف سيلز', 'اضافة ريسبشن'], franco: ['mowazaf gdeed', 'adeef mowazaf', 'staff gdeed'] },
   'quick-transfer': { en: ['move a member to another rep', 'change a member sales rep', 'change a member coach'], ar: ['نقل عضو لسيلز تاني', 'اغير السيلز بتاع عضو', 'اغير كوتش العضو'], franco: ['a8ayar el sales bta3 3odw', 'an2el 3odw', 'a8ayar coach el 3odw'] },
   'task-filter': { en: ['filter members', 'message many members', 'bulk whatsapp'], ar: ['فلترة الاعضاء', 'ابعت رسالة لاعضاء كتير'], franco: ['filter el a3da2', 'ab3at le kol el members'] },
   'my-subscriptions': { en: ['subscriptions i sold', 'what i sold'], ar: ['الاشتراكات اللي بعتها'], franco: ['el eshterakat el be3taha'] },
-  'sales-rep-profile': { en: ['open a sales rep', 'one sales rep performance'], ar: ['بروفايل السيلز', 'اداء مندوب'], franco: ['profile el sales'] },
+  'sales-rep-profile': { en: ['open a sales rep', 'one sales rep performance'], ar: ['بروفايل السيلز'], franco: ['profile el sales'] },
   'receptionist-profile': { en: ['open a receptionist'], ar: ['بروفايل الريسبشن'], franco: ['profile el reception'] },
-  'coach-profile': { en: ['open a coach', 'one coach performance'], ar: ['بروفايل الكوتش', 'اداء كوتش'], franco: ['profile el coach'] },
+  'coach-profile': { en: ['open a coach', 'one coach performance'], ar: ['بروفايل الكوتش'], franco: ['profile el coach'] },
   'roster-profile': { en: ['open a staff member', 'one employee areas'], ar: ['بروفايل موظف', 'ملف موظف'], franco: ['profile mowazaf'] },
 
   // Pages that have no guide yet
@@ -123,6 +123,7 @@ export const PHRASES = {
   'page.task-requests': { en: ['approve task assignments', 'task approvals'], ar: ['الموافقة على توزيع المهام', 'طلبات المهام'], franco: ['talabat el tasks'] },
   'page.coach-classes': { en: ['who is booked in my class', 'class attendance'], ar: ['مين حاجز في الكلاس'], franco: ['meen 7agez'] },
   'page.pt-clients': { en: ['pt clients', 'where are my pt clients', 'make a workout plan', 'nutrition plan'], ar: ['اعمل برنامج تمرين', 'نظام غذائي', 'عملاء البرايفت'], franco: ['program tamreen', 'nezam 8eza2y'] },
+  'page.pt-report': { en: ['pt report', 'personal training report'], ar: ['تقرير البرايفت', 'تقرير التدريب الشخصي'], franco: ['ta2reer el private'] },
   'page.foods': { en: ['food database', 'add a food', 'calories'], ar: ['الاكل', 'اضافة اكلة', 'سعرات'], franco: ['el akl', 'adeef akla', 'so3rat'] },
   'page.exercises': { en: ['exercise library', 'add an exercise'], ar: ['التمارين', 'اضافة تمرين', 'مكتبة التمارين'], franco: ['el tamareen', 'adeef tamreen'] },
   'page.adherence': { en: ['adherence page'], ar: ['صفحة الالتزام'], franco: ['saf7et el eltezam'] },
@@ -159,8 +160,11 @@ export const PHRASES = {
   'data.birthdays': { en: ['birthdays', 'birthday', 'whose birthday is it', 'who has a birthday', 'upcoming birthdays', 'member birthdays', 'how many birthdays'], ar: ['اعياد الميلاد', 'اعياد ميلاد الاعضاء', 'مين عيد ميلاده', 'عيد ميلاد مين', 'كام عيد ميلاد'], franco: ['a3yad el milad', 'meen 3eed milado', '3eed milad meen'] },
   'data.ages': { en: ['ages of members', 'age groups', 'how old are our members', 'average age', 'average age of members', 'members by age', 'what age are most members'], ar: ['اعمار الاعضاء', 'الاعضاء عندهم كام سنة', 'متوسط عمر الاعضاء', 'متوسط السن', 'الفئات العمرية'], franco: ['a3mar el a3da2', 'motawaset el sen', 'motawaset 3omr el a3da2'] },
   'data.sources': { en: ['where do new members come', 'where do our members come', 'where do new people come', 'how do people find us', 'how did people hear about us', 'members by source', 'which source brings the most members', 'best source of new members', 'lead sources'], ar: ['الاعضاء بييجوا منين', 'الناس بتعرفنا منين', 'الناس عرفتنا منين', 'مصادر الاعضاء', 'احسن مصدر للاعضاء'], franco: ['el a3da2 beyego mnen', 'el nas 3erfetna mnen', 'masader el a3da2'] },
-  'data.app-notifications': { en: ['app notification results', 'how did our app notifications do', 'how did the last app notification do', 'how many people got the notification', 'how many phones got the notification', 'push notification results'], ar: ['نتيجة الاشعارات', 'الاشعار وصل لكام واحد', 'اخر اشعار وصل لكام واحد', 'كام واحد وصله الاشعار', 'نتائج اشعارات التطبيق'], franco: ['natiget el esh3arat', 'el esh3ar wesel le kam wa7ed', 'kam wa7ed weslo el esh3ar'] },
+  'data.app-notifications': { en: ['app notification results', 'how did our app notifications do', 'how did the last app notification do', 'how many people got the notification', 'how many phones got the notification', 'push notification results', 'who opened the notification', 'who opened the app notification', 'how many people opened the notification'], ar: ['نتيجة الاشعارات', 'الاشعار وصل لكام واحد', 'اخر اشعار وصل لكام واحد', 'كام واحد وصله الاشعار', 'نتائج اشعارات التطبيق', 'مين فتح الاشعار', 'كام واحد فتح الاشعار'], franco: ['natiget el esh3arat', 'el esh3ar wesel le kam wa7ed', 'kam wa7ed weslo el esh3ar'] },
   'data.coupons': { en: ['coupons', 'coupon use', 'coupon codes', 'promo codes', 'how many coupons were used', 'campaign results', 'how did our campaign do', 'ad results', 'ad campaign results', 'facebook ads results'], ar: ['الكوبونات', 'كام كوبون استخدم', 'اكواد الخصم', 'نتيجة الحملة', 'نتيجة الاعلانات', 'الحملة عملت ايه'], franco: ['el coupons', 'kam coupon esta5dem', 'natiget el 7amla', 'natiget el e3lanat'] },
+  // Every other wording is read by teamIn() in team.js.
+  'data.coach-team': { en: ['coach performance', 'best coach', 'coaches statistics'], ar: ['اداء الكوتشات', 'احسن كوتش', 'احصائيات الكوتشات'], franco: ['ada2 el coaches', 'a7san coach'] },
+  'data.sales-team': { en: ['sales team performance', 'best sales rep', 'sales statistics'], ar: ['اداء السيلز', 'احسن سيلز', 'احصائيات المبيعات'], franco: ['ada2 el sales', 'a7san sales'] },
   'data.refunds': { en: ['how much did we refund', 'total refunds', 'how much money did we give back', 'refunds total'], ar: ['رجعنا فلوس بكام', 'اجمالي المرتجعات', 'المرتجعات كام'], franco: ['raga3na feloos bkam', 'total el refunds', 'el refunds kam'] },
   'data.discounts': { en: ['how much discount did we give', 'total discounts', 'discounts given'], ar: ['عملنا خصومات بكام', 'اجمالي الخصومات', 'الخصومات كام'], franco: ['3amalna 5asm bkam', 'total el 5osomat', 'el 5osomat kam'] },
   'data.renewal-rate': { en: ['renewal rate', 'how many members renewed', 'what share of members renew'], ar: ['نسبة التجديد', 'كام عضو جدد', 'معدل التجديد'], franco: ['nesbet el tagdeed', 'kam 3odw gaded'] },
@@ -171,6 +175,9 @@ export const PHRASES = {
   'data.best-check-in-day': { en: ['busiest day', 'which day was the busiest', 'average check ins per day', 'day with the most check ins'], ar: ['اكتر يوم زحمة', 'اكتر يوم حضور', 'متوسط الحضور في اليوم'], franco: ['aktar yom za7ma', 'aktar yom 7odoor', 'motawaset el 7odoor fel yom'] },
   'data.best-join-day': { en: ['best day for new members', 'average new members per day', 'which day did most people join'], ar: ['احسن يوم اشتراكات جديدة', 'اكتر يوم انضم فيه اعضاء', 'متوسط الاعضاء الجداد في اليوم'], franco: ['a7san yom eshterakat gdeeda', 'aktar yom a3da2 gdad'] },
   'data.forecast': { en: ['renewal forecast', 'how much will renewals bring', 'expected money from renewals'], ar: ['التجديدات هتدخل كام', 'توقع التجديدات', 'فلوس التجديدات المتوقعة'], franco: ['el tagdeedat hatda5al kam', 'tawako3 el tagdeedat'] },
+  'data.away': { en: ['members who have not come', 'absent members'], ar: ['الاعضاء الغايبين', 'مين مجاش من زمان'], franco: ['el a3da2 el 8aybeen'] },
+  'data.packages': { en: ['package prices', 'what packages do we have', 'what does the package include'], ar: ['اسعار الباقات', 'الباقات المتاحه', 'الباقه فيها ايه'], franco: ['as3ar el packages', 'as3ar el ba2at'] },
+  'data.staff-attendance': { en: ['staff attendance', 'who was late', 'who came late', 'who was late to work', 'who is on shift', 'who is on shift now', 'which staff are absent', 'staff shifts', 'employee attendance'], ar: ['حضور الموظفين', 'مين اتاخر', 'مين جه متاخر', 'مين في الشيفت', 'مين عليه الشيفت', 'شيفتات الموظفين', 'غياب الموظفين'], franco: ['7odoor el mowazafeen', 'meen et2a5ar', 'meen fel shift'] },
   'data.at-risk': { en: ['who might leave', 'members at risk', 'who is about to leave', 'who stopped coming'], ar: ['مين ممكن يمشي', 'مين هيمشي', 'مين بطل ييجي', 'الاعضاء المعرضين للخسارة'], franco: ['meen momken yemshy', 'meen hayemshy', 'meen battal yegy'] },
   'data.pt-expiring': { en: ['pt sessions about to expire', 'unused pt sessions', 'which pt sessions expire soon'], ar: ['حصص برايفت هتخلص', 'حصص البرايفت اللي هتنتهي', 'حصص برايفت متاخدتش'], franco: ['7esas private hate5las', '7esas private mata5adetsh'] },
   'data.freezes-ending': { en: ['freezes ending today', 'whose freeze ends', 'who comes back from a freeze'], ar: ['مين تجميده هيخلص', 'التجميد اللي بيخلص', 'مين راجع من التجميد'], franco: ['meen tagmeedo hay5las', 'meen rage3 men el freeze'] },

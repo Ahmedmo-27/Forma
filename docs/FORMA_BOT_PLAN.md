@@ -333,6 +333,38 @@ Ready answers, without the AI model, in `bot/marketing.js`. **The backend change
 - Requests to write something ("birthday message", "campaign ideas") go to the AI model.
 - **Not covered:** who opened a notification, sales after a notification, WhatsApp sends, gifts on packages.
 
+### Phase 5i: Coaches and the sales team (built 2026-12-16)
+
+Ready answers, without the AI model, in `bot/team.js`. `teamIn()` reads the question by its words, not by the matcher, and leaves anything it does not know ("commission", "yoga") to the rest of the bot.
+
+| Question | Who | Counts |
+|---|---|---|
+| How are the coaches doing? Best coach? | Owner, General Manager, Sales Manager, Head Coach, Accountant | PT sessions given, classes and members per coach, for any dates |
+| How is coach Omar doing? | The same | The same for one coach, plus active PT clients and PT sessions left to give |
+| How is the sales team doing? Who reached the target? | Owner, General Manager, Sales Manager, Accountant | Money, number of sales and members per rep, for any dates. Targets for this month only |
+| How much did Ahmed sell? | The same | The same for one rep, plus renewals and new people added |
+
+- Names and targets come from `/users/coach-team` and `/users/team`, numbers from `/bot/data`. Sales leave out PT packs, as the Sales Team page does. A name is read in the browser and never reaches the AI model.
+- Others are refused and offered their own numbers (My sales, My PT clients).
+- **Backend changed** (`botData.js`, `botQuery.js`): a PT record with no coach now counts for the member's current coach, as on the coach pages, and a class with two coaches counts for both. Deploy both together.
+- **Not covered:** revenue or targets per coach, commissions and salaries (Forma does not record them), and renewals or conversion split by rep (the AI can still count renewals).
+
+### Phase 5j: Front desk questions (built 2026-12-16)
+
+Ready answers, without the AI model, in `bot/desk.js` (absent members, packages) and `bot/history.js` (one member's payments and visits).
+
+| Question | Who | Counts |
+|---|---|---|
+| Who hasn't visited in 30 days? | Anyone with a member list and check-in on the plan. A rep or coach limited to their own people sees only those | Active members by days since their last visit to any branch. Someone who never came counts from the day they were added |
+| How much is Gold? What does it include? Package prices | Everyone except Retail | Packages on sale, from `/packages` |
+| When did Ahmed pay? | Anyone who can open the profile, with packages on the plan | Package and PT pack payments. Not drop-ins or the shop |
+| How many times did Ahmed come last month? | Anyone who can open the profile, with check-in on the plan | Days with a visit. The profile sends only the latest 100 records, so the answer says "at least" when older days are missing |
+| Will we reach our target? | As the sales team answer | Average per day so far, carried on to the end of the month. A single sales manager's target is the team's |
+
+- "Who was late today" no longer shows unpaid money. It says the bot cannot answer staff attendance yet. Change that reply once the attendance module is live.
+- "Who opened the notification" goes to the app notification results, which say that opens are not recorded.
+- **Backend changed:** the `members` table has `away` (days since the last visit). Visits are read only when a question uses it. Deploy the backend first.
+
 ## 5. Corrections to the question list
 
 | Entry | Problem | Use instead |

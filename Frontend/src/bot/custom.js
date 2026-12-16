@@ -59,6 +59,7 @@ export const FIELDS = {
   plan: tr('Payment plan'),
   late: tr('Late'),
   age: tr('Age'),
+  away: tr('Days since the last visit'),
   agegroup: tr('Age group'),
   owed: tr('Still to pay'),
 };

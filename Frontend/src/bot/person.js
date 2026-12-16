@@ -6,6 +6,8 @@
 import { tr } from '../i18n/translate.js';
 import { canSeeRoute } from '../lib/canSeeRoute.js';
 import { TRAINING } from './coaching.js';
+import { asksForCosts } from './followUp.js';
+import { HISTORY } from './history.js';
 import { fold, tokens } from './match.js';
 import { parsePeriod } from './period.js';
 
@@ -42,6 +44,16 @@ const BORN = any(`
   عيد ميلاد(?:ه|ها)? (?:\\S+ ){0,4}(?:امتي|يوم كام)|(?:عمره|عمرها) (?:كام|قد ايه)|(?:عنده|عندها) كام سنه
   3eed milad(?:o|ha)? (?:\\S+ ){0,4}emta|(?:3omro|3omraha) (?:kam|2ad eh)|(?:3ando|3andaha) kam sana
 `);
+const PAYS = any('pay|pays|paid|payments?|invoices?|receipts?|دفع|دفعت|دفعات|مدفوعات|مدفوعاته|مدفوعاتها|فواتير|فواتيره|فواتيرها|dafa3|dafa3et|madfo3at|fawateer');
+/** Ways of asking what one person paid: "cash payments" is not. */
+const PAYS_ONE = any(`
+  (?:did|has|have|does) (?:\\S+ ){1,4}(?:pay|paid)|(?:payments?|payment history|invoices?|receipts?) (?:of|for|from)|(?:he|she) paid|(?:his|her) (?:payments?|payment history|invoices?|receipts?)
+  دفع|دفعت|مدفوعات\\S*|فواتير\\S*|dafa3|dafa3et|madfo3at|fawateer
+`);
+const WE = any('we|us|i|gym|احنا|انا|e7na|ana');
+/** How often one person came. */
+const TIMES = any('how many times|how often|كام مره|عدد مرات|kam mara');
+const VISITS_ONE = any('(?:visits|visit history|attendance|check ins) of|(?:his|her) (?:visits|visit history|attendance|check ins)|زيارات\\S*|zyarat');
 const VISIT = any('came|come|coming|visit|visited|attend|attended|checked in|جه|جت|حضر|حضرت|geh|gah|gat|7adar|7adaret');
 const OWES = any('فلوس|مديون|مديونه|مستحق|كام');
 /** Only a name may follow these: "find Ahmed", but not "find a slogan for Ahmed". */
@@ -62,6 +74,7 @@ const NOISE = new Set(fold(`
   money any anything something still yet last day date check checkin checked seen named called name id number no for to look up search find profile details of info whats much many how or ever there
   اشتراك اشتراكه اشتراكها الاشتراك باقه باقته باقتها الباقه عضو العضو عضوه عضويه عضويته عضويتها حصص حصه الحصص جلسات جلسه سيشن برايفت كام ايه هل مين امتي له لها عنده عندها اخر مره زياره
   تاريخ اسمه اسمها يوم بتاع بتاعه بتاعها بتاعت لسه عن دور ابحث كود رقم ضيف هات هاتلي قد هو هي ولا طب طيب
+  history often visits attendance ins مرات زيارات زياراته زياراتها زياره mara zyarat he she his her
   eshterak eshterako eshterakha el 3odw 3odwa 3odweya 7esas 7essa 7esa fadello emta emtaa kam eh meen law a5er mara zyara beta3 beta3t bta3 bta3t lesa lessa rakam esm dawar 3ala howa heya tab tayeb w wala le li and about
 `).split(' '));
 const TYPO = /^(?:me?m+b\w*ship|subs?cri\w+|ses+ions?)$/; // "membrship"
@@ -72,12 +85,13 @@ const INSIDE_NAMES = new Set(['el', 'al', 'ال', 'abd', 'abu', 'abo', 'ابو',
 const AYA = /^[آأا]ية$/;
 const ALI = 'علي';
 
-const isNoise = (word) => NOISE.has(word) || TYPO.test(word) || !tokens(word).length || ASKED.test(word) || TRAINS.test(word) || BORN_WORDS.test(word);
+const isNoise = (word) => NOISE.has(word) || TYPO.test(word) || !tokens(word).length || ASKED.test(word) || PAYS.test(word) || TRAINS.test(word) || BORN_WORDS.test(word);
 
 /**
- * { field, term, training } of the person a message is about, or null when it is about something else.
+ * { field, term, training, show, period } of the person a message is about, or null when it is about something else.
  * isWord(word): true for words of the app itself, which are never read as names.
  * last: { person, found } when the previous answer was about a person.
+ * show: 'payments' or 'visits' when their history is asked about, for these dates if any. unread: dates this bot cannot read.
  * training: true when their workouts or progress are asked about, or still are after "what about Sara".
  */
 export function personIn(text, { isWord, last = null }) {
@@ -92,7 +106,14 @@ export function personIn(text, { isWord, last = null }) {
   const born = BORN.test(message) || (possessive && any('birthday|birthdate|age').test(message));
   const trains = TRAINS.test(message) && (TRAINS_ONE.test(message) || !(ASKED.test(message) || BOUGHT.test(message)));
   const trainsOne = trains && (possessive || TRAINS_ONE.test(message));
-  const about = (person) => (trains || (last?.person.training && !ASKED.test(message)) ? { ...person, training: true } : person);
+  const counting = !trains && ((TIMES.test(message) && VISIT.test(message)) || VISITS_ONE.test(message) || (possessive && any('visits|visit history|attendance|check ins').test(message)));
+  const paying = !counting && (PAYS_ONE.test(message) || (possessive && PAYS.test(message)));
+  if (paying && (WE.test(message) || asksForCosts(message))) return null;
+  const { period, unread, rest } = parsePeriod(text, last?.person.period);
+  const history = (counting && 'visits') || (paying && 'payments') || (last?.person.show && !ASKED.test(message) && !trains && !born && last.person.show);
+  const undated = new Set(rest.split(' '));
+  const about = (person) => (history ? { ...person, show: history, period: period || (counting || paying ? null : last.person.period), ...(unread && { unread }) } : training(person));
+  const training = (person) => (trains || (last?.person.training && !ASKED.test(message)) ? { ...person, training: true } : person);
 
   const digits = text.replace(/[٠-٩]/g, (digit) => digit.charCodeAt(0) - 0x0660);
   const phone = digits.match(/\+?\d(?:[\s-]?\d){9,14}/)?.[0];
@@ -102,13 +123,13 @@ export function personIn(text, { isWord, last = null }) {
   }
   const id = words.find(({ word }) => /^[ms]\d{1,7}$/.test(word))
     || ((CUE.test(message) || (last && words.length === 1)) && words.find(({ word }) => /^\d{1,7}$/.test(word)));
-  if (id) return words.every((other) => other === id || isNoise(other.word)) ? about({ field: 'id', term: id.word.toUpperCase() }) : null;
+  if (id) return words.every((other) => other === id || isNoise(other.word) || (history && period && !undated.has(other.word))) ? about({ field: 'id', term: id.word.toUpperCase() }) : null;
 
-  const { period, unread, rest } = parsePeriod(text);
-  const undated = new Set(rest.split(' '));
-  // "How many times did Ahmed come last month" wants a count, which the card does not have.
-  if ((period || unread) && !VISIT.test(message) && !trainsOne) return null;
-  if (COUNTS.test(message) && VISIT.test(message)) return null;
+  // "And last month?" after someone's payments or visits.
+  if (last?.found && last.person.show && period && rest.split(' ').every((word) => !word || isNoise(word)) && !ASKED.test(rest)) return { ...last.person, period };
+  if ((period || unread) && !VISIT.test(message) && !trainsOne && !history) return null;
+  // "How many came" is about everyone.
+  if (COUNTS.test(message) && VISIT.test(message) && !counting) return null;
 
   const isName = ({ raw, word }, index) => {
     if (AYA.test(raw)) return true;
@@ -117,7 +138,7 @@ export function personIn(text, { isWord, last = null }) {
     return words[index - 1]?.word !== 'دور' && !(OWES.test(message) && next && !isNoise(next.word));
   };
   const at = words.map((word, index) => (isName(word, index) ? index : -1)).filter((index) => index >= 0);
-  if (!at.length) return last?.found && (ASKED.test(message) || trains || born) && HIM.test(message) ? about({ field: last.person.field, term: last.person.term }) : null;
+  if (!at.length) return last?.found && (ASKED.test(message) || trains || born || counting || paying) && HIM.test(message) ? about({ field: last.person.field, term: last.person.term }) : null;
 
   const name = words.slice(at[0], at.at(-1) + 1);
   const whole = name.every(({ word }, index) => at.includes(at[0] + index) || INSIDE_NAMES.has(word));
@@ -127,7 +148,7 @@ export function personIn(text, { isWord, last = null }) {
   const found = FIND.test(`${message} `) && at.at(-1) === words.length - 1;
   const goesOn = last && words.length <= 5 && (!last.found || /^(?:and |what about |how about |و|طب |طيب |w |tab |tayeb )/.test(message));
   const called = CUE.test(message) && name.length <= 3 && !/(?:^| )[a-z]/.test(term) && at.at(-1) === words.length - 1; // "member Ahmed", not "member engagement"
-  return ASKED.test(message) || owned || born || trainsOne || found || goesOn || called ? about({ field: 'name', term }) : null;
+  return ASKED.test(message) || owned || born || trainsOne || counting || paying || found || goesOn || called ? about({ field: 'name', term }) : null;
 }
 
 // ── Finding the person ───────────────────────────────────────────────────────
@@ -259,7 +280,7 @@ export const PERSON = {
   route: ['/members', '/sales/members', '/coach/members'],
   // GET /members/:id, the profile page. The API still has the last word.
   allowed: ({ user, hasFeature }) => canSeeRoute(user, hasFeature, '/members/any'),
-  async fetch(api, { person: { field, term, training } }, { hasFeature }) {
+  async fetch(api, { person: { field, term, training, show }, period }, { hasFeature }) {
     const search = async (text, searchField, limit) => {
       const { data } = await api.searchMembersQuick(text, { field: searchField, limit });
       return { members: data.members || [], count: data.count || 0 };
@@ -268,10 +289,12 @@ export const PERSON = {
     if (count !== 1) return { count, people: members.slice(0, SHOWN).map((member) => ({ name: member.name, id: idOf(member), status: member.status })) };
     // The database id, because a bare number can be two people.
     const [{ data }, trained] = await Promise.all([api.getMemberProfile(members[0]._id, { skipGlobalError: true }), training ? TRAINING.fetch(api, members[0]) : null]);
-    return { count, person: { ...factsOf(data, hasFeature), training: trained } };
+    return { count, person: { ...factsOf(data, hasFeature), training: trained, history: show ? HISTORY[show].of(data, period) : null } };
   },
-  reply({ count, people, person }, { person: { term } }, f) {
+  reply({ count, people, person }, query, f) {
     const { t, num } = f;
+    const { term, show } = query.person;
+    if (person?.history) return { ...HISTORY[show].reply(person.history, person, query, f), route: `${person.route}?tab=${HISTORY[show].tab}` };
     if (person?.training) {
       const card = TRAINING.reply(person.training, person.name, f);
       // Someone who comes without ticking the app has a visit and no workout.

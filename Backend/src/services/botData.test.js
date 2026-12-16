@@ -2,7 +2,8 @@ import { createRequire } from "node:module";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { loadPayments, loadWaitlist, unpaidRows, birthFields } = require("./botData");
+const { loadPayments, loadWaitlist, unpaidRows, birthFields, loadVisits, loadMembers, answer } = require("./botData");
+const { querySpec, summarise } = require("./botQuery");
 const Member = require("../models/Member");
 const DropIn = require("../models/DropIn");
 const Sale = require("../models/Sale");
@@ -17,6 +18,8 @@ const plan = (over) => ({ mode: "installments", status: "active", balanceDue: 15
     { agreedAmount: 1000, paidAmount: 250, status: "partial", dueAt: at("2026-12-01") },
     { agreedAmount: 750, paidAmount: 0, status: "pending", dueAt: at("2027-01-01") },
 ], ...over });
+
+const chain = (rows) => new Proxy({}, { get: (self, key) => (key === "then" ? (done) => done(rows) : () => chain(rows)) });
 
 describe("bot: unpaid amounts", () => {
     it("lists each amount due, and adds up to the balance on the member's profile", () => {
@@ -99,5 +102,49 @@ describe("bot: waitlists", () => {
         const rows = await loadWaitlist({ user: { role: "Owner" }, tenant: {}, locationFilter: { locationId: "b1" } });
         expect(rows.map(({ class: name, member, branch, status, date, hour }) => [name, member, branch, status, date, hour])).toEqual([["Yoga", "Mona", "Maadi", "waiting", "2026-12-16", 12], ["Yoga", "Ali", "Maadi", "held", "2026-12-16", 12]]);
         expect(find.mock.calls[0][0]).toMatchObject({ locationId: "b1", status: { $in: ["WAITING", "NOTIFIED"] }, startAt: { $gt: expect.any(Date) } });
+    });
+});
+
+describe("bot: coaches", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("credits PT sessions as the coach pages do", async () => {
+        const log = (extra) => ({ createdBy: "desk", sessionCount: 1, ...extra });
+        const row = (log) => ({ _id: "m", name: "Mona", current_couch: "now", log, date: "2026-12-02", hour: 10 });
+        vi.spyOn(Member, "aggregate").mockReturnValue({ option: async () => [row(log({ coachId: "then" })), row(log()), row(log({ coachId: null }))] });
+        vi.spyOn(require("../models/User"), "find").mockReturnValue(chain([{ _id: "now", name: "Now" }, { _id: "then", name: "Then" }, { _id: "desk", name: "Desk" }]));
+        vi.spyOn(Location, "find").mockReturnValue(chain([]));
+        const rows = await loadVisits({ user: { tenantId: "507f1f77bcf86cd799439011" }, tenant: {}, locationScope: { mode: "unrestricted" } }, { from: "2026-12-01", to: "2026-12-15" }, "pt-session");
+        expect(rows.map(({ coach }) => coach)).toEqual(["Then", "Now", ""]);
+    });
+
+    it("counts a class for each of its coaches", () => {
+        const classes = [{ coach: "Sara, Omar" }, { coach: "Sara" }, { coach: "" }];
+        const ask = (spec) => summarise(classes, querySpec.parse({ table: "classes", by: "coach", ...spec }));
+        expect(ask({}).groups.map(({ label, value }) => [label, value])).toEqual([["Sara", 2], ["Omar", 1], ["", 1]]);
+        expect(ask({ where: [{ field: "coach", value: "omar" }] }).value).toBe(1);
+        expect(ask({ where: [{ field: "coach", is: "not", value: "omar" }] }).value).toBe(2);
+    });
+});
+
+describe("bot: members who stopped coming", () => {
+    afterEach(() => vi.restoreAllMocks());
+    const daysAgo = (days) => new Date(Date.now() - days * 86400000);
+    const req = { user: { tenantId: "507f1f77bcf86cd799439011", role: "Owner", id: "o" }, tenant: {}, locationScope: { mode: "unrestricted" } };
+
+    it("counts from the last visit, or from the day they were added, and only when asked", async () => {
+        const people = [{ _id: "a", name: "Came", createdAt: daysAgo(90) }, { _id: "b", name: "Never", createdAt: daysAgo(40) }];
+        vi.spyOn(Member, "find").mockReturnValue(chain(people));
+        vi.spyOn(require("../models/User"), "find").mockReturnValue(chain([]));
+        const visits = vi.spyOn(Member, "aggregate").mockReturnValue({ option: async () => [{ _id: "a", last: daysAgo(5) }, { _id: "b", last: null }] });
+        expect((await loadMembers(req, null, { where: [{ field: "away", is: "over", value: 29 }] })).map(({ away }) => away)).toEqual([5, 40]);
+        visits.mockClear();
+        expect((await loadMembers(req, null, { where: [] }))[0]).not.toHaveProperty("away");
+        expect(visits).not.toHaveBeenCalled();
+    });
+
+    it("needs the check-in feature", async () => {
+        const spec = { table: "members", where: [{ field: "away", is: "over", value: 29 }] };
+        expect(await answer({ ...req, planFeatures: ["members"] }, spec)).toBe(null);
     });
 });

@@ -83,7 +83,7 @@ suite('bot: whose membership is asked about', () => {
   it.each([
     'who expired this month', 'who is expiring soon', 'who owes money', 'مين عليه فلوس', 'مين اشتراكه خلص', 'classes on friday', 'check-ins on 5 Dec', 'how much did we make in november',
     'add member Ahmed', 'how do I freeze Ahmed', 'freeze M105', 'renew ahmed', 'write a message to Ahmed whose membership expired', 'ضيف عضو احمد', 'جمد اشتراك احمد',
-    'how many times did ahmed come last month', 'ahmed check-ins this month', 'how much did Ahmed sell', 'which members came today', 'expired members', 'active members',
+    'how many people came last month', 'how much did we pay for rent', 'payments today', 'ahmed check-ins this month', 'how much did Ahmed sell', 'which members came today', 'expired members', 'active members',
     'exercises for left shoulder pain', 'left shoulder pain', 'active recovery ideas', 'how to improve balance', 'member engagement ideas', 'find the best protein', 'who is working today',
     'what is the weather today', 'gold package', 'sales in 2025', '5-11-2025', 'hello', 'شكرا', 'حاله الجو',
   ])('"%s" is not', (text) => expect(who(text, ctxFor('Owner'))).toBe(null));
@@ -266,5 +266,60 @@ suite('bot: one person’s birthday', () => {
   it('shows the birthdate on the card, on the day that was typed in', async () => {
     const reply = await look('when is Ahmed’s birthday', [member({ birthdate: '1995-03-05T00:00:00.000Z' })]);
     expect(reply.rows).toContainEqual({ label: 'Birthdate', value: '5 Mar 1995' });
+  });
+});
+
+suite('bot: what one person paid and when they came', () => {
+  const asked = (text, messages = []) => ask(text, desk, messages).query?.person;
+  const logs = (dates, type = 'check-in') => dates.map((date) => ({ type, createdAt: `${date}T10:00:00Z` }));
+  const paying = member({
+    subscriptions: [
+      sub({ startDate: '2026-03-01', pricePaid: 900, packageSnapshot: { name: 'Silver' }, refundAmount: 100, refundedAt: '2026-03-05' }),
+      sub({ pricePaid: 1500, paymentPlan: { mode: 'deposit', status: 'active', balanceDue: 500, payments: [{ at: '2026-11-01T10:00:00Z', amount: 500, method: 'cash' }, { at: '2026-12-02T10:00:00Z', amount: 1000, method: 'visa' }] } }),
+    ],
+    pt_subscriptions: [{ createdAt: '2026-12-05T10:00:00Z', pricePaid: 2000, sessions: 10 }],
+    userlog: [...logs(['2026-11-30', '2026-12-01', '2026-12-10']), ...logs(['2026-12-10'], 'pt-session'), { type: 'note', createdAt: '2026-12-12T10:00:00Z' }, { type: 'other', text: 'Open gym drop-in (100)', createdAt: '2026-12-14T10:00:00Z' }],
+  });
+
+  it.each([
+    ['when did ahmed pay', 'payments', 'ahmed'], ['ahmed’s payment history', 'payments', 'ahmed'], ['invoices for ahmed', 'payments', 'ahmed'], ['احمد دفع امتي', 'payments', 'احمد'], ['M105 paid how much', undefined, 'M105'],
+    ['how many times did ahmed come last month', 'visits', 'ahmed'], ['ahmed’s visits', 'visits', 'ahmed'], ['احمد جه كام مره الشهر ده', 'visits', 'احمد'],
+    ['M9001 جه كام مره الشهر ده', 'visits', 'M9001'], ['how many times did M105 come last month', 'visits', 'M105'], ['did member 105 pay last month', 'payments', '105'],
+    ['when did ahmed last visit', undefined, 'ahmed'],
+  ])('"%s"', (text, show, term) => {
+    expect(asked(text)).toMatchObject({ term });
+    expect(asked(text).show).toBe(show);
+  });
+
+  it('lists payments, newest first, with refunds said apart', async () => {
+    const all = await look('when did ahmed pay', [paying]);
+    expect(all.text).toBe('Ahmed Hassan (M105) paid 4,400 EGP in total.');
+    expect(all.rows.map(({ value, detail }) => [value, detail])).toEqual([['2,000 EGP', '10 PT sessions'], ['1,000 EGP', 'Gold, Visa / card'], ['500 EGP', 'Gold, Cash'], ['900 EGP', 'Silver'], ['500 EGP', undefined]]);
+    expect(all.notes.join()).toContain('100 EGP was given back');
+    expect((await look('did ahmed pay last month', [paying])).text).toBe('Ahmed Hassan (M105) paid 500 EGP (1 - 30 Nov).');
+    expect((await look('when did ahmed pay', [member()])).text).toContain('no payments');
+  });
+
+  it('counts the days someone came, and says when older days are missing', async () => {
+    const reply = await look('how many times did ahmed come this month', [paying]);
+    expect(reply.text).toBe('Days Ahmed Hassan (M105) came: 3 (1 - 16 Dec).');
+    expect(reply.rows.map(({ value }) => value)).toEqual(['Open gym drop-in', 'Check-in, PT session', 'Check-in']);
+    const busy = member({ userlog: Array(100).fill(logs(['2026-12-10'])[0]) });
+    expect((await look('how many times did ahmed come this month', [busy])).text).toContain('at least 1');
+  });
+
+  it('keeps the person and the question for the next dates and the next person', async () => {
+    const first = await look('how many times did ahmed come this month', [paying]);
+    const messages = [{ mine: true, text: 'x' }, first];
+    expect((await look('and last month?', [paying], { messages })).text).toBe('Days Ahmed Hassan (M105) came: 1 (1 - 30 Nov).');
+    expect(asked('what about sara', messages)).toMatchObject({ term: 'sara', show: 'visits' });
+    expect(asked('does he owe money', messages).show).toBe(undefined);
+    expect(aiRequest('why', desk, messages).history).toEqual([]);
+  });
+
+  it('needs the same plan feature as the profile tab', () => {
+    const without = (off) => ctxFor('Owner', (feature) => feature !== off);
+    expect(ask('when did ahmed pay', without('packages')).type).toBe('denied');
+    expect(ask('how many times did ahmed come last month', without('checkin')).type).toBe('denied');
   });
 });

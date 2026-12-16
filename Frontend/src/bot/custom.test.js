@@ -32,12 +32,12 @@ const SALES = [
 
 suite('bot: which questions go to the AI', () => {
   it.each([
-    'which package sells the most', 'sales by package last month', 'who is the best sales rep this month', 'which branch makes the most money',
-    'how many women members do we have', 'how many members does coach omar have', 'which class is most popular', 'which products are low on stock',
+    'which package sells the most', 'sales by package last month', 'which branch makes the most money',
+    'how many women members do we have', 'which class is most popular', 'which products are low on stock',
     'how many no shows last week', 'why did revenue drop this month', 'average sale price of a package', 'how many check ins per branch',
-    'who visited the most this month', 'how many members came from instagram', 'how many tasks are still open', 'how much did Ahmed sell last month',
-    'compare sales of each rep', 'how many frozen members', 'how many members on the gold package', 'how many staff do we have', 'how many guests do we have',
-    'اكتر باقة بتتباع', 'مين اكتر سيلز باع الشهر ده', 'كام عضوة بنات عندنا', 'anhy far3 byksab aktar', 'explain the revenue', 'top 5 customers', 'how much discount did we give per rep',
+    'who visited the most this month', 'how many members came from instagram', 'how many tasks are still open',
+    'how many frozen members', 'how many members on the gold package', 'how many staff do we have', 'how many guests do we have',
+    'اكتر باقة بتتباع', 'كام عضوة بنات عندنا', 'anhy far3 byksab aktar', 'explain the revenue', 'top 5 customers', 'how much discount did we give per rep',
   ])('"%s"', (text) => expect(needsAi(ask(text, owner))).toBe(true));
 
   it.each(['how much did the gym make last week', 'how much did the gym make last week without the shop', 'which day was the busiest', 'how many check-ins today', 'what was our best day for sales', 'how do I add a member'])('not "%s"', (text) => {
@@ -93,7 +93,7 @@ suite('bot: explaining a counted answer', () => {
   it('uses typed dates over the AI’s, then the AI’s, and compares with as many days before', async () => {
     const spec = { table: 'sales', measure: 'count', from: '2026-12-01', to: '2026-12-10' };
     expect((await explain(spec, SALES)).sent).toMatchObject({ from: '2026-12-01', to: '2026-12-10', prevFrom: '2026-11-21', prevTo: '2026-11-30' });
-    const typed = await explain(spec, SALES, { fallback: ask('compare sales of each rep last week', owner) });
+    const typed = await explain(spec, SALES, { fallback: ask('sales by package last week', owner) });
     expect(typed.sent).toMatchObject({ from: '2026-12-07', to: '2026-12-13' });
     const { reply } = typed;
     expect(ask('and last month?', owner, [{ mine: true, text: 'x' }, reply])).toMatchObject({ id: 'data.custom', query: { spec: { table: 'sales' }, period: { from: '2026-11-01', to: '2026-11-30' } } });

@@ -269,6 +269,16 @@ const AHEAD = [
   `(?:في|خلال) (\\d{1,3}) (${ALL_UNITS})`,
 ].map((source) => new RegExp(` و?(?:${source})(?= )`));
 
+const SPAN = new RegExp(` (?:(?:in|for|over|since|من|في|بقاله|بقالهم|men|fi|ba2alo|ba2alhom) )?(?:(${NUMBER}|a|an|one) )?(${ALL_UNITS})(?= )`);
+
+/** { days, rest }: a length without "last" or "next", as in "for 30 days" or "بقاله شهر". days is null when there is none. */
+export function parseSpan(text) {
+  const message = ` ${fold(text)} `;
+  const match = SPAN.exec(message);
+  if (!match) return { days: null, rest: message.trim() };
+  return { days: (/^(?:a|an|one)$/.test(match[1]) ? 1 : countOf(match[1])) * UNIT_DAYS[unitOf(match[2])], rest: message.replace(match[0], ' ').trim().replace(/ +/g, ' ') };
+}
+
 /** { days, rest }: how far ahead was asked ("next 2 weeks" is 14), or days null. */
 export function parseAhead(text) {
   const message = ` ${fold(text)} `;

@@ -47,8 +47,8 @@ const TABLES = {
     },
     members: {
         about: "every member and guest as they are now",
-        fields: { status: ["guest", "active", "frozen", "expired"], gender: ["male", "female"], source: ["Social media", "Walk in", "Word of mouth", "referral", "sales call", "data entry", "others"], rep: null, coach: null, package: null, member: null, blocked: YES_NO, age: NUMBER, agegroup: ["under 18", "18-24", "25-34", "35-44", "45-54", "55+"] },
-        notes: "Instagram, Facebook and TikTok are Social media; package = their latest package; ends = when it ends; birthday = the next one, or the one in the dates asked for",
+        fields: { status: ["guest", "active", "frozen", "expired"], gender: ["male", "female"], source: ["Social media", "Walk in", "Word of mouth", "referral", "sales call", "data entry", "others"], rep: null, coach: null, package: null, member: null, blocked: YES_NO, age: NUMBER, agegroup: ["under 18", "18-24", "25-34", "35-44", "45-54", "55+"], away: NUMBER },
+        notes: "Instagram, Facebook and TikTok are Social media; package = their latest package; ends = when it ends; birthday = the next one, or the one in the dates asked for; away = days since their last visit, use it with status active for who stopped coming",
         name: "member",
         dates: ["joined", "ends", "birthday"],
         standing: true,
@@ -114,6 +114,9 @@ const TABLES = {
         standing: true,
     },
 };
+
+/** A class given by two coaches counts for each of them. */
+const partsOf = (row, field) => (field === "coach" ? String(row.coach || "").split(", ") : [row[field]]);
 
 const DATE_GROUPS = ["day", "weekday", "month"];
 const SHOWN = 10;
@@ -208,13 +211,13 @@ function filterRows(rows, { table, where }) {
         }
         // "Ahmed" means everyone called Ahmed, unless someone is called exactly that.
         const wanted = fold(value);
-        const present = [...new Set(rows.map((row) => row[field]).filter(Boolean))];
+        const present = [...new Set(rows.flatMap((row) => partsOf(row, field)).filter(Boolean))];
         const exact = present.filter((text) => fold(text) === wanted);
         const like = (part) => (part ? present.filter((text) => fold(text).includes(part)) : []);
         let matches = exact.length || kind ? exact : like(wanted);
         if (!matches.length && !kind) matches = like(wanted.replace(KIND_WORDS, "").trim());
         const set = new Set(matches);
-        kept = kept.filter((row) => set.has(row[field]) === (is !== "not"));
+        kept = kept.filter((row) => partsOf(row, field).some((part) => set.has(part)) === (is !== "not"));
         named.push({ field, is, values: matches.length ? matches.slice(0, 5) : [value], more: Math.max(0, matches.length - 5), ...(!matches.length && !kind && { unknown: true }) });
     }
     return { rows: kept, named };
@@ -243,9 +246,11 @@ function groupKey(row, by, date) {
 function groupRows(rows, by, date) {
     const groups = new Map();
     for (const row of rows) {
-        const key = groupKey(row, by, date) ?? "";
-        if (!groups.has(key)) groups.set(key, { label: by === "member" ? row.member : key, rows: [] });
-        groups.get(key).rows.push(row);
+        for (const part of by === "coach" ? partsOf(row, by) : [groupKey(row, by, date)]) {
+            const key = part ?? "";
+            if (!groups.has(key)) groups.set(key, { label: by === "member" ? row.member : key, rows: [] });
+            groups.get(key).rows.push(row);
+        }
     }
     return groups;
 }
