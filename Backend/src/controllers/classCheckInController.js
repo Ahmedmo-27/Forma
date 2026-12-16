@@ -10,6 +10,7 @@
  */
 const mongoose = require("mongoose");
 const Member = require("../models/Member");
+const Session = require("../models/Session");
 const SessionSlot = require("../models/SessionSlot");
 const Location = require("../models/Location");
 const SlotBooking = require("../models/SlotBooking");
@@ -25,7 +26,7 @@ const { maybeClearExpiredSuspension } = require("../utils/memberRestriction");
 const { lazyExpireSubscription, isClosedSubscription } = require("../utils/subscriptionUtils");
 const { packageOpensSession, burnSessionCredit, sessionCreditsLeftFor, sessionCreditLimit, UNLIMITED_SESSION_CREDITS } = require("../utils/sessionPackageUtils");
 const { burnSharedSessionCredit } = require("../utils/sharedPackageUtils");
-const { markBookingAttended, hasActiveBooking } = require("../services/memberApp/booking");
+const { markBookingAttended, hasActiveBooking, findPrepaidDropIn, isPaidDropInBooking } = require("../services/memberApp/booking");
 const {
     slotCheckInState,
     evaluateClassEligibility,
@@ -38,7 +39,7 @@ const { publishLive } = require("../utils/liveEvents");
 const { qrCheckInBlocked } = require("../utils/checkInMode");
 const { subscriptionUsableAtLocation } = require("../utils/packageLocationEligibility");
 const logger = require("../utils/logger");
-const { signClassQrToken, CLASS_QR_TTL_SECONDS } = require("../utils/classQrToken");
+const { signClassQrToken } = require("../utils/classQrToken");
 
 const LOOKUP_LIMIT = 8;
 // Same roles as PATCH/DELETE /members/:id/checkins/:entryId.
@@ -142,7 +143,7 @@ function loadMembersForEligibility(filter, limit) {
         .lean();
 }
 
-function evaluateLean(member, slot, session, now, bookedIds) {
+function evaluateLean(member, slot, session, now, bookedIds, paidIds) {
     for (const sub of member.subscriptions || []) lazyExpireSubscription(sub, now);
     return evaluateClassEligibility({
         member,
@@ -150,6 +151,7 @@ function evaluateLean(member, slot, session, now, bookedIds) {
         session,
         now,
         hasOwnBooking: bookedIds.has(String(member._id)),
+        paidDropIn: paidIds.has(String(member._id)),
     });
 }
 
@@ -253,12 +255,14 @@ const getSlotRoster = async (req, res) => {
 
         const bookings = await SlotBooking.find({
             slotId: slot._id,
+            memberId: { $nin: attendeeIds },
             active: true,
             status: { $in: ACTIVE_BOOKING_STATUSES },
         }).select("memberId memberName coveredBy status").lean();
 
         const now = new Date();
         const bookedIds = new Set(bookings.map((b) => String(b.memberId)));
+        const paidIds = new Set(bookings.filter(isPaidDropInBooking).map((b) => String(b.memberId)));
         const members = bookings.length
             ? await loadMembersForEligibility({ _id: { $in: bookings.map((b) => b.memberId) } }, bookings.length)
             : [];
@@ -269,11 +273,11 @@ const getSlotRoster = async (req, res) => {
                 bookingId: booking._id,
                 coveredBy: booking.coveredBy,
                 member: member ? memberCard(member) : { _id: booking.memberId, name: booking.memberName },
-                // Drop-in bookings pay at reception, so the class roster can't settle them.
-                eligibility: booking.coveredBy === "drop_in"
-                    ? { ok: false, code: "DROP_IN_AT_DESK", message: "Drop-in booking: pays and checks in at reception" }
+                // Unpaid drop-in bookings pay at reception first; the class roster can't settle them.
+                eligibility: booking.coveredBy === "drop_in" && !isPaidDropInBooking(booking)
+                    ? { ok: false, code: "DROP_IN_AT_DESK", message: "Drop-in booking: not paid yet, pays at reception first" }
                     : eligibilityView(member
-                        ? evaluateLean(member, slot, slot.sessionId, now, bookedIds)
+                        ? evaluateLean(member, slot, slot.sessionId, now, bookedIds, paidIds)
                         : { ok: false, code: "MEMBER_NOT_FOUND", message: "Member not found" }),
             };
         });
@@ -316,14 +320,15 @@ const lookupForSlot = async (req, res) => {
         const now = new Date();
         // Members whose seat is already counted: app bookings and live waitlist holds.
         const [bookedRows, heldRows] = await Promise.all([
-            SlotBooking.find({ slotId: slot._id, active: true }).select("memberId").lean(),
+            SlotBooking.find({ slotId: slot._id, active: true }).select("memberId coveredBy status").lean(),
             WaitlistEntry.find({ slotId: slot._id, status: "NOTIFIED", reservationExpiresAt: { $gt: now } }).select("memberId").lean(),
         ]);
         const bookedIds = new Set([...bookedRows, ...heldRows].map((b) => String(b.memberId)));
+        const paidIds = new Set(bookedRows.filter(isPaidDropInBooking).map((b) => String(b.memberId)));
         const results = members.map((member) => ({
             member: memberCard(member),
             booked: bookedIds.has(String(member._id)),
-            eligibility: eligibilityView(evaluateLean(member, slot, slot.sessionId, now, bookedIds)),
+            eligibility: eligibilityView(evaluateLean(member, slot, slot.sessionId, now, bookedIds, paidIds)),
         }));
         // Eligible people first, then by name.
         results.sort((a, b) => (Number(b.eligibility.ok) - Number(a.eligibility.ok))
@@ -336,7 +341,8 @@ const lookupForSlot = async (req, res) => {
 
 /**
  * POST /api/schedule/slots/:id/check-in  { member: "<id | barcode | M123 | S45>" }
- * Checks the member into this class on their package and uses one session credit.
+ * Checks the member into this class on their package and uses one session credit,
+ * or on their paid drop-in booking, which needs no package.
  */
 const checkInToSlot = async (req, res) => {
     try {
@@ -347,7 +353,8 @@ const checkInToSlot = async (req, res) => {
         const { slot } = loaded;
         const now = new Date();
 
-        const state = slotCheckInState(req.user, slot, now);
+        // A class code can be photographed, so a scan gets the coaches' short window, not the desk's.
+        const state = slotCheckInState(req.classQrSelfCheckIn ? { role: "Head Coach" } : req.user, slot, now);
         if (!state.ok) {
             return res.status(errorStatus(state.code)).json({ code: state.code, message: state.message });
         }
@@ -374,8 +381,9 @@ const checkInToSlot = async (req, res) => {
         if (!member) return res.status(404).json({ code: "MEMBER_NOT_FOUND", message: "Member not found" });
 
         await maybeClearExpiredSuspension(member);
+        const paidDropIn = await findPrepaidDropIn({ slotId: slot._id, memberId: member._id });
         // End a freeze before picking a package: the package may have "ended" during the freeze.
-        if (resumeFrozenMember(member, req.user.id, now, "class check-in").expired) {
+        if (!paidDropIn && resumeFrozenMember(member, req.user.id, now, "class check-in").expired) {
             await member.save();
             return res.status(400).json({ code: "PACKAGE_EXPIRED", message: "This member's package for this class has expired" });
         }
@@ -383,7 +391,7 @@ const checkInToSlot = async (req, res) => {
 
         // An app booking or a waitlist hold: the member's seat is already counted.
         const hasOwnBooking = await hasActiveBooking({ slotId: slot._id, memberId: member._id, now });
-        const verdict = evaluateClassEligibility({ member, slot, session, now, hasOwnBooking });
+        const verdict = evaluateClassEligibility({ member, slot, session, now, hasOwnBooking, paidDropIn: Boolean(paidDropIn) });
         if (!verdict.ok) {
             return res.status(errorStatus(verdict.code)).json({
                 code: verdict.code,
@@ -391,8 +399,9 @@ const checkInToSlot = async (req, res) => {
                 ...(verdict.details ? { details: verdict.details } : {}),
             });
         }
-        const currentSub = verdict.subscription;
-        const packageName = verdict.packageName;
+        const currentSub = verdict.subscription || null;
+        const packageName = verdict.packageName || "";
+        const method = paidDropIn ? "drop_in" : "package";
 
         // Claim the seat atomically so two devices can't check the same person
         // in twice or overfill the class. Their own app booking already holds a seat.
@@ -401,10 +410,10 @@ const checkInToSlot = async (req, res) => {
             _id: new mongoose.Types.ObjectId(),
             memberId: member._id,
             memberName: member.name || "",
-            method: "package",
+            method,
             packageName,
-            subscriptionId: currentSub._id || null,
-            dropInId: null,
+            subscriptionId: currentSub?._id || null,
+            dropInId: paidDropIn?.dropInId || null,
             checkedInAt: now,
             createdAt: now,
         };
@@ -441,33 +450,37 @@ const checkInToSlot = async (req, res) => {
         ).catch(() => {});
 
         try {
-            const freeze = endFreezeOnCheckIn(member, currentSub, req.user.id, now, "class check-in");
-            if (freeze.expired) {
-                await member.save();
-                await releaseSeat();
-                return res.status(400).json({ code: "PACKAGE_EXPIRED", message: "This member's package for this class has expired" });
-            }
+            if (currentSub) {
+                const freeze = endFreezeOnCheckIn(member, currentSub, req.user.id, now, "class check-in");
+                if (freeze.expired) {
+                    await member.save();
+                    await releaseSeat();
+                    return res.status(400).json({ code: "PACKAGE_EXPIRED", message: "This member's package for this class has expired" });
+                }
 
-            const shared = await burnSharedSessionCredit(member, currentSub);
-            const burn = shared.handled ? shared : burnSessionCredit(currentSub, session._id, session.categoryId || null);
-            if (!burn.ok) {
-                await releaseSeat();
-                return res.status(400).json({ code: "NO_SESSION_CREDITS", message: burn.message });
+                const shared = await burnSharedSessionCredit(member, currentSub);
+                const burn = shared.handled ? shared : burnSessionCredit(currentSub, session._id, session.categoryId || null);
+                if (!burn.ok) {
+                    await releaseSeat();
+                    return res.status(400).json({ code: "NO_SESSION_CREDITS", message: burn.message });
+                }
             }
 
             const sessionName = session.name || "Class";
             member.userlog.push({
                 _id: new mongoose.Types.ObjectId(),
                 type: "check-in",
-                text: `Member checked in · class · ${sessionName}${req.classQrSelfCheckIn ? " · scanned class QR" : ""}`,
+                // "drop-in" in the text keeps this out of package visits (isPackageSessionLog).
+                text: `Member checked in · class · ${sessionName}${paidDropIn ? " · drop-in" : ""}${req.classQrSelfCheckIn ? " · scanned class QR" : ""}`,
                 createdBy: req.user.id,
                 createdAt: now,
                 locationId: slot.locationId || null,
                 sessionId: session._id,
                 sessionName,
                 packageName,
-                subscriptionId: currentSub._id || null,
-                slotId: slot._id,
+                subscriptionId: currentSub?._id || null,
+                // Like other drop-in visits, not linked to the slot: the roster editor is for packages.
+                ...(paidDropIn ? {} : { slotId: slot._id }),
             });
             member.markModified("subscriptions");
             await member.save();
@@ -497,14 +510,14 @@ const checkInToSlot = async (req, res) => {
             slotId: slot._id,
         });
 
-        const limit = sessionCreditLimit(currentSub);
+        const limit = currentSub ? sessionCreditLimit(currentSub) : UNLIMITED_SESSION_CREDITS;
         return res.status(201).json({
             message: "Checked into class",
             member: memberCard(member),
             attendee: {
                 memberId: member._id,
                 memberName: member.name,
-                method: "package",
+                method,
                 packageName,
                 checkedInAt: now,
             },
@@ -516,29 +529,28 @@ const checkInToSlot = async (req, res) => {
 };
 
 /**
- * GET /api/schedule/slots/:id/qr
- * A short-lived signed code for this class, shown on a screen for members to
- * scan with the app or their phone camera. Only while check-in is open.
+ * GET /api/schedule/classes/:id/qr  (:id = Session)
+ * The class's one permanent code, to show on a screen or print.
  */
-const getSlotQr = async (req, res) => {
+const getClassQr = async (req, res) => {
     try {
         const gate = await loadGate(req);
         if (gate.error) return res.status(gate.error.status).json(gate.error);
-        const loaded = await loadSlotForUser(req, req.params.id);
-        if (loaded.error) return res.status(loaded.error.status).json(loaded.error);
-        const { slot, state } = loaded;
-        if (!state.ok) return res.status(errorStatus(state.code)).json({ code: state.code, message: state.message });
-        res.json({
-            token: signClassQrToken({ slotId: slot._id, tenantId: req.user.tenantId }),
-            expiresIn: CLASS_QR_TTL_SECONDS,
-        });
+        const session = mongoose.Types.ObjectId.isValid(String(req.params.id))
+            ? await Session.findById(req.params.id).select("isActive").lean()
+            : null;
+        if (!session) return res.status(404).json({ message: "Class not found" });
+        if (session.isActive === false) {
+            return res.status(400).json({ code: "SESSION_INACTIVE", message: "This class's session is no longer active" });
+        }
+        res.json({ token: signClassQrToken({ sessionId: session._id, tenantId: req.user.tenantId }) });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
 };
 
 module.exports = {
-    getSlotQr,
+    getClassQr,
     getMyClasses,
     getSlotRoster,
     lookupForSlot,

@@ -20,7 +20,11 @@ const { findMemberByIdentifier } = require("../utils/memberLookup");
 const { cairoDayBounds } = require("../utils/revenueUtils");
 const { resolveDropInSeller } = require("../utils/salesCredit");
 const { resolveDropInGuest, createDropInGuest } = require("../utils/dropInGuest");
-const { hasActiveBooking, markBookingAttended, findPrepaidDropIn } = require("../services/memberApp/booking");
+const {
+    hasActiveBooking, markBookingAttended, findPrepaidDropIn, secureDeskPaidSeat, BookingError,
+} = require("../services/memberApp/booking");
+const { slotCheckInState } = require("../utils/classCheckIn");
+const SlotBooking = require("../models/SlotBooking");
 const { fulfilDropInOrder } = require("../services/memberApp/orders");
 
 async function loadTenantForDropIns(tenantId) {
@@ -341,40 +345,75 @@ const recordSessionDropIn = async (req, res) => {
             });
         }
 
-        // Paid by card in the app already: check them in, charge nothing.
-        const prepaid = member && ownBooking ? await findPrepaidDropIn({ slotId: slot._id, memberId: member._id }) : null;
-        if (prepaid) {
-            slot.attendees.push({
-                memberId: member._id,
-                memberName: member.name || "",
-                method: "drop_in",
-                dropInId: prepaid.order.dropInId,
-                checkedInAt: new Date(),
+        // Paid already (by card or at the desk): never charge twice. They check in from the class.
+        if (ownBooking && await findPrepaidDropIn({ slotId: slot._id, memberId: member._id })) {
+            return res.status(409).json({
+                code: "ALREADY_PAID",
+                message: "This member already paid for this class. Check them in from the class when check-in opens.",
             });
-            await slot.save();
-            await markBookingAttended({ slotId: slot._id, memberId: member._id });
+        }
+
+        // Paying for a booked class, or for one whose check-in hasn't opened, only secures the
+        // place. Only a walk-in to a class open for check-in (or an ended class) goes straight in.
+        const now = new Date();
+        const booked = ownBooking && await SlotBooking.exists({ slotId: slot._id, memberId: member._id, active: true });
+        const payOnly = now < new Date(slot.endAt) && (booked || now < slotCheckInState(req.user, slot, now).opensAt);
+        if (payOnly) {
+            const soldBy = await resolveDropInSeller(req.user, member);
+            let guestCreated = false;
+            if (!member && person.pendingGuest) {
+                member = await createDropInGuest(req, person.pendingGuest, slot.locationId);
+                guestCreated = true;
+            }
             const sessionName = priced.session?.name || "session";
+            const seat = await secureDeskPaidSeat({ slot, member, sessionName, now });
+            let dropIn;
+            try {
+                dropIn = await DropIn.create({
+                    kind: "session",
+                    locationId: slot.locationId,
+                    memberId: member._id,
+                    memberName: member.name || "",
+                    guestName: "",
+                    sessionId: slot.sessionId,
+                    slotId: slot._id,
+                    amount,
+                    listPrice: priced.price,
+                    paymentMethod: paymentMethodOrDefault(req.body.paymentMethod),
+                    note: String(req.body.note || "").trim().slice(0, 300),
+                    createdBy: req.user.id,
+                    soldBy,
+                });
+            } catch (err) {
+                await seat.undo();
+                throw err;
+            }
+            if (seat.orderId) await fulfilDropInOrder({ orderId: seat.orderId, dropInId: dropIn._id, userId: req.user.id });
+
             member.userlog.push({
-                type: "check-in",
-                text: `Session drop-in · ${sessionName} · paid in the app (${prepaid.order.orderNo})`,
+                type: "other",
+                text: `Session drop-in paid · ${sessionName} · ${amount}`,
                 createdBy: req.user.id,
                 locationId: slot.locationId,
                 sessionId: slot.sessionId,
                 sessionName,
             });
             await member.save();
+
             publishLive(req.user.tenantId, {
                 type: "drop-in",
-                message: `${member.name} checked in to a class paid in the app`,
-                dropInId: prepaid.order.dropInId,
+                message: `${member.name || "Guest"} paid for ${sessionName}`,
+                dropInId: dropIn._id,
                 slotId: slot._id,
             });
-            return res.status(200).json({
-                message: "Already paid in the app. Checked in.",
-                prepaid: true,
-                orderNo: prepaid.order.orderNo,
+            return res.status(201).json({
+                message: "Payment recorded. The place is secured; check in when the class opens for check-in.",
+                checkedIn: false,
+                dropIn,
                 slotId: slot._id,
                 member: dropInPersonPayload(member),
+                guestCreated,
+                linkedExisting: Boolean(person.linkedExisting),
             });
         }
 
@@ -486,6 +525,7 @@ const recordSessionDropIn = async (req, res) => {
 
         res.status(201).json({
             message: "Session drop-in recorded",
+            checkedIn: true,
             dropIn,
             slotId: slot._id,
             member: dropInPersonPayload(member),
@@ -493,6 +533,9 @@ const recordSessionDropIn = async (req, res) => {
             linkedExisting: Boolean(person.linkedExisting),
         });
     } catch (error) {
+        if (error instanceof BookingError) {
+            return res.status(error.statusCode).json({ code: error.code, message: error.message });
+        }
         res.status(500).json({ message: error.message });
     }
 };

@@ -11,9 +11,10 @@ import {
 import {
   getSessions, createSession, updateSession, deleteSession, listLocations, getSessionCategories,
 } from '../../api/endpoints';
+import ClassQrPanel from '../../components/ClassQrPanel';
 import { useTenant } from '../../context/TenantContext';
 import { Navigate } from 'react-router-dom';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, QrCode } from 'lucide-react';
 import { useI18n } from '../../i18n/useI18n';
 import { useEffect } from 'react';
 
@@ -230,6 +231,7 @@ export default function ManageSessions() {
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [qrTarget, setQrTarget] = useState(null);
 
   const load = useCallback(async (override = {}) => {
     const pageNum = override.page ?? page;
@@ -377,6 +379,7 @@ export default function ManageSessions() {
                 </td>
                 <td style={{ padding: '12px 18px' }}>
                   <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                    <Btn variant="outline" size="xs" onClick={() => setQrTarget(cls)}><QrCode size={12} /> {t('QR code')}</Btn>
                     <Btn variant="outline" size="xs" onClick={() => openEdit(cls)}>{t('Edit')}</Btn>
                     <Btn variant="danger" size="xs" onClick={() => setDeleteTarget(cls)}>{t('Delete')}</Btn>
                   </div>
@@ -426,6 +429,10 @@ export default function ManageSessions() {
         )}
       >
         <SessionForm form={editForm} onChange={setEditForm} errors={editErrors} locations={locations} categories={categories} currency={currency} />
+      </Modal>
+
+      <Modal open={Boolean(qrTarget)} onClose={() => setQrTarget(null)} title={t('Class check-in QR')} size="md">
+        {qrTarget && <ClassQrPanel sessionId={qrTarget._id} className={qrTarget.name} />}
       </Modal>
 
       <ConfirmDialog

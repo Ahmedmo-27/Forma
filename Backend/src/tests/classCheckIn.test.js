@@ -5,6 +5,7 @@ import {
     slotCheckInState,
     canManageSlotRoster,
     seatsTaken,
+    pickScannedSlot,
     endFreezeOnCheckIn,
     resumeFrozenMember,
 } from "../utils/classCheckIn";
@@ -124,6 +125,14 @@ describe("class check-in eligibility", () => {
         const result = verdict(member([sub()], { isBlocked: true, restrictionType: "lock" }));
         expect(result.ok).toBe(false);
         expect(result.code).toMatch(/^CHECKIN_/);
+    });
+
+    it("lets in a paid drop-in without a package, but not twice or when blocked", () => {
+        const m = member([]);
+        expect(verdict(m)).toMatchObject({ ok: false, code: "NO_PACKAGE_FOR_CLASS" });
+        expect(verdict(m, slot(), { paidDropIn: true })).toMatchObject({ ok: true, code: "PAID_DROP_IN" });
+        expect(verdict(m, slot({ attendees: [{ memberId: m._id }] }), { paidDropIn: true })).toMatchObject({ code: "ALREADY_CHECKED_IN" });
+        expect(verdict({ ...m, isBlocked: true }, slot(), { paidDropIn: true }).ok).toBe(false);
     });
 
     it("refuses a second check-in into the same class", () => {
@@ -249,5 +258,37 @@ describe("resumeFrozenMember", () => {
         expect(resumeFrozenMember(member, oid(), at(2026, 1, 26))).toEqual({ expired: false });
         expect(member.status).toBe("expired");
         expect(sub.endDate.getTime()).toBe(at(2026, 1, 10).getTime());
+    });
+});
+
+describe("which class a scanned class code means", () => {
+    const me = oid();
+    const at = (hhmm) => new Date(`2026-12-09T${hhmm}:00Z`);
+    const six = slot({ startAt: at("18:00"), endAt: at("19:00") });
+    const seven = slot({ startAt: at("19:00"), endAt: at("20:00") });
+    const attended = (s) => ({ ...s, attendees: [{ memberId: me }] });
+    const pick = (slots, now, extra = {}) => pickScannedSlot({ slots, memberId: me, now: at(now), ...extra });
+
+    it("takes the class starting closest to now", () => {
+        expect(pick([six, seven], "18:10").slot).toBe(six);
+        expect(pick([six, seven], "18:50").slot).toBe(seven);
+    });
+
+    it("prefers the class they booked", () => {
+        expect(pick([six, seven], "18:35", { bookedIds: new Set([String(six._id)]) }).slot).toBe(six);
+        expect(pick([attended(six), seven], "18:50", { bookedIds: new Set([String(seven._id)]) }).slot).toBe(seven);
+    });
+
+    it("does not move a second scan on to the next class while theirs is running", () => {
+        const mine = attended(six);
+        expect(pick([mine, seven], "18:50").slot).toBe(mine);
+        expect(pick([mine, seven], "19:05").slot).toBe(seven);
+    });
+
+    it("won't guess between branches, unless the package or a booking settles it", () => {
+        const other = slot({ locationId: branchB });
+        expect(pick([six, other], "18:00")).toEqual({ ambiguous: true });
+        expect(pick([six, other], "18:00", { usable: (s) => s.locationId === branchB }).slot).toBe(other);
+        expect(pick([six, other], "18:00", { bookedIds: new Set([String(other._id)]) }).slot).toBe(other);
     });
 });

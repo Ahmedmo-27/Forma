@@ -31,7 +31,7 @@ const { detectMimeFromBuffer } = require("../utils/fileMagic");
 const { OPEN_ORDER_STATUSES } = require("../models/MemberOrder");
 const { cancelOrder, verifyPaymentProof, OrderError } = require("../services/memberApp/orders");
 const { DEFAULT_PROOF_HOURS } = require("../services/memberApp/config");
-const { cancelBooking, BookingError } = require("../services/memberApp/booking");
+const { cancelBooking, isPaidDropInBooking, BookingError } = require("../services/memberApp/booking");
 const { reviewMemberRequest, RequestError } = require("../services/memberApp/requests");
 const { refundOnlineOrder, OnlinePaymentError } = require("../services/memberApp/onlinePayments");
 const { PaymentProviderError } = require("../services/memberApp/payments");
@@ -255,7 +255,8 @@ const listAppBookings = async (req, res) => {
                 endAt: b.endAt,
                 status: b.status,
                 coveredBy: b.coveredBy,
-                // A drop-in already paid by card in the app: the desk charges nothing.
+                // Paid already, at the desk or by card: only check-in is left.
+                paid: isPaidDropInBooking(b),
                 paidByCard: (() => {
                     const o = b.orderId ? orderById.get(String(b.orderId)) : null;
                     return Boolean(o && o.paymentMode === "online" && ["paid", "fulfilled"].includes(o.status));

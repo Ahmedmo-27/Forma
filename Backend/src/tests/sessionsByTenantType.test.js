@@ -410,6 +410,7 @@ describe("Session features follow the tenant type", () => {
         });
 
         it("records package session attendance when sessionId is allowed", async () => {
+            vi.spyOn(mongoose.model("SlotBooking"), "exists").mockResolvedValue(null);
             const sessionId = new mongoose.Types.ObjectId();
             const categoryId = new mongoose.Types.ObjectId();
             const memberDoc = {

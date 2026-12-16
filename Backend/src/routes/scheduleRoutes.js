@@ -25,7 +25,7 @@ const {
 } = require("../controllers/scheduleController");
 const {
     getMyClasses,
-    getSlotQr,
+    getClassQr,
     getSlotRoster,
     lookupForSlot,
     checkInToSlot,
@@ -97,9 +97,9 @@ router.get(
     getSlotRoster
 );
 router.get(
-    "/slots/:id/qr",
+    "/classes/:id/qr",
     allowAnyFeature(
-        ["check_in", "class_checkin"],
+        ["packages", "check_in", "class_checkin"],
         "Owner",
         "General Manager",
         "Sales Manager",
@@ -108,7 +108,7 @@ router.get(
         "Head Coach",
         "Coach"
     ),
-    getSlotQr
+    getClassQr
 );
 router.get(
     "/slots/:id/check-in/lookup",

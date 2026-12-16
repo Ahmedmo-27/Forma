@@ -783,13 +783,13 @@ export default function SessionSchedule() {
             {appBookings.length > 0 && (
               <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 14px' }}>
                 <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t2)', marginBottom: 6 }}>
-                  {t('Booked in the app, not checked in yet ({count})', { count: appBookings.length })}
+                  {t('Booked, not checked in yet ({count})', { count: appBookings.length })}
                 </div>
                 {appBookings.map((b) => (
                   <div key={b.id} style={{ fontSize: 13, color: 'var(--t1)', display: 'flex', justifyContent: 'space-between', gap: 8, padding: '3px 0' }}>
                     <span>{b.member?.name || '—'}</span>
                     <span style={{ fontSize: 12, color: 'var(--t3)' }}>
-                      {b.coveredBy === 'package' ? t('Their package') : t('Drop-in, pays at the gym')}
+                      {b.coveredBy === 'package' ? t('Their package') : b.paid ? t('Drop-in, paid') : t('Drop-in, pays at the gym')}
                     </span>
                   </div>
                 ))}

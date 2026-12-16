@@ -83,6 +83,7 @@ function fakeDb() {
         const s = db.slots.find((x) => same(x._id, id));
         return s ? { ...s } : null;
     }));
+    vi.spyOn(SessionSlot, "exists").mockImplementation(() => chain(() => null));
     vi.spyOn(SessionSlot, "updateOne").mockImplementation((filter, update) => chain(() => {
         const s = db.slots.find((x) => same(x._id, filter._id));
         if (!s) return { modifiedCount: 0 };

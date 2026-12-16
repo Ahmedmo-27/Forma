@@ -14,7 +14,7 @@ export function classCheckInReason(t, code, fallback) {
     case 'NO_SESSION_CREDITS': return t('No class sessions left on the package');
     case 'CHECKIN_MEMBER_BLOCKED': return t('Member is blocked');
     case 'CHECKIN_MEMBER_SUSPENDED': return t('Member is suspended');
-    case 'DROP_IN_AT_DESK': return t('Drop-in booking: pays and checks in at reception');
+    case 'DROP_IN_AT_DESK': return t('Drop-in booking: not paid yet, pays at reception first');
     case 'MEMBER_NOT_FOUND': return t('Member not found');
     case 'SESSION_INACTIVE': return t("This class's session is no longer active");
     default: return fallback || t('Cannot check in');

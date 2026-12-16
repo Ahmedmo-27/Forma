@@ -289,7 +289,9 @@ const AR = {
   "Package for this class hasn't started yet": 'لم تبدأ الباقة الخاصة بهذه الحصة بعد',
   "Package can't be used at this branch": 'لا يمكن استخدام الباقة في هذا الفرع',
   'No class sessions left on the package': 'لا توجد حصص متبقية في الباقة',
-  'Drop-in booking: pays and checks in at reception': 'حجز لمرة واحدة: يدفع ويسجل حضوره في الاستقبال',
+  'Drop-in booking: not paid yet, pays at reception first': 'حجز لمرة واحدة: لم يُدفع بعد، يدفع في الاستقبال أولًا',
+  'Drop-in, paid': 'حصة منفردة، مدفوعة',
+  'Payment recorded. The place is secured; check them in from the class when check-in opens.': 'تم تسجيل الدفع وحجز المكان. سجّل الحضور من الحصة عند فتح تسجيل الحضور.',
   'Member not found': 'العضو غير موجود',
   "This class's session is no longer active": 'جلسة هذه الحصة لم تعد مفعلة',
   'Freeze ends on check-in': 'ينتهي التجميد عند تسجيل الحضور',
@@ -329,7 +331,16 @@ const AR = {
   'Hide class QR': 'إخفاء رمز الحصة',
   'Class check-in QR': 'رمز تسجيل حضور الحصة',
   'Could not make the class QR': 'تعذّر إنشاء رمز الحصة',
-  'Members scan this with the app or their phone camera. Each scan uses one session from a package that includes this class. The code changes every minute.': 'يمسح الأعضاء هذا الرمز بالتطبيق أو بكاميرا الهاتف. كل مسح يخصم حصة واحدة من باقة تشمل هذه الحصة. يتغيّر الرمز كل دقيقة.',
+  'Members scan this with the app or their phone camera. Each scan uses one session from a package that includes this class.': 'يمسح الأعضاء هذا الرمز بالتطبيق أو بكاميرا الهاتف. كل مسح يخصم حصة واحدة من باقة تشمل هذه الحصة.',
+  'This code stays the same for every date. It works from 30 minutes before each class until 30 minutes after it.': 'هذا الرمز ثابت في كل المواعيد. يعمل من 30 دقيقة قبل كل حصة حتى 30 دقيقة بعدها.',
+  'QR code': 'رمز QR',
+  'Scan to check in': 'امسح الرمز لتسجيل الحضور',
+  'Point your phone camera or the app at the code': 'وجّه كاميرا هاتفك أو التطبيق نحو الرمز',
+  'Download QR poster (PDF)': 'تنزيل ملصق الرمز (PDF)',
+  'Color': 'ملوّن',
+  'Black and white': 'أبيض وأسود',
+  'Print version': 'نسخة الطباعة',
+  'Could not make the poster': 'تعذّر إنشاء الملصق',
 };
 
 export default AR;

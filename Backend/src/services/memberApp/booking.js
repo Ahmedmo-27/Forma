@@ -11,7 +11,9 @@
  *   is reserved and a MemberOrder (slot_drop_in) waits for the desk's drop-in
  *   sale. Paid by card in the app (online, Phase 5): the booking is reserved
  *   until the payment arrives (onlinePayments), then confirmed with a DropIn
- *   already recorded; the desk's drop-in check-in then charges nothing.
+ *   already recorded.
+ *   Either way, paying only confirms the booking: the person checks in
+ *   separately once check-in for the class opens (classCheckInController).
  *
  * When the person checks in, the booking becomes attended and the seat passes
  * to the attendee row. Bookings for classes that ended without a check-in are
@@ -22,11 +24,14 @@ const SessionSlot = require("../../models/SessionSlot");
 const Session = require("../../models/Session");
 const SlotBooking = require("../../models/SlotBooking");
 const MemberOrder = require("../../models/MemberOrder");
+const DropIn = require("../../models/DropIn");
+const WaitlistEntry = require("../../models/WaitlistEntry");
 const { isClosedSubscription } = require("../../utils/subscriptionUtils");
 const { subscriptionUsableAtLocation } = require("../../utils/packageLocationEligibility");
 const { packageOpensSession, hasSessionCreditQuota } = require("../../utils/sessionPackageUtils");
 const { allowsSessionDropIns } = require("../../utils/tenantTypeBehavior");
 const { getTenantDropInDefaults, asMoney } = require("../../utils/dropInPricing");
+const { STAFF_OPENS_BEFORE_MS, STAFF_CLOSES_AFTER_MS } = require("../../utils/classCheckIn");
 const { publishLive } = require("../../utils/liveEvents");
 const { createWithOrderNo, orderHistory } = require("./orderNumbers");
 const { ONLINE_HOLD_MINUTES } = require("./config");
@@ -133,6 +138,16 @@ async function promoteWaitlist(slotId) {
 async function releaseSeatAndPromote(slotId) {
     await releaseSeat(slotId);
     await promoteWaitlist(slotId);
+}
+
+/** True when the member is already checked in to this class. */
+async function isOnSlotRoster({ slotId, memberId }) {
+    return Boolean(await SessionSlot.exists({ _id: slotId, "attendees.memberId": memberId }).exec());
+}
+
+/** A class drop-in that is paid for (at the desk or by card) and waits for check-in. */
+function isPaidDropInBooking(booking) {
+    return booking?.coveredBy === "drop_in" && booking.status === "confirmed";
 }
 
 function bookingView(booking, { order = null, showPrices = true } = {}) {
@@ -333,11 +348,20 @@ async function cancelBooking({ bookingId, memberId = null, by = "member", userId
     const booking = await SlotBooking.findOne(filter).lean().exec();
     if (!booking) throw new BookingError(404, "BOOKING_NOT_FOUND", "This booking is no longer active.");
 
-    if (by === "member" && booking.orderId) {
-        // A class paid by card is refunded by the gym, so the member asks them.
-        const paid = await MemberOrder.exists({ _id: booking.orderId, status: { $in: ["paid", "fulfilled"] } }).exec();
+    if (await isOnSlotRoster(booking)) {
+        // Checked in but the booking was never closed: close it now instead of cancelling.
+        await markBookingAttended({ slotId: booking.slotId, memberId: booking.memberId, now });
+        throw new BookingError(409, "ALREADY_CHECKED_IN", by === "member"
+            ? "You are already checked in to this class."
+            : "This member is already checked in to this class.");
+    }
+
+    if (by === "member") {
+        // A paid class is refunded by the gym, so the member asks them.
+        const paid = isPaidDropInBooking(booking) || (booking.orderId
+            && await MemberOrder.exists({ _id: booking.orderId, status: { $in: ["paid", "fulfilled"] } }).exec());
         if (paid) {
-            throw new BookingError(409, "PAID_BOOKING", "You paid for this class in the app. Please contact the gym to cancel it.");
+            throw new BookingError(409, "PAID_BOOKING", "You already paid for this class. Please contact the gym to cancel it.");
         }
     }
 
@@ -381,14 +405,14 @@ async function cancelBooking({ bookingId, memberId = null, by = "member", userId
 
 /**
  * The member's active booking for a class they are checking in to around `now`
- * (from 3 hours before the class until it ends), or null.
+ * (from when check-in opens until an hour after it ends), or null.
  */
 async function findBookingForCheckIn({ memberId, sessionId, slotId = null, now = new Date() }) {
     const filter = { memberId, active: true };
     if (slotId && isValidId(slotId)) filter.slotId = slotId;
     else {
         filter.sessionId = sessionId;
-        filter.startAt = { $lte: new Date(now.getTime() + 3 * HOUR_MS) };
+        filter.startAt = { $lte: new Date(now.getTime() + STAFF_OPENS_BEFORE_MS) };
         filter.endAt = { $gte: new Date(now.getTime() - HOUR_MS) };
     }
     return SlotBooking.findOne(filter).sort({ startAt: 1 }).lean().exec();
@@ -415,18 +439,83 @@ async function markBookingAttended({ slotId, memberId, now = new Date() }) {
 }
 
 /**
- * The member's active booking on this slot that was already paid by card in
- * the app, with the DropIn that payment recorded; null when there is none.
+ * The member's paid drop-in booking on this slot (paid at the desk or by card),
+ * with the DropIn that payment recorded; null when there is none.
  */
 async function findPrepaidDropIn({ slotId, memberId }) {
     if (!slotId || !memberId) return null;
-    const booking = await SlotBooking.findOne({ slotId, memberId, active: true, coveredBy: "drop_in" }).lean().exec();
-    if (!booking?.orderId) return null;
-    const order = await MemberOrder.findOne({ _id: booking.orderId, paymentMode: "online", status: "fulfilled", dropInId: { $ne: null } })
-        .select("orderNo dropInId amount")
-        .lean()
-        .exec();
-    return order ? { booking, order } : null;
+    const booking = await SlotBooking.findOne({ slotId, memberId, active: true }).lean().exec();
+    if (!isPaidDropInBooking(booking)) return null;
+    const dropIn = await DropIn.findOne({ kind: "session", slotId, memberId }).sort({ createdAt: -1 }).select("_id").lean().exec();
+    return { booking, dropInId: dropIn?._id || null };
+}
+
+/**
+ * The desk is taking a drop-in payment before check-in: confirm the member's
+ * booking (or make one, taking a seat). Never checks them in.
+ * Returns { orderId, undo }; call undo if the sale cannot be recorded.
+ */
+async function secureDeskPaidSeat({ slot, member, sessionName = "", now = new Date() }) {
+    const own = { slotId: slot._id, memberId: member._id, active: true };
+    const before = await SlotBooking.findOneAndUpdate(
+        { ...own, $or: [{ status: "reserved" }, { coveredBy: "package" }] },
+        { $set: { status: "confirmed", coveredBy: "drop_in" } },
+        { new: false }
+    ).lean().exec();
+    if (before) {
+        return {
+            orderId: before.orderId || null,
+            undo: () => SlotBooking.updateOne(
+                { _id: before._id, active: true },
+                { $set: { status: before.status, coveredBy: before.coveredBy } }
+            ).exec(),
+        };
+    }
+
+    // A seat held from the waitlist is already counted on the slot: take it over.
+    const hold = await WaitlistEntry.findOneAndUpdate(
+        { slotId: slot._id, memberId: member._id, status: "NOTIFIED", reservationExpiresAt: { $gt: now } },
+        { $set: { status: "BOOKED", closedAt: now } }
+    ).lean().exec();
+    if (!hold && !(await takeSeat(slot._id))) {
+        throw new BookingError(409, "SLOT_FULL", "This slot has no remaining spots");
+    }
+    const giveSeatBack = () => (hold
+        ? WaitlistEntry.updateOne({ _id: hold._id, status: "BOOKED" }, { $set: { status: "NOTIFIED", closedAt: null } }).exec()
+        : releaseSeat(slot._id));
+    let booking;
+    try {
+        booking = await SlotBooking.create({
+            slotId: slot._id,
+            sessionId: slot.sessionId,
+            locationId: slot.locationId,
+            startAt: slot.startAt,
+            endAt: slot.endAt,
+            sessionName,
+            memberId: member._id,
+            memberName: member.name || "",
+            viewer: member.isMember === false ? "guest" : "member",
+            status: "confirmed",
+            coveredBy: "drop_in",
+        });
+    } catch (error) {
+        await giveSeatBack();
+        if (error?.code === 11000) throw new BookingError(409, "ALREADY_PAID", "This member already has a place in this class");
+        throw error;
+    }
+    if (!hold) {
+        try {
+            const { settleWaitingOnBooking } = require("./waitlist");
+            await settleWaitingOnBooking({ slotId: slot._id, memberId: member._id, bookingId: booking._id, now });
+        } catch { /* the queue place lapses when the class starts */ }
+    }
+    return {
+        orderId: null,
+        undo: async () => {
+            await SlotBooking.deleteOne({ _id: booking._id }).exec();
+            await giveSeatBack();
+        },
+    };
 }
 
 /**
@@ -455,6 +544,12 @@ async function listMemberBookings({ memberId, showPrices = true, now = new Date(
         ? await MemberOrder.find({ _id: { $in: orderIds } }).select("orderNo status amount paymentMode").lean().exec()
         : [];
     const byId = new Map(orders.map((o) => [String(o._id), o]));
+    // On the roster but not closed yet: show "attended", never something to cancel.
+    const attended = upcoming.length
+        ? await SessionSlot.find({ _id: { $in: upcoming.map((b) => b.slotId) }, "attendees.memberId": memberId }).select("_id").lean().exec()
+        : [];
+    const attendedIds = new Set(attended.map((s) => String(s._id)));
+    for (const b of upcoming) if (attendedIds.has(String(b.slotId))) b.status = "attended";
     const view = (b) => bookingView(b, { order: b.orderId ? byId.get(String(b.orderId)) : null, showPrices });
     return { upcoming: upcoming.map(view), past: past.map(view) };
 }
@@ -504,16 +599,27 @@ async function cancelBookingsForSlot({ slotId, userId = null, now = new Date() }
  * release their seats. Runs inside one tenant's context.
  */
 async function expireEndedBookings(now = new Date()) {
-    const stale = await SlotBooking.find({ active: true, endAt: { $lt: now } })
-        .select("_id slotId orderId")
+    const stale = await SlotBooking.find({
+        active: true,
+        endAt: { $lt: now },
+        // The desk can check people in after the class; a paid drop-in needs its booking for that.
+        $or: [
+            { coveredBy: { $ne: "drop_in" } },
+            { status: { $ne: "confirmed" } },
+            { endAt: { $lt: new Date(now.getTime() - STAFF_CLOSES_AFTER_MS) } },
+        ],
+    })
+        .select("_id slotId memberId orderId")
         .limit(1000)
         .lean()
         .exec();
     let closed = 0;
     for (const booking of stale) {
+        // Checked in but never closed: they attended, they did not miss it.
+        const status = await isOnSlotRoster(booking) ? { status: "attended", attendedAt: now } : { status: "no_show" };
         const res = await SlotBooking.updateOne(
             { _id: booking._id, active: true },
-            { $set: { status: "no_show", active: false } }
+            { $set: { ...status, active: false } }
         ).exec();
         if (res.modifiedCount !== 1) continue;
         closed += 1;
@@ -529,6 +635,9 @@ module.exports = {
     canBuyDropIns,
     dropInPaymentModes,
     findPrepaidDropIn,
+    isPaidDropInBooking,
+    isOnSlotRoster,
+    secureDeskPaidSeat,
     takeSeat,
     releaseSeat,
     releaseSeatAndPromote,

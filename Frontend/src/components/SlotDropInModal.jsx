@@ -102,7 +102,9 @@ export default function SlotDropInModal({ slot, open, onClose, onRecorded }) {
         payload.guestPhone = form.guestPhone.trim();
       }
       const res = await recordSessionDropIn(payload);
-      toast.success(t('Session drop-in recorded'));
+      toast.success(res.data?.checkedIn === false
+        ? t('Payment recorded. The place is secured; check them in from the class when check-in opens.')
+        : t('Session drop-in recorded'));
       if (res.data?.guestCreated && res.data.member) {
         toast.success(t('Guest record created for {name}', { name: res.data.member.name }));
       } else if (res.data?.linkedExisting && res.data.member) {

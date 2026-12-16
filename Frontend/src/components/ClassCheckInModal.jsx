@@ -1,55 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
-import QRCode from 'qrcode';
 import { Camera, CheckCircle2, QrCode, ScanLine, Users } from 'lucide-react';
 import { Modal, Btn, Spinner, Input, Alert, Avatar, EmptyState } from './ui';
 import CheckInRecordModal from './CheckInRecordModal';
+import ClassQrPanel from './ClassQrPanel';
 import QrCheckInCamera from './QrCheckInCamera';
-import { getSlotRoster, lookupSlotMembers, checkInToSlot, getSlotQr } from '../api/endpoints';
-import { classQrUrl } from '../lib/classQr';
+import { getSlotRoster, lookupSlotMembers, checkInToSlot } from '../api/endpoints';
 import { useI18n } from '../i18n/useI18n';
 import { parseScannedIdentifier } from '../lib/scannerParser';
 import { classCheckInReason } from '../lib/classCheckInReason';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const SEARCH_INPUT_ID = 'class-checkin-search';
-// The code lives 90s on the server; refresh well before that.
-const CLASS_QR_REFRESH_MS = 60 * 1000;
-
-/** This class's QR for members to scan; a fresh signed code every minute. */
-function ClassQrPanel({ slotId }) {
-  const { t } = useI18n();
-  const [image, setImage] = useState('');
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let alive = true;
-    const refresh = async () => {
-      try {
-        const res = await getSlotQr(slotId);
-        const url = await QRCode.toDataURL(classQrUrl(res.data.token), { margin: 1, width: 360 });
-        if (alive) { setImage(url); setError(''); }
-      } catch (err) {
-        if (alive) setError(err.response?.data?.message || t('Could not make the class QR'));
-      }
-    };
-    refresh();
-    const timer = setInterval(refresh, CLASS_QR_REFRESH_MS);
-    return () => { alive = false; clearInterval(timer); };
-  }, [slotId, t]);
-
-  return (
-    <div style={{ textAlign: 'center', padding: 12, border: '1px solid var(--border)', borderRadius: 12 }}>
-      {error ? <Alert type="error">{error}</Alert> : image
-        ? <img src={image} alt={t('Class check-in QR')} style={{ width: 260, maxWidth: '100%', height: 'auto' }} />
-        : <div style={{ padding: 32, display: 'flex', justifyContent: 'center' }}><Spinner /></div>}
-      <div style={{ fontSize: 12, color: 'var(--t3)', marginTop: 6 }}>
-        {t('Members scan this with the app or their phone camera. Each scan uses one session from a package that includes this class. The code changes every minute.')}
-      </div>
-    </div>
-  );
-}
 
 function hhmm(value) {
   return value ? format(new Date(value), 'HH:mm') : '—';
@@ -65,7 +28,7 @@ function EligibilityLine({ eligibility }) {
   const { t } = useI18n();
   if (!eligibility) return null;
   if (eligibility.ok) {
-    const parts = [eligibility.packageName || t('Package')];
+    const parts = [eligibility.code === 'PAID_DROP_IN' ? t('Drop-in, paid') : eligibility.packageName || t('Package')];
     if (eligibility.creditsLeft != null) parts.push(t('{count} session credits left', { count: eligibility.creditsLeft }));
     return (
       <div style={{ fontSize: 12, color: 'var(--green)', marginTop: 2 }}>
@@ -272,17 +235,19 @@ export default function ClassCheckInModal({ slotId, open, onClose, onChanged }) 
             </Alert>
           )}
 
-          {checkInOpen && (
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {checkInOpen && (
               <Btn variant="outline" size="sm" onClick={() => setCameraOpen(true)}>
                 <Camera size={14} /> {t('Scan member QR')}
               </Btn>
+            )}
+            {slot.session && (
               <Btn variant={showQr ? 'primary' : 'outline'} size="sm" onClick={() => setShowQr((v) => !v)}>
                 <QrCode size={14} /> {showQr ? t('Hide class QR') : t('Show class QR')}
               </Btn>
-            </div>
-          )}
-          {checkInOpen && showQr && <ClassQrPanel slotId={slotId} />}
+            )}
+          </div>
+          {slot.session && showQr && <ClassQrPanel sessionId={slot.session._id} className={slot.session.name} />}
 
           {checkInOpen && (
             <div>
@@ -324,7 +289,7 @@ export default function ClassCheckInModal({ slotId, open, onClose, onChanged }) 
           {(roster.pending || []).length > 0 && (
             <div>
               <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t2)', marginBottom: 6 }}>
-                {t('Booked in the app, not checked in yet ({count})', { count: roster.pending.length })}
+                {t('Booked, not checked in yet ({count})', { count: roster.pending.length })}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {roster.pending.map((row) => (

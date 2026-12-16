@@ -2,6 +2,8 @@ const mongoose = require("mongoose");
 const SessionSlot = require("../models/SessionSlot");
 const Member = require("../models/Member");
 const { cairoDayBounds, dayKey, CAIRO_ZONE } = require("./revenueUtils");
+const SlotBooking = require("../models/SlotBooking");
+const { STAFF_OPENS_BEFORE_MS } = require("./classCheckIn");
 const { findBookingForCheckIn, markBookingAttended } = require("../services/memberApp/booking");
 
 const OVERLAP_BEFORE_MS = 2 * 60 * 60 * 1000;
@@ -100,6 +102,20 @@ async function findSlotForPackageCheckIn({
     const nearest = nearestSlot(daySlots, now);
     if (!nearest) return null;
     return SessionSlot.findById(nearest._id);
+}
+
+/**
+ * True when the member booked a later class of this session today, its check-in
+ * hasn't opened, and no other class of the session is open for them to join now.
+ * Until it opens they stay on the booking list, not the attendance list.
+ */
+async function isBookedClassNotOpenYet({ memberId, sessionId, now = new Date(), timeZone = CAIRO_ZONE }) {
+    const opensUpTo = new Date(now.getTime() + STAFF_OPENS_BEFORE_MS);
+    const day = dayKey(now, timeZone);
+    const { end } = cairoDayBounds(day, day, timeZone);
+    const booked = await SlotBooking.exists({ memberId, sessionId, active: true, startAt: { $gt: opensUpTo, $lte: end } });
+    if (!booked) return false;
+    return !(await SessionSlot.exists({ sessionId, status: "scheduled", startAt: { $lte: opensUpTo }, endAt: { $gte: now } }));
 }
 
 /**
@@ -337,6 +353,9 @@ async function mergePackageLogsIntoSlotAttendance(slot, {
                 });
             }
             await doc.save();
+            for (const row of additions) {
+                await markBookingAttended({ slotId: doc._id, memberId: row.memberId, now: row.checkedInAt || new Date() });
+            }
             return { attendance: doc.attendees, added: additions.length, slot: doc };
         }
     }
@@ -350,6 +369,7 @@ async function mergePackageLogsIntoSlotAttendance(slot, {
 module.exports = {
     findSlotForPackageCheckIn,
     attachPackageCheckInToSlot,
+    isBookedClassNotOpenYet,
     packageNameFromSubscriptions,
     mergePackageLogsIntoSlotAttendance,
     isPackageSessionLog,

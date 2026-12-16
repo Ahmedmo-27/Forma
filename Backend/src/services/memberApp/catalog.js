@@ -360,7 +360,8 @@ async function listCatalogSchedule({ tenant, memberId, showPrices, from, days, d
                 capacity,
                 seatsLeft,
                 mine,
-                booking: myBooking
+                // Checked in already: nothing left to cancel.
+                booking: myBooking && !attending
                     ? { id: String(myBooking._id), status: myBooking.status, coveredBy: myBooking.coveredBy }
                     : null,
                 bookable: bookableAs(slot, session, { mine, seatsLeft, held }),

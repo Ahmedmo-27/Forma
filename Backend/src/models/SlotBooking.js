@@ -9,9 +9,10 @@ const tenantPlugin = require("../plugins/tenantPlugin");
  * or the booking expires. `active` is true while the seat is held, so one person
  * holds at most one active booking per slot (partial unique index below).
  *
- *   confirmed  covered by the member's package; the session is used at check-in
- *   reserved   drop-in, paid at reception on arrival (MemberOrder kind slot_drop_in)
- *   attended   checked in at the desk
+ *   confirmed  covered by the member's package (the session is used at check-in),
+ *              or a drop-in that is paid; still has to check in
+ *   reserved   drop-in not paid yet (MemberOrder kind slot_drop_in)
+ *   attended   checked in to the class
  *   cancelled  by the member (before the cut-off) or by staff
  *   no_show    the class ended without a check-in
  */

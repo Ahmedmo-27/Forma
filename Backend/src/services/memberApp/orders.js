@@ -22,7 +22,7 @@ const { OPEN_ORDER_STATUSES } = require("../../models/MemberOrder");
 const { asMoney } = require("../../utils/dropInPricing");
 const { publishLive } = require("../../utils/liveEvents");
 const { createWithOrderNo, orderHistory } = require("./orderNumbers");
-const { releaseSeatAndPromote } = require("./booking");
+const { releaseSeatAndPromote, isOnSlotRoster, markBookingAttended } = require("./booking");
 const { DEFAULT_PROOF_HOURS, ONLINE_HOLD_MINUTES } = require("./config");
 const push = require("../push/memberPush");
 
@@ -187,7 +187,12 @@ async function cancelOrder({ orderId, memberId = null, by = "member", userId = n
     if (!order) throw new OrderError(409, "ORDER_NOT_OPEN", "This order can no longer be cancelled.");
     if (by !== "member") push.notifyMember(order.memberId, "order_cancelled", push.orderParams(order));
 
-    if (order.bookingId) {
+    const held = order.bookingId
+        ? await SlotBooking.findOne({ _id: order.bookingId, active: true }).select("slotId memberId").lean().exec()
+        : null;
+    if (held && await isOnSlotRoster(held)) {
+        await markBookingAttended({ slotId: held.slotId, memberId: held.memberId, now });
+    } else if (held) {
         const booking = await SlotBooking.findOneAndUpdate(
             { _id: order.bookingId, active: true },
             { $set: { status: "cancelled", active: false, cancelledAt: now, cancelledBy: by, cancelledByUser: userId || null } },

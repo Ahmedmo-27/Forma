@@ -3,12 +3,14 @@ import mongoose from "mongoose";
 import SessionSlot from "../models/SessionSlot";
 import SlotBooking from "../models/SlotBooking";
 import MemberOrder from "../models/MemberOrder";
+import WaitlistEntry from "../models/WaitlistEntry";
 import MemberRequest from "../models/MemberRequest";
 import {
     findCoveringSubscription,
     canBuyDropIns,
     takeSeat,
     cancelBooking,
+    expireEndedBookings,
     BookingError,
 } from "../services/memberApp/booking";
 import { assertPaymentMode, OrderError, orderView } from "../services/memberApp/orders";
@@ -143,6 +145,7 @@ describe("cancelling a booking", () => {
         vi.spyOn(SlotBooking, "findOne").mockImplementation(() => query(booking));
         const update = vi.spyOn(SlotBooking, "findOneAndUpdate").mockImplementation(() => query({ ...booking, status: "cancelled" }));
         vi.spyOn(SessionSlot, "updateOne").mockImplementation(() => query({ modifiedCount: 1 }));
+        vi.spyOn(SessionSlot, "exists").mockImplementation(() => query(null));
 
         await expect(cancelBooking({
             bookingId: String(booking._id), memberId: "m", by: "member", config: { booking: { cancelCutoffHours: 2 } }, now,
@@ -152,6 +155,37 @@ describe("cancelling a booking", () => {
         const done = await cancelBooking({ bookingId: String(booking._id), by: "staff", userId: "u", now });
         expect(done.status).toBe("cancelled");
         expect(update.mock.calls[0][1].$set).toMatchObject({ status: "cancelled", active: false, cancelledBy: "staff" });
+    });
+
+    it("never cancels a class the member is checked in to, and closes the booking", async () => {
+        const booking = { _id: oid(), slotId: oid(), memberId: oid(), startAt: new Date(Date.now() + DAY), orderId: null };
+        vi.spyOn(SlotBooking, "findOne").mockImplementation(() => query(booking));
+        vi.spyOn(SessionSlot, "exists").mockImplementation(() => query({ _id: booking.slotId }));
+        vi.spyOn(SessionSlot, "updateOne").mockImplementation(() => query({ modifiedCount: 1 }));
+        vi.spyOn(WaitlistEntry, "findOneAndUpdate").mockImplementation(() => query(null));
+        const update = vi.spyOn(SlotBooking, "findOneAndUpdate").mockImplementation(() => query(booking));
+        for (const by of ["member", "staff"]) {
+            await expect(cancelBooking({ bookingId: String(booking._id), by })).rejects.toMatchObject({ code: "ALREADY_CHECKED_IN" });
+        }
+        for (const [, change] of update.mock.calls) expect(change.$set.status).toBe("attended");
+    });
+
+    it("closes an ended class as attended for people on the roster, missed for the rest", async () => {
+        const came = { _id: oid(), slotId: oid(), memberId: oid() };
+        const missed = { _id: oid(), slotId: oid(), memberId: oid() };
+        vi.spyOn(SlotBooking, "find").mockImplementation(() => query([came, missed]));
+        vi.spyOn(SessionSlot, "exists").mockImplementation((f) => query(f._id === came.slotId ? { _id: f._id } : null));
+        vi.spyOn(SessionSlot, "updateOne").mockImplementation(() => query({ modifiedCount: 1 }));
+        const update = vi.spyOn(SlotBooking, "updateOne").mockImplementation(() => query({ modifiedCount: 1 }));
+        expect(await expireEndedBookings()).toBe(2);
+        expect(update.mock.calls.map(([, change]) => change.$set.status)).toEqual(["attended", "no_show"]);
+    });
+
+    it("sends a member who already paid to the gym", async () => {
+        const booking = { _id: oid(), slotId: oid(), memberId: oid(), startAt: new Date(Date.now() + DAY), coveredBy: "drop_in", status: "confirmed" };
+        vi.spyOn(SlotBooking, "findOne").mockImplementation(() => query(booking));
+        vi.spyOn(SessionSlot, "exists").mockImplementation(() => query(null));
+        await expect(cancelBooking({ bookingId: String(booking._id), by: "member" })).rejects.toMatchObject({ code: "PAID_BOOKING" });
     });
 
     it("rejects an unknown booking id", async () => {

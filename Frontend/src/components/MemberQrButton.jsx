@@ -5,7 +5,8 @@ import { Btn, CAIRO_ZONE } from "./ui";
 import { toWhatsAppUrl } from "../utils/whatsapp";
 import { sendWhatsAppImage } from "../api/endpoints";
 import { memberQrPayload } from "../lib/systemId";
-import { useTenant } from "../context/TenantContext";
+import { INK } from "../lib/printBrand";
+import { usePrintBrand } from "../hooks/usePrintBrand";
 import { useI18n } from "../i18n/useI18n";
 import { useFormat } from "../i18n/useFormat";
 
@@ -35,13 +36,13 @@ function wrapLines(ctx, text, maxWidth) {
 }
 
 /**
- * Fast & lightweight check-in card generator:
+ * Fast & lightweight check-in card generator (black on white, so members can print it without color):
  * - Uses direct canvas rendering with QRCode.toCanvas to avoid Base64 DOM roundtrips.
  * - Optimized 540x720 canvas dimensions for high crispness and instant rendering (<15ms).
  * - Exports as optimized JPEG (quality 0.88), reducing payload size from ~500KB to ~45KB.
  * - 10x faster network upload and instant Baileys media processing without socket timeouts.
  */
-async function buildCheckInCard(member, code, gymName) {
+async function buildCheckInCard(member, code, brand) {
   const cardCanvas = document.createElement("canvas");
   cardCanvas.width = 540;
   cardCanvas.height = 720;
@@ -51,21 +52,17 @@ async function buildCheckInCard(member, code, gymName) {
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, cardCanvas.width, cardCanvas.height);
 
-  const brand = getComputedStyle(document.documentElement);
-  const navy = brand.getPropertyValue('--navy').trim() || '#142843';
-  const nav = brand.getPropertyValue('--nav-bg').trim() || '#142843';
-  const headerLabel = `${gymName || "Check-In"}`.slice(0, 28);
+  const headerLabel = `${brand.name || "Check-In"}`.slice(0, 28);
 
-  // Header Banner
-  ctx.fillStyle = nav;
-  ctx.fillRect(0, 0, cardCanvas.width, 86);
+  // Header, over a rule in the gym color
+  ctx.fillStyle = brand.color;
+  ctx.fillRect(32, 80, cardCanvas.width - 64, 6);
 
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = INK;
   ctx.font = "700 26px system-ui, -apple-system, Segoe UI, sans-serif";
   ctx.fillText(headerLabel, 32, 54);
 
   // Member Name
-  ctx.fillStyle = "#111827";
   ctx.font = "700 24px system-ui, -apple-system, Segoe UI, sans-serif";
   const nameLines = wrapLines(ctx, member?.name || "Member", 476);
   nameLines.forEach((line, index) => {
@@ -79,19 +76,17 @@ async function buildCheckInCard(member, code, gymName) {
     width: qrSize,
     margin: 1,
     errorCorrectionLevel: "M",
-    color: { dark: navy, light: "#ffffff" },
+    color: { dark: INK, light: "#ffffff" },
   });
 
   // Draw QR centered
   ctx.drawImage(qrCanvas, (cardCanvas.width - qrSize) / 2, 200, qrSize, qrSize);
 
   // Footer labels
-  ctx.fillStyle = "#4B5563";
   ctx.font = "600 17px system-ui, -apple-system, Segoe UI, sans-serif";
   ctx.fillText("Show this QR at reception", 32, 640);
 
   ctx.font = "700 18px ui-monospace, Consolas, monospace";
-  ctx.fillStyle = "#6B7280";
   ctx.fillText(String(code), 32, 672);
 
   // Fast JPEG blob (45KB vs 500KB PNG)
@@ -119,7 +114,7 @@ function CheckmarkMark() {
 export default function MemberQrButton({ member, onSent }) {
   const { t } = useI18n();
   const { fmtDateTime } = useFormat();
-  const { branding, tenant } = useTenant();
+  const brand = usePrintBrand();
   const fmtSent = (d) => (d ? fmtDateTime(d, {
     timeZone: CAIRO_ZONE,
     day: "2-digit",
@@ -130,7 +125,6 @@ export default function MemberQrButton({ member, onSent }) {
     second: "2-digit",
     hour12: true,
   }, "en-US") : "—");
-  const gymName = branding?.displayName || tenant?.name || "";
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState("");
   const [lastSentAt, setLastSentAt] = useState(member?.lastQrSentAt || null);
@@ -166,13 +160,13 @@ export default function MemberQrButton({ member, onSent }) {
     setStage(t("Generating card…"));
 
     try {
-      const blob = await buildCheckInCard(member, code, gymName);
+      const blob = await buildCheckInCard(member, code, brand);
 
       setStage(t("Sending on WhatsApp…"));
       const body = new FormData();
       body.append("image", blob, "check-in.jpg");
       body.append("phone", member.phones);
-      body.append("caption", qrMessage(member, code, gymName));
+      body.append("caption", qrMessage(member, code, brand.name));
       body.append("kind", "qr_checkin");
       body.append("code", String(code));
 

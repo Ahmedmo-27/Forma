@@ -248,7 +248,9 @@ export default function DropIns() {
       }
 
       const res = await recordSessionDropIn(payload);
-      toast.success(t('Session drop-in recorded'));
+      toast.success(res.data?.checkedIn === false
+        ? t('Payment recorded. The place is secured; check them in from the class when check-in opens.')
+        : t('Session drop-in recorded'));
       announceGuest(res.data);
       resetPerson();
       load();

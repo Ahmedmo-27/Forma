@@ -195,6 +195,7 @@ const AR = {
   'Cancel this booking?': 'إلغاء هذا الحجز؟',
   'Cancel this order?': 'إلغاء هذا الطلب؟',
   '{name} will see it as cancelled in the app.': 'سيرى {name} أنه أُلغي في التطبيق.',
+  'They already paid at the gym. Cancelling does not return the money or remove the sale.': 'تم الدفع في الجيم بالفعل. الإلغاء لا يعيد المبلغ ولا يحذف عملية البيع.',
   'The member': 'العضو',
   'Cancel it': 'إلغاؤه',
   'Freeze request': 'طلب تجميد',
@@ -203,7 +204,7 @@ const AR = {
   'Note to the member (optional)': 'ملاحظة للعضو (اختياري)',
   'e.g. Coach Sara, Tuesday 6 pm': 'مثال: الكوتش سارة، الثلاثاء ٦ مساءً',
   "Approving freezes the member's package now, using the package's freeze days.": 'الموافقة تجمّد باقة العضو الآن، من أيام التجميد المتاحة في الباقة.',
-  'Booked in the app, not checked in yet ({count})': 'محجوز من التطبيق ولم يسجّل دخوله بعد ({count})',
+  'Booked, not checked in yet ({count})': 'محجوز ولم يسجّل دخوله بعد ({count})',
 
   // Owner: pay at the gym
   'How members pay for what they order in the app': 'كيف يدفع الأعضاء مقابل ما يطلبونه في التطبيق',

@@ -11,6 +11,7 @@ const { ptSessionStamp } = require("../services/payroll/ptSessionValue");
 const { attachCurrentPackage, cairoDayBounds, dayKey, addLocalDays, CAIRO_ZONE } = require("../utils/revenueUtils");
 const {
     attachPackageCheckInToSlot,
+    isBookedClassNotOpenYet,
     packageNameFromSubscriptions,
     isPackageSessionLog,
 } = require("../utils/sessionSlotAttendance");
@@ -291,6 +292,19 @@ async function recordSessionAttendance(req, res, { query, deskLoc, now }) {
         });
     }
 
+    let timeZone = CAIRO_ZONE;
+    try {
+        const tenant = await Tenant.findById(req.user.tenantId).select("settings.locale.timezone").lean();
+        if (tenant?.settings?.locale?.timezone) timeZone = tenant.settings.locale.timezone;
+    } catch (_) { /* keep Cairo default */ }
+
+    if (await isBookedClassNotOpenYet({ memberId: member._id, sessionId: cls._id, now, timeZone })) {
+        return res.status(400).json({
+            code: "CLASS_CHECKIN_NOT_OPEN",
+            message: "This member has booked this class, but check-in for it hasn't opened yet",
+        });
+    }
+
     const freezeOutcome = endFreezeOnCheckIn(member, currentSub, req.user.id, now);
     if (freezeOutcome.expired) {
         await member.save();
@@ -310,12 +324,6 @@ async function recordSessionAttendance(req, res, { query, deskLoc, now }) {
         || null;
     const left = sessionCreditsLeftFor(currentSub, cls._id, cls.categoryId || null);
     const limit = sessionCreditLimit(currentSub);
-
-    let timeZone = CAIRO_ZONE;
-    try {
-        const tenant = await Tenant.findById(req.user.tenantId).select("settings.locale.timezone").lean();
-        if (tenant?.settings?.locale?.timezone) timeZone = tenant.settings.locale.timezone;
-    } catch (_) { /* keep Cairo default */ }
 
     // Keep the scheduled-session roster in sync so session attendance shows package check-ins.
     let attachedSlot = null;

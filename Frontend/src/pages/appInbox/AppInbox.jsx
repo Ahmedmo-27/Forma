@@ -477,7 +477,7 @@ export default function AppInbox() {
           <td style={cell}>
             {b.coveredBy === 'package'
               ? t('Their package')
-              : b.paidByCard ? t('Drop-in, paid by card in the app') : t('Drop-in, pays at the gym')}
+              : b.paidByCard ? t('Drop-in, paid by card in the app') : b.paid ? t('Drop-in, paid') : t('Drop-in, pays at the gym')}
           </td>
           <td style={cell}>
             <StatusPill tone={b.status === 'confirmed' ? 'good' : 'warn'}>
@@ -488,7 +488,7 @@ export default function AppInbox() {
             {/* A class paid by card is cancelled by refunding its order. */}
             {!b.paidByCard && (
               <Btn size="sm" variant="ghost" disabled={busyId === b.id}
-                onClick={() => setCancelTarget({ id: b.id, kind: 'booking', name: b.member.name })}>
+                onClick={() => setCancelTarget({ id: b.id, kind: 'booking', name: b.member.name, paid: b.paid })}>
                 {t('Cancel')}
               </Btn>
             )}
@@ -613,7 +613,10 @@ export default function AppInbox() {
         loading={Boolean(busyId)}
         danger
         title={cancelTarget?.kind === 'booking' ? t('Cancel this booking?') : t('Cancel this order?')}
-        message={t('{name} will see it as cancelled in the app.', { name: cancelTarget?.name || t('The member') })}
+        message={[
+          t('{name} will see it as cancelled in the app.', { name: cancelTarget?.name || t('The member') }),
+          cancelTarget?.paid && t('They already paid at the gym. Cancelling does not return the money or remove the sale.'),
+        ].filter(Boolean).join(' ')}
         confirmLabel={t('Cancel it')}
       />
 

@@ -115,8 +115,9 @@ function seatsTaken(slot, { hasOwnBooking = false } = {}) {
  *
  * Returns { ok, code, message, subscription, packageName, creditsLeft,
  * willEndFreeze }. `subscription` is the subdocument to burn a credit on.
+ * `paidDropIn`: their booking on this class is a paid drop-in, so no package is needed.
  */
-function evaluateClassEligibility({ member, slot, session, now = new Date(), hasOwnBooking = false }) {
+function evaluateClassEligibility({ member, slot, session, now = new Date(), hasOwnBooking = false, paidDropIn = false }) {
     const deny = (code, message, extra = {}) => ({ ok: false, code, message, ...extra });
     if (!member) return deny("MEMBER_NOT_FOUND", "Member not found");
 
@@ -128,6 +129,8 @@ function evaluateClassEligibility({ member, slot, session, now = new Date(), has
     if (isOnRoster(slot, member._id)) {
         return deny("ALREADY_CHECKED_IN", "This member is already checked into this class");
     }
+
+    if (paidDropIn) return { ok: true, code: "PAID_DROP_IN", message: "Drop-in, paid" };
 
     const sessionId = idOf(session?._id || slot.sessionId);
     const categoryId = session?.categoryId || null;
@@ -185,6 +188,34 @@ function evaluateClassEligibility({ member, slot, session, now = new Date(), has
         creditsLeft: limit < UNLIMITED_SESSION_CREDITS ? sessionCreditsLeftFor(subscription, sessionId, categoryId) : null,
         willEndFreeze: member.status === "frozen",
     };
+}
+
+/**
+ * Which scheduled class a member means when they scan a class's code.
+ * `slots`: that class's slots whose check-in is open now. `bookedIds`: slot ids
+ * where they hold a seat. `usable(slot)`: their package works at its branch.
+ *
+ * Their booked slot wins, then the one starting closest to now. Someone already
+ * checked into a slot that hasn't ended gets that slot back, so scanning twice
+ * can't use a second credit on the next one.
+ * Returns { slot } or { ambiguous: true } when it could be more than one branch.
+ */
+function pickScannedSlot({ slots, memberId, bookedIds = new Set(), usable = () => true, now = new Date() }) {
+    const closest = (list) => list.slice().sort((a, b) =>
+        Math.abs(new Date(a.startAt) - now) - Math.abs(new Date(b.startAt) - now))[0];
+    const attended = slots.filter((s) => isOnRoster(s, memberId));
+    const free = slots.filter((s) => !isOnRoster(s, memberId));
+
+    const booked = free.filter((s) => bookedIds.has(idOf(s)));
+    if (booked.length) return { slot: closest(booked) };
+    const running = attended.filter((s) => now <= new Date(s.endAt));
+    if (running.length) return { slot: closest(running) };
+    if (!free.length) return { slot: closest(attended) };
+
+    const open = free.filter(usable);
+    const pool = open.length ? open : free;
+    if (new Set(pool.map((s) => idOf(s.locationId))).size > 1) return { ambiguous: true };
+    return { slot: closest(pool) };
 }
 
 /** Plain JSON shape of an eligibility verdict (no subdocuments). */
@@ -272,6 +303,7 @@ module.exports = {
     isOnRoster,
     seatsTaken,
     evaluateClassEligibility,
+    pickScannedSlot,
     eligibilityView,
     endFreezeOnCheckIn,
     resumeFrozenMember,

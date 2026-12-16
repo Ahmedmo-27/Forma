@@ -116,8 +116,10 @@ export default function AddDropInModal({ open, onClose, memberId, memberName, on
     try {
       const payload = { slotId: selected._id, memberId, paymentMethod, note };
       if (amount !== '') payload.amount = Number(amount);
-      await recordSessionDropIn(payload);
-      toast.success(t('Session drop-in recorded'));
+      const res = await recordSessionDropIn(payload);
+      toast.success(res.data?.checkedIn === false
+        ? t('Payment recorded. The place is secured; check them in from the class when check-in opens.')
+        : t('Session drop-in recorded'));
       onRecorded?.();
       onClose();
     } catch (err) {
