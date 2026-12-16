@@ -99,6 +99,15 @@ const logSchema = new mongoose.Schema({
         default: 1,
         min: 1,
     },
+    // pt-session only: the PT package it used (the first one, if it used two) and what all its
+    // sessions are worth, frozen for coach pay. Unset on old logs; payroll works them out.
+    ptSubscriptionId: {
+        type: mongoose.Schema.Types.ObjectId,
+    },
+    sessionValue: {
+        type: Number,
+        min: 0,
+    },
 }, { timestamps: true });
 
 const freezeSchema = new mongoose.Schema({

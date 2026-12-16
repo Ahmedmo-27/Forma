@@ -60,6 +60,10 @@ const {
     subscriptionSalePrice,
 } = require("../utils/revenueUtils");
 const { resolveSubscriptionPackage } = require("../utils/packageSnapshot");
+const { PT_MEMBER_FIELDS } = require("../utils/coachingAccess");
+const { ptClientSummary } = require("../utils/ptClientSummary");
+const { redactMemberForViewer } = require("../utils/memberPrivacy");
+const { getPtReport } = require("../services/ptReport");
 const {
     filterUsersByLocationScope,
     userVisibleInLocationScope,
@@ -1699,7 +1703,7 @@ const getCoachProfile = async (req, res) => {
             Member.find({
                 current_couch: user._id,
             })
-                .select("name systemId memberId phones couch_subscription_status PT_sessions used_PT_sessions current_couch userlog.type userlog.createdAt userlog.coachId userlog.sessionCount")
+                .select(`name systemId memberId phones couch_subscription_status PT_sessions used_PT_sessions PT_sessions_expDate userlog.type userlog.createdAt userlog.coachId userlog.sessionCount ${PT_MEMBER_FIELDS}`)
                 .lean(),
             Member.find({
                 current_couch: { $ne: user._id },
@@ -1716,13 +1720,28 @@ const getCoachProfile = async (req, res) => {
         ]);
 
         const stats = buildCoachStats([...assignedMembers, ...ptLogMembers], user._id, now);
-        const members = assignedMembers.map(({ userlog: _log, ...rest }) => rest);
+        const members = assignedMembers.map((member) => {
+            const { userlog: _log, pt_subscriptions: _pt, subscriptions: _subs, PT_sessions_expDate: _exp, ...rest } = member;
+            return { ...redactMemberForViewer(rest, req.user), pt: ptClientSummary(member, now) };
+        });
 
         res.json({
             user: formatUserResponse(user),
             stats,
             members,
         });
+    } catch (error) {
+        res.status(500).json({ message: "Server error", error: error.message });
+    }
+};
+
+// GET /api/users/pt-report?from&to&coachId  —  every coach: PT delivered and sold in the period, and their clients now
+const getPtReportData = async (req, res) => {
+    try {
+        const { from, to, coachId } = req.query;
+        const problem = dateRangeError(from, to);
+        if (problem) return res.status(400).json({ message: problem });
+        res.json(await getPtReport(req, { from, to, coachId: coachId ? String(coachId) : null }));
     } catch (error) {
         res.status(500).json({ message: "Server error", error: error.message });
     }
@@ -2608,6 +2627,7 @@ module.exports = {
     updateCoachRepAbilities,
     getCoachTeam,
     getCoachProfile,
+    getPtReportData,
     getMyCoachStats,
     buildCoachStats,
     getTeamsPage,

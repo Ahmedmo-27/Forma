@@ -24,6 +24,7 @@ const {
     change_Role,
     getCoachTeam,
     getCoachProfile,
+    getPtReportData,
     getMyCoachStats,
     updatePhonePrivacy,
     updateStaffMobile,
@@ -100,7 +101,8 @@ router.get("/team", allowRoles("sales_team", "Sales Manager", "Owner", "Accounta
 router.get("/team/:id", allowRoles("sales_team", "Sales Manager", "Owner", "Accountant"), requireFeature("sales_crm"), cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getSalesProfile);
 router.get("/my-coach-stats", allowRoles("coach_dashboard", "Coach", "Head Coach"), requireFeature("coaching"), cacheResponse({ ttlSeconds: 60, scope: "user", tags: ["users", "members"] }), getMyCoachStats);
 router.get("/coach-team", allowAnyFeature(["coach_team", "members", "sales_members", "member_profile", "reports", "check_in"], "Head Coach", "Owner", "Sales Manager", "Receptionist", "Sales", "Accountant", "General Manager"), requireFeature("coaching"), cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getCoachTeam);
-router.get("/coach-team/:id", allowRoles("coach_team", "Head Coach", "Owner"), requireFeature("coaching"), cacheResponse({ ttlSeconds: 180, tags: ["users"] }), getCoachProfile);
+router.get("/coach-team/:id", allowRoles("coach_team", "Head Coach", "Owner"), requireFeature("coaching"), cacheResponse({ ttlSeconds: 180, tags: ["users", "members"] }), getCoachProfile);
+router.get("/pt-report", allowRoles("coach_team", "Head Coach", "Owner"), requireFeature("coaching"), cacheResponse({ ttlSeconds: 60, tags: ["users", "members"] }), getPtReportData);
 router.post("/staff", allowRoles("staff", "Sales Manager", "Owner", "General Manager", "Head Coach"), requireFeature("staff_management"), enforceStaffLimit, validate(createStaffSchema), autoInvalidate(["users"]), createStaffUser);
 router.patch("/:id/target", protect, allowRoles("targets", "Sales Manager", "Owner", "General Manager", "Accountant"), requireFeature("accounting"), autoInvalidate(["users", "revenue"]), updateSalesRepTarget);
 router.patch("/:id/abilities", protect, authorizeRoles("Sales Manager", "Owner", "General Manager"), autoInvalidate(["users"]), updateSalesRepAbilities);

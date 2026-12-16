@@ -7,6 +7,7 @@ const User = require("../models/User");
 const ProfileView = require("../models/ProfileView");
 const { hasAccess, hasExplicitGrant, requiresTaskApproval, isTaskAssignmentSource } = require("../utils/accessControl");
 const { createTaskAssignmentRequest } = require("../services/taskAssignmentService");
+const { ptSessionStamp } = require("../services/payroll/ptSessionValue");
 const { attachCurrentPackage, cairoDayBounds, dayKey, addLocalDays, CAIRO_ZONE } = require("../utils/revenueUtils");
 const {
     attachPackageCheckInToSlot,
@@ -1267,16 +1268,26 @@ async function recordFrontDeskPtSession(req, res, { query, deskLoc, now }) {
             ],
         },
         { $inc: { used_PT_sessions: 1 }, $push: { userlog: entry } },
-        { new: true, projection: { name: 1, systemId: 1, status: 1, PT_sessions: 1, used_PT_sessions: 1, current_couch: 1 } },
+        { new: true, projection: {
+            name: 1, systemId: 1, status: 1, PT_sessions: 1, used_PT_sessions: 1, current_couch: 1,
+            pt_subscriptions: 1, userlog: 1, "subscriptions.startDate": 1, "subscriptions.endDate": 1, "subscriptions.createdAt": 1,
+            "subscriptions.refundedAt": 1, "subscriptions.cancelledAt": 1, "subscriptions.packageSnapshot.free_pt_sessions": 1,
+        } },
     ).lean();
 
     if (updated) {
         if (updated.current_couch) {
             entry.coachId = updated.current_couch;
+            // What the session is worth, frozen now for the coach's pay.
+            const log = (updated.userlog || []).find((row) => String(row._id) === String(entry._id));
+            const stamp = log ? ptSessionStamp(updated, log) : {};
             if (mongoose.connection?.readyState === 1 || typeof Member.updateOne?.mock === "object") {
                 await Member.updateOne(
                     { _id: updated._id, "userlog._id": entry._id },
-                    { $set: { "userlog.$.coachId": updated.current_couch } },
+                    { $set: {
+                        "userlog.$.coachId": updated.current_couch,
+                        ...Object.fromEntries(Object.entries(stamp).map(([key, value]) => [`userlog.$.${key}`, value])),
+                    } },
                 );
             }
         }
@@ -4157,6 +4168,12 @@ const suspendMember = async (req, res) => {
     }
 };
 
+/** Freeze what the session just logged is worth, for the coach's pay. */
+function stampLastPtSession(member) {
+    const log = member.userlog[member.userlog.length - 1];
+    Object.assign(log, ptSessionStamp(member, log));
+}
+
 const sessionCheckIn_for_couch = async (req, res) => {
     try {
         if(req.user.role==="Coach"){
@@ -4196,6 +4213,7 @@ const sessionCheckIn_for_couch = async (req, res) => {
                     coachId: member.current_couch || null,
                     sessionCount: 1,
                 });
+                stampLastPtSession(member);
                 await member.save();
                 return res.status(200).json({ message: "Session checked in" });
             } else {
@@ -4226,6 +4244,7 @@ const sessionCheckIn_for_couch = async (req, res) => {
                     coachId: member.current_couch || null,
                     sessionCount: numberOfSessions,
                 });
+                stampLastPtSession(member);
                 await member.save();
                 return res.status(200).json({ message: "Session checked in" });
             } else {

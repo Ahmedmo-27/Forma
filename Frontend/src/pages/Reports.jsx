@@ -3,6 +3,7 @@ import {
   Calendar,
   ClipboardList,
   Download,
+  Dumbbell,
   Flame,
   Magnet,
   Target,
@@ -75,6 +76,7 @@ const CARD_META = {
   '/reports/funnel': { walkthrough: 'report-funnel', icon: Magnet, titleKey: 'Conversion Funnel', subKey: 'Lead to member, drop-off, and revenue by source', iconBg: 'color-mix(in srgb, var(--navy) 8%, transparent)' },
   '/reports/guests': { walkthrough: 'report-guests', icon: Users, titleKey: 'Guest Members', subKey: 'Guest member list', iconBg: '#FEF2F2' },
   '/reports/expired': { walkthrough: 'report-members', icon: Calendar, titleKey: 'Members', subKey: 'Member records', iconBg: '#FEF2F2' },
+  '/reports/pt': { walkthrough: 'report-pt', icon: Dumbbell, titleKey: 'PT Report', subKey: 'Every coach: sessions, packages sold, and client status', iconBg: '#FFF7ED' },
   '/sales/targets': { walkthrough: 'report-targets', icon: Target, titleKey: 'Targets', subKey: 'Revenue targets & performance', iconBg: '#F0FFF4' },
   '/sales/import': { walkthrough: 'report-import-members', icon: Download, titleKey: 'Import Members', subKey: 'Upload CSV of names & numbers', iconBg: 'color-mix(in srgb, var(--navy) 8%, transparent)' },
   '/reports/imported': { walkthrough: 'report-imported', icon: ClipboardList, titleKey: 'Imported Members', subKey: 'View all members added via CSV import', iconBg: 'color-mix(in srgb, var(--navy) 8%, transparent)' },
@@ -94,7 +96,7 @@ const SECTIONS = [
   {
     titleKey: 'Revenue & Performance',
     subKey: 'Targets and financial reports',
-    paths: ['/sales/targets'],
+    paths: ['/reports/pt', '/sales/targets'],
   },
   {
     titleKey: 'Data',

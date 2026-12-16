@@ -118,6 +118,17 @@ const AR = {
   'Any flag': 'أي تنبيه',
   'No PT clients match': 'مفيش عملاء PT مطابقين',
   'Members appear here when they have an active PT package, or a package with PT sessions, and a coach is assigned.': 'المشتركين بيظهروا هنا لما يكون عندهم باكدج PT شغالة، أو باكدج فيها جلسات PT، ومتحدد لهم كوتش.',
+  'PT Clients ({count})': 'عملاء PT ({count})',
+  'PT Report': 'تقرير الـPT',
+  'Every coach: sessions, packages sold, and client status': 'كل الكوتشات: الجلسات والباقات المباعة وحالة العملاء',
+  'Sessions delivered and packages sold are for the dates you pick. Clients and sessions left are as of now. A session counts for the coach who gave it; a package counts for the member’s current coach. Low balance means 2 sessions or fewer left.': 'الجلسات المنفذة والباقات المباعة حسب الفترة اللي تختارها. العملاء والجلسات المتبقية حسب الوضع الحالي. الجلسة بتتحسب للكوتش اللي نفذها، والباقة بتتحسب للكوتش الحالي للعضو. الرصيد المنخفض يعني جلستين أو أقل.',
+  'Sessions delivered': 'الجلسات المنفذة',
+  'Active clients': 'العملاء النشطين',
+  'Low balance': 'رصيد منخفض',
+  'Search coach name': 'ابحث باسم الكوتش',
+  'No coaches match': 'مفيش كوتشات مطابقين',
+  'No PT packages sold in this window': 'مفيش باقات PT اتباعت في الفترة دي',
+  'Last PT session': 'آخر جلسة PT',
   'Active PT clients': 'عملاء PT شغالين',
 };
 

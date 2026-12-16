@@ -2147,6 +2147,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
       renewalDiscountPercent: String(pkg.renewalDiscountPercent ?? 0),
       description: pkg.description ?? '',
       pricePaid: computedPricePaid,
+      discountAmount: undefined, // re-derived from the percent and the new price
       endDate: '',
       shareAsShared: Boolean(pkg.isShared),
       sharePartners: ensureSharePartnerSlots(
@@ -2207,6 +2208,8 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
           renewalDiscountPercent: String(pkg.renewalDiscountPercent ?? 0),
           description: pkg.description ?? '',
           pricePaid: String(pkg.price),
+          discountPercent: '0',
+          discountAmount: undefined,
           endDate: '',
           shareAsShared: Boolean(pkg.isShared),
           sharePartners: ensureSharePartnerSlots(

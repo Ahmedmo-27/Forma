@@ -77,8 +77,11 @@ describe("Coach monthly PT sessions count", () => {
         });
 
         const memberDocId = new mongoose.Types.ObjectId();
-        vi.spyOn(Member, "findOneAndUpdate").mockReturnValue({
+        const packId = new mongoose.Types.ObjectId();
+        vi.spyOn(Member, "findOneAndUpdate").mockImplementation((_query, update) => ({
             lean: vi.fn().mockResolvedValue({
+                pt_subscriptions: [{ _id: packId, sessions: 10, pricePaid: 5000, startDate: new Date("2026-01-01") }],
+                userlog: [{ ...update.$push.userlog }],
                 _id: memberDocId,
                 name: "Member One",
                 systemId: 101,
@@ -87,7 +90,7 @@ describe("Coach monthly PT sessions count", () => {
                 used_PT_sessions: 1,
                 current_couch: coachX,
             }),
-        });
+        }));
         const updateOneSpy = vi.spyOn(Member, "updateOne").mockResolvedValue({ modifiedCount: 1 });
 
         const req = {
@@ -102,7 +105,7 @@ describe("Coach monthly PT sessions count", () => {
         expect(res.status).toHaveBeenCalledWith(201);
         expect(updateOneSpy).toHaveBeenCalledWith(
             expect.objectContaining({ _id: memberDocId }),
-            { $set: { "userlog.$.coachId": coachX } },
+            { $set: { "userlog.$.coachId": coachX, "userlog.$.sessionValue": 500, "userlog.$.ptSubscriptionId": packId } },
         );
         expect(res.json.mock.calls[0][0].checkIn.coachId).toEqual(coachX);
     });
@@ -114,6 +117,7 @@ describe("Coach monthly PT sessions count", () => {
             couch_subscription_status: "active",
             PT_sessions: 10,
             used_PT_sessions: 2,
+            pt_subscriptions: [{ sessions: 10, pricePaid: 5000, startDate: new Date("2026-01-01") }],
             userlog: [],
             save: vi.fn().mockResolvedValue(true),
         };
@@ -134,6 +138,7 @@ describe("Coach monthly PT sessions count", () => {
             type: "pt-session",
             coachId: coachX,
             sessionCount: 2,
+            sessionValue: 1000,
         });
     });
 });

@@ -10,6 +10,8 @@ import {
 } from '../../components/ui';
 import { getCoachProfile, updateCoachRepAbilities } from '../../api/endpoints';
 import StaffRestrictionControls from '../../components/StaffRestrictionControls';
+import PayEstimate from '../payroll/PayEstimate';
+import PtClientsTable from '../../components/coach/PtClientsTable';
 import { ClipboardList, Dumbbell, MessageCircle, RefreshCw } from 'lucide-react';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
@@ -116,6 +118,8 @@ export default function CoachProfile() {
   const members = data?.members ?? [];
   const filtered = filter === 'all' ? members : members.filter(m => m.couch_subscription_status === filter);
 
+  const ptClients = members.filter(m => m.pt);
+
   const ptTotal = stats?.totalPTSessions ?? 0;
   const ptUsed = stats?.usedPTSessions ?? 0;
   const monthlyPT = stats?.monthlyPTSessions ?? 0;
@@ -179,10 +183,13 @@ export default function CoachProfile() {
               </div>
             </Card>
 
+            <PayEstimate userId={id} />
+
             {/* Tabs */}
             <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', marginBottom: 16 }}>
               {[
                 { id: 'members', label: t('Members ({count})', { count: members.length }) },
+                { id: 'pt', label: t('PT Clients ({count})', { count: ptClients.length }) },
                 ...(isManager ? [{ id: 'access', label: t('Access Control') }] : []),
               ].map(tabItem => (
                 <button key={tabItem.id} onClick={() => setTab(tabItem.id)} style={{
@@ -246,6 +253,8 @@ export default function CoachProfile() {
               </Card>
               </div>
             )}
+
+            {tab === 'pt' && <PtClientsTable clients={ptClients} />}
 
             {/* Access Control tab */}
             {tab === 'access' && isManager && (
