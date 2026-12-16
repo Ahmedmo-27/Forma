@@ -504,7 +504,7 @@ const AR = {
   'Reached means it arrived on the phone. Forma does not record who opened it, or what they bought after.': 'وصل يعني ظهر على الموبايل. فورما مش بتسجل مين فتحه، ولا اشترى إيه بعده.',
   'App notifications go to the whole gym, not to one branch.': 'إشعارات التطبيق بتتبعت للجيم كله، مش لفرع واحد.',
   'These are the last ones sent, whatever the dates.': 'دول آخر إشعارات اتبعتت، أيًا كان التاريخ.',
-  'Forma does not have coupon codes or ad campaigns for gyms, so I have no results for them. I can tell you about discounts, where new people come from, and app notifications.': 'فورما مفيهاش كوبونات ولا حملات إعلانية للجيمات، فمعنديش نتايج ليها. أقدر أقولك عن الخصومات، والناس الجديدة بتيجي منين، وإشعارات التطبيق.',
+  'Forma has no coupon codes for gyms, and I have no results for ads or WhatsApp campaigns. I can tell you about discounts, where new people come from, and app notifications.': 'فورما مفيهاش كوبونات للجيمات، ومعنديش نتايج للإعلانات ولا لحملات واتساب. أقدر أقولك عن الخصومات، والناس الجديدة بتيجي منين، وإشعارات التطبيق.',
 };
 
 export default AR;

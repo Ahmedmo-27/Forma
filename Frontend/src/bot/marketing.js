@@ -101,7 +101,7 @@ function replyPushes(sent, query, f) {
 
 // ── Coupons and ads ──────────────────────────────────────────────────────────
 
-const replyCoupons = (_data, _query, { t }) => ({ text: t(tr('Forma does not have coupon codes or ad campaigns for gyms, so I have no results for them. I can tell you about discounts, where new people come from, and app notifications.')) });
+const replyCoupons = (_data, _query, { t }) => ({ text: t(tr('Forma has no coupon codes for gyms, and I have no results for ads or WhatsApp campaigns. I can tell you about discounts, where new people come from, and app notifications.')) });
 
 export const MARKETING = [
   { id: 'data.birthdays', title: tr('Birthdays'), route: PEOPLE, allowed: canCount, ahead: true, fetch: fetchBirthdays, reply: replyBirthdays },

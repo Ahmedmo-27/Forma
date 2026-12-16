@@ -749,7 +749,7 @@ suite('bot: marketing', () => {
   it('splits new people by source, and says what it has no record of', async () => {
     const reply = await chat()('where do new members come from');
     expect(reply.rows[0]).toEqual({ label: 'Social media', value: '2 (66.7%)' });
-    expect((await chat()('campaign results')).text).toContain('does not have coupon codes');
+    expect((await chat()('campaign results')).text).toContain('has no coupon codes');
     const pushes = await chat()('how did the last notification do');
     expect(pushes.text).toBe('The last app notification reached 40 of 52 phones.');
     expect(pushes.rows[1]).toMatchObject({ label: 'عرض', value: '0 of 0 phones' });

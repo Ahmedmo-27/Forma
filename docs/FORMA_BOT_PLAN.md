@@ -315,6 +315,24 @@ Ready answers, without the AI model, in `bot/coaching.js`. Frontend only: the co
 - Training means what the client ticked in the app, so someone who trains without ticking it is flagged too. `data.my-clients` now gives the same number of active clients with no plan.
 - **Not covered:** InBody values other than weight, what is inside a plan, and progress over chosen dates.
 
+### Phase 5h: Marketing (built 2026-12-16)
+
+Ready answers, without the AI model, in `bot/marketing.js`. **The backend changed too** (`botQuery.js`, `botData.js`: `age`, `agegroup` and `birthday` on the members table), so deploy both together, backend first.
+
+| Question | Who | Counts |
+|---|---|---|
+| Who has a birthday this week? | Anyone with a member list; Sales and Coach get their own members | Guests and expired members too. The next 7 days unless dates are given |
+| How old are our members? | The same | Active members: average age and age groups |
+| How do new people find us? | The same | People added in the dates, by the Source on their profile |
+| How did the last app notification do? | Owner, General Manager, Sales Manager | Phones reached by the last 5 sent |
+| Coupons, campaign and ad results | Everyone | Says gyms have none in Forma, and what can be asked instead |
+| When is Ahmed's birthday? | As the member lookup | The birthdate on the person's card |
+
+- The `Coupon` and `Campaign` models are Forma's own billing and emails to gyms, with no tenant filter. Never read them for a gym.
+- A birthdate is optional. People without one, or with an impossible one (over 100 years old), are counted as "no birthdate saved".
+- Requests to write something ("birthday message", "campaign ideas") go to the AI model.
+- **Not covered:** who opened a notification, sales after a notification, WhatsApp sends, gifts on packages.
+
 ## 5. Corrections to the question list
 
 | Entry | Problem | Use instead |
