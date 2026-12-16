@@ -3,10 +3,17 @@ import { canSeeRoute } from '../lib/canSeeRoute.js';
 import { tutorialSections, visibleSteps } from '../tutorials/tutorial-data.js';
 import { ANSWERS } from './answers.js';
 import { CUSTOM, routesFor, specPeriod } from './custom.js';
-import { followUp, partsAsked } from './followUp.js';
+import { asksForCosts, followUp, partsAsked } from './followUp.js';
+import { COACHING, TRAINING } from './coaching.js';
 import { buildIndex, fold, leftover, rank, resolve, tokens } from './match.js';
-import { parseAhead, parsePeriod, withDates } from './period.js';
+import { PERSON, personIn } from './person.js';
+import { addDays, daysIn, parseAhead, parsePeriod, withDates } from './period.js';
+import { DUE, MONEY_ANSWERS } from './money.js';
+import { MARKETING } from './marketing.js';
+import { OPERATIONS, WAITING } from './operations.js';
+import { OWN } from './own.js';
 import { PHRASES } from './phrases.js';
+import { tr } from '../i18n/translate.js';
 
 /** Pages no guide opens yet: the bot can only link to them. */
 const PAGES = [
@@ -31,11 +38,11 @@ export const ENTRIES = [
     scenario,
   })),
   ...PAGES,
-  ...ANSWERS.map((answer) => ({ id: answer.id, title: answer.title, answer })),
+  ...[...ANSWERS, ...MONEY_ANSWERS, ...OPERATIONS, ...COACHING, ...MARKETING, ...OWN].map((answer) => ({ id: answer.id, title: answer.title, answer })),
 ];
 
-// CUSTOM answers what the AI model turned into a spec. It is never matched or offered by itself.
-const BY_ID = new Map([...ENTRIES, { id: CUSTOM.id, title: CUSTOM.title, answer: CUSTOM }].map((entry) => [entry.id, entry]));
+// CUSTOM answers what the AI model turned into a spec, PERSON a name or number in the message. Neither is matched or offered by itself.
+const BY_ID = new Map([...ENTRIES, ...[CUSTOM, PERSON].map((answer) => ({ id: answer.id, title: answer.title, answer }))].map((entry) => [entry.id, entry]));
 
 /** Suggested questions, in the words the person would send. */
 export const QUESTIONS = {
@@ -43,9 +50,21 @@ export const QUESTIONS = {
   'add-guest': 'How do I add a new guest?',
   'data.summary': 'How is the gym doing?',
   'data.revenue': 'How much did the gym make last week?',
+  'data.payments': 'How did people pay this month?',
+  'data.unpaid': 'Who still owes us money?',
   'data.new-members': 'How many people joined this month?',
   'data.check-ins': 'How many check-ins this week?',
   'data.expiring': 'How many memberships are expiring soon?',
+  'data.my-sales': 'How much did I sell this month?',
+  'data.my-clients': 'How many clients do I have?',
+  'data.my-sessions': 'What classes do I have today?',
+  'data.my-tasks': 'What are my tasks today?',
+  'data.shop-sales': 'What did the shop sell today?',
+  'data.shop-stock': 'Which products are running low?',
+  'data.approvals': 'What is waiting for my approval?',
+  'data.crowd': 'Is the gym busy now?',
+  'data.app-orders': 'Are there new orders from the app?',
+  'data.maintenance': 'Which maintenance checks are due?',
   'package-requests': 'Which package requests are waiting for approval?',
   'create-staff': 'How do I add a staff member?',
   'access-control': 'How do I change what staff can see?',
@@ -61,12 +80,9 @@ export const QUESTIONS = {
   'check-in': 'How do I check in a member?',
   'drop-ins': 'How do I record a drop-in?',
   'coach-checkin': 'How do I check in a session?',
-  'page.pt-clients': 'Where are my PT clients?',
   'assign-tasks': 'How do I assign a task?',
   'create-coach': 'How do I add a coach?',
   'coach-targets': 'Where are the coach targets?',
-  'page.coach-classes': 'Who is booked in my classes?',
-  'my-tasks': 'What are my tasks today?',
   'page.exercises': 'Where is the exercise library?',
   'accounting-dashboard': 'Where is the accounting overview?',
   'contracts': 'How do I find a contract?',
@@ -79,7 +95,10 @@ export const QUESTIONS = {
 
 /** Offered after an answer, next to the questions above. */
 const NEXT_QUESTIONS = {
+  'data.classes': 'What classes are on today?',
+  'data.waitlist': 'Who is on a waitlist?',
   'data.revenue': 'How much did the gym make this month?',
+  'data.vendor-dues': 'How much do we owe the vendors?',
   'data.best-check-in-day': 'Which day was the busiest?',
   'data.best-sales-day': 'What was our best day for sales?',
   'data.pt-sold': 'How many PT sessions were sold?',
@@ -90,6 +109,12 @@ const NEXT_QUESTIONS = {
   'data.converted': 'How many guests became members?',
   'data.next-steps': 'What should I do next?',
   'data.goals': 'Which goals should we set?',
+  'data.adherence': 'Which clients need attention?',
+  'data.no-plan': 'Which clients have no plan?',
+  'data.birthdays': 'Who has a birthday this week?',
+  'data.ages': 'How old are our members?',
+  'data.sources': 'How do new people find us?',
+  'data.app-notifications': 'How did the last app notification do?',
 };
 
 const DOCS = ENTRIES.map((entry) => {
@@ -110,15 +135,15 @@ const GUIDES = buildIndex(DOCS.filter(({ id }) => !BY_ID.get(id).answer));
 
 /** Which questions each role is offered, most useful first. */
 export const CHIPS = {
-  Owner: ['data.summary', 'data.revenue', 'add-member', 'package-requests', 'create-staff', 'access-control'],
-  'General Manager': ['data.summary', 'data.revenue', 'add-member', 'package-requests', 'create-staff', 'session-schedule'],
+  Owner: ['data.summary', 'data.revenue', 'data.approvals', 'data.crowd', 'add-member', 'create-staff', 'access-control'],
+  'General Manager': ['data.summary', 'data.revenue', 'data.approvals', 'data.crowd', 'add-member', 'create-staff', 'session-schedule'],
   'Sales Manager': ['data.new-members', 'data.check-ins', 'add-member', 'page.expiring', 'sales-requests', 'manager-call-center', 'packages'],
-  Sales: ['add-guest', 'page.expiring', 'my-call-center', 'request-package', 'data.expiring', 'member-freeze'],
-  Receptionist: ['check-in', 'add-member', 'data.expiring', 'member-freeze', 'drop-ins', 'member-packages'],
-  'Head Coach': ['coach-checkin', 'page.pt-clients', 'data.expiring', 'assign-tasks', 'create-coach', 'coach-targets'],
-  Coach: ['coach-checkin', 'page.pt-clients', 'data.expiring', 'page.coach-classes', 'my-tasks', 'page.exercises'],
-  Accountant: ['data.revenue', 'accounting-dashboard', 'contracts', 'refund-package', 'payment-plans', 'package-requests'],
-  Retail: ['retail-pos', 'retail-sales', 'contacts'],
+  Sales: ['data.my-sales', 'add-guest', 'page.expiring', 'my-call-center', 'data.my-tasks', 'request-package', 'data.expiring', 'member-freeze'],
+  Receptionist: ['check-in', 'data.crowd', 'data.app-orders', 'add-member', 'data.expiring', 'data.maintenance', 'member-freeze', 'drop-ins', 'member-packages'],
+  'Head Coach': ['data.my-sessions', 'data.my-clients', 'coach-checkin', 'data.expiring', 'assign-tasks', 'create-coach', 'coach-targets'],
+  Coach: ['data.my-sessions', 'data.my-clients', 'data.my-tasks', 'coach-checkin', 'data.expiring', 'page.exercises'],
+  Accountant: ['data.revenue', 'data.payments', 'data.unpaid', 'accounting-dashboard', 'contracts', 'refund-package', 'payment-plans', 'package-requests'],
+  Retail: ['data.shop-sales', 'data.shop-stock', 'retail-pos', 'retail-sales', 'contacts'],
 };
 
 const MEMBER_LISTS = ['/members', '/sales/members', '/coach/members'];
@@ -170,7 +195,22 @@ const SMALL_TALK_TYPE = new Map(SMALL_TALK);
 
 /** Where a Sales rep finds their own figures when the gym's money is not for them. */
 const OWN_NUMBERS = 'sales-dashboard';
-const MONEY = ['data.revenue', 'data.counted', 'data.membership-sales', 'data.best-sales-day', 'data.summary'];
+const MONEY = ['data.revenue', 'data.counted', 'data.membership-sales', 'data.best-sales-day', 'data.summary', 'data.payments'];
+
+/** What else answers a question, for people the first entry is not for: a manager's "how much did I sell" is the sales page. */
+const INSTEAD = {
+  'data.my-sales': [OWN_NUMBERS],
+  'data.my-clients': ['page.pt-clients'],
+  'data.my-sessions': ['data.classes'],
+  'data.classes': ['data.my-sessions'],
+  'retail-products': ['data.shop-stock'],
+  'data.unpaid': ['contracts'], // a rep's contracts page shows what their own members still owe
+};
+/** "Sales today" or "how much did I make" from someone who may not see the gym's money means their own. */
+const MINE = /(?:^| )(?:i|my|me|انا|ana)(?= |$)|^(?:(?:how (?:much|many)|total|كام|kam) )?(?:sales|المبيعات|مبيعات|(?:el )?mabe3at)$/;
+const OWN_MONEY = { Sales: 'data.my-sales', Retail: 'data.shop-sales' };
+const FOR_CASHIERS = { [OWN_NUMBERS]: 'data.shop-sales', 'data.my-sales': 'data.shop-sales' };
+const insteadOf = (id, ctx, text) => [...(INSTEAD[id] || []), ctx.user?.role === 'Retail' && FOR_CASHIERS[id], id === 'data.revenue' && MINE.test(text) && OWN_MONEY[ctx.user?.role]].find((other) => other && describe(other, ctx));
 
 /** "Not for your account", with their own sales page for a Sales rep who asked about money. */
 export function denied(id, ctx) {
@@ -179,38 +219,76 @@ export function denied(id, ctx) {
 }
 
 /** Replies that do not change what is being talked about. */
-const ASIDES = ['hello', 'thanks', 'help', 'bye', 'now', 'yes', 'no', 'untracked', 'failed', 'unread', 'chat'];
+const ASIDES = ['hello', 'thanks', 'help', 'bye', 'now', 'yes', 'no', 'untracked', 'failed', 'unread', 'dates', 'chat'];
+
+const MAX_DAYS = 367; // the longest range the reports take, counting both ends
+const ENDED = { table: 'members', measure: 'list', field: 'ends', dates: 'ends', order: 'most', where: [{ field: 'status', is: 'is', value: 'expired' }] };
+const ENDINGS = ['page.expired', 'page.expiring', 'data.expiring'];
+const ENDING = { ...ENDED, order: 'least', where: [] };
 
 /** The data answer a short follow-up belongs to, or null once the talk moved on. */
 function beingDiscussed(messages) {
   const last = messages.findLast((message) => !message.mine && !ASIDES.includes(message.type) && message.id !== 'data.counted');
-  return last?.type === 'data' ? last : null;
+  return last?.type === 'data' && last.id !== PERSON.id ? last : null;
 }
+
+/** { person, found } when the last answer was about one person. */
+function lastPerson(messages) {
+  const last = messages.findLast((message) => !message.mine && !ASIDES.includes(message.type));
+  return last?.id === PERSON.id && last.type === 'data' ? { person: last.query.person, found: Boolean(last.data?.person) } : null;
+}
+
+const isWord = (word) => tokens(word).some((token) => INDEX.counts.has(token));
+
+/** False for dates that are all in the future, or more than the reports take. */
+const countable = ({ from, to }) => from <= to && daysIn(from, to) <= MAX_DAYS;
 
 /**
  * A reply for one entry. Data entries come back as { type: 'data', id, query } for the caller to fetch.
- * asked: what the message said besides the question: { period, ahead, parts, keepParts, unread, spec }.
+ * asked: what the message said besides the question: { period, ahead, parts, keepParts, unread, ended, spec }.
  */
 export function answerWith(id, ctx, messages = [], asked = {}) {
   const entry = describe(id, ctx);
   if (!entry) return denied(id, ctx);
   if (!entry.data) return { type: 'answer', entries: [entry] };
+  // The ready answer only looks ahead from today, so past and exact dates are counted from the member list.
+  if (id === 'data.expiring' && !asked.unread && (asked.ended || asked.period?.unit === 'dates' || asked.period?.month)) {
+    return answerWith(CUSTOM.id, ctx, messages, { ...asked, spec: asked.ended ? ENDED : ENDING });
+  }
+  // "Due this week" is about the due dates. Without dates, or for today, it is everything unpaid now.
+  if (id === 'data.unpaid' && (asked.ahead || (asked.period && !(asked.period.unit === 'day' && !asked.period.offset)))) {
+    const dates = asked.ahead ? { from: ctx.today, to: addDays(ctx.today, asked.ahead) } : {};
+    return answerWith(CUSTOM.id, ctx, messages, { ...asked, spec: { ...DUE, ...dates } });
+  }
+  // "Was the gym busy yesterday": the crowd is only known for now, the check-ins are known for every day.
+  if (id === 'data.crowd' && asked.period && withDates(asked.period, ctx.today)?.to < ctx.today && describe('data.check-ins', ctx)) return answerWith('data.check-ins', ctx, messages, asked);
+  if (id === 'data.waitlist' && (asked.period || asked.ahead)) {
+    const dates = asked.ahead ? { from: ctx.today, to: addDays(ctx.today, asked.ahead) } : {};
+    return answerWith(CUSTOM.id, ctx, messages, { ...asked, spec: { ...WAITING, ...dates } });
+  }
+  if (id === PERSON.id && asked.person.training && !TRAINING.allowed(ctx)) return { type: 'denied', title: TRAINING.title, entries: [] };
+  if (id === PERSON.id) return { type: 'data', id, entries: [entry], query: { person: asked.person } };
   if (id === CUSTOM.id) {
     const { spec } = asked;
     if (asked.unread && !spec.from) return { type: 'unread' };
     const route = routesFor(spec).find((path) => canSeeRoute(ctx.user, ctx.hasFeature, path)) || null;
-    return { type: 'data', id, entries: [{ ...entry, route }], query: { spec, ...specPeriod(spec, asked.period, ctx.today) } };
+    const { invalid, ...dates } = specPeriod(spec, asked.period, ctx.today);
+    if (invalid || (dates.period && !countable(dates.period))) return { type: 'dates' };
+    return { type: 'data', id, entries: [{ ...entry, route }], query: { spec, ...dates } };
   }
   // Other dates than the ones asked for would look like an answer.
   if (asked.unread) return { type: 'unread' };
-  const period = asked.period || BY_ID.get(id).answer.defaultPeriod || { unit: 'month', offset: 0 };
+  const { defaultPeriod, ahead = false } = BY_ID.get(id).answer;
+  const period = withDates({ ...(asked.period || defaultPeriod || { unit: 'month', offset: 0 }), ahead }, ctx.today);
+  if (ahead && period) period.to = period.end;
+  if (!period || !countable(period)) return { type: 'dates' };
   return {
     type: 'data',
     id,
     entries: [entry],
     query: {
-      period: withDates(period, ctx.today),
-      implied: !asked.period && !BY_ID.get(id).answer.defaultPeriod,
+      period,
+      implied: !asked.period && !defaultPeriod,
       ahead: asked.ahead ?? null,
       // "Without the shop" as a follow-up stays for the whole chat. Parts named inside a full question do not.
       parts: asked.parts || (id === 'data.revenue' ? messages.findLast((message) => message.query?.keepParts)?.query.parts : null) || null,
@@ -228,6 +306,8 @@ const HOW_TO = /(?:^| )(?:how (?:do|can|to|should)|ازاي|ezay|ezzay|ezai)(?= 
 
 const COUNTS = /(?:^| )(?:how (?:much|many)|كام|عدد|kam|3adad)(?= |$)/;
 
+const REVENUE = /(?:^| )(?:revenue|income|did (?:the gym|we) (?:make|earn)|ايراد|erad)(?= |$)/;
+
 /** "Refund" fits a guide and a number equally well. Unless a number was asked for, the guide is meant. */
 function find(text, isAllowed) {
   const result = resolve(INDEX, text, isAllowed);
@@ -236,17 +316,41 @@ function find(text, isAllowed) {
   return guide.type === 'answer' || guide.ids?.length === 1 ? guide : result;
 }
 
+/** "My tasks" and "shop sales" are also what guides are called. In exactly these words, the numbers are meant. */
+const OWN_WORDS = new Map(DOCS.filter(({ id }) => OWN.some((answer) => answer.id === id)).flatMap(({ id, phrases }) => phrases.map((text) => [parsePeriod(text).rest, id])));
+
+/** Answers matched without their "next 30 days". */
+const LOOKS_AHEAD = ['data.unpaid', 'data.birthdays'];
+
+/** Something to write or think up, which is the AI's work: "birthday message", "campaign ideas". */
+const WRITING = /(?:^| )(?:ideas?|message|text|wish|wishes|happy|caption|write|suggest|افكار|فكره|رساله|اكتب|اكتبلي|اقترح|كلام|afkar|fekra|resala|ekteb|ektebly|eqtere7)(?= |$)/;
+
+/** The matcher drops "not", and "inactive members" are not PT clients. */
+const IDLE = /\binactive (?:pt )?clients?\b|\bclients?\b.* inactive\b|\b(?:not|never|hasnt|havent|isnt|arent|(?:hasn|haven|isn|aren|didn) t)(?: been)? train(?:ed|ing)?\b/;
+
 /** The entry a message asks for. Data questions are matched without their dates, everything else as typed. */
 function understand(text, { period, rest, ahead }, isAllowed) {
+  const own = !HOW_TO.test(fold(text)) && OWN_WORDS.get(rest);
+  if (own) return { type: isAllowed(own) ? 'answer' : 'denied', id: own };
+  if (IDLE.test(fold(text))) return { type: isAllowed('data.adherence') ? 'answer' : 'denied', id: 'data.adherence' };
+  // "Shop revenue last week" is the gym's share of it, as the revenue answer counts it, not what the shop sold.
+  if (period && REVENUE.test(rest) && partsAsked(rest) && isAllowed('data.revenue')) return { type: 'answer', id: 'data.revenue' };
+  // "Installments due next week": the expiring list looks ahead too, and would win on those words.
+  if (ahead.days) {
+    const due = find(ahead.rest, isAllowed);
+    if (LOOKS_AHEAD.includes(due.id)) return due;
+  }
   const isData = ({ type, id }) => (type === 'answer' || type === 'denied') && Boolean(BY_ID.get(id).answer);
   // "Refunds last month" wants the number: nobody puts dates on a how-to question.
-  if (period || COUNTS.test(rest)) {
+  if (period || COUNTS.test(rest) || /\bhow did\b/.test(rest)) {
     const [number] = rank(DATA, rest).filter((row) => isAllowed(row.id));
     const [page] = rank(GUIDES, rest);
     if (number?.score >= 0.6 && number.score >= (page?.score || 0)) return { type: 'answer', id: number.id };
   }
   const whole = find(text, isAllowed);
   const undated = rest === fold(text) ? whole : find(rest, isAllowed);
+  // "Weather today" shares only "today" with "my tasks today".
+  if (undated !== whole && undated.type === 'none' && tokens(rest).length) return undated;
   if (isData(undated)) return undated;
   const expiring = [whole, undated, ahead.days ? find(ahead.rest, isAllowed) : whole]
     .some(({ type, id }) => id === 'data.expiring' || (id === 'page.expiring' && (type === 'denied' || ahead.days)));
@@ -255,28 +359,43 @@ function understand(text, { period, rest, ahead }, isAllowed) {
   return whole.type === 'answer' || undated.type === 'none' ? whole : undated;
 }
 
+/** Memberships that are already over: "who expired", not "who is expiring". */
+const ENDED_WORDS = /(?:^| )(?:expired|ended|خلص|خلصت|خلصوا|انتهي|انتهت|منتهيه|المنتهيه|5eles|5elset|5elso)(?= |$)/;
+const EXPORT_WORDS = /(?:^| )(?:export|تصدير|اصدر|طلع(?:لي)? شيت|talla3(?:ly)? sheet)(?= |$)/;
+const EXPORTERS = ['Owner', 'General Manager']; // canExportExcel() in components/ExportExcelButton.jsx
+
 /** The words of a message in any order, and whether it asks for a number. */
 const wordKey = (text) => `${COUNTS.test(fold(text))} ${tokens(text).sort().join(' ')}`;
 const KNOWN = new Set(DOCS.flatMap(({ phrases }) => phrases.map(wordKey)));
+
+/** "Who paid" and "who has not paid" are one question to the matcher. Only the second is about unpaid money. */
+const PAID = /(?:^| )(?:paid|pay|pays|دفع|دفعوا|بيدفع|dafa3|dafa3o)(?= |$)/;
+const NEGATED = /(?:^| )(?:not|never|no|didnt|didn|hasnt|hasn|havent|haven|dont|don|لسه|لم|lesa|lessa|yet|late|overdue|still)(?= |$)/;
+/** Closing the drawer is not recorded. Names, and the shop's cash alone, are more than the payments answer has. */
+const NOT_ALL_PAYMENTS = /(?:^| )(?:who|مين|meen|drawer|shop|bar|store|till|درج|الدرج|المحل|البار|dorg|ma7al)(?= |$)/;
 
 /** A question about data that says more than these entries answer: "discounts per rep" is not "discounts". */
 function saysMore(text, rest, ids, parts) {
   const message = fold(text);
   const splits = SPLITS.test(message);
+  if (ids[0] === 'data.unpaid' && PAID.test(message) && !NEGATED.test(message)) return true;
+  if (ids[0] === 'data.payments' && NOT_ALL_PAYMENTS.test(message)) return true;
   if (HOW_TO.test(message) || !(splits || ASKS.test(message))) return false;
   if (parts && !splits && ids.some((id) => MONEY.includes(id))) return false; // "without the shop" is part of the revenue answer
-  if (KNOWN.has(wordKey(text)) || KNOWN.has(wordKey(rest))) return false;
+  if (KNOWN.has(wordKey(text)) || KNOWN.has(wordKey(rest)) || (!splits && IDLE.test(message))) return false;
   if (COUNTS.test(message) && !ids.some((id) => BY_ID.get(id).answer)) return true; // a page is not a number
   return ids.every((id) => Math.min(leftover(INDEX, id, rest), leftover(INDEX, id, text)) > 0);
 }
 
 /**
- * ctx: { user, hasFeature, hasSessions, today }. messages: the chat so far, for "and last month?".
+ * ctx: { user, hasFeature, hasSessions, today, branchId }. branchId: the branch selected, if one is. messages: the chat so far, for "and last month?".
  * A reply for which needsAi() is true is only the fallback: the caller asks the AI model first.
  */
 export function ask(text, ctx, messages = []) {
   const chat = SMALL_TALK_TYPE.get(fold(text));
   if (chat) return chat === 'now' ? { type: chat, at: Date.now() } : { type: chat };
+  const person = personIn(text, { isWord, last: lastPerson(messages) });
+  if (person) return answerWith(PERSON.id, ctx, messages, { person });
   const last = beingDiscussed(messages);
   const change = last && followUp(text, last);
   if (change?.untracked) return { type: 'untracked' };
@@ -290,10 +409,20 @@ export function ask(text, ctx, messages = []) {
   }
   const { period, rest, unread } = parsePeriod(text, last?.query.period);
   const ahead = parseAhead(text);
+  // "How much does it cost" is not about the gym's own costs.
+  if (asksForCosts(rest) && !/(?:^| )(?:cost|bill)s?(?= |$)/.test(rest)) return describe('data.revenue', ctx) ? { type: 'untracked' } : denied('data.revenue', ctx);
+  if (EXPORT_WORDS.test(fold(text)) && !EXPORTERS.includes(ctx.user?.role)) return { type: 'denied', title: tr('Excel export'), entries: [] };
   const result = understand(text, { period, rest, ahead }, (id) => Boolean(describe(id, ctx)));
-  const asked = { period, ahead: ahead.days, parts: partsAsked(rest), unread: Boolean(unread && !ahead.days) };
+  const asked = { period, ahead: ahead.days, parts: partsAsked(rest), unread: Boolean(unread && !ahead.days), ended: !ahead.days && ENDED_WORDS.test(fold(text)) };
+  // "Expired" and "expiring" are one word to the matcher. Without dates the Expired members page answers it, when the person has it.
+  if (asked.ended && !asked.unread && (result.ids || [result.id]).every((id) => ENDINGS.includes(id)) && describe('data.expiring', ctx)) {
+    Object.assign(result, { type: 'answer', id: !period && describe('page.expired', ctx) ? 'page.expired' : 'data.expiring', ids: null });
+  }
+  if (WRITING.test(fold(text)) && (/birthday|campaign|ميلاد|حمله|7amla/.test(fold(text)) || (result.ids || [result.id]).some((id) => MARKETING.some((answer) => answer.id === id)))) return { type: 'none', asked };
+  const other = result.type === 'denied' && insteadOf(result.id, ctx, rest);
+  if (other) return answerWith(other, ctx, messages, asked);
   const ids = result.ids || [result.id].filter(Boolean);
-  const more = ids.length > 0 && saysMore(text, rest, ids, asked.parts);
+  const more = ids.length > 0 && saysMore(text, ahead.days && LOOKS_AHEAD.includes(ids[0]) ? ahead.rest : rest, ids, asked.parts);
   if (result.type === 'denied') return more ? { ...denied(result.id, ctx), asked, unsure: true } : denied(result.id, ctx);
   if (result.type === 'none') return unread && last ? { type: 'unread' } : { type: 'none', asked };
   if (asked.unread && ids.some((id) => BY_ID.get(id).answer)) return more && SPLITS.test(fold(text)) ? { type: 'unread', asked, unsure: true } : { type: 'unread' };
@@ -311,7 +440,7 @@ export const needsAi = ({ type, unsure }) => type === 'none' || Boolean(unsure);
 
 /**
  * What the AI model gets: the new message, the earlier ones it answered itself, and which question a number
- * answer was for, with its dates, so "and by package?" makes sense. Never the numbers.
+ * answer was for, with its dates, so "and by package?" makes sense. Never the numbers, and never who was looked up.
  * skip: entries the person already said no to.
  */
 export function aiRequest(message, ctx, messages = [], skip = []) {
@@ -320,7 +449,7 @@ export function aiRequest(message, ctx, messages = [], skip = []) {
     history: messages.flatMap(({ type, id, query, question, text }, index) => {
       if (type === 'chat') return [{ mine: true, text: question }, { mine: false, text }];
       const before = messages[index - 1];
-      if (type !== 'data' || !before?.mine) return [];
+      if (type !== 'data' || id === PERSON.id || !before?.mine) return [];
       const { from, to } = query.period || {};
       const reply = query.spec ? `QUERY: ${JSON.stringify({ ...query.spec, from, to })}` : `OPEN: ${id}${from ? ` (${from} to ${to})` : ''}`;
       return [{ mine: true, text: before.text }, { mine: false, text: reply }];

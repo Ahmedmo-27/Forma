@@ -15,7 +15,9 @@ const { cairoDayBounds, dayKey, subscriptionSalePrice, CAIRO_ZONE } = require(".
 const { dropInSellerId, dropInAmount, refId, subscriptionSellerId } = require("../utils/salesCredit");
 const { dropInLocationFilter } = require("../utils/dropInContracts");
 const { locationFilterFor } = require("./retailService");
-const { withQueryMaxTime } = require("../config/queryBudgets");
+const { roundMoney } = require("../utils/retailMath");
+const { isMemberDepositOverdue } = require("./billing/memberPaymentPlan");
+const { queryMaxTimeMS, withQueryMaxTime } = require("../config/queryBudgets");
 const { zonedParts } = require("./bi/time");
 const { TABLES, loadRange, summarise } = require("./botQuery");
 
@@ -31,6 +33,8 @@ const ALLOWED = {
     // GET /users/sales-manager/revenue
     sales: (req) => has(req, "accounting") && FINANCE.includes(req.user.role) && may(req, "reports", "Sales Manager", "Owner", "Accountant"),
     refunds: (req) => ALLOWED.sales(req),
+    payments: (req) => ALLOWED.sales(req),
+    unpaid: (req) => ALLOWED.sales(req),
     // GET /members
     members: (req) => has(req, "members") && memberScope(req) !== "deny",
     // GET /bi/dashboard, check-in and PT cards. A coach sees only their own clients elsewhere, so not here.
@@ -41,6 +45,8 @@ const ALLOWED = {
     classes: (req) => has(req, "packages") && ["packages", "check_in"].some((key) => may(req, key, "Owner", "Sales Manager", "General Manager", "Receptionist", "Accountant", "Head Coach", "Sales")),
     // GET /app-inbox/bookings
     bookings: (req) => has(req, "mobile_app") && ["check_in", "members"].some((key) => may(req, key, ...DESK)),
+    // GET /schedule/slots/:id/waitlist
+    waitlist: (req) => has(req, "packages") && ["check_in", "packages"].some((key) => may(req, key, ...DESK, "Head Coach")),
     // GET /retail/reports/summary
     shop: (req) => has(req, "retail") && may(req, "retail_reports", "Accountant", "Owner", "General Manager"),
     products: (req) => ALLOWED.shop(req),
@@ -158,14 +164,141 @@ async function loadMoney(req, range, refunds) {
     return rows;
 }
 
-async function loadMembers(req) {
+/** Packages say visa or instapay_bank_transfer (older ones card or transfer), drop-ins and the shop say card or wallet. */
+const METHODS = { cash: "cash", visa: "card", card: "card", instapay_bank_transfer: "instapay", transfer: "instapay", wallet: "wallet" };
+
+/**
+ * Money on the day it was received, so a deposit and its settlement are two rows. Refunds store no method and are
+ * not taken off, except in the shop, where they belong to their receipt. The shop is left out for people who may not see its report.
+ */
+async function loadPayments(req, range) {
+    const DropIn = require("../models/DropIn");
+    const Sale = require("../models/Sale");
     require("../models/Package");
     const timeZone = timeZoneOf(req);
+    const when = within(range, timeZone);
+    const [members, dropIns, shop] = await Promise.all([
+        Member.find({
+            ...memberSaleLocationFilter(req.locationScope),
+            $or: [
+                { subscriptions: { $elemMatch: { "paymentPlan.payments": { $elemMatch: { at: when } } } } },
+                { subscriptions: { $elemMatch: { startDate: when } } }, // sold without a payment record
+                { pt_subscriptions: { $elemMatch: { createdAt: when } } },
+            ],
+        }).select("name subscriptions pt_subscriptions").populate("subscriptions.package", "name price").maxTimeMS(queryMaxTimeMS()).lean(),
+        DropIn.find({ ...dropInLocationFilter(req.locationFilter || {}), createdAt: when })
+            .select("kind amount locationId memberName guestName createdAt sessionId memberId paymentMethod")
+            .populate("memberId", "name").populate("sessionId", "name").lean(),
+        ALLOWED.shop(req)
+            ? Sale.find({ ...locationFilterFor(req), createdAt: when }).select("total refundedTotal paymentMethod memberId memberName locationId createdAt").lean()
+            : [],
+    ]);
+    const branches = await branchNames([
+        ...members.flatMap((member) => (member.subscriptions || []).map((sub) => sub.locationId)),
+        ...[...dropIns, ...shop].map((row) => row.locationId),
+    ]);
+    const rows = [];
+    const add = (at, money, method, row) => {
+        if (money > 0 && at >= when.$gte && at <= when.$lte) rows.push({ item: "", ...row, money: roundMoney(money), payment: METHODS[method] || "unknown", date: dayKey(at, timeZone) });
+    };
+    for (const member of members) {
+        const who = { member: member.name || "", memberKey: String(member._id) };
+        for (const sub of member.subscriptions || []) {
+            if (!subscriptionInLocationScope(sub, req.locationScope)) continue;
+            const row = { ...who, kind: "package", item: resolveSubscriptionPackage(sub)?.name || "", branch: branches.get(refId(sub.locationId)) || "" };
+            const payments = sub.paymentPlan?.payments || [];
+            if (payments.length) for (const { at, amount, method } of payments) add(at, Number(amount), method, row);
+            else add(sub.startDate, subscriptionSalePrice({ ...sub, refundAmount: 0 }), null, row);
+        }
+        for (const pack of member.pt_subscriptions || []) add(pack.createdAt, Number(pack.pricePaid), null, { ...who, kind: "pt pack", item: `PT ${pack.sessions}`, branch: "" });
+    }
+    for (const dropIn of dropIns) {
+        add(dropIn.createdAt, dropInAmount(dropIn), dropIn.paymentMethod, {
+            member: dropIn.memberId?.name || dropIn.memberName || dropIn.guestName || "",
+            memberKey: refId(dropIn.memberId) || undefined,
+            kind: dropIn.kind === "session" ? "class drop-in" : "gym drop-in",
+            item: dropIn.sessionId?.name || "",
+            branch: branches.get(refId(dropIn.locationId)) || "",
+        });
+    }
+    for (const sale of shop) {
+        add(sale.createdAt, (Number(sale.total) || 0) - (Number(sale.refundedTotal) || 0), sale.paymentMethod, {
+            member: sale.memberName || "", memberKey: refId(sale.memberId) || undefined, kind: "shop", branch: branches.get(refId(sale.locationId)) || "",
+        });
+    }
+    return rows;
+}
+
+/** One row per amount still due. A package's rows add up to its balanceDue, which is what the member's profile shows. */
+function unpaidRows(sub, now = new Date()) {
+    const plan = sub.paymentPlan;
+    const balance = Number(plan?.balanceDue) || 0;
+    const closed = sub.refunded || sub.cancelled || ["cancelled", "completed"].includes(sub.subscriptionStatus) || Number(sub.refundAmount) > 0;
+    if (closed || !["deposit", "installments"].includes(plan?.mode) || ["settled", "waived", "cancelled"].includes(plan.status) || balance <= 0.001) return [];
+    if (plan.mode === "deposit") return [{ owed: roundMoney(balance), due: plan.deposit?.settleBy || null, late: isMemberDepositOverdue(sub, now) }];
+    const rows = [];
+    let left = balance;
+    for (const { status, agreedAmount, paidAmount, dueAt } of plan.installments || []) {
+        if (status === "paid" || status === "waived") continue;
+        const owed = Math.min(left, (Number(agreedAmount) || 0) - (Number(paidAmount) || 0));
+        if (owed <= 0.001) continue;
+        left -= owed;
+        rows.push({ owed: roundMoney(owed), due: dueAt || null, late: Boolean(dueAt && new Date(dueAt) <= now) });
+    }
+    // An edited installment can leave a balance that no row holds.
+    if (left > 0.01) rows.push({ owed: roundMoney(left), due: null, late: !rows.length && plan.status === "overdue" });
+    return rows;
+}
+
+async function loadUnpaid(req) {
+    require("../models/Package");
+    const timeZone = timeZoneOf(req);
+    const [members, staff] = await Promise.all([
+        Member.find({
+            ...memberSaleLocationFilter(req.locationScope),
+            subscriptions: { $elemMatch: { "paymentPlan.mode": { $in: ["deposit", "installments"] }, "paymentPlan.status": { $in: ["active", "overdue"] } } },
+        }).select("name assignedSales subscriptions").populate("subscriptions.package", "name").maxTimeMS(queryMaxTimeMS()).lean(),
+        staffNames(req),
+    ]);
+    const subs = members.flatMap((member) => (member.subscriptions || []).filter((sub) => subscriptionInLocationScope(sub, req.locationScope)).map((sub) => ({ member, sub, rows: unpaidRows(sub) })));
+    const branches = await branchNames(subs.map(({ sub }) => sub.locationId));
+    return subs.flatMap(({ member, sub, rows }) => rows.map(({ owed, due, late }) => ({
+        member: member.name || "",
+        memberKey: String(member._id),
+        package: resolveSubscriptionPackage(sub)?.name || "",
+        rep: staff.get(subscriptionSellerId(sub, member)) || "",
+        branch: branches.get(refId(sub.locationId)) || "",
+        plan: sub.paymentPlan.mode,
+        late: late ? "yes" : "no",
+        owed,
+        due: due ? dayKey(due, timeZone) : "",
+    })));
+}
+
+const AGES = [[18, "under 18"], [25, "18-24"], [35, "25-34"], [45, "35-44"], [55, "45-54"], [101, "55+"]];
+
+/**
+ * Age today, and the first birthday from `from` on. A birthdate is a plain date saved at midnight UTC, so it is read in UTC.
+ * Nobody is over 100: such a date is a typing mistake or a stand-in for "unknown", and counts as not saved.
+ */
+function birthFields(birthdate, today, from = today) {
+    const born = birthdate ? new Date(birthdate).toISOString().slice(0, 10) : "";
+    const age = Number(today.slice(0, 4)) - Number(born.slice(0, 4)) - (today.slice(5) < born.slice(5) ? 1 : 0);
+    if (!born || age < 0 || age > 100) return { age: null, agegroup: "", birthday: "" };
+    const inYear = (year) => (born.endsWith("02-29") && new Date(Date.UTC(year, 1, 29)).getUTCMonth() !== 1 ? `${year}-02-28` : `${year}${born.slice(4)}`);
+    const year = Number(from.slice(0, 4));
+    return { age, agegroup: AGES.find(([under]) => age < under)[1], birthday: inYear(year) >= from ? inYear(year) : inYear(year + 1) };
+}
+
+async function loadMembers(req, range) {
+    require("../models/Package");
+    const timeZone = timeZoneOf(req);
+    const today = dayKey(new Date(), timeZone);
     // A rep or coach without the full list sees their own people, as on their members page.
     const own = memberScope(req) === "scoped" ? { Sales: { assignedSales: req.user.id }, Coach: { currentCouch: req.user.id } }[req.user.role] : null;
     const [members, staff] = await Promise.all([
         Member.find(buildMemberListFilter({ ...own, locationScope: req.locationScope }))
-            .select("name status gender source assignedSales current_couch isBlocked createdAt subscriptions.package subscriptions.packageSnapshot.name subscriptions.endDate")
+            .select("name status gender source birthdate assignedSales current_couch isBlocked createdAt subscriptions.package subscriptions.packageSnapshot.name subscriptions.endDate")
             .populate("subscriptions.package", "name").lean(),
         staffNames(req),
     ]);
@@ -183,6 +316,7 @@ async function loadMembers(req) {
             blocked: member.isBlocked ? "yes" : "no",
             joined: dayKey(member.createdAt, timeZone),
             ends: last?.endDate ? dayKey(last.endDate, timeZone) : "",
+            ...birthFields(member.birthdate, today, range?.from),
         };
     });
 }
@@ -258,6 +392,23 @@ async function loadBookings(req, range) {
     }));
 }
 
+/** Entries stay open for a moment after the class starts, until the hold job closes them. */
+async function loadWaitlist(req) {
+    const WaitlistEntry = require("../models/WaitlistEntry");
+    const timeZone = timeZoneOf(req);
+    const entries = await WaitlistEntry.find({ ...locationFilterFor(req), status: { $in: WaitlistEntry.ACTIVE_WAITLIST_STATUSES }, startAt: { $gt: new Date() } })
+        .select("sessionId memberName memberId locationId status startAt").maxTimeMS(queryMaxTimeMS()).lean();
+    const [classes, branches] = await Promise.all([namesOf(require("../models/Session"), entries.map((row) => row.sessionId)), branchNames(entries.map((row) => row.locationId))]);
+    return entries.map((row) => ({
+        class: classes.get(refId(row.sessionId)) || "",
+        member: row.memberName || "",
+        memberKey: refId(row.memberId),
+        branch: branches.get(refId(row.locationId)) || "",
+        status: row.status === "NOTIFIED" ? "held" : "waiting",
+        ...clock(row.startAt, timeZone),
+    }));
+}
+
 /** Refunds are taken off their sale, as in utils/retailMath.js. Shop reports use Cairo days. */
 async function loadShop(req, range) {
     const Sale = require("../models/Sale");
@@ -303,11 +454,14 @@ async function loadStaff(req) {
 const LOADERS = {
     sales: (req, range) => loadMoney(req, range, false),
     refunds: (req, range) => loadMoney(req, range, true),
+    payments: loadPayments,
+    unpaid: loadUnpaid,
     members: loadMembers,
     checkins: (req, range) => loadVisits(req, range, "check-in"),
     pt: (req, range) => loadVisits(req, range, "pt-session"),
     classes: loadClasses,
     bookings: loadBookings,
+    waitlist: loadWaitlist,
     shop: loadShop,
     products: loadProducts,
     staff: loadStaff,
@@ -320,4 +474,4 @@ async function answer(req, spec) {
     return { ...summarise(rows, spec), currency: req.tenant?.settings?.locale?.currency || "EGP", own: spec.table === "members" && ["Sales", "Coach"].includes(req.user.role) && memberScope(req) === "scoped" };
 }
 
-module.exports = { ALLOWED, tablesFor, answer, timeZoneOf };
+module.exports = { ALLOWED, tablesFor, answer, timeZoneOf, loadPayments, loadWaitlist, unpaidRows, birthFields };

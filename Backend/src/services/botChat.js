@@ -49,17 +49,22 @@ QUERY: {"table":"...","measure":"...","field":"...","by":"...","where":[{"field"
 - measure: count (rows), unique (different values of field), sum, avg, max, min (of a field marked #), or list (show the rows, sorted by field).
 - by: the field or date part to split by. Use it for which, who, best, worst, per, compare and why. For why, split by kind, item, rep or branch, never by a date: the change from the earlier days is added for you.
 - where: "is" or "not" for text, "is", "not", "over" or "under" for # fields. Copy names as typed. Values in brackets must be used exactly.
-- order: most or least. dates: which date to use, when the table has more than one.
+- order: most or least. dates: which date from and to are about, when the table has more than one. When a membership ends: "dates":"ends".
 - Dates go only in from and to, never in where. "this month" is from the 1st to today. Leave both out when no dates were given. Today is ${today}.
 - Leave out what you do not need.
 - A follow-up such as "and by branch?" changes your last QUERY.
 Use only these tables and fields:
 ${describeTables(tables)}`;
 
-const QUERY_EXAMPLES = `
+// The year of the next January, which is this one during January.
+const januaryYear = (today) => Number(today.slice(0, 4)) + (today.slice(5, 7) === "01" ? 0 : 1);
+
+const queryExamples = (today) => `
 which package sells the most this year -> QUERY: {"table":"sales","measure":"count","by":"item","where":[{"field":"kind","is":"is","value":"package"}],"from":"<1 January>","to":"<today>"}
 why did revenue drop -> QUERY: {"table":"sales","measure":"sum","field":"money","by":"kind"}
 مين اكتر سيلز باع الشهر ده -> QUERY: {"table":"sales","measure":"sum","field":"money","by":"rep","from":"<1st of this month>","to":"<today>"}
+how many memberships end in January -> QUERY: {"table":"members","measure":"count","dates":"ends","from":"${januaryYear(today)}-01-01","to":"${januaryYear(today)}-01-31"}
+مين اشتراكه بيخلص في يناير -> QUERY: {"table":"members","measure":"list","field":"ends","dates":"ends","from":"${januaryYear(today)}-01-01","to":"${januaryYear(today)}-01-31"}
 kam bent 3andena -> QUERY: {"table":"members","measure":"count","where":[{"field":"gender","is":"is","value":"female"}]}`;
 
 const DATE = /^20\d\d-[01]\d-[0-3]\d$/; // the dates of an earlier QUERY or OPEN line
@@ -89,7 +94,7 @@ async function chat({ message, history, entries, tables = [], today }) {
                 reasoning_effort: "low",
                 max_completion_tokens: 700,
                 messages: [
-                    { role: "system", content: RULES + entries.map(({ id, title }) => `${id} = ${title}`).join("\n") + (tables.length ? queryRules(tables, today) : "") + EXAMPLES.replace("\n\nAlways", `${tables.length ? QUERY_EXAMPLES : ""}\n\nAlways`) },
+                    { role: "system", content: RULES + entries.map(({ id, title }) => `${id} = ${title}`).join("\n") + (tables.length ? queryRules(tables, today) : "") + EXAMPLES.replace("\n\nAlways", `${tables.length ? queryExamples(today) : ""}\n\nAlways`) },
                     ...history.map(({ mine, text }) => ({ role: mine ? "user" : "assistant", content: hideContacts(text) })),
                     { role: "user", content: hideContacts(message) },
                 ],

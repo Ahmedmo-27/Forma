@@ -112,12 +112,12 @@ describe("bot chat route", () => {
             Owner: tables("Owner"), "Sales Manager": tables("Sales Manager"), Sales: tables("Sales"), Receptionist: tables("Receptionist"), Accountant: tables("Accountant"),
             "Head Coach": tables("Head Coach"), Coach: tables("Coach"), Retail: tables("Retail"),
         }).toEqual({
-            Owner: "sales refunds members checkins pt classes bookings shop products staff",
-            "Sales Manager": "sales refunds members checkins pt classes bookings",
-            Sales: "members checkins classes bookings",
-            Receptionist: "members checkins classes bookings",
-            Accountant: "sales refunds members pt classes shop products",
-            "Head Coach": "members pt classes",
+            Owner: "sales payments unpaid refunds members checkins pt classes bookings waitlist shop products staff",
+            "Sales Manager": "sales payments unpaid refunds members checkins pt classes bookings waitlist",
+            Sales: "members checkins classes bookings waitlist",
+            Receptionist: "members checkins classes bookings waitlist",
+            Accountant: "sales payments unpaid refunds members pt classes shop products",
+            "Head Coach": "members pt classes waitlist",
             Coach: "members",
             Retail: "",
         });

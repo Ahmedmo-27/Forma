@@ -65,13 +65,15 @@ export const updateBiObjective = (id, data) => api.patch(`/bi/objectives/${id}`,
 export const getSubscriptionsByDate = (params = {}) =>
   api.get('/users/sales-manager/subscriptions', { params });
 export const getDropInPayments = (params) => api.get('/users/sales-manager/drop-ins', { params });
-export const getSalesMySubscriptions = (params = {}) =>
-  api.get('/users/my-subscriptions', { params });
+export const getSalesMySubscriptions = (params = {}, config = {}) =>
+  api.get('/users/my-subscriptions', { ...config, params });
+/** A rep's own sales by month, with the drop-ins that count toward their target. */
+export const getMySalesRevenue = (config = {}) => api.get('/users/sales-revenue', config);
 
 // ── Coach ─────────────────────────────────────────────────────────────────────
 export const getCoachTeam    = (config = {}) => api.get('/users/coach-team', config);
 export const getCoachProfile = (id) => api.get(`/users/coach-team/${id}`);
-export const getMyCoachStats = () => api.get('/users/my-coach-stats');
+export const getMyCoachStats = (config = {}) => api.get('/users/my-coach-stats', config);
 export const updateCoachRepAbilities = (id, abilities) =>
   api.patch(`/users/${id}/coach-abilities`, { abilities });
 export const getTodayCoachTransfers = () => api.get('/members/today-coach-transfers');
@@ -124,9 +126,9 @@ export const dismissAllAnnouncements = () =>
 // ── Members ───────────────────────────────────────────────────────────────────
 export const getAllMembers     = (params, config = {}) => api.get('/members', { ...config, params });
 /** Debounced typeahead for GlobalSearch — never prefetch the full member book. */
-export const searchMembersQuick = (search, { signal, status, field } = {}) =>
+export const searchMembersQuick = (search, { signal, status, field, limit = 8 } = {}) =>
   api.get('/members/all', {
-    params: { search, limit: 8, sortBy: 'createdAt', sortDir: -1, ...(status ? { status } : {}), ...(field ? { searchField: field } : {}) },
+    params: { search, limit, sortBy: 'createdAt', sortDir: -1, ...(status ? { status } : {}), ...(field ? { searchField: field } : {}) },
     signal,
     skipGlobalError: true,
   });
@@ -155,7 +157,7 @@ export const getMigrationJob = (jobId) => api.get(`/migration/jobs/${jobId}`, { 
 export const listUndoableImports = () => api.get('/migration/jobs/undoable');
 export const undoImport = (jobId) => api.post(`/migration/jobs/${jobId}/undo`, {}, { skipGlobalError: true });
 export const getMigrationAssignees = () => api.get('/migration/assignees');
-export const getMemberProfile  = (id)       => api.get(`/members/${id}`);
+export const getMemberProfile  = (id, config) => api.get(`/members/${id}`, config);
 export const getMemberSessionActivity = (id, params) =>
   api.get(`/members/${id}/session-activity`, { params });
 export const createMember      = (data, config) => api.post('/members', data, config);
@@ -220,7 +222,7 @@ export const updateSessionCategory = (id, data) => api.patch(`/session-categorie
 export const deleteSessionCategory = (id) => api.delete(`/session-categories/${id}`);
 
 // ── Schedule / recurring slots ─────────────────────────────────────────────
-export const getSchedule = (params) => api.get('/schedule', { params });
+export const getSchedule = (params, config = {}) => api.get('/schedule', { ...config, params });
 export const getSessionSeries = (params) => api.get('/schedule/series', { params });
 export const createSessionSeries = (data) => api.post('/schedule/series', data);
 export const updateSessionSeries = (id, data) => api.patch(`/schedule/series/${id}`, data);
@@ -230,7 +232,7 @@ export const createSessionSlot = (data) => api.post('/schedule/slots', data);
 export const updateSessionSlot = (id, data) => api.patch(`/schedule/slots/${id}`, data);
 export const cancelSessionSlot = (id) => api.delete(`/schedule/slots/${id}`);
 // Per-class check-in (desk staff for any class, coaches for their own classes)
-export const getMyClasses = (params) => api.get('/schedule/my-classes', { params });
+export const getMyClasses = (params, config = {}) => api.get('/schedule/my-classes', { ...config, params });
 export const getSlotRoster = (id) => api.get(`/schedule/slots/${id}/roster`);
 export const lookupSlotMembers = (id, q) => api.get(`/schedule/slots/${id}/check-in/lookup`, { params: { q } });
 export const checkInToSlot = (id, member, source) => api.post(`/schedule/slots/${id}/check-in`, { member, ...(source ? { source } : {}) });
@@ -344,7 +346,7 @@ export const addPTSessions       = (id, data) =>
   api.post(`/members/${id}/pt-sessions`, data);
 
 // ── Package Exceptions ────────────────────────────────────────────────────────
-export const getPackageExceptions         = (params) => api.get('/package-exceptions', { params });
+export const getPackageExceptions         = (params, config) => api.get('/package-exceptions', { ...config, params });
 export const getMemberPendingException    = (memberId) =>
   api.get(`/package-exceptions/member/${memberId}`, { skipGlobalError: true });
 export const createPackageException       = (data) => api.post('/package-exceptions', data);
@@ -352,7 +354,7 @@ export const updatePackageExceptionStatus = (id, status, reviewNote) =>
   api.put(`/package-exceptions/${id}/status`, { status, reviewNote });
 
 // ── Accounting / Contracts ────────────────────────────────────────────────────
-export const getContracts = (params) => api.get('/accounting/contracts', { params });
+export const getContracts = (params, config) => api.get('/accounting/contracts', { ...config, params });
 
 // ── Owner Excel exports ───────────────────────────────────────────────────────
 export const listExportResources = () => api.get('/exports');
@@ -408,7 +410,7 @@ export const getAppRequests = (params) => api.get('/app-inbox/requests', { param
 export const reviewAppRequest = (id, data) => api.post(`/app-inbox/requests/${id}/review`, data);
 // App notifications: staff-written push notifications to member app phones
 export const getAppNotificationOverview = () => api.get('/app-notifications/overview');
-export const getAppNotifications = (params) => api.get('/app-notifications', { params });
+export const getAppNotifications = (params, config = {}) => api.get('/app-notifications', { ...config, params });
 // Answers at once with the send in "sending"; poll getAppNotification for the numbers.
 export const sendAppNotification = (data) => api.post('/app-notifications', data);
 export const getAppNotification = (id) => api.get(`/app-notifications/${id}`, { skipGlobalError: true });
@@ -455,7 +457,7 @@ export const resolveCardEntry = (entryId, key) =>
 export const cancelCardEntry = (entryId) => api.post(`/members/card-checkin/${entryId}/cancel`);
 
 // ── Facility maintenance ──────────────────────────────────────────────────────
-export const getMaintenanceBoard = (params = {}) => api.get('/maintenance/board', { params });
+export const getMaintenanceBoard = (params = {}, config) => api.get('/maintenance/board', { ...config, params });
 export const getMaintenanceItems = (params = {}) => api.get('/maintenance/items', { params });
 export const createMaintenanceItems = (data) => api.post('/maintenance/items', data);
 export const updateMaintenanceItem = (id, data) => api.patch(`/maintenance/items/${id}`, data);
@@ -482,13 +484,13 @@ export const getCreatedTasks          = (params) => api.get('/tasks/assigning/cr
 // Player Type 2: Assigned (Regular Sales, Coach)
 export const getAssignedActiveTasks   = (params) => api.get('/tasks/assigned/active', { params });
 export const getAssignedTasks         = (params) => api.get('/tasks/assigned/active', { params });
-export const getAssignedTaskHistory   = (params) => api.get('/tasks/assigned/history', { params });
+export const getAssignedTaskHistory   = (params, config = {}) => api.get('/tasks/assigned/history', { ...config, params });
 export const completeMemberTask       = (taskId, memberId, data) =>
   api.patch(`/tasks/assigned/${taskId}/members/${memberId}/complete`, data);
 
 // Grant-based assigners → Owner/GM approval queue
-export const getTaskAssignmentRequests = (params) =>
-  api.get('/tasks/assignment-requests', { params });
+export const getTaskAssignmentRequests = (params, config) =>
+  api.get('/tasks/assignment-requests', { ...config, params });
 export const acceptTaskAssignmentRequest = (id) =>
   api.post(`/tasks/assignment-requests/${id}/accept`);
 export const rejectTaskAssignmentRequest = (id, data = {}) =>
@@ -503,17 +505,17 @@ export const deleteRetailVendor = (id) => api.delete(`/retail/vendors/${id}`);
 export const getRetailCategories = (params = {}) => api.get('/retail/categories', { params });
 export const createRetailCategory = (data) => api.post('/retail/categories', data);
 export const updateRetailCategory = (id, data) => api.patch(`/retail/categories/${id}`, data);
-export const getRetailProducts = (params = {}) => api.get('/retail/products', { params });
+export const getRetailProducts = (params = {}, config = {}) => api.get('/retail/products', { ...config, params });
 export const createRetailProduct = (data) => api.post('/retail/products', data);
 export const updateRetailProduct = (id, data) => api.patch(`/retail/products/${id}`, data);
 export const deleteRetailProduct = (id) => api.delete(`/retail/products/${id}`);
 export const changeRetailStock = (id, data) => api.post(`/retail/products/${id}/stock`, data);
 export const getRetailStockMovements = (id) => api.get(`/retail/products/${id}/movements`);
 export const createRetailSale = (data) => api.post('/retail/sales', data);
-export const getRetailSales = (params = {}) => api.get('/retail/sales', { params });
+export const getRetailSales = (params = {}, config = {}) => api.get('/retail/sales', { ...config, params });
 export const refundRetailSale = (id, data = {}) => api.post(`/retail/sales/${id}/refund`, data);
 export const getRetailSummary = (params = {}, config = {}) => api.get('/retail/reports/summary', { ...config, params });
-export const getRetailPayouts = (params = {}) => api.get('/retail/payouts', { params });
+export const getRetailPayouts = (params = {}, config = {}) => api.get('/retail/payouts', { params, ...config });
 export const createRetailPayout = (data) => api.post('/retail/payouts', data);
 export const settleRetailPayout = (id) => api.post(`/retail/payouts/${id}/settle`);
 export const deleteRetailPayout = (id) => api.delete(`/retail/payouts/${id}`);

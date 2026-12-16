@@ -7,15 +7,18 @@ import { tr } from '../i18n/translate.js';
 import { compare, impliedNote, periodChip } from './answers.js';
 import { daysIn, withDates } from './period.js';
 
-/** now: describes this moment. ahead: can lie in the future, so it is not cut at today. */
+/** now: describes this moment. ahead: can lie in the future, so it is not cut at today. notStarted: past days have no rows. */
 export const TABLES = {
   sales: { label: tr('Sales'), routes: ['/sales/targets'] },
   refunds: { label: tr('Refunds'), routes: ['/sales/targets'] },
+  payments: { label: tr('Payments'), routes: ['/accounting/contract-history', '/sales/targets'] },
+  unpaid: { label: tr('Amounts still due'), routes: ['/accounting/contract-history'], now: true, ahead: true },
   members: { label: tr('People'), routes: ['/members', '/sales/members', '/coach/members'], now: true },
   checkins: { label: tr('Check-ins'), routes: ['/analytics'] },
   pt: { label: tr('PT check-ins'), routes: ['/analytics'] },
-  classes: { label: tr('Classes'), routes: ['/schedule'], ahead: true },
+  classes: { label: tr('Classes'), routes: ['/sales/schedule', '/checkin'], ahead: true },
   bookings: { label: tr('Class bookings'), routes: ['/app-inbox'], ahead: true },
+  waitlist: { label: tr('People on a waitlist'), routes: ['/sales/schedule'], now: true, ahead: true, notStarted: true },
   shop: { label: tr('Products on receipts'), routes: ['/retail/reports'] },
   products: { label: tr('Products'), routes: ['/retail/products'], now: true },
   staff: { label: tr('Staff'), routes: ['/owner/teams'], now: true },
@@ -53,6 +56,11 @@ export const FIELDS = {
   price: tr('Price'),
   staff: tr('Staff member'),
   role: tr('Role'),
+  plan: tr('Payment plan'),
+  late: tr('Late'),
+  age: tr('Age'),
+  agegroup: tr('Age group'),
+  owed: tr('Still to pay'),
 };
 
 export const VALUES = {
@@ -77,13 +85,26 @@ export const VALUES = {
   others: tr('Others'),
   scheduled: tr('Scheduled'),
   cancelled: tr('Cancelled'),
+  waiting: tr('Waiting'),
+  held: tr('Place held'),
   reserved: tr('Reserved'),
   confirmed: tr('Confirmed'),
   attended: tr('Attended'),
   no_show: tr('No-show'),
   cash: tr('Cash'),
-  card: tr('Card'),
+  card: tr('Visa / card'),
+  instapay: tr('InstaPay / bank transfer'),
   wallet: tr('Wallet'),
+  unknown: tr('Not recorded'),
+  shop: tr('Shop'),
+  deposit: tr('Deposit'),
+  installments: tr('Installments'),
+  'under 18': tr('Under 18'),
+  '18-24': tr('18 to 24'),
+  '25-34': tr('25 to 34'),
+  '35-44': tr('35 to 44'),
+  '45-54': tr('45 to 54'),
+  '55+': tr('55 and over'),
   Owner: tr('Owner'),
   'General Manager': tr('General Manager'),
   'Sales Manager': tr('Sales Manager'),
@@ -95,30 +116,38 @@ export const VALUES = {
   Retail: tr('Retail'),
 };
 /** Fields with fixed values. Other text is a name someone typed, and is shown as it is. */
-const FIXED = ['kind', 'renewal', 'status', 'gender', 'source', 'blocked', 'payment', 'low', 'role'];
-const MONEY = ['money', 'discount', 'gymshare', 'price'];
-const DATES = { joined: tr('Joined'), ends: tr('Ends'), date: tr('Date') };
+const FIXED = ['kind', 'renewal', 'status', 'gender', 'source', 'blocked', 'payment', 'low', 'role', 'plan', 'late', 'agegroup'];
+const MONEY = ['money', 'discount', 'gymshare', 'price', 'owed'];
+const DATES = { joined: tr('Joined'), ends: tr('Ends'), due: tr('Due'), birthday: tr('Birthday'), date: tr('Date') };
+export const PAID_DAY = tr('Money counts on the day it was paid, so this can differ from revenue. Refunds to members are not taken off.');
 const DATED = ['day', 'weekday', 'month', 'hour'];
 
 export const routesFor = ({ table }) => TABLES[table].routes;
 
 /** The dates a spec is counted for: typed ones first, then the AI's, then this month. { period: null } means as of now. */
 export function specPeriod(spec, typed, today) {
-  const { now, ahead } = TABLES[spec.table];
+  const { now, ahead, notStarted } = TABLES[spec.table];
   if (now && !spec.from && !spec.dates) return { period: null, implied: false, typedDates: Boolean(typed) };
   const given = spec.from ? { unit: 'range', offset: 0, n: daysIn(spec.from, spec.to), range: { from: spec.from, to: spec.to } } : null;
-  const base = typed || given;
-  const period = withDates(base || { unit: 'month', offset: 0 }, today);
+  // "On friday" can be the next one for a class or an end date. The AI read the sentence, so its dates win there.
+  const mayBeAhead = ahead || spec.dates === 'birthday' || (spec.dates === 'ends' && !spec.where?.some(({ value }) => value === 'expired'));
+  const base = mayBeAhead && given && typed?.unit === 'dates' ? given : typed || given;
+  const period = withDates({ ...(base || { unit: 'month', offset: 0 }), ahead: mayBeAhead }, today);
+  if (!period) return { period: null, invalid: true };
   // Classes and end dates can be ahead of today. There is nothing to compare those with yet.
-  if ((ahead || spec.dates === 'ends') && period.end > today) Object.assign(period, { to: period.end, prevFrom: null, prevTo: null });
+  if (notStarted || spec.dates === 'birthday' || (mayBeAhead && period.end > today)) Object.assign(period, { to: period.end, prevFrom: null, prevTo: null });
   return { period, implied: !base };
 }
 
-async function fetchCustom(api, { spec, period }) {
-  const { from, to, prevFrom, prevTo } = period || {};
-  const { data } = await api.getBotData({ ...spec, from, to, prevFrom, prevTo }, { skipGlobalError: true });
+export async function count(api, spec) {
+  const { data } = await api.getBotData(spec, { skipGlobalError: true });
   if (data.failed) throw new Error('The server could not count this');
   return data;
+}
+
+function fetchCustom(api, { spec, period }) {
+  const { from, to, prevFrom, prevTo } = period || {};
+  return count(api, { ...spec, from, to, prevFrom, prevTo });
 }
 
 function labelOf(value, field, f) {
@@ -154,7 +183,10 @@ function replyCustom(data, query, f) {
     impliedNote({ implied }, t),
     query.typedDates && t(tr('I only have this as it is now, not for other dates.')),
     !period && f.branch && t(tr('Branch: {branch}.'), { branch: f.branch }),
-    spec.table === 'sales' && money && t(tr('This is money from members. The shop is not in it.')),
+    spec.table === 'sales' && money && t(tr('This is money from members, PT packs included. The shop is not in it.')),
+    spec.table === 'payments' && money && t(PAID_DAY),
+    spec.table === 'unpaid' && spec.dates === 'due' && t(tr('This is only what is due in these dates. For older unpaid amounts, ask “who owes money”.')),
+    TABLES[spec.table].notStarted && t(tr('Only classes that have not started yet are counted.')),
     data.own && t(tr('This counts your own members only.')),
   ];
   const chips = [period && !spec.dates && period.unit !== 'range' && periodChip(period, t)];

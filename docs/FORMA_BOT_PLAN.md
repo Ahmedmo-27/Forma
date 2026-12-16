@@ -166,6 +166,8 @@ Built-in matching: the numbers never go to the AI model of Phase 5.
 | Best day and daily average, forecast, members who may leave, PT sessions expiring, freezes ending | `GET /bi/dashboard` (`series`, `forecast`, `lists`) | same |
 | What to do next, suggested goals | `GET /bi/insights`, `GET /bi/objectives/suggest` | same, with `business_intelligence` |
 | Expiring memberships | `GET /members?expiringWithinDays=` | whoever opens a member list |
+| Check-ins for the desk | `POST /bot/data` (no AI) | whoever opens `/checkin` but not `/analytics` |
+| Class times | `GET /schedule?from&to` | whoever opens `/sales/schedule` or `/checkin`, except coaches (My Sessions) |
 
 Revenue never comes from BI: BI counts memberships and PT only, and treats transfer fees differently.
 
@@ -178,7 +180,10 @@ Revenue never comes from BI: BI counts memberships and PT only, and treats trans
 - An unfinished period is compared with the same number of days of the one before. The Analytics page compares with the
   full 30 days before the month, so its change can differ.
 - Every answer prints its dates and branch. No dates typed means this month, and the bot says so.
-- A date it cannot read ("5 November", "since Monday") gets "I can't read that date yet", never this month's numbers.
+- Exact dates are read ("5 November", "5/11" = day/month, "last Friday", "since Monday", "1 to 10 December", "Q3", "2025"). Without a year
+  they mean the last one that started; for end dates and class times, the next one. A date it cannot read ("next Friday") gets
+  "I can't read that date yet", never this month's numbers.
+- "Who expired" with dates lists memberships that ended (`POST /bot/data`), not the ones about to.
 - Missing counts mean "not enough data yet", never 0. If the shop report fails, there is no total at all; if it is
   refused, the answer says the shop is not included.
 - Rent, salaries and other costs are not recorded in Forma, and the bot says so.
@@ -209,13 +214,106 @@ The owner reversed the earlier "no AI model" choice: staff should feel that most
 - **How:** `POST /api/bot/chat` → `services/botChat.js` → Groq, model `openai/gpt-oss-120b`. The model either picks an entry
   from the list this person may use, which then gets its normal answer, or writes a short reply labelled as AI.
 - **Topics:** running a gym, training, basic nutrition, light chat. It never writes the gym's numbers; it cannot see them.
-- **Privacy:** it gets the typed message, the earlier messages it answered itself, and entry titles. Phones and emails are
+- **Privacy:** it gets the typed message, the earlier messages it answered itself, which data question came before (never its numbers), and entry titles. Phones and emails are
   removed on the server; typed names are not. The route never returns a 5xx, because those log the request body.
 - **Limits:** 20 AI messages per person per 15 minutes and 50 per gym per day (`rateLimitBudgets.js`). Groq's own quota is
   shared by all gyms: the account had 100 requests a day and 8,000 tokens a minute (about 5 questions) on 2026-12-15.
 - **No key, no quota or an error:** the bot gives its built-in reply, as before.
 
+### Phase 5b: Any question about the gym's data (built 2026-12-15)
+
+"Sales per rep", "why did revenue drop", "كام عضوة عندنا": a question that says more than a ready answer covers.
+
+- **How:** the AI turns the words into a small request (table, measure, filter, split, dates). `POST /bot/data` checks it,
+  loads the rows and counts them, and `bot/custom.js` writes the sentences in English or Arabic. The AI never sees a result.
+- **When:** `saysMore()` in `bot/catalog.js`. Ready answers stay local; a longer question goes to the AI first, and the closest
+  ready answer is offered only when the AI has none. "And last month?" after an answer stays local.
+- **Data:** sales, refunds, members, check-ins, PT check-ins, classes, class bookings, shop sales, products, staff
+  (`services/botQuery.js`). Not tasks, coaching plans, or how a membership was paid.
+- **Who:** `ALLOWED` in `services/botData.js` repeats the rule of the page showing the same data, with its branch filter. A
+  Sales rep or Coach counts only their own members.
+- **Rules:** every answer names its dates, branch and filters. A name nobody has gets "I found nothing for", never 0. Sales
+  money leaves out the shop and says so. PT packs and older sales store no branch, so they show as "Not set".
+- **Limits:** Groq allowed 100 questions a day and about 3 a minute for all gyms together. The server waits up to 20
+  seconds once for the minute limit. Names are matched in the script they were saved in.
+
 ---
+
+### Phase 5c: One member (built 2026-12-16)
+
+“When does Ahmed’s membership end”, “M105”, “احمد عليه فلوس؟”. `bot/person.js` reads the name, member ID or phone number, finds the
+person with the top bar’s search and answers with one card: status, packages and end dates, sessions left, money still to pay, last visit.
+
+- **Privacy:** the name is read in the browser. A lookup never goes to the AI model, not even as chat history. The card shows no phone number or national ID.
+- **Who:** everyone who can open a member profile (not Retail). Like the top bar’s search, it finds anyone in the gym, whatever the branch.
+- **Several people fit:** it lists five and offers their IDs to tap. Nobody fits: it says so.
+- **Same rules as the profile’s Packages tab.** Each lookup counts as a profile view there.
+- **Not covered:** counts for one person (“how many times did Ahmed come last month”) still go to Phase 5b.
+
+### Phase 5d: My own work (built 2026-12-16)
+
+Ready answers, without the AI model, in `bot/own.js`. Each counts what its page counts.
+A rep's month has no page of its own, so it matches what their manager sees on the Sales Team page.
+
+| Question | Who | Counts |
+|---|---|---|
+| How much did I sell? | Sales | A whole month (last 6): packages and drop-ins, and this month against `monthlyTarget`. Other dates: packages only, and it says so |
+| How many clients do I have? | Coach, Head Coach | Their own only, also for a Head Coach. Without the workout plans feature it uses the coach dashboard's numbers |
+| What classes do I have today? | Coach, Head Coach | Every branch they teach at, up to 7 days at a time |
+| What are my tasks? | Anyone with My Tasks | Members still waiting, oldest first |
+| What did the shop sell today? | Anyone with the shop's Sales page | After refunds, vendors' share included, up to 2,000 receipts |
+| Which products are running low? | Same | Products that track their stock |
+
+- A manager who asks "how much did I sell" still gets the sales page.
+- **Not covered:** the stock of one named product, and how many of a Sales rep's own members there are.
+
+### Phase 5e: Money details (built 2026-12-16)
+
+Ready answers, without the AI model, in `bot/money.js`. The server counts the first two: tables `payments` and `unpaid` in `botQuery.js` and `botData.js`, which the AI can also pick for other splits.
+
+| Question | Who | Counts |
+|---|---|---|
+| How did people pay? | Owner, General Manager, Sales Manager, Accountant | Each payment on the day it was made, by cash, card, InstaPay or wallet. The shop is added for people who may see its report |
+| Who still owes us? | Same | Open deposits and installments, the late part, and who is late. With dates ("due this week") it counts only what is due then, and says so |
+| What do we owe the vendors? | Owner, General Manager, Accountant | Unbilled and pending, as on the Vendors page |
+
+- The payments total differs from Revenue on purpose: revenue counts a package on its start date and takes refunds off.
+- PT packs, and packages saved before payments were recorded, store no method and show as "Not recorded". Refunds store no method either.
+- With one branch selected, or for staff limited to some branches, a package saved without a branch is not counted. Revenue works the same way.
+- A Sales rep who asks who owes money gets their Contracts page. "Who paid today" and the shop's cash alone go to the AI.
+- **Not covered:** package prices ("price of Gold"), the team's sales targets, closing the cash drawer, and other costs.
+- **Deploy the backend and frontend together:** an older backend refuses the two new tables.
+
+### Phase 5f: Operations (built 2026-12-16)
+
+Ready answers, without the AI model, in `bot/operations.js`. Only the waitlist needed the server: table `waitlist` in `botQuery.js` and `botData.js`, which the AI can also pick.
+
+| Question | Who | Counts |
+|---|---|---|
+| Is the gym busy now? | All staff, for their own branches | The live headcount per branch, with its level when the owner set the busy number. Another day ("yesterday") gives that day's check-ins |
+| Who is on a waitlist? | Owner, General Manager, Sales Manager, Sales, Receptionist | People waiting, or with a place held, for classes that have not started. A date means the day of the class |
+| What is waiting for my approval? | The same, and the Accountant | Only what that person can decide: package requests, contracts, assignment requests, task assignment requests, freeze and PT requests, InstaPay payments. It names any list it could not check |
+| Which maintenance checks are due? | Owner, General Manager, Receptionist | Overdue and due checks of every branch, with the board's own status |
+| Are there new orders from the app? | Owner, General Manager, Sales Manager, Sales, Receptionist | Open orders as on the App inbox page |
+
+- The headcount is an estimate: nobody checks out, so each person counts for the branch's visit time.
+- App package orders, freeze and PT requests, and assignment requests have no branch, so they are counted for the whole gym.
+- **Not covered:** overdue tasks (a task has no due date), broken machines (only regular checks are recorded), and coach change requests (no page).
+- **Deploy the backend and frontend together:** an older backend refuses the waitlist table.
+
+### Phase 5g: Coaching (built 2026-12-16)
+
+Ready answers, without the AI model, in `bot/coaching.js`. Frontend only: the coaching APIs already had the numbers.
+
+| Question | Who | Counts |
+|---|---|---|
+| Which clients need attention? | Coach (own clients), Head Coach, Owner, General Manager | The flags of the Adherence page over 14 days: nothing logged for 4+ days, under 50%, weight off goal |
+| Which clients have no plan? | The same | Active PT clients with no workout plan and no nutrition plan. The PT Clients card is higher when it also counts clients whose PT ended in the last 60 days; the answer says how many |
+| When did Ahmed last train? Ahmed's progress, weight | The same; a Coach is refused another coach's client | The last 90 days: last workout, workout days finished, meals ticked, weight, and the last visit |
+
+- All three need the `coaching_workouts` feature. Names are read in the browser, as in the member lookup, so they never reach the AI model.
+- Training means what the client ticked in the app, so someone who trains without ticking it is flagged too. `data.my-clients` now gives the same number of active clients with no plan.
+- **Not covered:** InBody values other than weight, what is inside a plan, and progress over chosen dates.
 
 ## 5. Corrections to the question list
 

@@ -118,7 +118,7 @@ suite('bot: explaining a counted answer', () => {
     expect(Object.keys(TABLES).sort()).toEqual(Object.keys(botQuery.TABLES).sort());
     for (const [table, { fields, dates, hours, standing }] of Object.entries(botQuery.TABLES)) {
       expect(Boolean(TABLES[table].now), table).toBe(Boolean(standing));
-      const row = { memberKey: '1', date: today, joined: today, ends: today, hour: 9 };
+      const row = { memberKey: '1', date: today, joined: today, ends: today, due: today, hour: 9 };
       for (const [field, kind] of Object.entries(fields)) {
         expect(FIELDS[field], field).toBeTruthy();
         if (Array.isArray(kind)) for (const value of kind) expect(VALUES[value], value).toBeTruthy();

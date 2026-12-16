@@ -25,15 +25,15 @@ const OP_WORDS = [
 const UNTRACKED = / و?(?:ال|el )?(?:rent|salar(?:y|ies)|wages|payroll|expenses?|costs?|bills?|electricity|tax(?:es)?|profit|ايجار|مرتبات|رواتب|مصاريف|كهربا|كهرباء|ضرايب|ضرائب|ارباح|egar|morattabat|masareef|kahraba)(?= )/g;
 // Words that join a follow-up to the last answer and carry no question of their own.
 const JOINERS = new Set(tokens('and then also again so far ok same و طيب طب كمان برضه w tab tayeb kaman'));
-const COST_WORDS = new Set([...JOINERS, ...tokens('much pay paid net after كام صافي ندفع بندفع kam')]);
+const COST_WORDS = new Set([...JOINERS, ...tokens('gym جيم much pay paid net after كام صافي ندفع بندفع kam')]);
 
 const marks = (words, sign) => words.map(([name, source]) => [new RegExp(` و?(?:${source})(?= )`, 'g'), ` ${sign}${name}`]);
 const MARKS = [...marks(PART_WORDS, '@'), ...marks(OP_WORDS, '#')];
 
 const mark = (text) => MARKS.reduce((message, [pattern, name]) => message.replace(pattern, name), ` ${text} `);
 
-/** "And the rent?", "minus salaries": only costs, with nothing else asked. */
-function asksForCosts(text) {
+/** "And the rent?", "minus salaries", "gym profit": only costs, with nothing else asked. */
+export function asksForCosts(text) {
   const message = ` ${text} `;
   const left = message.replace(UNTRACKED, '');
   return left !== message && tokens(mark(left).replace(/[@#]\S+/g, '')).every((word) => COST_WORDS.has(word));

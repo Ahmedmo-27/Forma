@@ -23,7 +23,8 @@ function stem(word) {
     .replace(/^(.{3,})e$/, '$1');
 }
 
-const wordSet = (text) => new Set(fold(text).split(' ').filter(Boolean).map(stem));
+// A no-show is one word: "no" alone would find "no plan". "How old are you" is not about the members.
+const wordSet = (text) => new Set(fold(text).replace(/\bno shows?\b/g, 'noshow').replace(/\bold are you\b/g, 'oldyou').split(' ').filter(Boolean).map(stem));
 
 const FILLER = wordSet(`
   much many i need to want would like a an the how do does can could you me in on of for please is are it this that with and
@@ -83,7 +84,7 @@ function distance(a, b) {
 
 /** Swaps a misspelled word for the closest one the bot knows. */
 function correct(index, word) {
-  if (word.length < 4 || index.counts.has(word) || FILLER.has(word)) return word;
+  if (word.length < 4 || word === 'profit' || index.counts.has(word) || FILLER.has(word)) return word; // profit is not a typo of profile
   let best = word;
   let allowed = word.length >= 7 ? 2 : 1;
   for (const known of [...index.counts.keys(), ...FILLER]) {

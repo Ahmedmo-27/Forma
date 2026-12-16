@@ -1,9 +1,12 @@
 import { describe as suite, expect, it } from 'vitest';
 import { EXPECTED_KEYS } from '../../../Backend/src/tests/roles/expectedAccess.js';
+import botQuery from '../../../Backend/src/services/botQuery.js';
 import metrics from '../../../Backend/src/services/bi/metrics.js';
 import AR from '../i18n/ar.js';
 import { ANSWERS, createFormat, DEFAULT_PARTS } from './answers.js';
-import { answerWith, ask, describe, fetchAnswer, QUESTIONS, renderAnswer } from './catalog.js';
+import { answerWith, ask, describe, fetchAnswer, needsAi, QUESTIONS, renderAnswer } from './catalog.js';
+import { OWN } from './own.js';
+import { ALL_TENANT_ROLES } from '../tutorials/tutorial-data.js';
 
 const METRICS = Object.entries(metrics.METRICS).map(([key, metric]) => ({ ...metric, key }));
 const today = '2026-12-15';
@@ -29,7 +32,44 @@ const dashboard = (over = {}) => ({
   forecast: { revenuePiasters: 100000, expiring: 4, renewalRate: 0.5, sample: 30 },
   ...over,
 });
+const BOT_ROWS = {
+  members: [
+    { member: 'Hana', memberKey: '1', status: 'active', source: 'Social media', age: 30, agegroup: '25-34', birthday: today, joined: '2026-12-03' }, { member: 'Omar', memberKey: '2', status: 'active', source: 'referral', age: 20, agegroup: '18-24', birthday: '2026-12-18', joined: '2026-12-04' },
+    { member: 'Nour', memberKey: '3', status: 'active', source: 'Social media', age: 34, agegroup: '25-34', birthday: '2027-01-02', joined: '2026-12-05' }, { member: 'Ziad', memberKey: '4', status: 'active', source: '', age: null, agegroup: '', birthday: '', joined: '2026-11-05' },
+    { member: 'Guest', memberKey: '5', status: 'guest', source: '', age: 60, agegroup: '55+', birthday: '2026-12-22', joined: '2026-10-05' },
+  ],
+  waitlist: [
+    { class: 'Yoga', member: 'A', memberKey: '1', branch: 'Maadi', status: 'waiting', date: today, hour: 18 }, { class: 'Yoga', member: 'B', memberKey: '2', branch: 'Maadi', status: 'held', date: '2026-12-16', hour: 18 },
+    { class: 'Spin', member: 'C', memberKey: '3', branch: 'Zayed', status: 'waiting', date: '2026-12-16', hour: 19 },
+  ],
+  payments: [
+    { payment: 'cash', kind: 'package', member: 'A', money: 3000, date: '2026-12-02' }, { payment: 'card', kind: 'package', member: 'B', money: 6000, date: '2026-12-03' },
+    { payment: 'unknown', kind: 'pt pack', member: 'B', money: 1000, date: '2026-12-04' }, { payment: 'cash', kind: 'package', member: 'C', money: 4000, date: '2026-11-04' },
+  ],
+  unpaid: [
+    { member: 'Ahmed', memberKey: '1', plan: 'installments', late: 'yes', owed: 500, due: '2026-12-01' }, { member: 'Ahmed', memberKey: '1', plan: 'installments', late: 'no', owed: 700, due: '2026-12-31' },
+    { member: 'Mona', memberKey: '2', plan: 'deposit', late: 'yes', owed: 1500, due: '2026-12-10' }, { member: 'Ali', memberKey: '3', plan: 'deposit', late: 'no', owed: 900, due: '2027-01-05' },
+  ],
+};
+const totalOf = (total) => async () => ({ data: { pagination: { total } } });
+const CROWD = [
+  { locationId: 'm', name: 'Maadi', count: 42, level: 'busy', currentPeak: { start: '18:00', end: '21:00' }, nextPeak: null },
+  { locationId: 'z', name: 'Zayed', count: 5, level: null, currentPeak: null, nextPeak: null },
+];
+const BOARDS = {
+  m: [{ title: 'Clean AC', status: 'overdue', nextDueAt: '2026-12-10T10:00:00Z' }, { title: 'Oil treadmills', status: 'due', nextDueAt: '2026-12-16T10:00:00Z' }, { title: 'Done one', status: 'ok', nextDueAt: '2027-01-10T10:00:00Z' }],
+  z: [{ title: 'Fire exits', status: 'overdue', nextDueAt: '2026-12-01T10:00:00Z' }],
+};
 const fakeApi = (over = {}) => ({
+  getAppNotifications: async () => ({ data: { notifications: [{ en: { title: 'Ramadan offer' }, createdAt: `${today}T10:00:00Z`, stats: { members: 45, devices: 52, delivered: 40 } }, { ar: { title: 'عرض' }, createdAt: '2026-12-01T10:00:00Z', stats: {} }] } }),
+  getLocationOccupancy: async () => ({ data: { branches: CROWD, unassigned: 3 } }),
+  listLocations: async () => ({ data: { locations: [{ _id: 'm', name: 'Maadi' }, { _id: 'z', name: 'Zayed' }] } }),
+  getMaintenanceBoard: async ({ locationId }) => ({ data: { items: BOARDS[locationId] } }),
+  getPackageExceptions: totalOf(2),
+  getRequests: totalOf(5),
+  getTaskAssignmentRequests: totalOf(0),
+  getContracts: async () => ({ data: { pendingReviewCount: 4 } }),
+  getAppInboxSummary: async () => ({ data: { packageOrders: 3, dropInOrders: 2, requests: 1, bookingsToday: 9, toVerify: 2, needsAttention: 1 } }),
   getSalesManagerRevenue: async () => ({ data: { currency: 'EGP', range: sales } }),
   getRetailSummary: async () => ({ data: { totals: { gymShare: 4000, vendorShare: 6000 } } }),
   getBiDashboard: async () => ({ data: dashboard() }),
@@ -39,8 +79,33 @@ const fakeApi = (over = {}) => ({
     { key: 'reduce_churn', direction: 'down', kind: 'rate', baseline: 0.1, achievable: 0.2 },
   ] } }),
   getAllMembers: async () => ({ data: { members: [{ name: 'M', status: 'active', subscriptions: [{ endDate: '2026-12-20T00:00:00Z', status: 'active' }] }], pagination: { total: 7 } } }),
+  getSchedule: async () => ({ data: { slots: [{ sessionId: { name: 'Yoga' }, startAt: `${today}T16:00:00Z`, bookedCount: 3, capacity: 20 }] } }),
+  getMySalesRevenue: async () => ({ data: { currency: 'EGP', currentMonthDropInRevenue: 500, monthlyBreakdown: [{ month: '2026-10', revenue: 4000, salesCount: 2 }, { month: '2026-11', revenue: 9000, salesCount: 6 }, { month: '2026-12', revenue: 7500, salesCount: 5 }] } }),
+  getSalesMySubscriptions: async () => ({ data: { count: 2, totalRevenue: 3000 } }),
+  getMyCoachStats: async () => ({ data: { stats: { total: 9, active: 4, totalPTSessions: 60, usedPTSessions: 25, monthlyPTSessions: 11 } } }),
+  getCoachingClients: async () => ({ data: { counts: { total: 6, pt_ending: 2, no_plan: 5 }, total: 3, clients: [{ name: 'Hana', coachName: 'Ali', pt: { endDate: '2026-12-20T10:00:00Z' } }, { name: 'Omar', coachName: 'Mai', pt: { endDate: '2027-01-05T10:00:00Z' } }, { name: 'Nour', coachName: 'Ali', pt: { endDate: '2027-01-06T10:00:00Z' } }] } }),
+  getAdherenceSummary: async () => ({ data: { rows: [
+    { name: 'Hana', coach: { name: 'Ali' }, flags: ['no_logs_4d', 'low_adherence_14d'], workout: { adherencePct: 0.2 }, nutrition: { adherencePct: null } },
+    { name: 'Omar', coach: { name: 'Mai' }, flags: ['weight_against_goal'], workout: { adherencePct: 0.6 }, nutrition: { adherencePct: 0.9 } },
+    { name: 'Nour', coach: { name: 'Ali' }, flags: [], workout: { adherencePct: 1 }, nutrition: { adherencePct: null } },
+  ] } }),
+  getMyClasses: async ({ date }) => ({ data: { classes: [{ session: { name: 'Spin' }, location: { name: 'Maadi' }, startAt: `${date}T16:00:00Z`, checkedInCount: 1, bookedCount: 3, capacity: 20 }] } }),
+  getAssignedTaskHistory: async () => ({ data: { history: [
+    { member: { name: 'New' }, status: 'pending', assignedAt: '2026-12-14T10:00:00Z', completedAt: null },
+    { member: { name: 'Old' }, status: 'pending', assignedAt: '2026-12-01T10:00:00Z', completedAt: null },
+    { member: { name: 'Done' }, status: 'completed', assignedAt: '2026-12-01T10:00:00Z', completedAt: `${today}T08:00:00Z` },
+  ] } }),
+  getRetailSales: async () => ({ data: { sales: [
+    { total: 200, refundedTotal: 50, items: [{ name: 'Water', qty: 4, refundedQty: 1 }, { name: 'Bar', qty: 1, refundedQty: 0 }] },
+    { total: 100, refundedTotal: 100, items: [{ name: 'Shaker', qty: 1, refundedQty: 1 }] },
+  ], pagination: { total: 2 } } }),
+  getRetailProducts: async () => ({ data: { products: [{ name: 'Bar', stockQty: 2 }, { name: 'Water', stockQty: 0 }] } }),
+  getRetailPayouts: async () => ({ data: { vendors: [{ vendorName: 'Juice Co', unbilled: 300, pending: 1000 }, { vendorName: 'Paid Co', unbilled: 0, pending: 0 }, { vendorName: 'Protein Co', unbilled: 2000, pending: 0 }] } }),
+  getBotData: async (spec) => ({ data: { ...botQuery.summarise(BOT_ROWS[spec.table], botQuery.dataBody.parse(spec)), currency: 'EGP' } }),
   ...over,
 });
+
+const allowedRole = (id) => ALL_TENANT_ROLES.find((role) => describe(id, ctxFor(role)));
 
 const format = (lang, over) => createFormat({ lang, today, branch: 'all branches', ...over });
 
@@ -74,7 +139,6 @@ suite('bot: questions answered with numbers', () => {
   });
 
   it.each([
-    ['how much did I sell', 'sales-dashboard'],
     ['shop revenue', 'retail-reports'],
     ['analytics', 'analytics'],
   ])('leaves "%s" to its page', (text, id) => {
@@ -102,8 +166,75 @@ suite('bot: questions answered with numbers', () => {
     expect(ask('how many check ins this week', ctxFor('Accountant')).type).toBe('denied');
   });
 
-  it.each(['revenue on 5 december', 'how much did we make since monday', 'revenue in november last year', 'how many check ins on friday'])('does not answer "%s" for other dates', (text) => {
+  it.each(['how much did we make next friday', 'how much did we make since ramadan', 'revenue on 40 december'])('does not answer "%s" for other dates', (text) => {
     expect(ask(text, owner).type).toBe('unread');
+  });
+
+  it.each([
+    ['revenue on 5 december', 'data.revenue', '2026-12-05', '2026-12-05'],
+    ['how much did we make since monday', 'data.revenue', '2026-12-14', today],
+    ['revenue in november last year', 'data.revenue', '2025-11-01', '2025-11-30'],
+    ['how many check ins on friday', 'data.check-ins', '2026-12-11', '2026-12-11'],
+    ['revenue this quarter', 'data.revenue', '2026-10-01', today],
+    ['ايراد يوم 5 نوفمبر', 'data.revenue', '2026-11-05', '2026-11-05'],
+  ])('counts "%s" for exactly those dates', (text, id, from, to) => {
+    expect(ask(text, owner)).toMatchObject({ type: 'data', id, query: { implied: false, period: { from, to } } });
+  });
+
+  it.each(['revenue tomorrow', 'revenue on 31 february', 'revenue since november 2024'])('says it cannot count "%s"', (text) => {
+    expect(ask(text, owner).type).toBe('dates');
+  });
+
+  it('counts memberships that already ended, not the ones about to', () => {
+    for (const role of ['Sales', 'Receptionist', 'Owner']) {
+      for (const text of ['who expired this month', 'مين اشتراكه خلص الشهر ده']) {
+        expect(ask(text, ctxFor(role)), `${role}: ${text}`).toMatchObject({ type: 'data', id: 'data.custom', query: { spec: { dates: 'ends', where: [{ value: 'expired' }] }, period: { from: '2026-12-01', to: today, prevFrom: '2026-11-01' } } });
+      }
+    }
+    expect(ask('who is expiring this month', ctxFor('Receptionist'))).toMatchObject({ id: 'data.expiring' });
+    expect(ask('how many memberships end on 5 january', owner)).toMatchObject({ id: 'data.custom', query: { spec: { where: [] }, period: { from: '2027-01-05', to: '2027-01-05', prevFrom: null } } });
+  });
+
+  it('gives the front desk its check-ins and classes, without the Analytics page', async () => {
+    const desk = ctxFor('Receptionist');
+    let sent;
+    const api = fakeApi({ getBotData: async (spec) => { sent = spec; return { data: { value: 42, previous: 40 } }; }, getBiDashboard: () => refuse(403) });
+    const checkIns = await chat(desk, { api })('how many check-ins today');
+    expect(checkIns.text).toContain('42');
+    expect(checkIns.text).toContain('2 more than');
+    expect(checkIns.entries[0].route).toBe('/checkin');
+    expect(botQuery.dataBody.safeParse(sent).error).toBeUndefined();
+    const say = chat(desk);
+    expect(await say('what classes are on today')).toMatchObject({ id: 'data.classes', query: { period: { from: today, to: today } }, rows: [{ label: 'Yoga', value: '18:00, 3 of 20 booked' }] });
+    expect(await say('and tomorrow?')).toMatchObject({ id: 'data.classes', query: { period: { from: '2026-12-16', to: '2026-12-16' } } });
+    expect((await say('and this week?')).query.period.to).toBe('2026-12-20');
+    expect(describe('data.classes', { ...desk, hasSessions: false })).toBeNull();
+  });
+
+  it('answers a shop cashier with the shop’s sales', () => {
+    expect(ask('what did we sell today', ctxFor('Retail'))).toMatchObject({ type: 'data', id: 'data.shop-sales', query: { period: { from: today, to: today } } });
+  });
+
+  it('answers a coach with their own classes, and "expired members" without dates to its page', () => {
+    for (const role of ['Coach', 'Head Coach']) expect(ask('what classes are on today', ctxFor(role)), role).toMatchObject({ type: 'data', id: 'data.my-sessions' });
+    expect(ask('what classes are on today', { ...owner, hasSessions: false }).type).toBe('denied');
+    expect(ask('who expired', owner)).toMatchObject({ type: 'answer', entries: [{ id: 'page.expired' }] });
+  });
+
+  it('says profit and other costs are not recorded, only to people who may see the money', () => {
+    for (const text of ['profit this month', 'what is our profit', 'how much is rent', 'ارباح الشهر ده']) expect(ask(text, owner).type, text).toBe('untracked');
+    expect(ask('profit this month', ctxFor('Coach')).type).toBe('denied');
+    expect(ask('how much does it cost', owner).type).not.toBe('untracked');
+  });
+
+  it('sends exports to the page that has the button, for the roles that have it', () => {
+    expect(ask('export members to excel', owner)).toMatchObject({ type: 'answer', entries: [{ id: 'member-directory' }] });
+    expect(ask('export members to excel', ctxFor('Receptionist'))).toMatchObject({ type: 'denied', title: 'Excel export' });
+  });
+
+  it('does not take "today" alone for a question about tasks', () => {
+    expect(ask('weather today', owner).type).toBe('none');
+    expect(ask('what do I need to do today', ctxFor('Sales'))).toMatchObject({ type: 'data', id: 'data.my-tasks' });
   });
 
   it('has an answer for every Analytics number, with the feature the API asks for', () => {
@@ -226,19 +357,27 @@ suite('bot: honest replies', () => {
     const empty = { data: { empty: true } };
     const apis = [
       fakeApi(),
-      fakeApi({ getRetailSummary: () => refuse(403), getBiDashboard: async () => empty, getBiInsights: async () => ({ data: {} }), suggestBiObjectives: async () => ({ data: {} }), getAllMembers: async () => ({ data: { members: [], pagination: { total: 0 } } }) }),
+      fakeApi({ getRetailSummary: () => refuse(403), getBiDashboard: async () => empty, getBiInsights: async () => ({ data: {} }), suggestBiObjectives: async () => ({ data: {} }), getAllMembers: async () => ({ data: { members: [], pagination: { total: 0 } } }), getSchedule: async () => ({ data: { slots: [] } }),
+        getMySalesRevenue: async () => ({ data: { currentMonthDropInRevenue: 0, monthlyBreakdown: [{ month: '2026-12', revenue: 0, salesCount: 0 }] } }),
+        getMyCoachStats: async () => ({ data: { stats: { total: 0, active: 0, totalPTSessions: 0, usedPTSessions: 0, monthlyPTSessions: 0 } } }),
+        getCoachingClients: async () => ({ data: { counts: { total: 0 } } }),
+        getMyClasses: async () => ({ data: { classes: [] } }),
+        getAssignedTaskHistory: async () => ({ data: { history: [] } }),
+        getRetailSales: async () => ({ data: { sales: [], pagination: { total: 0 } } }),
+        getRetailProducts: async () => ({ data: { products: [] } }) }),
       fakeApi({ getBiDashboard: async () => ({ data: dashboard({ range: { firstDay: today, days: 1, prevDays: 0 }, lists: { atRisk: [], ptExpiring: [], frozenDue: [] }, forecast: { insufficient: true, sample: 2 } }) }) }),
     ];
-    for (const { id } of ANSWERS) {
+    for (const { id } of [...ANSWERS, ...OWN]) {
+      const person = ctxFor(allowedRole(id));
       for (const api of apis) {
         for (const lang of ['en', 'ar']) {
-          const reply = answerWith(id, owner);
-          reply.data = await fetchAnswer(reply, api, owner);
+          const reply = answerWith(id, person);
+          reply.data = await fetchAnswer(reply, api, person);
           const f = format(lang, { oneBranch: true });
-          const { chips, text } = renderAnswer(reply, owner, { ...f, t: (key, vars) => { if (!AR[key]) missing.add(key); return f.t(key, vars); } });
+          const { chips, text } = renderAnswer(reply, person, { ...f, t: (key, vars) => { if (!AR[key]) missing.add(key); return f.t(key, vars); } });
           expect(text, id).not.toMatch(/\{\w+\}|undefined|NaN/);
           for (const chip of chips) {
-            const next = ask(chip, owner, [reply]);
+            const next = ask(chip, person, [reply]);
             if (next.type !== 'data') lost.push(`${id}: ${chip} -> ${next.type}`);
           }
         }
@@ -250,5 +389,377 @@ suite('bot: honest replies', () => {
 });
 
 it('every suggested data question is one the bot can answer', () => {
-  for (const id of Object.keys(QUESTIONS).filter((key) => key.startsWith('data.'))) expect(ask(QUESTIONS[id], owner)).toMatchObject({ type: 'data', id });
+  for (const id of Object.keys(QUESTIONS).filter((key) => key.startsWith('data.'))) expect(ask(QUESTIONS[id], ctxFor(allowedRole(id)))).toMatchObject({ type: 'data', id });
+});
+
+suite('bot: the person’s own work', () => {
+  const rep = { ...ctxFor('Sales'), user: { ...ctxFor('Sales').user, monthlyTarget: 10000 } };
+  const coach = ctxFor('Coach');
+  const cashier = ctxFor('Retail');
+
+  it('is offered only to the roles the API lets in', () => {
+    const roles = (id) => ALL_TENANT_ROLES.filter((role) => describe(id, ctxFor(role))).sort();
+    expect(roles('data.my-sales')).toEqual(['Sales']);
+    expect(roles('data.my-clients')).toEqual(['Coach', 'Head Coach']);
+    expect(roles('data.my-sessions')).toEqual(['Coach', 'Head Coach']);
+    expect(roles('data.my-tasks')).toEqual(['Coach', 'General Manager', 'Head Coach', 'Owner', 'Sales', 'Sales Manager']);
+    for (const id of ['data.shop-sales', 'data.shop-stock']) expect(roles(id), id).toEqual(['Accountant', 'General Manager', 'Owner', 'Receptionist', 'Retail']);
+  });
+
+  it.each([
+    ['Sales', 'how much did I sell', 'data.my-sales'],
+    ['Sales', 'did I reach my target', 'data.my-sales'],
+    ['Sales', 'my sales today', 'data.my-sales'],
+    ['Sales', 'انا بعت كام النهارده', 'data.my-sales'],
+    ['Sales', 'وصلت للتارجت', 'data.my-sales'],
+    ['Sales', 'be3t kam el shahr da', 'data.my-sales'],
+    ['Sales', 'my tasks', 'data.my-tasks'],
+    ['Coach', 'my tasks today', 'data.my-tasks'],
+    ['Coach', 'عندي كام مهمة', 'data.my-tasks'],
+    ['Coach', 'my clients', 'data.my-clients'],
+    ['Head Coach', 'عندي كام عميل', 'data.my-clients'],
+    ['Coach', 'my classes tomorrow', 'data.my-sessions'],
+    ['Coach', 'my sessions today', 'data.my-sessions'],
+    ['Coach', 'عندي كلاسات ايه بكره', 'data.my-sessions'],
+    ['Head Coach', '3andy kam class el naharda', 'data.my-sessions'],
+    ['Sales', 'sales today', 'data.my-sales'],
+    ['Sales', 'how much did i make this month', 'data.my-sales'],
+    ['Retail', 'sales today', 'data.shop-sales'],
+    ['Coach', 'جدولي النهارده', 'data.my-sessions'],
+    ['Owner', 'shop revenue last week', 'data.revenue'],
+    ['Receptionist', 'my classes today', 'data.classes'],
+    ['Retail', 'how much did I sell today', 'data.shop-sales'],
+    ['Retail', 'shop sales today', 'data.shop-sales'],
+    ['Retail', 'what did we sell yesterday', 'data.shop-sales'],
+    ['Retail', 'المحل باع كام النهارده', 'data.shop-sales'],
+    ['Retail', 'what is out of stock', 'data.shop-stock'],
+    ['Receptionist', 'المنتجات اللي خلصت', 'data.shop-stock'],
+    ['Owner', 'how much did the gym make today', 'data.revenue'],
+  ])('%s: "%s" is %s', (role, text, id) => {
+    expect(ask(text, ctxFor(role))).toMatchObject({ type: 'data', id });
+  });
+
+  it('sends managers who ask about their own sales to the sales page', () => {
+    for (const role of ['Owner', 'General Manager', 'Sales Manager']) expect(ask('how much did I sell', ctxFor(role)), role).toMatchObject({ type: 'answer', entries: [{ id: 'sales-dashboard' }] });
+  });
+
+  it('measures this month against the target, and other dates without it', async () => {
+    const say = chat(rep);
+    const month = await say('how much did I sell this month');
+    expect(month.text).toContain('7,500 EGP');
+    expect(month.text).toContain('75% of your 10,000 EGP target. 2,500 EGP to go.');
+    expect(month.rows.map((row) => row.value)).toEqual(['7,000 EGP', '500 EGP', '9,000 EGP']);
+    const before = await say('and last month?');
+    expect(before.text).toContain('9,000 EGP');
+    expect(before.text).toContain('5,000 EGP more');
+    expect(before.text).not.toContain('target');
+    const day = await say('and today?');
+    expect(day.text).toContain('3,000 EGP');
+    expect(day.notes.join()).toContain('packages only');
+    expect((await chat({ ...rep, user: { ...rep.user, monthlyTarget: 0 } })('my target')).notes.join()).toContain('no monthly target');
+    expect((await chat({ ...rep, user: { ...rep.user, monthlyTarget: 5000 } })('my target')).text).toContain('You reached your target');
+  });
+
+  it('asks for the head coach’s own clients, and works without the PT Clients page', async () => {
+    let sent;
+    const head = { ...ctxFor('Head Coach'), user: { ...ctxFor('Head Coach').user, _id: 'me' } };
+    const api = fakeApi({ getCoachingClients: async (params) => { sent = params; return { data: { counts: { total: 6, pt_ending: 2 } } }; } });
+    expect((await chat(head, { api })('my clients')).text).toContain('PT clients: 6');
+    expect(sent.coachId).toBe('me');
+    const basic = await chat(ctxFor('Coach', (key) => key !== 'coaching_workouts'), { api: fakeApi({ getCoachingClients: () => refuse(403) }) })('my clients');
+    expect(basic.text).toContain('PT clients: 4');
+    expect(basic.rows.map((row) => row.value)).toEqual(['9', '35', '11']);
+  });
+
+  it('lists a coach’s classes, at most 7 days', async () => {
+    const say = chat(coach);
+    expect(await say('what classes do I have today')).toMatchObject({ rows: [{ value: '18:00, 4 of 20 booked' }] });
+    expect((await say('and this week?')).rows).toHaveLength(7);
+    const month = await say('my classes this month');
+    expect(month.rows).toHaveLength(7);
+    expect(month.text).toContain('15');
+    expect(month.notes.join()).toContain('at most 7 days');
+  });
+
+  it('counts waiting tasks, oldest first', async () => {
+    const reply = await chat(coach)('my tasks today');
+    expect(reply.text).toContain('2');
+    expect(reply.rows.map((row) => row.label)).toEqual(['Old', 'New']);
+    expect(reply.notes).toEqual(['You finished 1 today.']);
+  });
+
+  it('adds up every page of shop sales, after refunds', async () => {
+    const reply = await chat(cashier)('what did the shop sell today');
+    expect(reply.text).toContain('150 EGP');
+    expect(reply.rows).toEqual([{ label: 'Water', value: '3 sold' }, { label: 'Bar', value: '1 sold' }]);
+    const sale = { total: 10, refundedTotal: 0, items: [] };
+    const paged = (total) => fakeApi({ getRetailSales: async ({ page }) => ({ data: { sales: Array(Math.max(0, Math.min(100, total - (page - 1) * 100))).fill(sale), pagination: { total } } }) });
+    expect((await chat(cashier, { api: paged(250) })('what did the shop sell today')).text).toContain('2,500 EGP');
+    expect((await chat(cashier, { api: paged(2500) })('what did the shop sell this month')).notes.join()).toContain('2,500 receipts');
+  });
+
+  it('lists what is low or out of stock', async () => {
+    const reply = await chat(cashier)('which products are running low');
+    expect(reply.text).toContain('running low: 1. Out of stock: 1.');
+    expect(reply.rows).toEqual([{ label: 'Water', value: 'Out of stock' }, { label: 'Bar', value: '2 left' }]);
+  });
+});
+
+suite('bot: money details', () => {
+  const roles = (id) => ALL_TENANT_ROLES.filter((role) => describe(id, ctxFor(role))).sort();
+
+  it('is offered only to the roles the API lets in', () => {
+    for (const id of ['data.payments', 'data.unpaid']) expect(roles(id), id).toEqual(['Accountant', 'General Manager', 'Owner', 'Sales Manager']);
+    expect(roles('data.vendor-dues')).toEqual(['Accountant', 'General Manager', 'Owner']);
+    expect(ask('who owes money', ctxFor('Sales'))).toMatchObject({ type: 'answer', entries: [{ id: 'contracts' }] });
+    expect(ask('how much cash today', ctxFor('Sales'))).toMatchObject({ type: 'denied', entries: [{ id: 'sales-dashboard' }] });
+    for (const role of ['Receptionist', 'Coach', 'Retail']) for (const text of ['who owes money', 'cash today', 'vendor dues']) expect(ask(text, ctxFor(role)).type, `${role}: ${text}`).toBe('denied');
+  });
+
+  it.each([
+    ['how much came by instapay', 'data.payments'], ['how much cash today', 'data.payments'], ['payments today', 'data.payments'], ['how much did people pay in visa this week', 'data.payments'],
+    ['كام كاش النهارده', 'data.payments'], ['دخل كام انستاباي الشهر ده', 'data.payments'], ['da5al kam cash el naharda', 'data.payments'],
+    ['who owes money', 'data.unpaid'], ['unpaid installments', 'data.unpaid'], ['who hasn\'t paid', 'data.unpaid'], ['who did not pay', 'data.unpaid'], ['مين عليه فلوس', 'data.unpaid'], ['مين لسه مدفعش', 'data.unpaid'], ['meen 3aleh feloos', 'data.unpaid'],
+    ['vendor dues', 'data.vendor-dues'], ['how much do we owe the vendors', 'data.vendor-dues'], ['علينا كام للموردين', 'data.vendor-dues'],
+  ])('answers "%s" without the AI', (text, id) => {
+    expect(ask(text, owner)).toMatchObject({ type: 'data', id });
+  });
+
+  it.each([['how do I collect an installment', 'payment-plans'], ['installments', 'payment-plans'], ['deposits', 'payment-plans'], ['الاقساط', 'payment-plans'], ['دفع قسط', 'payment-plans'], ['vendor payouts', 'retail-vendors'], ['مستحقات الموردين', 'retail-vendors'], ['instapay payments from the app', 'page.app-inbox']])('leaves "%s" to its guide', (text, id) => {
+    expect(ask(text, owner)).toMatchObject({ type: 'answer', entries: [{ id }] });
+  });
+
+  it.each(['who paid today', 'مين دفع النهارده', 'who paid in cash today', 'cash drawer', 'how much was paid in cash from the shop'])('does not answer "%s" with another number', (text) => {
+    expect(needsAi(ask(text, owner))).toBe(true);
+  });
+
+  it('splits the money by method, with a 0 for a method nobody used', async () => {
+    const reply = await chat()('how much came by instapay this month');
+    expect(reply.text).toContain('10,000 EGP');
+    expect(reply.text).toContain('6,000 EGP more');
+    expect(reply.rows).toEqual([
+      { label: 'Cash', value: '3,000 EGP (30%)' }, { label: 'Visa / card', value: '6,000 EGP (60%)' }, { label: 'InstaPay / bank transfer', value: '0 EGP' }, { label: 'Not recorded', value: '1,000 EGP (10%)' },
+    ]);
+    expect(reply.notes.join()).toContain('can differ from revenue');
+    expect(reply.notes.join()).toContain('The shop is included');
+    expect((await chat(ctxFor('Sales Manager'))('cash this month')).notes.join()).toContain('The shop is not included');
+  });
+
+  it('names who is late, and counts due dates when dates are asked for', async () => {
+    const say = chat();
+    const reply = await say('who owes money');
+    expect(reply.text).toContain('Members still owe 3,600 EGP. Past the due date: 2,000 EGP. Members who are late: 2.');
+    expect(reply.rows).toEqual([{ label: 'Mona', value: '1,500 EGP' }, { label: 'Ahmed', value: '500 EGP' }]);
+    const due = await say('What is due this month?');
+    expect(due).toMatchObject({ id: 'data.custom', query: { spec: { table: 'unpaid', dates: 'due' }, period: { from: '2026-12-01', to: '2026-12-31' } } });
+    expect(due.text).toContain('Still to pay in these dates (1 - 31 Dec, all branches): 2,700 EGP.');
+    expect(due.notes.join()).toContain('older unpaid amounts');
+    for (const text of ['installments due next week', 'installments due in the next 7 days', 'الاقساط المستحقة الاسبوع الجاي']) expect(ask(text, owner), text).toMatchObject({ type: 'data', id: 'data.custom', query: { spec: { table: 'unpaid' }, period: { from: today, to: '2026-12-22' } } });
+    expect((await chat(owner, { api: fakeApi({ getBotData: async (spec) => ({ data: { ...botQuery.summarise([], botQuery.dataBody.parse(spec)), currency: 'EGP' } }) }) })('who owes money')).text).toContain('No member owes anything');
+  });
+
+  it('adds up what each vendor is owed', async () => {
+    const reply = await chat()('how much do we owe the vendors');
+    expect(reply.text).toContain('You owe the vendors 3,300 EGP. Not in a payout yet: 2,300 EGP. In payouts waiting to be paid: 1,000 EGP.');
+    expect(reply.rows).toEqual([{ label: 'Protein Co', value: '2,000 EGP' }, { label: 'Juice Co', value: '1,300 EGP' }]);
+  });
+});
+
+suite('bot: what is going on now', () => {
+  const roles = (id) => ALL_TENANT_ROLES.filter((role) => describe(id, ctxFor(role))).sort();
+  const DESK = ['General Manager', 'Owner', 'Receptionist', 'Sales', 'Sales Manager'];
+
+  it('is offered only to the roles the API lets in', () => {
+    expect(roles('data.crowd')).toEqual([...ALL_TENANT_ROLES].sort());
+    expect(roles('data.waitlist')).toEqual(DESK);
+    expect(roles('data.app-orders')).toEqual(DESK);
+    expect(roles('data.approvals')).toEqual(['Accountant', ...DESK]);
+    expect(roles('data.maintenance')).toEqual(['General Manager', 'Owner', 'Receptionist']);
+    // Check-in shows neither the headcount nor the waitlist.
+    for (const id of ['data.crowd', 'data.waitlist']) expect(describe(id, ctxFor('Receptionist')).route, id).toBeNull();
+    expect(describe('data.waitlist', owner).route).toBe('/sales/schedule');
+    // GET /maintenance/board needs the checklist key; managing the list alone opens only the page.
+    expect(describe('data.maintenance', { ...ctxFor('Sales'), user: { role: 'Sales', access: ['manage_maintenance'] } })).toBeNull();
+  });
+
+  it.each([
+    ['is the gym busy now', 'data.crowd'], ['is the gym busy', 'data.crowd'], ['how many people are in the gym right now', 'data.crowd'], ['how many people are here now', 'data.crowd'], ['is the gym crowded right now', 'data.crowd'],
+    ['الجيم زحمة دلوقتي؟', 'data.crowd'], ['كام واحد في الجيم دلوقتي', 'data.crowd'], ['el gym zahma delwa2ty', 'data.crowd'], ['فيه ناس في الجيم', 'data.crowd'], ['fi nas fel gym', 'data.crowd'], ['is anything waiting for me', 'data.approvals'],
+    ['waitlist', 'data.waitlist'], ['which classes have a waiting list', 'data.waitlist'], ['who is on the waitlist', 'data.waitlist'], ['مين على قائمة الانتظار', 'data.waitlist'], ['meen 3ala el waitlist', 'data.waitlist'],
+    ['pending approvals', 'data.approvals'], ['what is waiting for my approval', 'data.approvals'], ['what do I need to approve', 'data.approvals'], ['how many requests are waiting', 'data.approvals'], ['الموافقات', 'data.approvals'], ['ايه اللي مستني موافقتي', 'data.approvals'], ['el mowaf2at', 'data.approvals'],
+    ['overdue maintenance', 'data.maintenance'], ['what maintenance is due', 'data.maintenance'], ['الصيانة المتأخرة', 'data.maintenance'], ['ايه الصيانة المطلوبة', 'data.maintenance'],
+    ['app orders', 'data.app-orders'], ['any new orders from the app', 'data.app-orders'], ['how many app orders today', 'data.app-orders'], ['اوردرات الاعضاء', 'data.app-orders'], ['كام اوردر من الابلكيشن', 'data.app-orders'],
+  ])('answers "%s" without the AI', (text, id) => {
+    expect(ask(text, owner)).toMatchObject({ type: 'data', id });
+  });
+
+  it.each([
+    ['peak hours', /attendance/], ['how do I add a maintenance check', /^maintenance$/], ['maintenance', /^maintenance$/], ['package requests', /^package-requests$/], ['الجيم بيزحم امتى', /attendance/], ['broken machine', /^maintenance$/], ['جهاز عطلان', /^maintenance$/], ['equipment maintenance', /^maintenance$/],
+    ['approve a package', /^package-requests$/], ['طلبات الباقات', /^package-requests$/], ['member app requests', /^page.app-inbox$/], ['instapay payments to check', /^page.app-inbox$/], ['takeover requests', /^sales-requests$/], ['task approvals', /^page.task-requests$/],
+  ])('leaves "%s" to its page', (text, id) => {
+    const reply = ask(text, owner);
+    expect(reply.type).not.toBe('data');
+    for (const entry of reply.entries) expect(entry.id).toMatch(id);
+  });
+
+  it('asks when "busy" may mean the hours', () => {
+    for (const text of ['when is the gym busy', 'busy hours', 'ساعات الزحمة']) expect(ask(text, owner)).toMatchObject({ type: 'choices', entries: [{ id: 'coach-attendance' }, { id: 'report-attendance' }, { id: 'data.crowd' }] });
+  });
+
+  it.each([['was the gym busy yesterday', 'data.check-ins'], ['الجيم كان زحمة امبارح', 'data.check-ins'], ['which day was the busiest', 'data.best-check-in-day'], ['اكتر يوم زحمة', 'data.best-check-in-day'], ['how many check ins today', 'data.check-ins'], ['what should i do next', 'data.next-steps'], ['what classes are on today', 'data.classes']])('does not take over "%s"', (text, id) => {
+    expect(ask(text, owner)).toMatchObject({ type: 'data', id });
+  });
+
+  it('counts people in the branch that is selected, not in every one the API gives', async () => {
+    const all = await chat()('is the gym busy now');
+    expect(all.text).toBe('People in the gym right now: about 50. (all branches)');
+    expect(all.rows).toEqual([{ label: 'Maadi', value: '42 (Busy)' }, { label: 'Zayed', value: '5' }]);
+    expect(all.notes.join()).toContain('3 of them checked in without a branch');
+    expect(all.notes.join()).toContain('busy at Zayed');
+    const one = await chat({ ...owner, branchId: 'm' })('is the gym busy now');
+    expect(one.text).toContain('Busy right now. People in the gym: about 42.');
+    expect(one.notes.join()).toContain('until 21:00');
+    expect((await chat({ ...owner, branchId: 'z' })('is the gym busy now')).text).toContain('People in the gym right now: about 5.');
+  });
+
+  it('counts waitlists, by the day of the class when one is named', async () => {
+    const say = chat();
+    const reply = await say('who is on the waitlist');
+    expect(reply.text).toContain('waitlist: 3.');
+    expect(reply.rows).toEqual([{ label: 'Yoga', value: '2' }, { label: 'Spin', value: '1' }]);
+    expect(reply.notes.join()).toContain('held for 1 of them');
+    const tomorrow = await say('Waitlist tomorrow?');
+    expect(tomorrow).toMatchObject({ id: 'data.custom', query: { spec: { table: 'waitlist' }, period: { from: '2026-12-16', to: '2026-12-16' } } });
+    expect(tomorrow.text).toContain(': 2.');
+    // Past classes have no rows, so there is no yesterday to compare with.
+    const now = await chat()('waitlist today');
+    expect(now.text).toContain(': 1.');
+    expect(now.text).not.toMatch(/more|less|same/);
+  });
+
+  it('adds up only what this person can approve, and opens the longest list', async () => {
+    const reply = await chat()('what is waiting for my approval');
+    expect(reply.text).toBe('Waiting for your approval: 14.');
+    expect(reply.rows).toEqual([{ label: 'Assignment requests', value: '5' }, { label: 'Contracts to review', value: '4' }, { label: 'Package requests', value: '2' }, { label: 'InstaPay payments to check', value: '2' }, { label: 'Freeze and PT requests from the app', value: '1' }]);
+    expect(reply.route).toBe('/sales/requests');
+    const labels = async (role) => (await chat(ctxFor(role))('pending approvals')).rows.map(({ label }) => label);
+    expect(await labels('Accountant')).toEqual(['Contracts to review', 'Package requests']);
+    expect(await labels('Sales')).toEqual(['InstaPay payments to check', 'Freeze and PT requests from the app']);
+    expect(await labels('Sales Manager')).not.toContain('Package requests');
+  });
+
+  it('says which approvals it could not check, and fails when it could check none', async () => {
+    const reply = await chat(owner, { api: fakeApi({ getContracts: () => refuse(500) }) })('pending approvals');
+    expect(reply.text).toContain(': 10.');
+    expect(reply.notes.join()).toContain('could not check these: Contracts to review');
+    const refused = await chat(owner, { api: fakeApi({ getContracts: () => refuse(403) }) })('pending approvals');
+    expect(refused.text).toContain(': 10.');
+    expect(refused.notes.join()).not.toContain('Contracts to review');
+    await expect(chat(ctxFor('Accountant'), { api: fakeApi({ getContracts: () => refuse(403), getPackageExceptions: () => refuse(403) }) })('pending approvals')).rejects.toMatchObject({ response: { status: 403 } });
+    await expect(chat(ctxFor('Accountant'), { api: fakeApi({ getContracts: () => refuse(500), getPackageExceptions: () => refuse(500) }) })('pending approvals')).rejects.toThrow();
+  });
+
+  it('lists late maintenance first, branch by branch', async () => {
+    const reply = await chat()('overdue maintenance');
+    expect(reply.text).toContain('Maintenance checks overdue: 2. Due: 1.');
+    expect(reply.rows).toEqual([{ label: 'Fire exits · Zayed', value: 'overdue since 1 Dec' }, { label: 'Clean AC · Maadi', value: 'overdue since 10 Dec' }, { label: 'Oil treadmills · Maadi', value: 'due by 16 Dec' }]);
+    expect((await chat({ ...owner, branchId: 'm' })('overdue maintenance')).rows.map(({ label }) => label)).toEqual(['Clean AC', 'Oil treadmills']);
+  });
+
+  it('counts open app orders once, with what still needs work', async () => {
+    const reply = await chat(ctxFor('Receptionist'))('app orders');
+    expect(reply.text).toBe('Open orders from the app: 5.');
+    expect(reply.notes.slice(0, 2).join()).toMatch(/to check: 2\..*by hand: 1\./);
+  });
+});
+
+suite('bot: PT clients', () => {
+  it.each([
+    ['which clients need attention', 'data.adherence'], ['who is following the plan', 'data.adherence'], ['inactive clients', 'data.adherence'], ['who has not trained this week', 'data.adherence'], ['who hasn’t trained', 'data.adherence'], ['which clients are inactive', 'data.adherence'], ['client progress', 'data.adherence'], ['مين مبيتمرنش', 'data.adherence'], ['meen battal yetmaran', 'data.adherence'],
+    ['who has no plan', 'data.no-plan'], ['clients without a workout plan', 'data.no-plan'], ['how many clients have no plan', 'data.no-plan'], ['مين العملاء اللي من غير برنامج', 'data.no-plan'], ['meen malosh program', 'data.no-plan'],
+  ])('"%s"', (text, id) => expect(ask(text, owner)).toMatchObject({ type: 'data', id }));
+
+  it.each([['make a workout plan', /^page.pt-clients$/], ['nutrition plan', /^page.pt-clients$/], ['who stopped coming', /^data.at-risk$/], ['inactive members', /^(?!data.adherence)/], ['who trained today', /^(?!data.adherence)/], ['how many no shows', /^(?!data.no-plan)/]])('"%s" is something else', (text, id) => {
+    const reply = ask(text, owner);
+    expect(reply.entries?.[0]?.id || reply.id || reply.type).toMatch(id);
+  });
+
+  it('follows the coaching pages, and the plan the API asks for', () => {
+    for (const id of ['data.adherence', 'data.no-plan']) {
+      expect([id, ALL_TENANT_ROLES.filter((role) => describe(id, ctxFor(role))).sort()]).toEqual([id, ['Coach', 'General Manager', 'Head Coach', 'Owner']]);
+      expect(describe(id, ctxFor('Owner', (key) => key !== 'coaching_workouts'))).toBe(null);
+    }
+  });
+
+  it('says who needs attention and why', async () => {
+    const reply = await chat()('which clients need attention');
+    expect(reply.text).toBe('PT clients who need attention: 2 of 3.');
+    expect(reply.rows).toEqual([{ label: 'Hana · Ali', value: 'No logs for 4+ days, Under 50% in 14 days' }, { label: 'Omar · Mai', value: 'Weight off goal' }]);
+    expect(reply.notes.join()).toContain('60% of their workout days');
+    expect((await chat(ctxFor('Coach'))('which clients need attention')).rows[0].label).toBe('Hana');
+    expect((await chat(owner, { api: fakeApi({ getAdherenceSummary: async () => ({ data: { rows: [] } }) }) })('which clients need attention')).text).toContain('no PT clients');
+  });
+
+  it('gives one number of clients without a plan, wherever it is asked', async () => {
+    const reply = await chat()('who has no plan');
+    expect(reply.text).toContain(': 3.');
+    expect(reply.rows[0]).toEqual({ label: 'Hana · Ali', value: 'PT ends 20 Dec' });
+    expect(reply.notes.join()).toContain('2 more have no plan');
+    const mine = await chat(ctxFor('Coach'))('my clients');
+    expect(mine.rows.find(({ label }) => label === 'Active clients with no plan').value).toBe('3');
+  });
+});
+
+suite('bot: marketing', () => {
+  it.each([
+    ['birthdays', 'data.birthdays'], ['whose birthday is it today', 'data.birthdays'], ['birthdays this month', 'data.birthdays'], ['upcoming birthdays', 'data.birthdays'], ['مين عيد ميلاده النهارده', 'data.birthdays'], ['اعياد ميلاد الشهر ده', 'data.birthdays'], ['meen 3eed milado el osbo3 da', 'data.birthdays'],
+    ['age groups', 'data.ages'], ['average age', 'data.ages'], ['how old are our members', 'data.ages'], ['اعمار الاعضاء', 'data.ages'], ['a3mar el a3da2', 'data.ages'],
+    ['where do new members come from', 'data.sources'], ['الناس عرفتنا منين', 'data.sources'], ['el a3da2 beyego mnen', 'data.sources'],
+    ['How did the last app notification do?', 'data.app-notifications'], ['آخر إشعار وصل لكام واحد؟', 'data.app-notifications'], ['Who has a birthday this week?', 'data.birthdays'], ['مين عيد ميلاده الأسبوع ده؟', 'data.birthdays'], ['How old are our members?', 'data.ages'], ['الأعضاء عندهم كام سنة؟', 'data.ages'], ['How do new people find us?', 'data.sources'], ['الناس الجديدة بتيجي منين؟', 'data.sources'],
+    ['how did the last notification do', 'data.app-notifications'], ['how did our app notifications do', 'data.app-notifications'], ['نتيجة الاشعارات', 'data.app-notifications'],
+    ['how many coupons were used this month', 'data.coupons'], ['campaign results', 'data.coupons'], ['نتيجة الحملة', 'data.coupons'], ['natiget el 7amla', 'data.coupons'],
+  ])('"%s"', (text, id) => expect(ask(text, owner)).toMatchObject({ type: 'data', id }));
+
+  it.each(['campaign ideas', 'birthday party ideas', 'write a birthday message', 'ideas for a ramadan campaign', 'افكار حملة رمضان', 'send a push notification', 'what age can join the gym', 'discounts this month', 'how many women members do we have'])('"%s" is something else', (text) => {
+    const { id, type } = ask(text, owner);
+    expect(type === 'data' && ['data.birthdays', 'data.ages', 'data.sources', 'data.app-notifications', 'data.coupons'].includes(id)).toBe(false);
+  });
+
+  it('looks a week ahead, or at the dates asked for', async () => {
+    const asked = async (text) => { const reply = await chat()(text); return [reply.data.from, reply.data.to, reply.rows.map(({ label }) => label).join()]; };
+    expect(await asked('birthdays')).toEqual([today, '2026-12-22', 'Hana,Omar,Guest']);
+    expect(await asked('birthdays today')).toEqual([today, today, 'Hana']);
+    expect(await asked('birthdays this month')).toEqual(['2026-12-01', '2026-12-31', 'Hana,Omar,Guest']);
+    expect(await asked('birthdays in the next 30 days')).toEqual([today, '2027-01-14', 'Hana,Omar,Guest,Nour']);
+    expect(await asked('birthdays in january')).toEqual(['2027-01-01', '2027-01-31', 'Nour']);
+    const reply = await chat()('birthdays');
+    expect(reply.rows[0].value).toBe('Today');
+    expect(reply.notes.join()).toContain('1 of 5 people have no birthdate');
+  });
+
+  it('gives ages of active members, youngest first, without the unknown ones', async () => {
+    const reply = await chat()('age groups');
+    expect(reply.text).toBe('The average age of your active members is 28. The biggest group is 25 to 34.');
+    expect(reply.rows.map(({ label, value }) => [label, value])).toEqual([['18 to 24', '1 (33.3%)'], ['25 to 34', '2 (66.7%)']]);
+    expect(reply.notes.join()).toContain('1 of 4 active members');
+    const none = await chat(owner, { api: fakeApi({ getBotData: async () => ({ data: { value: 0, groups: [] } }) }) })('age groups');
+    expect([none.text, none.rows]).toEqual(['No active member has a birthdate saved, so I can’t tell their ages.', []]);
+  });
+
+  it('splits new people by source, and says what it has no record of', async () => {
+    const reply = await chat()('where do new members come from');
+    expect(reply.rows[0]).toEqual({ label: 'Social media', value: '2 (66.7%)' });
+    expect((await chat()('campaign results')).text).toContain('does not have coupon codes');
+    const pushes = await chat()('how did the last notification do');
+    expect(pushes.text).toBe('The last app notification reached 40 of 52 phones.');
+    expect(pushes.rows[1]).toMatchObject({ label: 'عرض', value: '0 of 0 phones' });
+  });
+
+  it('follows the member lists and the App notifications page', () => {
+    const roles = (id, hasFeature) => ALL_TENANT_ROLES.filter((role) => describe(id, ctxFor(role, hasFeature))).sort().join();
+    expect(roles('data.app-notifications')).toBe('General Manager,Owner,Sales Manager');
+    expect(roles('data.app-notifications', (key) => key !== 'mobile_app')).toBe('');
+    for (const id of ['data.birthdays', 'data.ages', 'data.sources']) expect(roles(id)).not.toMatch(/Retail/);
+    for (const id of ['data.birthdays', 'data.ages', 'data.sources']) expect(roles(id, (key) => key !== 'members')).toBe('');
+  });
 });

@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Play, SendHorizontal, X } from 'lucide-react';
-import * as api from '../../api/endpoints';
+import * as endpoints from '../../api/endpoints';
+import { getAdherenceSummary, getMemberAdherence } from '../../api/coachingOversight';
+import { getCoachingClients } from '../../api/coachingProgress';
 import { useAuth } from '../../context/AuthContext';
 import { useLocationScope } from '../../context/LocationContext';
 import { useTenant } from '../../context/TenantContext';
@@ -14,6 +16,7 @@ import { aiReply, aiRequest, answerWith, ask, denied, fetchAnswer, needsAi, reje
 import { tr, translate } from '../../i18n/translate';
 import { Btn, toLocalDateString } from '../ui';
 
+const api = { ...endpoints, getCoachingClients, getAdherenceSummary, getMemberAdherence };
 const TYPING_MS = 500;
 const pill = { borderRadius: 999, whiteSpace: 'normal', textAlign: 'start' };
 
@@ -76,10 +79,10 @@ async function say(owner, message, reply, ctx, scope) {
   if (saved.owner === owner) save(owner, saved.messages.map((item) => (item === typing ? done : item)));
 }
 
-function Bubble({ mine = false, children }) {
+function Bubble({ mine = false, children, dir = 'auto' }) {
   return (
     <div
-      dir="auto"
+      dir={dir}
       style={{
         maxWidth: '85%',
         boxSizing: 'border-box',
@@ -102,7 +105,7 @@ function Bubble({ mine = false, children }) {
 }
 
 export default function BotPanel({ onClose }) {
-  const { t, lang } = useI18n();
+  const { t, lang, dir } = useI18n();
   const tx = (value) => (value ? t(value) : value);
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -117,7 +120,7 @@ export default function BotPanel({ onClose }) {
   const inputRef = useRef(null);
 
   const today = toLocalDateString();
-  const ctx = useMemo(() => ({ user, hasFeature, hasSessions, today }), [user, hasFeature, hasSessions, today]);
+  const ctx = useMemo(() => ({ user, hasFeature, hasSessions, today, branchId: selectedLocation?._id }), [user, hasFeature, hasSessions, today, selectedLocation]);
   let branch = null;
   // Staff locked to one branch must see its name too, or its numbers read as the whole gym's.
   if (locations.length > 1 || (locations.length === 1 && !canAccessAllLocations)) branch = selectedLocation?.name || (canAccessAllLocations ? tr('all branches') : tr('your branches'));
@@ -197,7 +200,7 @@ export default function BotPanel({ onClose }) {
       case 'thanks': return t('You’re welcome, {name}! Anything else I can help with?', { name });
       case 'bye': return t('Bye, {name}! I’m here whenever you need me.', { name });
       case 'now': return t('It is {time}.', { time: formatDateTime(lang, at, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) });
-      case 'help': return t('I can answer questions about the gym, such as “how many people joined last week?”. I can take you to a page or show you how to do something step by step. You can also ask me for offer ideas, messages to members, or training and nutrition basics. You only see what your account allows.');
+      case 'help': return t('I can answer questions about the gym, such as “how many people joined last week?”. I can look up a member by name, member ID or phone number. I can take you to a page or show you how to do something step by step. You can also ask me for offer ideas, messages to members, or training and nutrition basics. You only see what your account allows.');
       case 'yes': return t('Great! What do you want to do?');
       case 'no': return t('No problem. Tell me in other words what you want to do.');
       case 'denied': return t('{title} is not available for your account or this gym’s plan. Ask your manager if you need it.', { title: tx(title) });
@@ -205,7 +208,8 @@ export default function BotPanel({ onClose }) {
         ? t('The branch changed before I finished counting. Ask me again to get the numbers for the branch you are on now.')
         : t('I couldn’t reach Forma just now, so I have no numbers to show. Please try again.');
       case 'untracked': return t('Forma does not record costs such as rent and salaries, so I cannot take them off. I can add or remove these: {list}.', { list: Object.values(PARTS).map((part) => tx(part.label)).join(t(', ')) });
-      case 'unread': return t('I can’t read that date yet. Try “yesterday”, “last week”, “last 10 days”, “last month” or “in November”.');
+      case 'unread': return t('I can’t read that date yet. Try “yesterday”, “last week”, “last 10 days”, “in November”, “on 5 November” or “since Monday”.');
+      case 'dates': return t('I can only count dates up to today, and one year at a time at most. Try other dates.');
       case 'none': return t('I can’t answer that one right now. Try it in other words, or pick a question below.');
       case 'choices': return entries.length === 1
         ? t('Do you mean “{title}”?', { title: tx(entries[0].title) })
@@ -237,7 +241,7 @@ export default function BotPanel({ onClose }) {
         </ul>
       )}
       {reply.notes.map((note) => <p key={note} style={{ fontSize: 12.5, color: 'var(--t3)', margin: '6px 0 0' }}>{note}</p>)}
-      {entry.route && <div style={{ marginTop: 8 }}>{openButton(entry.route)}</div>}
+      {(reply.route || entry.route) && <div style={{ marginTop: 8 }}>{openButton(reply.route || entry.route)}</div>}
     </>
   ));
 
@@ -322,7 +326,8 @@ export default function BotPanel({ onClose }) {
         >
           <Bubble>{t('Hi {name}, I’m Forma Bot. Ask me about the gym’s numbers, or tell me what you want to do.', { name })}</Bubble>
           {messages.map((message, index) => message.type !== 'typing' && (
-            <Bubble key={index} mine={message.mine}>
+            // A name in Latin letters must not turn an Arabic card left to right.
+            <Bubble key={index} mine={message.mine} dir={message.type === 'data' ? dir : undefined}>
               {message.mine && message.text}
               {message.type === 'data' && dataReply(message, rendered[index])}
               {!message.mine && message.type !== 'data' && replyText(message)}

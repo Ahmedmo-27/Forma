@@ -24,6 +24,21 @@ const TABLES = {
         name: "member",
         dates: ["date"],
     },
+    payments: {
+        about: "money received and how it was paid, one row per payment, on the day it was paid",
+        fields: { payment: ["cash", "card", "instapay", "wallet", "unknown"], kind: ["package", "pt pack", "gym drop-in", "class drop-in", "shop"], item: null, member: null, branch: null, money: MONEY },
+        notes: "card = Visa; instapay = InstaPay or bank transfer; unknown = the method was not recorded; refunds are not taken off. Only for how people paid; use sales for revenue",
+        name: "member",
+        dates: ["date"],
+    },
+    unpaid: {
+        about: "what members still owe on deposits and installments, one row per amount due",
+        fields: { member: null, package: null, rep: null, branch: null, plan: ["deposit", "installments"], late: YES_NO, owed: MONEY },
+        notes: "late = its due date has passed",
+        name: "member",
+        dates: ["due"],
+        standing: true,
+    },
     refunds: {
         about: "money given back, one row per refund",
         fields: { kind: ["package", "pt pack"], item: null, rep: null, member: null, branch: null, reason: null, money: MONEY },
@@ -32,10 +47,10 @@ const TABLES = {
     },
     members: {
         about: "every member and guest as they are now",
-        fields: { status: ["guest", "active", "frozen", "expired"], gender: ["male", "female"], source: ["Social media", "Walk in", "Word of mouth", "referral", "sales call", "data entry", "others"], rep: null, coach: null, package: null, member: null, blocked: YES_NO },
-        notes: "Instagram, Facebook and TikTok are Social media; package = their latest package; ends = when it ends",
+        fields: { status: ["guest", "active", "frozen", "expired"], gender: ["male", "female"], source: ["Social media", "Walk in", "Word of mouth", "referral", "sales call", "data entry", "others"], rep: null, coach: null, package: null, member: null, blocked: YES_NO, age: NUMBER, agegroup: ["under 18", "18-24", "25-34", "35-44", "45-54", "55+"] },
+        notes: "Instagram, Facebook and TikTok are Social media; package = their latest package; ends = when it ends; birthday = the next one, or the one in the dates asked for",
         name: "member",
-        dates: ["joined", "ends"],
+        dates: ["joined", "ends", "birthday"],
         standing: true,
     },
     checkins: {
@@ -65,6 +80,15 @@ const TABLES = {
         name: "member",
         dates: ["date"],
         hours: true,
+    },
+    waitlist: {
+        about: "people waiting for a place in a full class that has not started, one row per person",
+        fields: { class: null, member: null, branch: null, status: ["waiting", "held"] },
+        notes: "held = a place opened and is kept for them until they confirm; date = when the class is",
+        name: "member",
+        dates: ["date"],
+        hours: true,
+        standing: true,
     },
     shop: {
         about: "products sold in the shop, one row per product on a receipt",

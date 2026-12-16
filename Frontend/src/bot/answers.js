@@ -11,7 +11,7 @@ import { tr, translate } from '../i18n/translate.js';
 import { EXPIRY_WINDOW_DAYS, FETCH_LIMIT, MAX_PAGES, daysLeft, lastOpenSubscription, sortBySoonestExpiry } from '../pages/sales/salesExpiring.js';
 import { daysIn, periodName, previousName } from './period.js';
 
-const QUIET = { skipGlobalError: true };
+export const QUIET = { skipGlobalError: true };
 const ZONE = 'Africa/Cairo';
 const SHOWN = 5;
 const MAX_AHEAD = 90; // the members API looks no further
@@ -38,13 +38,16 @@ export function createFormat({ lang, currency = 'EGP', today, branch = null, one
     branch,
     money: (amount, code = currency) => `${num(Math.round(amount * 100) / 100)} ${code}`,
     percent: (value) => `${num(value * 100, { maximumFractionDigits: 1 })}%`,
-    day: (value) => formatDate(lang, value, { timeZone: ZONE, day: 'numeric', month: 'short' }),
+    day: (value, options = { day: 'numeric', month: 'short' }) => formatDate(lang, value, { timeZone: ZONE, ...options }),
     /** The time, with the date when it was not today. */
     moment: (value, timeZone = ZONE) => {
       const time = { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
       const sameDay = new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(value)) === today;
       return sameDay ? formatTime(lang, value, time) : formatDateTime(lang, value, { ...time, day: 'numeric', month: 'short' });
     },
+    dates,
+    /** "Mon 7 - Sun 13 Dec, all branches" */
+    span: (period) => [dates(period), branch].filter(Boolean).join(t(', ')),
     /** "last week (Mon 7 - Sun 13 Dec, all branches)" */
     when: (period) => `${periodName(period, t)} (${[dates(period), branch].filter(Boolean).join(t(', '))})`,
   };
@@ -176,6 +179,15 @@ async function fetchDashboard(api, { period: { from, to, prevFrom, prevTo } }) {
 const NOT_ENOUGH = tr('There is not enough data yet to answer that.');
 const countedUpTo = (data, f) => data.asOf && f.t(tr('Counted up to {time}.'), { time: f.moment(data.asOf, data.timezone) });
 
+/** The desk checks people in but has no Analytics page: the same check-ins, counted by POST /bot/data. */
+async function fetchCheckIns(api, query, ctx) {
+  if (canOpen('/analytics')(ctx)) return fetchDashboard(api, query);
+  const { from, to, prevFrom, prevTo } = query.period;
+  const { data } = await api.getBotData({ table: 'checkins', measure: 'count', from, to, prevFrom, prevTo }, QUIET);
+  if (data.failed) throw new Error('The server could not count this');
+  return { counted: data };
+}
+
 /** How much of a period the daily counts cover: { missing } when there is nothing to show. */
 function coverage(data, period, f) {
   if (data.empty) return { missing: { text: f.t(NOT_ENOUGH) } };
@@ -210,6 +222,14 @@ function replyKpi({ kpi, say, about, rate }) {
   return (data, query, f) => {
     const { t } = f;
     const { period } = query;
+    if (data.counted) {
+      const { value, previous } = data.counted;
+      return {
+        text: `${t(say, { value: f.num(value), when: f.when(period) })} ${compare(value, previous, period, f, f.num)}`,
+        notes: [impliedNote(query, t), about && t(about)],
+        chips: [periodChip(period, t)],
+      };
+    }
     const card = data.kpis?.find((row) => row.key === kpi);
     if (!data.empty && !card) return { denied: true };
     const chips = [periodChip(period, t)];
@@ -439,9 +459,29 @@ function replyExpiring({ days, total, own, soonest }, { period, implied, ahead }
   };
 }
 
+// ── Classes ──────────────────────────────────────────────────────────────────
+
+const CLASSES_SHOWN = 10;
+
+async function fetchClasses(api, { period: { from, to } }) {
+  return (await api.getSchedule({ from, to }, QUIET)).data.slots.map(({ sessionId, startAt, bookedCount, capacity }) => ({ name: sessionId?.name || '', startAt, booked: bookedCount || 0, places: capacity }));
+}
+
+function replyClasses(classes, { period }, f) {
+  const { t } = f;
+  const rows = [...classes].sort((a, b) => new Date(a.startAt) - new Date(b.startAt)).slice(0, CLASSES_SHOWN);
+  const vars = { count: f.num(classes.length), dates: f.span(period) };
+  return {
+    text: classes.length ? t(tr('Classes: {count} ({dates}).'), vars) : t(tr('There are no classes ({dates}).'), vars),
+    rows: rows.map(({ name, startAt, booked, places }) => ({ label: name, value: t(tr('{time}, {booked} of {places} booked'), { time: f.moment(startAt), booked: f.num(booked), places: f.num(places) }) })),
+    notes: [classes.length > rows.length && t(tr('Showing {n} of {total}.'), { n: f.num(rows.length), total: f.num(classes.length) })],
+    chips: [t(tr('And tomorrow?')), t(tr('And this week?'))],
+  };
+}
+
 // ── Catalog ──────────────────────────────────────────────────────────────────
 
-const canOpen = (route) => ({ user, hasFeature }) => canSeeRoute(user, hasFeature, route);
+export const canOpen = (route) => ({ user, hasFeature }) => canSeeRoute(user, hasFeature, route);
 
 /** extra.feature: the plan feature the Analytics API asks for. extra.notFor: roles it leaves the card out for. */
 const analytics = (id, title, extra) => ({
@@ -454,9 +494,12 @@ const analytics = (id, title, extra) => ({
 });
 const card = (id, title, options) => analytics(id, title, { ...options, reply: replyKpi(options) });
 
-/** next: other questions to offer after the answer. defaultPeriod: used instead of this month when no dates were typed. */
+/**
+ * next: other questions to offer after the answer. defaultPeriod: used instead of this month when no dates were typed.
+ * ahead: the dates may lie in the future, so they are not cut at today.
+ */
 export const ANSWERS = [
-  { id: 'data.revenue', title: tr('Revenue'), route: '/sales/targets', allowed: canOpen('/sales/targets'), fetch: fetchRevenue, reply: replyRevenue, next: ['data.new-members'] },
+  { id: 'data.revenue', title: tr('Revenue'), route: '/sales/targets', allowed: canOpen('/sales/targets'), fetch: fetchRevenue, reply: replyRevenue, next: ['data.payments', 'data.new-members'] },
   { id: 'data.counted', title: tr('What revenue counts'), route: '/sales/targets', allowed: canOpen('/sales/targets'), fetch: async () => ({}), reply: replyCounted, next: ['data.revenue'] },
   {
     id: 'data.expiring',
@@ -466,8 +509,24 @@ export const ANSWERS = [
     fetch: fetchExpiring,
     reply: replyExpiring,
   },
+  {
+    id: 'data.classes',
+    title: tr('Class times'),
+    route: ['/sales/schedule', '/checkin'],
+    // Coaches have My Sessions. GET /schedule is open to everyone else who opens one of these pages.
+    allowed: (ctx) => ctx.hasSessions && ctx.hasFeature('packages') && !['Coach', 'Head Coach'].includes(ctx.user.role) && ['/sales/schedule', '/checkin'].some((route) => canOpen(route)(ctx)),
+    fetch: fetchClasses,
+    reply: replyClasses,
+    defaultPeriod: { unit: 'day', offset: 0 },
+    ahead: true,
+  },
   card('data.new-members', tr('New members'), { kpi: 'newJoins', feature: 'members', say: tr('New members {when}: {value}.'), about: tr('Someone counts as new on the day their first membership starts.'), next: ['data.check-ins'] }),
-  card('data.check-ins', tr('Check-ins'), { kpi: 'checkIns', feature: 'checkin', notFor: ['Accountant'], say: tr('Check-ins {when}: {value}.'), about: tr('Someone who comes twice counts twice.'), next: ['data.best-check-in-day'] }),
+  {
+    ...card('data.check-ins', tr('Check-ins'), { kpi: 'checkIns', feature: 'checkin', say: tr('Check-ins {when}: {value}.'), about: tr('Someone who comes twice counts twice.'), next: ['data.best-check-in-day'] }),
+    route: ['/analytics', '/checkin'],
+    fetch: fetchCheckIns,
+    allowed: (ctx) => ctx.hasFeature('members') && canOpen('/checkin')(ctx),
+  },
   card('data.visitors', tr('Members who visited'), { kpi: 'distinctVisitors', feature: 'checkin', notFor: ['Accountant'], say: tr('Different people who checked in {when}: {value}.'), next: ['data.check-ins'] }),
   card('data.membership-sales', tr('Membership sales'), { kpi: 'membershipSalesPiasters', feature: 'members', say: tr('Membership sales were {value} {when}.'), about: tr('This is memberships only, after refunds. Ask “how much did the gym make” for everything.'), next: ['data.best-sales-day'] }),
   card('data.pt-sales', tr('PT sales'), { kpi: 'ptSalesPiasters', feature: 'pt_tracking', say: tr('PT sales were {value} {when}.'), about: tr('Refunds are already taken off.'), next: ['data.pt-sold'] }),
