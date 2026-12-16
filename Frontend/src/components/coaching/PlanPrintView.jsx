@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useI18n } from '../../i18n/useI18n';
-import { useTenant } from '../../context/TenantContext';
+import { usePrintBrand } from '../../hooks/usePrintBrand';
+import { printLook } from '../../lib/printBrand';
 import { snapshotName } from '../../lib/workoutPlan';
 import { foodName, dayTypeTotals, round1, NUTRIENTS } from '../../lib/nutritionPlan';
 import { goalLabels as workoutGoals, setSummary, setTypeLabels, weekdayShortLabels } from './workout/workoutLabels';
@@ -8,20 +10,26 @@ import { goalLabels as nutritionGoals, nutrientLabels } from './nutrition/labels
 
 /**
  * A clean printout of a plan: what the coach hands the member on paper. Rendered into <body> and hidden on
- * screen; index.css shows only this when printing (window.print()). Prints the content the coach is editing.
+ * screen; index.css shows only this when printing (printPage), in color or black and white. Prints the content the coach is editing.
  */
 
 const dateText = (v) => (v ? String(v).slice(0, 10) : null);
 
 function Header({ title, member, plan, goal }) {
   const { t } = useI18n();
-  const { tenant, branding } = useTenant();
-  const gym = branding?.displayName || tenant?.name || '';
+  const { name: gym, logoUrl, palette } = usePrintBrand();
+  const [logoFailed, setLogoFailed] = useState(false);
   const start = dateText(plan.startDate);
   const end = dateText(plan.endDate);
   return (
     <header className="print-header">
-      <div className="print-gym">{gym}</div>
+      <div className="print-gym">
+        {logoUrl && !logoFailed && <img src={logoUrl} alt="" onError={() => setLogoFailed(true)} />}
+        <strong dir="auto">{gym}</strong>
+      </div>
+      <div className="print-stripes">
+        {palette.map((hex, i) => <i key={hex} style={{ flex: i === 0 ? 6 : 1, background: hex }} />)}
+      </div>
       <h1>{title}</h1>
       <div className="print-meta">
         {member?.name && <span>{t('Member')}: <strong>{member.name}</strong></span>}
@@ -151,9 +159,10 @@ function NutritionPrint({ plan, member, content }) {
 
 export default function PlanPrintView({ kind, plan, member, content }) {
   const { dir } = useI18n();
+  const look = printLook(usePrintBrand(), true);
   if (!plan || !content) return null;
   return createPortal(
-    <div className="print-root" dir={dir} aria-hidden="true">
+    <div className="print-root" dir={dir} aria-hidden="true" style={{ '--print-brand': look.text, '--print-tint': look.tint }}>
       {kind === 'workout'
         ? <WorkoutPrint plan={plan} member={member} content={content} />
         : <NutritionPrint plan={plan} member={member} content={content} />}

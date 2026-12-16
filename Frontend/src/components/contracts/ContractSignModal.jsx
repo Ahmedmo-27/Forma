@@ -6,6 +6,8 @@ import { getContractSignature, signMemberContract } from '../../api/endpoints';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { printContract } from './printContract';
+import PrintButton from '../PrintButton';
+import { usePrintBrand } from '../../hooks/usePrintBrand';
 import { paymentMethodLabel } from '../../lib/paymentMethods';
 
 const DATE_OPTIONS = { timeZone: CAIRO_ZONE, day: '2-digit', month: 'short', year: 'numeric' };
@@ -61,6 +63,7 @@ function TermsBox({ terms }) {
 export default function ContractSignModal({ open, onClose, memberId, subscriptionId, defaultSignerName = '' }) {
   const { t, lang } = useI18n();
   const { fmtDateTime } = useFormat();
+  const printBrand = usePrintBrand();
   const padRef = useRef(null);
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
@@ -107,7 +110,7 @@ export default function ContractSignModal({ open, onClose, memberId, subscriptio
   const footer = signed ? (
     <>
       <Btn variant="outline" onClick={onClose}>{t('Close')}</Btn>
-      <Btn onClick={() => printContract(signed, lang)}>{t('Print contract')}</Btn>
+      <PrintButton doc="contract" variant="primary" size="md" label={t('Print contract')} onPrint={(inColor) => printContract(signed, lang, printBrand, inColor)} />
     </>
   ) : (
     <>

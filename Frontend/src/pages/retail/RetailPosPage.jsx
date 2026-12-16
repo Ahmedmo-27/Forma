@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Minus, Plus, Printer, Search, ShoppingCart, Trash2, X } from 'lucide-react';
+import { Minus, Plus, Search, ShoppingCart, Trash2, X } from 'lucide-react';
 import { Btn, EmptyState, Input, Modal, Spinner } from '../../components/ui';
 import usePageTitle from '../../hooks/usePageTitle';
 import useDebounce from '../../hooks/useDebounce';
@@ -18,6 +18,8 @@ import {
   useRetailBranch,
 } from './retailShared';
 import { printReceipt } from './receipt';
+import PrintButton from '../../components/PrintButton';
+import { usePrintBrand } from '../../hooks/usePrintBrand';
 
 const SECTION_FILTERS = [
   { value: 'all', label: tr('All') },
@@ -43,6 +45,7 @@ const chip = (active) => ({
 
 export default function RetailPosPage() {
   const { t, lang } = useI18n();
+  const printBrand = usePrintBrand();
   const { fmtNumber } = useFormat();
   const money = useMoney();
   usePageTitle(t('Bar & Shop'));
@@ -393,7 +396,7 @@ export default function RetailPosPage() {
         size="sm"
         footer={(
           <>
-            <Btn variant="ghost" size="sm" onClick={() => printReceipt(receipt, lang)}><Printer size={14} /> {t('Print')}</Btn>
+            <PrintButton doc="receipt" defaultVersion="bw" onPrint={(inColor) => printReceipt(receipt, lang, printBrand, inColor)} />
             <Btn size="sm" onClick={() => setReceipt(null)}>{t('New sale')}</Btn>
           </>
         )}

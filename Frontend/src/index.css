@@ -583,21 +583,31 @@ input[type="datetime-local"]:hover::-webkit-calendar-picker-indicator {
 .print-root { display: none; }
 @media print {
   @page { margin: 12mm; }
+  html, body { background: #fff !important; }
   body > *:not(.print-root) { display: none !important; }
   .print-root { display: block; color: #000; background: #fff; font-size: 10.5pt; line-height: 1.4; }
+  .print-root h1, .print-root h2, .print-root h3 { font-weight: 700; }
+  .print-root h1, .print-root h2 { color: var(--print-brand, #000); }
   .print-root h1 { font-size: 18pt; margin: 2px 0 6px; }
-  .print-root h2 { font-size: 13pt; margin: 14px 0 6px; padding-bottom: 3px; border-bottom: 1.5px solid #000; }
+  .print-root h2 { font-size: 13pt; margin: 14px 0 6px; padding-bottom: 3px; border-bottom: 1.5px solid var(--print-brand, #000); }
   .print-root h3 { font-size: 11pt; margin: 10px 0 4px; }
   .print-root table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
-  .print-root th, .print-root td { border: 1px solid #999; padding: 4px 6px; text-align: start; vertical-align: top; }
-  .print-root th { background: #eee; font-size: 9.5pt; }
+  .print-root th, .print-root td { border: 1px solid #000; padding: 4px 6px; text-align: start; vertical-align: top; }
+  .print-root th { background: var(--print-tint, #fff); -webkit-print-color-adjust: exact; print-color-adjust: exact; border-bottom: 2px solid #000; font-size: 9.5pt; }
   .print-root tr { break-inside: avoid; }
   .print-header { margin-bottom: 8px; }
-  .print-gym { font-size: 9.5pt; color: #444; text-transform: uppercase; letter-spacing: .04em; }
+  .print-gym { display: flex; align-items: center; gap: 10px; font-size: 13pt; padding-bottom: 8px; }
+  .print-stripes { display: flex; height: 1.4mm; margin-bottom: 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-gym img { width: 13mm; height: 13mm; object-fit: contain; }
   .print-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 10pt; }
   .print-notes { margin: 4px 0 8px; white-space: pre-wrap; }
-  .print-sub { color: #555; font-size: 9pt; font-weight: 400; }
+  .print-sub { font-size: 9pt; font-weight: 400; }
   .print-targets { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 10pt; margin-bottom: 4px; }
   .print-block { break-inside: auto; }
   .print-meal { break-inside: avoid; }
+  /* Black-and-white version (printPage): pure black on white, gray logo. */
+  [data-print='bw'] .print-root { --print-brand: #000 !important; --print-tint: #fff !important; }
+  [data-print='bw'] .print-stripes { height: 0.6mm; }
+  [data-print='bw'] .print-stripes i { background: #000 !important; }
+  [data-print='bw'] .print-gym img { filter: grayscale(1); }
 }

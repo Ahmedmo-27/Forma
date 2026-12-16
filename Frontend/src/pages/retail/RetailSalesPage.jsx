@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Printer, Receipt } from 'lucide-react';
+import { Receipt } from 'lucide-react';
 import { Btn, EmptyState, Input, Modal, Spinner } from '../../components/ui';
 import usePageTitle from '../../hooks/usePageTitle';
 import useLocationPage from '../../hooks/useLocationPage';
@@ -24,12 +24,15 @@ import {
   useRetailBranch,
 } from './retailShared';
 import { printReceipt } from './receipt';
+import PrintButton from '../../components/PrintButton';
+import { usePrintBrand } from '../../hooks/usePrintBrand';
 
 const STATUS_LABEL = { completed: tr('Completed'), partially_refunded: tr('Partly refunded'), refunded: tr('Refunded') };
 const STATUS_COLOR = { completed: '#047857', partially_refunded: '#B45309', refunded: '#B91C1C' };
 
 export default function RetailSalesPage() {
   const { t, lang } = useI18n();
+  const printBrand = usePrintBrand();
   const { fmtNumber, fmtDateTime } = useFormat();
   const money = useMoney();
   usePageTitle(t('Sales'));
@@ -177,7 +180,7 @@ export default function RetailSalesPage() {
         onClose={() => setSelected(null)}
         title={selected ? t('Receipt #{number}', { number: selected.receiptNumber }) : ''}
         footer={selected && (
-          <Btn variant="ghost" size="sm" onClick={() => printReceipt(selected, lang)}><Printer size={14} /> {t('Print')}</Btn>
+          <PrintButton doc="receipt" defaultVersion="bw" onPrint={(inColor) => printReceipt(selected, lang, printBrand, inColor)} />
         )}
       >
         {selected && (
