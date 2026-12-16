@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { ArrowLeft, ArrowRight, Copy, Plus, Save, Trash2, BookmarkPlus, Printer } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Copy, Plus, Save, Trash2, BookmarkPlus } from 'lucide-react';
 import Layout from '../../../components/Layout';
 import usePageTitle from '../../../hooks/usePageTitle';
 import { Alert, Btn, Card, Input, PageHeader, Select, Spinner, Textarea } from '../../../components/ui';
@@ -9,6 +9,8 @@ import PlanLifecycleControls, { PlanStatusBadge } from '../../../components/coac
 import PlanExerciseCard from '../../../components/coaching/workout/PlanExerciseCard';
 import ExercisePicker from '../../../components/coaching/workout/ExercisePicker';
 import SaveTemplateModal from '../../../components/coaching/workout/SaveTemplateModal';
+import PrintButton from '../../../components/PrintButton';
+import { printPage } from '../../../lib/printBrand';
 import PlanPrintView from '../../../components/coaching/PlanPrintView';
 import { goalLabels, problemMessage, weekdayShortLabels } from '../../../components/coaching/workout/workoutLabels';
 import { getWorkoutPlan, updateWorkoutPlan } from '../../../api/coachingWorkouts';
@@ -231,7 +233,7 @@ export default function WorkoutPlanBuilder() {
         {readOnly && (
           <Alert type="info">
             {plan.status === 'archived'
-              ? t('This plan is archived. It is kept as history and can no longer be changed.')
+              ? t('This plan is archived. Unarchive it to make changes.')
               : access.reason === 'no_active_pt'
                 ? t('This member has no active PT period. Plans can be hidden or unhidden, but not changed.')
                 : t('You can view this plan but not change it.')}
@@ -264,9 +266,7 @@ export default function WorkoutPlanBuilder() {
                   <BookmarkPlus size={13} /> {t('Save as template')}
                 </Btn>
               )}
-              <Btn size="sm" variant="ghost" onClick={() => window.print()} disabled={!days.length}>
-                <Printer size={13} /> {t('Print')}
-              </Btn>
+              <PrintButton doc="plan" onPrint={printPage} disabled={!days.length} />
               <span style={{ fontSize: 12, color: 'var(--t3)' }}>
                 {plan.version ? t('Members see version {version}. Edits stay in the draft until you publish.', { version: plan.version }) : t('Members see nothing until you publish.')}
               </span>

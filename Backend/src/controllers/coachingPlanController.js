@@ -40,5 +40,6 @@ const publish = action((user, kind, id) => lifecycle.publishPlan(user, kind, id)
 const hide = action((user, kind, id, body) => lifecycle.hidePlan(user, kind, id, { note: body.note }));
 const unhide = action((user, kind, id) => lifecycle.unhidePlan(user, kind, id));
 const archive = action((user, kind, id) => lifecycle.archivePlan(user, kind, id));
+const unarchive = action((user, kind, id) => lifecycle.unarchivePlan(user, kind, id));
 
-module.exports = { listForMember, publish, hide, unhide, archive, fail };
+module.exports = { listForMember, publish, hide, unhide, archive, unarchive, fail };

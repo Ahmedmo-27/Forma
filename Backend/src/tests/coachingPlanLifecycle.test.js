@@ -7,6 +7,7 @@ const lifecycle = requireCjs("../services/coaching/planLifecycle");
 const WorkoutPlan = requireCjs("../models/WorkoutPlan");
 const Member = requireCjs("../models/Member");
 const Tenant = requireCjs("../models/Tenant");
+const AuditLog = requireCjs("../models/AuditLog");
 const audit = requireCjs("../utils/audit");
 const coachingNotify = requireCjs("../services/coaching/coachingNotify");
 const { isVisibleToMember } = requireCjs("../models/coachingPlanSchemas");
@@ -78,6 +79,35 @@ describe("coaching plan lifecycle", () => {
         vi.restoreAllMocks();
         setup({ plan: fakePlan({ status: "archived" }) });
         await expect(lifecycle.loadPlanForEdit(coach, "workout", PLAN_ID)).rejects.toMatchObject({ status: 409 });
+    });
+
+    it("unarchives a published plan hidden from the member, also after the PT period ends", async () => {
+        const archivedAt = day(-3);
+        const plan = setup({ pt: false, plan: fakePlan({ status: "archived", version: 2, archivedAt, manuallyUnhidden: true }) });
+        await lifecycle.unarchivePlan(coach, "workout", PLAN_ID);
+        expect(plan).toMatchObject({ status: "published", archivedAt: null, visibleToMember: false, hiddenReason: "coach", hiddenAt: archivedAt, manuallyUnhidden: false });
+        expect(audit.writeAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "coaching_plan_unarchived" }));
+        expect(AuditLog.schema.path("action").enumValues).toContain("coaching_plan_unarchived");
+    });
+
+    it("unarchives a never-published plan as a draft, and keeps the reason of one that was already hidden", async () => {
+        const draft = setup({ plan: fakePlan({ status: "archived", archivedAt: day(-1) }) });
+        await lifecycle.unarchivePlan(coach, "workout", PLAN_ID);
+        expect(draft).toMatchObject({ status: "draft", visibleToMember: true });
+        vi.restoreAllMocks();
+        const hidden = setup({ plan: fakePlan({ status: "archived", version: 1, visibleToMember: false, hiddenReason: "pt_expired" }) });
+        await lifecycle.unarchivePlan(coach, "workout", PLAN_ID);
+        expect(hidden).toMatchObject({ status: "published", visibleToMember: false, hiddenReason: "pt_expired" });
+    });
+
+    it("refuses to unarchive another coach's client's plan, and leaves a live plan alone", async () => {
+        setup({ plan: fakePlan({ status: "archived" }) });
+        await expect(lifecycle.unarchivePlan({ ...coach, id: OTHER_COACH }, "workout", PLAN_ID)).rejects.toMatchObject({ status: 403 });
+        vi.restoreAllMocks();
+        const live = setup({ plan: fakePlan({ status: "published", version: 1 }) });
+        await lifecycle.unarchivePlan(coach, "workout", PLAN_ID);
+        expect(live.visibleToMember).toBe(true);
+        expect(live.save).not.toHaveBeenCalled();
     });
 
     it("rejects an unknown plan kind and a malformed id", async () => {

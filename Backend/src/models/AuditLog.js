@@ -135,6 +135,7 @@ const auditLogSchema = new mongoose.Schema({
             "coaching_plan_hidden",
             "coaching_plan_unhidden",
             "coaching_plan_archived",
+            "coaching_plan_unarchived",
             "coaching_plan_auto_hidden",
             "coaching_template_saved",
             "coaching_template_deleted",

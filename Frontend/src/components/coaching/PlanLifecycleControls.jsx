@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { Send, EyeOff, Eye, Archive } from 'lucide-react';
+import { Send, EyeOff, Eye, Archive, ArchiveRestore } from 'lucide-react';
 import { Btn, Modal, Textarea } from '../ui';
-import { publishPlan, hidePlan, unhidePlan, archivePlan } from '../../api/coaching';
+import { publishPlan, hidePlan, unhidePlan, archivePlan, unarchivePlan } from '../../api/coaching';
 import { useI18n } from '../../i18n/useI18n';
 
 /**
@@ -61,7 +61,22 @@ export default function PlanLifecycleControls({ plan, onChange, beforePublish, s
     run(() => publishPlan(plan.kind, plan.id), plan.version ? t('Changes published to the member') : t('Plan published to the member'));
   };
 
-  if (plan.status === 'archived') return null;
+  if (plan.status === 'archived') {
+    if (!plan.canToggleVisibility) return null;
+    return (
+      <Btn
+        size={size}
+        variant="outline"
+        onClick={() => run(
+          () => unarchivePlan(plan.kind, plan.id),
+          plan.version ? t('Plan unarchived. It stays hidden until you show it to the member.') : t('Plan unarchived'),
+        )}
+        disabled={busy}
+      >
+        <ArchiveRestore size={13} /> {t('Unarchive')}
+      </Btn>
+    );
+  }
   const canPublish = plan.canEdit && (plan.status === 'draft' || plan.hasUnpublishedChanges);
 
   return (
@@ -86,7 +101,7 @@ export default function PlanLifecycleControls({ plan, onChange, beforePublish, s
             size={size}
             variant="outline"
             onClick={() => {
-              if (window.confirm(t('Archive this plan? It stays in the history but can no longer be changed or shown to the member.'))) {
+              if (window.confirm(t("Archive this plan? It stays in the history and can't be changed or shown to the member until you unarchive it."))) {
                 run(() => archivePlan(plan.kind, plan.id), t('Plan archived'));
               }
             }}

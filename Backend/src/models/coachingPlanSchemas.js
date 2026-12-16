@@ -10,7 +10,8 @@ const mongoose = require("mongoose");
  *   - `visibleToMember` hides a published plan from the member app without deleting it. The daily PT-expiry job
  *     hides plans with hiddenReason "pt_expired"; a coach's unhide sets `manuallyUnhidden`, and the job never
  *     hides that plan again.
- *   - "archived" plans are history: read-only and never shown to the member.
+ *   - "archived" plans are history: read-only and never shown to the member. Unarchiving a published plan
+ *     brings it back hidden; the coach shows it again.
  *
  * docs/COACHING_PLANS_PLAN.md §3.3–3.4 and §6.2.
  */

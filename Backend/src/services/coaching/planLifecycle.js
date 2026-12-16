@@ -12,7 +12,7 @@ const CoachingPlanVersion = require("../../models/CoachingPlanVersion");
 const logger = require("../../utils/logger");
 
 /**
- * The one place a coaching plan's lifecycle changes: load with access checks, publish, hide, unhide, archive.
+ * The one place a coaching plan's lifecycle changes: load with access checks, publish, hide, unhide, archive, unarchive.
  * Workout and nutrition plans share it; their content (`draft`) is edited by their own controllers
  * (workoutPlanController / nutritionPlanController), which call `loadPlanForEdit` first.
  *
@@ -186,6 +186,31 @@ async function archivePlan(user, kind, planId) {
     return plan;
 }
 
+/**
+ * Brings an archived plan back: a draft if it was never published, otherwise published but hidden, so an old plan
+ * never reappears in the member app until the coach shows it. Allowed after the PT period ends.
+ */
+async function unarchivePlan(user, kind, planId) {
+    const { plan } = await loadPlan(user, kind, planId, "visibility");
+    if (plan.status === "archived") {
+        plan.status = plan.version ? "published" : "draft";
+        if (plan.version && plan.visibleToMember) {
+            plan.visibleToMember = false;
+            plan.hiddenReason = "coach";
+            plan.hiddenNote = null;
+            plan.hiddenBy = user.id;
+            // The member stopped seeing it when it was archived; adherence ends the plan's window on this date.
+            plan.hiddenAt = plan.archivedAt || new Date();
+            plan.manuallyUnhidden = false;
+        }
+        plan.archivedAt = null;
+        plan.updatedBy = user.id;
+        await plan.save();
+        await audit(user, "coaching_plan_unarchived", plan, kind);
+    }
+    return plan;
+}
+
 /** The list-row shape both plan kinds share. Kind controllers add their own detail. */
 function serializePlanSummary(plan, kind, { access } = {}) {
     const p = plan.toObject ? plan.toObject() : plan;
@@ -255,6 +280,7 @@ module.exports = {
     hidePlan,
     unhidePlan,
     archivePlan,
+    unarchivePlan,
     listMemberPlans,
     serializePlanSummary,
     canCoachMember,

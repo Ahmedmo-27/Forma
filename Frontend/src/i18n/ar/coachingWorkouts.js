@@ -10,7 +10,7 @@ const AR = {
   '{name} (copy)': '{name} (نسخة)',
   'Delete "{name}" and its exercises?': 'تمسح "{name}" وتمارينه؟',
   'this day': 'اليوم ده',
-  'This plan is archived. It is kept as history and can no longer be changed.': 'الخطة دي متأرشفة. محفوظة في السجل ومينفعش تتعدل تاني.',
+  'This plan is archived. Unarchive it to make changes.': 'الخطة دي متأرشفة. الغي الأرشفة عشان تعدّلها.',
   'You can view this plan but not change it.': 'تقدر تشوف الخطة دي بس متقدرش تعدلها.',
   'Plan title': 'اسم الخطة',
   'Goal': 'الهدف',

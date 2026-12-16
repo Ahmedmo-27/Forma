@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Save, Plus, Calculator, Copy, Printer, BookmarkPlus } from 'lucide-react';
+import { Save, Plus, Calculator, Copy, BookmarkPlus } from 'lucide-react';
 import Layout from '../../../components/Layout';
 import usePageTitle from '../../../hooks/usePageTitle';
 import { PageHeader, Btn, Input, Textarea, Select, Alert, Spinner, Modal, Tabs } from '../../../components/ui';
@@ -18,6 +18,8 @@ import {
 import TargetsEditor from '../../../components/coaching/nutrition/TargetsEditor';
 import TargetBar from '../../../components/coaching/nutrition/TargetBar';
 import MealCard from '../../../components/coaching/nutrition/MealCard';
+import PrintButton from '../../../components/PrintButton';
+import { printPage } from '../../../lib/printBrand';
 import PlanPrintView from '../../../components/coaching/PlanPrintView';
 import SuggestTargetsModal from '../../../components/coaching/nutrition/SuggestTargetsModal';
 import { goalLabels, dayModeLabels, weekdayName, nutrientLabels, problemMessages } from '../../../components/coaching/nutrition/labels';
@@ -189,7 +191,7 @@ export default function NutritionPlanBuilder() {
               <BookmarkPlus size={13} /> {t('Save as template')}
             </Btn>
           )}
-          <Btn size="sm" variant="ghost" onClick={() => window.print()}><Printer size={13} /> {t('Print')}</Btn>
+          <PrintButton doc="plan" onPrint={printPage} />
         </span>
       </PageHeader>
 
