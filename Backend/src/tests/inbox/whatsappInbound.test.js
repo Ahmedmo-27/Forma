@@ -37,6 +37,9 @@ describe("extractInboundMessage", () => {
         expect(extractInboundMessage(msg({
             message: { viewOnceMessageV2: { message: { imageMessage: { mimetype: "image/png" } } } },
         })).attachments[0].type).toBe("image");
+        expect(extractInboundMessage(msg({
+            message: { audioStickerMessage: { message: { stickerMessage: { mimetype: "image/webp" } } } },
+        })).attachments[0].type).toBe("sticker");
         const voice = extractInboundMessage(msg({
             message: { audioMessage: { ptt: true, mimetype: "audio/ogg; codecs=opus" } },
         }));

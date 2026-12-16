@@ -123,6 +123,14 @@ async function useMongoAuthState({ tenantId, userId }) {
                         );
                     }
                 },
+                // Baileys uses this to delete message secrets of cleared chats
+                // and to find the devices of older sessions.
+                listIds: async function* (type) {
+                    const docs = await inTenant(tenantId, async () =>
+                        WhatsAppAuth.find({ userId: uid, kind: "key", keyType: type }).select("keyId").lean()
+                    );
+                    for (const doc of docs) yield doc.keyId;
+                },
             },
         },
         saveCreds,

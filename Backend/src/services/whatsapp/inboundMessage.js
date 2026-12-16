@@ -14,6 +14,8 @@ const WRAPPERS = [
     (m) => m.viewOnceMessageV2?.message,
     (m) => m.viewOnceMessageV2Extension?.message,
     (m) => m.documentWithCaptionMessage?.message,
+    // Sticker with sound.
+    (m) => m.audioStickerMessage?.message,
 ];
 
 function unwrap(message) {

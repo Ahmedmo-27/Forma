@@ -740,7 +740,9 @@ function createSessionManager(deps = {}) {
             statusCode: code || null,
             message: lastDisconnect?.error?.message || null,
         });
-        const wipe = code === reason.loggedOut || code === reason.badSession;
+        // 500 (badSession) is a WhatsApp server error, not broken credentials:
+        // reconnect with backoff instead of forcing a new QR scan.
+        const wipe = code === reason.loggedOut;
         const stop = wipe
             || code === reason.forbidden
             || code === reason.connectionReplaced;

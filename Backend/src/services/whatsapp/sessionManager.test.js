@@ -114,6 +114,25 @@ describe("WhatsApp session manager", () => {
         );
     });
 
+    it.each([
+        [500, false],
+        [401, true],
+    ])("on close code %i, wipes the saved login: %s", async (statusCode, wiped) => {
+        const { manager, handlers, clearAuth, persistStatus } = harness();
+        await manager.start({ tenantId: "t1", userId: "u1" });
+        await connect(handlers);
+        clearAuth.mockClear();
+
+        await handlers["connection.update"]({
+            connection: "close",
+            lastDisconnect: { error: { output: { statusCode } } },
+        });
+
+        expect(clearAuth).toHaveBeenCalledTimes(wiped ? 1 : 0);
+        expect(persistStatus.mock.calls.some(([row]) => row.status === "disconnected")).toBe(wiped);
+        await manager.logout({ tenantId: "t1", userId: "u1" });
+    });
+
     it("rejects a number that is not registered on WhatsApp", async () => {
         const { manager, sock, handlers } = harness();
         sock.onWhatsApp.mockResolvedValue([{ jid: "201001234567@s.whatsapp.net", exists: false }]);
