@@ -169,7 +169,39 @@ function buildTeamRevenue(members, sellerIds, now = new Date(), dropIns = []) {
     return result;
 }
 
+/**
+ * Sales credited to any of sellerIds between two instants (inclusive), for payroll.
+ * Same credit rules as buildTeamRevenue; also counts the contracts behind the money.
+ * Upgrades, transfers, and contracts that brought no money are not counted.
+ */
+function creditedInRange(members, sellerIds, { start, end }, dropIns = []) {
+    const idSet = new Set((sellerIds || []).map(String));
+    const inRange = (date) => {
+        const t = new Date(date).getTime();
+        return t >= start.getTime() && t <= end.getTime();
+    };
+    const result = { netSales: 0, newContracts: 0, renewals: 0 };
+
+    for (const member of members || []) {
+        for (const sub of member.subscriptions || []) {
+            if (!inRange(sub.startDate || sub.createdAt)) continue;
+            if (!idSet.has(subscriptionSellerId(sub, member))) continue;
+            const price = subscriptionSalePrice(sub);
+            if (!price) continue;
+            result.netSales += price;
+            if (sub.refunded || sub.cancelled || sub.isUpgrade || sub.transferredFrom) continue;
+            if (sub.isRenewal) result.renewals += 1;
+            else result.newContracts += 1;
+        }
+    }
+    for (const dropIn of dropIns || []) {
+        if (inRange(dropIn.createdAt) && idSet.has(dropInSellerId(dropIn))) result.netSales += dropInAmount(dropIn);
+    }
+    return result;
+}
+
 module.exports = {
+    creditedInRange,
     resolveDropInSeller,
     SELLER_ROLES,
     CREDITED_SELLER_ROLES,

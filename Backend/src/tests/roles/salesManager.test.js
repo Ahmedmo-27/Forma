@@ -14,6 +14,7 @@ const manager = () => staff("Sales Manager");
 describe("Sales Manager", () => {
     it("defaults to the sales team, staff, transfers, and packages", () => {
         expectKeys("Sales Manager", [
+            "payroll_team",
             "check_in",
             "members",
             "member_profile",

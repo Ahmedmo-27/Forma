@@ -99,12 +99,16 @@ const Management = lazy(() => import('./pages/Management'));
 const AccessControl = lazy(() => import('./pages/management/AccessControl'));
 const QuickTransfer = lazy(() => import('./pages/management/QuickTransfer'));
 const MaintenancePage = lazy(() => import('./pages/maintenance/MaintenancePage'));
+const PayrollPage = lazy(() => import('./pages/payroll/PayrollPage'));
+const StaffAttendancePage = lazy(() => import('./pages/payroll/StaffAttendancePage'));
+const MyPayPage = lazy(() => import('./pages/payroll/MyPayPage'));
 const RetailPosPage = lazy(() => import('./pages/retail/RetailPosPage'));
 const RetailSalesPage = lazy(() => import('./pages/retail/RetailSalesPage'));
 const RetailProductsPage = lazy(() => import('./pages/retail/RetailProductsPage'));
 const RetailVendorsPage = lazy(() => import('./pages/retail/RetailVendorsPage'));
 const RetailReportsPage = lazy(() => import('./pages/retail/RetailReportsPage'));
 const GuestMembers = lazy(() => import('./pages/reports/GuestMembers'));
+const PtReport = lazy(() => import('./pages/reports/PtReport'));
 const ExpiredMembers = lazy(() => import('./pages/reports/ExpiredMembers'));
 const ImportedMembers = lazy(() => import('./pages/reports/ImportedMembers'));
 const ExecutiveSummary = lazy(() => import('./pages/reports/ExecutiveSummary'));
@@ -183,6 +187,9 @@ const PAGES = {
   AccessControl,
   QuickTransfer,
   MaintenancePage,
+  PayrollPage,
+  StaffAttendancePage,
+  MyPayPage,
   RetailPosPage,
   RetailSalesPage,
   RetailProductsPage,
@@ -197,6 +204,7 @@ const PAGES = {
   FunnelReport,
   GuestMembers,
   ExpiredMembers,
+  PtReport,
   ImportedMembers,
 };
 

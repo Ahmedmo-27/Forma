@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Mail,
   MessageCircle,
+  Banknote,
   Package,
   RefreshCw,
   Apple,
@@ -112,6 +113,8 @@ export default function Management() {
     packageRequests: allow('package_approvals', '/accounting/package-requests'),
     accountingDashboard: allow('accounting_dashboard', '/accounting/dashboard'),
     retailReports: allow('retail_reports', '/retail/reports'),
+    payroll: allow(['payroll', 'payroll_team'], '/payroll'),
+    staffAttendance: allow(['staff_attendance', 'payroll_team'], '/payroll/attendance'),
     quickTransfer: (hasAccess(user, 'transfer') || hasAccess(user, 'coach_transfer')) && routeFeatureAllowed(hasFeature, '/management/quick-transfer'),
     maintenance: allow(['maintenance_checklist', 'manage_maintenance'], '/maintenance'),
   };
@@ -215,7 +218,7 @@ export default function Management() {
           </Section>
         )}
 
-        {(show.packageRequests || show.accountingDashboard || show.retailReports) && (
+        {(show.packageRequests || show.accountingDashboard || show.retailReports || show.payroll || show.staffAttendance) && (
           <Section title={t('Accounting')} sub={t('Financial management tools')}>
             {show.accountingDashboard && (
               <MgmtCard walkthrough="mgmt-accounting-dashboard" icon={LayoutDashboard} title={t('Accounting')} sub={t('Accounting dashboard')} to="/accounting/dashboard" iconBg="#F0FDF4" />
@@ -225,6 +228,12 @@ export default function Management() {
             )}
             {show.retailReports && (
               <MgmtCard walkthrough="mgmt-retail-reports" icon={BarChart3} title={t('Retail Revenue')} sub={t('Bar and shop revenue reports')} to="/retail/reports" iconBg="#F0FDF4" />
+            )}
+            {show.payroll && (
+              <MgmtCard walkthrough="mgmt-payroll" icon={Banknote} title={t('Payroll')} sub={t('Salaries, commissions, bonuses and payslips')} to="/payroll" iconBg="#F0FDF4" />
+            )}
+            {show.staffAttendance && (
+              <MgmtCard walkthrough="mgmt-staff-attendance" icon={CalendarDays} title={t('Staff Attendance')} sub={t('Shifts, lateness and absences')} to="/payroll/attendance" iconBg="#F0FDF4" />
             )}
           </Section>
         )}

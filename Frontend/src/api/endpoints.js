@@ -22,7 +22,7 @@ export const forgotPassword = (email) =>
 
 export const getSalesUsers   = (config = {}) => api.get('/users/sales', config);
 export const getReceptionists = () => api.get('/users/receptionists');
-export const getSalesTeam    = () => api.get('/users/team');
+export const getSalesTeam    = (config = {}) => api.get('/users/team', config);
 export const getSalesProfile = (id) => api.get(`/users/team/${id}`);
 export const getAllTeams     = () => api.get('/users/allTeams');
 export const updateMyProfile = (data) => api.patch('/users/me', data);
@@ -73,6 +73,8 @@ export const getMySalesRevenue = (config = {}) => api.get('/users/sales-revenue'
 // ── Coach ─────────────────────────────────────────────────────────────────────
 export const getCoachTeam    = (config = {}) => api.get('/users/coach-team', config);
 export const getCoachProfile = (id) => api.get(`/users/coach-team/${id}`);
+/** params: { from, to, coachId? } */
+export const getPtReport = (params) => api.get('/users/pt-report', { params });
 export const getMyCoachStats = (config = {}) => api.get('/users/my-coach-stats', config);
 export const updateCoachRepAbilities = (id, abilities) =>
   api.patch(`/users/${id}/coach-abilities`, { abilities });
@@ -205,7 +207,7 @@ export const addInvitation     = (id, formData) =>
   });
 
 // ── Packages ──────────────────────────────────────────────────────────────────
-export const getPackages   = (params) => api.get('/packages', { params });
+export const getPackages   = (params, config = {}) => api.get('/packages', { params, ...config });
 export const createPackage = (data)     => api.post('/packages', data);
 export const updatePackage = (id, data) => api.patch(`/packages/${id}`, data);
 export const deletePackage = (id)       => api.delete(`/packages/${id}`);
@@ -553,3 +555,31 @@ export const uploadExerciseImage = (id, file, position = 'demo') => {
 export const deleteExerciseImage = (id, file) => api.delete(`/exercises/custom/${id}/images/${encodeURIComponent(file)}`, EXERCISE_REQ);
 /** One of the gym's own exercise pictures, as a blob (it needs the signed-in session). `path` is the API path. */
 export const fetchExerciseImageBlob = (path) => api.get(path.replace(/^\/api(?=\/)/, ''), { ...EXERCISE_REQ, responseType: 'blob' });
+
+// ── Payroll ────────────────────────────────────────────────────────────
+export const getMyPay = () => api.get('/payroll/me');
+export const getPayrollStaff = () => api.get('/payroll/staff');
+export const getPayEstimate = (userId) => api.get(`/payroll/estimate/${userId}`, { skipGlobalError: true });
+export const getPayProfile = (userId) => api.get(`/payroll/profiles/${userId}`);
+export const savePayProfile = (userId, data) => api.put(`/payroll/profiles/${userId}`, data);
+/** kind: 'commission-plans' | 'bonus-rules' | 'attendance-policies' */
+export const getPayrollSettings = (kind) => api.get(`/payroll/${kind}`);
+export const savePayrollSetting = (kind, id, data) => (id ? api.put(`/payroll/${kind}/${id}`, data) : api.post(`/payroll/${kind}`, data));
+export const deletePayrollSetting = (kind, id) => api.delete(`/payroll/${kind}/${id}`);
+export const getPayrollAdjustments = (period) => api.get('/payroll/adjustments', { params: { period } });
+export const createPayrollAdjustment = (data) => api.post('/payroll/adjustments', data);
+export const voidPayrollAdjustment = (id) => api.delete(`/payroll/adjustments/${id}`);
+export const getPayrollRun = (period) => api.get(`/payroll/runs/${period}`);
+export const generatePayrollRun = (period) => api.post(`/payroll/runs/${period}/generate`);
+export const approvePayrollRun = (period) => api.post(`/payroll/runs/${period}/approve`);
+export const payPayrollRun = (period, data) => api.post(`/payroll/runs/${period}/pay`, data);
+export const overridePayslip = (id, data) => api.patch(`/payroll/payslips/${id}`, data);
+
+// ── Staff attendance ───────────────────────────────────────────────────
+export const getMyAttendance = () => api.get('/attendance/me');
+export const clockIn = () => api.post('/attendance/clock-in');
+export const clockOut = () => api.post('/attendance/clock-out');
+export const getStaffAttendance = (period) => api.get('/attendance', { params: { period } });
+export const saveStaffAttendance = (data) => api.patch('/attendance', data);
+export const saveStaffShift = (data) => api.put('/attendance/shifts', data);
+export const deleteStaffShift = (userId) => api.delete(`/attendance/shifts/${userId}`);

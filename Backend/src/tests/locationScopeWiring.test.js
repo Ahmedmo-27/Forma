@@ -22,6 +22,7 @@ const ROUTE_TO_CONTROLLER = {
     packageExceptionRoutes: "packageExceptionController",
     maintenanceRoutes: "maintenanceController",
     retailRoutes: "retailController",
+    staffAttendanceRoutes: "staffAttendanceController",
     // Packages / session catalog use eligibility fields; location middleware is for list filtering
     packageRoutes: "packageController",
     sessionRoutes: "sessionController",

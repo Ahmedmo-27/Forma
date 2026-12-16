@@ -14,6 +14,7 @@ const books = () => staff("Accountant");
 describe("Accountant", () => {
     it("defaults to the ledger, contracts, refunds, and package approvals", () => {
         expectKeys("Accountant", [
+            "staff_attendance",
             "members",
             "member_profile",
             "sales_team",

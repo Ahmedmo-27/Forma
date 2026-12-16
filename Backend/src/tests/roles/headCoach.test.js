@@ -16,6 +16,7 @@ const lead = () => staff("Head Coach");
 describe("Head Coach", () => {
     it("defaults to the coach team, staff, and transfers", () => {
         expectKeys("Head Coach", [
+            "payroll_team",
             "members",
             "member_profile",
             "management",

@@ -168,6 +168,12 @@ export function visibleNavItems(user, hasFeature = () => true, showOutOfPlanKeys
     markSeen(management);
     insertBeforeContacts(visible, management);
   }
+  // Own payslips and clock-in, for everyone on the payroll.
+  if (user?.role && user.role !== 'Owner' && routeFeatureAllowed(hasFeature, '/my-pay')) {
+    const myPay = { to: '/my-pay', label: 'My Pay' };
+    markSeen(myPay);
+    insertBeforeContacts(visible, myPay);
+  }
   const accessUnlocked = routeFeatureAllowed(hasFeature, '/owner/access');
   const accessVisible = accessUnlocked || canShowLockedNavTarget(user, '/owner/access', showOutOfPlanKeys);
   if (

@@ -27,14 +27,18 @@ const {
     zonedMidnightUtc,
     addLocalDays,
     cairoDayBounds,
+    dateRangeError,
 } = require("../../utils/revenueUtils");
 const { EXPORT_MAX_ROWS } = require("./workbook");
+const { featureDecision } = require("../../middleware/accessMiddleware");
+const { ForbiddenError, ValidationError } = require("../../utils/errors");
 const inboxService = require("../inbox/inboxService");
 const {
     locationFilterFor,
     resolveLocationId,
     assertId,
 } = require("../retailService");
+const { roundMoney } = require("../../utils/retailMath");
 const mongoose = require("mongoose");
 
 const oid = (id) => new mongoose.Types.ObjectId(String(id));
@@ -510,8 +514,142 @@ const INBOX_COLUMNS = [
     { key: "lastMessageAt", label: "Last activity", width: 20 },
 ];
 
+/** One month's payslips. The export route only checks the role, so payroll access is checked here. */
+async function fetchPayroll(req, page) {
+    const allowed = req.planFeatures?.includes("payroll")
+        && featureDecision(req, "payroll", ["Owner", "General Manager"]) === "allow";
+    if (!allowed) throw new ForbiddenError("AUTH_FORBIDDEN", "You do not have access to payroll.");
+    const Payslip = require("../../models/Payslip");
+    const filter = { period: String(req.query.period || "") };
+    // shortcut: the filtered screen sends its payslip ids in the URL, good to about 300 people; send the filters instead beyond that.
+    if (req.query.ids) filter._id = { $in: String(req.query.ids).split(",").filter((value) => mongoose.isValidObjectId(value)) };
+    const slips = await Payslip.find(filter).sort({ userName: 1 }).lean();
+    const rows = slips.map((slip) => {
+        const sum = (kind) => roundMoney(slip.lines.filter((l) => l.kind === kind).reduce((total, l) => total + l.amount, 0));
+        return {
+            period: slip.period,
+            name: slip.userName,
+            role: slip.roleSnapshot,
+            base: sum("base"),
+            commission: sum("commission"),
+            ptShare: sum("pt_share"),
+            bonus: sum("bonus"),
+            deductions: slip.deductionsTotal,
+            net: slip.net,
+            status: slip.status,
+            paymentMethod: slip.paymentMethod || "",
+            paidAt: isoDateTime(slip.paidAt),
+            changes: slip.lines.filter((l) => l.override)
+                .map((l) => `${l.label || l.key}: ${l.computedAmount} to ${l.amount} by ${l.override.byName} (${l.override.reason})`)
+                .join("; "),
+        };
+    });
+    return pageRows(rows, page);
+}
+
+const PAYROLL_COLUMNS = [
+    { key: "period", label: "Month", width: 10 },
+    { key: "name", label: "Name", width: 24 },
+    { key: "role", label: "Role", width: 16 },
+    { key: "base", label: "Base salary", width: 14 },
+    { key: "commission", label: "Commission", width: 14 },
+    { key: "ptShare", label: "PT sessions", width: 14 },
+    { key: "bonus", label: "Bonuses", width: 14 },
+    { key: "deductions", label: "Deductions", width: 14 },
+    { key: "net", label: "Net pay", width: 14 },
+    { key: "status", label: "Status", width: 12 },
+    { key: "paymentMethod", label: "Paid by", width: 18 },
+    { key: "paidAt", label: "Paid at", width: 20 },
+    { key: "changes", label: "Changed by hand", width: 50 },
+];
+
+/** PT report tables, for the dates and coach on screen. The export route only checks the role, so coaching access is checked here. */
+const fetchPtReport = (list, toRow) => async (req, page) => {
+    const allowed = req.planFeatures?.includes("coaching")
+        && featureDecision(req, "coach_team", ["Head Coach", "Owner"]) === "allow";
+    if (!allowed) throw new ForbiddenError("AUTH_FORBIDDEN", "You do not have access to PT reports.");
+    const { from, to, coachId } = req.query;
+    const problem = dateRangeError(from, to);
+    if (problem) throw new ValidationError(problem);
+    const report = await require("../ptReport").getPtReport(req, { from, to, coachId: coachId ? String(coachId) : null });
+    const rows = list === "clients" && coachId ? report.clients.filter((row) => row.coachId === String(coachId)) : report[list];
+    return pageRows(rows.map(toRow), page);
+};
+
+const ptMember = (row) => ({ memberId: row.memberId ?? "", name: row.name, phone: phoneOf(row) });
+const PT_MEMBER_COLUMNS = [
+    { key: "memberId", label: "Member ID", width: 12 },
+    { key: "name", label: "Name", width: 24 },
+    { key: "phone", label: "Phone", width: 18 },
+];
+
 /** @type {Record<string, { sheetName: string, filename: string, columns: object[], fetchRows: (req: any, page?: { offset?: number, limit?: number }) => Promise<{ rows: object[], total: number }> }>} */
 const RESOURCES = {
+    payroll: {
+        sheetName: "Payroll",
+        filename: "forma-payroll.xlsx",
+        columns: PAYROLL_COLUMNS,
+        fetchRows: fetchPayroll,
+    },
+    "pt-coaches": {
+        sheetName: "PT by coach",
+        filename: "forma-pt-coaches.xlsx",
+        columns: [
+            { key: "name", label: "Coach", width: 24 },
+            { key: "sessions", label: "Sessions delivered", width: 18 },
+            { key: "packages", label: "Packages sold", width: 16 },
+            { key: "revenue", label: "Revenue (EGP)", width: 16 },
+            { key: "activeClients", label: "Active clients", width: 16 },
+            { key: "sessionsLeft", label: "Sessions left", width: 16 },
+            { key: "low", label: "Low balance", width: 14 },
+            { key: "ending", label: "Expiring in 7 days", width: 18 },
+        ],
+        fetchRows: fetchPtReport("coaches", (row) => ({ ...row, name: row.name || "No coach" })),
+    },
+    "pt-clients": {
+        sheetName: "PT clients",
+        filename: "forma-pt-clients.xlsx",
+        columns: [
+            { key: "lastSessionAt", label: "Last PT session", width: 20 },
+            { key: "coach", label: "Coach", width: 24 },
+            ...PT_MEMBER_COLUMNS,
+            { key: "type", label: "Type", width: 10 },
+            { key: "used", label: "Used", width: 10 },
+            { key: "total", label: "Total", width: 10 },
+            { key: "left", label: "Sessions left", width: 14 },
+            { key: "endDate", label: "Expires", width: 14 },
+            { key: "status", label: "Status", width: 12 },
+        ],
+        fetchRows: fetchPtReport("clients", (row) => ({
+            ...ptMember(row),
+            lastSessionAt: isoDateTime(row.pt.lastSessionAt),
+            coach: row.coachName || "No coach",
+            type: row.pt.type || "",
+            used: row.used_PT_sessions,
+            total: row.PT_sessions,
+            left: Math.max(0, row.PT_sessions - row.used_PT_sessions),
+            endDate: isoDate(row.pt.endDate),
+            status: row.pt.status,
+        })),
+    },
+    "pt-sessions": {
+        sheetName: "PT sessions",
+        filename: "forma-pt-sessions.xlsx",
+        columns: [{ key: "at", label: "Date", width: 20 }, ...PT_MEMBER_COLUMNS, { key: "count", label: "Sessions", width: 12 }],
+        fetchRows: fetchPtReport("sessions", (row) => ({ ...ptMember(row), at: isoDateTime(row.at), count: row.count })),
+    },
+    "pt-packages": {
+        sheetName: "PT packages sold",
+        filename: "forma-pt-packages.xlsx",
+        columns: [
+            { key: "at", label: "Date", width: 14 },
+            ...PT_MEMBER_COLUMNS,
+            { key: "sessions", label: "Sessions", width: 12 },
+            { key: "amount", label: "Amount (EGP)", width: 16 },
+            { key: "endDate", label: "Expires", width: 14 },
+        ],
+        fetchRows: fetchPtReport("packages", (row) => ({ ...ptMember(row), at: isoDate(row.at), sessions: row.sessions, amount: row.amount, endDate: isoDate(row.endDate) })),
+    },
     members: {
         sheetName: "Members",
         filename: "forma-members.xlsx",

@@ -15,6 +15,7 @@ import { tr } from '../../i18n/translate';
 import { getPasswordStrengthError, PASSWORD_REQUIREMENTS_HINT } from '../../lib/validation';
 import ChangeRoleField from '../../components/ChangeRoleField';
 import StaffRestrictionControls from '../../components/StaffRestrictionControls';
+import PayEstimate from '../payroll/PayEstimate';
 import {
   getSalesProfile, getSalesUsers, updateSalesRepTarget,
   bulkTransferSalesReps, updateSalesRepAbilities, updatePhonePrivacy,
@@ -353,6 +354,8 @@ export default function SalesPersonProfile() {
                 )}
               </div>
             </Card>
+
+            <PayEstimate userId={id} />
 
             {/* ── Tabs ─────────────────────────────────────────────── */}
             <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', marginBottom: 16 }}>

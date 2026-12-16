@@ -87,6 +87,9 @@ const MANAGEMENT_CARD_BY_KEY = {
   maintenance_checklist: "/maintenance",
   manage_maintenance: "/maintenance",
   retail_reports: "/retail/reports",
+  payroll: "/payroll",
+  payroll_team: "/payroll",
+  staff_attendance: "/payroll/attendance",
   accounting_dashboard: "/accounting/dashboard",
   check_in: "/checkin", // primary check-in; drop-ins card is separate and plan-gated
 };

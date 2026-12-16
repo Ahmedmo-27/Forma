@@ -28,6 +28,9 @@ export const TENANT_GUARDS = [
   { path: '/members/:id', roles: ['Receptionist', 'Owner', 'Sales', 'Sales Manager', 'Coach', 'Head Coach', 'Accountant', 'General Manager'], feature: 'members', access: 'member_profile', page: 'MemberProfile' },
   { path: '/checkin', roles: ['Receptionist', 'Owner', 'General Manager', 'Sales Manager', 'Sales'], feature: 'checkin', access: 'check_in', page: 'CheckIn' },
   { path: '/maintenance', feature: 'maintenance', access: ['maintenance_checklist', 'manage_maintenance'], page: 'MaintenancePage' },
+  { path: '/payroll', feature: 'payroll', access: ['payroll', 'payroll_team'], page: 'PayrollPage' },
+  { path: '/payroll/attendance', feature: 'staff_attendance', access: ['staff_attendance', 'payroll_team'], page: 'StaffAttendancePage' },
+  { path: '/my-pay', feature: ['payroll', 'staff_attendance'], page: 'MyPayPage' },
   { path: '/retail/pos', feature: 'retail', access: 'retail_pos', page: 'RetailPosPage' },
   { path: '/retail/sales', feature: 'retail', access: ['retail_pos', 'retail_manage', 'retail_reports'], page: 'RetailSalesPage' },
   { path: '/retail/products', feature: 'retail', access: 'retail_manage', page: 'RetailProductsPage' },
@@ -98,5 +101,6 @@ export const TENANT_GUARDS = [
   // without inheriting guest/expired/imported lists.
   { path: '/reports/guests', roles: ['Owner', 'General Manager', 'Sales Manager', 'Sales', 'Head Coach'], feature: 'reports_basic', page: 'GuestMembers' },
   { path: '/reports/expired', roles: ['Owner', 'General Manager', 'Sales Manager', 'Sales', 'Head Coach'], feature: 'reports_basic', page: 'ExpiredMembers' },
+  { path: '/reports/pt', roles: ['Owner', 'General Manager', 'Head Coach'], feature: 'coaching', access: 'coach_team', page: 'PtReport' },
   { path: '/reports/imported', roles: ['Owner', 'General Manager', 'Sales Manager'], feature: 'reports_basic', page: 'ImportedMembers' },
 ];

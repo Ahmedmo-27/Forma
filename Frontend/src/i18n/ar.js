@@ -36,11 +36,12 @@ import accessCards from './ar/accessCards.js';
 import classWaitlist from './ar/classWaitlist.js';
 import occupancy from './ar/occupancy.js';
 import bot from './ar/bot.js';
+import payroll from './ar/payroll.js';
 import tutorialsProfiles from './ar/tutorialsProfiles.js';
 
 export const AR_MODULES = {
   common, components, core, member, sales, coach, owner, accounting, retail, reports, tasks, misc, modals, sales2, lib, tutorials, gymSessions, memberPortal, coachFoods, coachExercises, appNotifications,
-  coachingPlans, coachingWorkouts, coachingNutrition, coachingProgress, coachingOversight, classWaitlist, accessCards, occupancy, bot, tutorialsProfiles,
+  coachingPlans, coachingWorkouts, coachingNutrition, coachingProgress, coachingOversight, classWaitlist, accessCards, occupancy, bot, payroll, tutorialsProfiles,
 };
 
 const AR = Object.assign({}, ...Object.values(AR_MODULES));

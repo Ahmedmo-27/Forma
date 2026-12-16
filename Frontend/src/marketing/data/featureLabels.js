@@ -27,6 +27,8 @@ export const FEATURE_LABELS = {
   notifications: "Notifications & announcements",
   mobile_app: "Member mobile app",
   forma_bot: "Forma Bot",
+  payroll: "Payroll",
+  staff_attendance: "Staff attendance",
 };
 
 export function labelFeature(key) {

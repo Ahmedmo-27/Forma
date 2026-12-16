@@ -9,6 +9,7 @@ import {
   EmptyState, Table, fmtDate, Btn, Skeleton, Modal, PasswordInput,
 } from '../../components/ui';
 import { getUserById, getSalesProfile, getCoachProfile, resetUserPassword, resendStaffInvite, updateSalesRepTarget } from '../../api/endpoints';
+import PtClientsTable from '../../components/coach/PtClientsTable';
 import UserAreaAccess from '../../components/UserAreaAccess';
 import ChangeRoleField from '../../components/ChangeRoleField';
 import StaffRestrictionControls from '../../components/StaffRestrictionControls';
@@ -108,6 +109,7 @@ export default function OwnerUserProfile() {
 
   const isSales = ['Sales', 'Sales Manager'].includes(user?.role);
   const isCoach = ['Coach', 'Head Coach'].includes(user?.role);
+  const ptClients = isCoach ? members.filter(m => m.pt) : [];
   const isSalesManager = user?.role === 'Sales Manager';
   const canEditTarget = isSales && ['Owner', 'General Manager'].includes(currentUser?.role);
   const targetLabel = isSalesManager ? t('Team Target') : t('Monthly Target');
@@ -340,19 +342,22 @@ export default function OwnerUserProfile() {
               <>
                 {/* Tab bar */}
                 <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', marginBottom: 16 }}>
-                  <button onClick={() => setTab('members')} style={{
-                    padding: '8px 18px', background: 'none', border: 'none',
-                    borderBottom: `2px solid ${tab === 'members' ? 'var(--navy)' : 'transparent'}`,
-                    marginBottom: -1,
-                    color: tab === 'members' ? 'var(--t1)' : 'var(--t3)',
-                    fontSize: 13, fontWeight: tab === 'members' ? 700 : 400,
-                    cursor: 'pointer', fontFamily: 'inherit',
-                  }}>
-                    {t('Members ({count})', { count: members.length })}
-                  </button>
+                  {[
+                    { id: 'members', label: t('Members ({count})', { count: members.length }) },
+                    ...(isCoach ? [{ id: 'pt', label: t('PT Clients ({count})', { count: ptClients.length }) }] : []),
+                  ].map(tabItem => (
+                    <button key={tabItem.id} onClick={() => setTab(tabItem.id)} style={{
+                      padding: '8px 18px', background: 'none', border: 'none',
+                      borderBottom: `2px solid ${tab === tabItem.id ? 'var(--navy)' : 'transparent'}`,
+                      marginBottom: -1,
+                      color: tab === tabItem.id ? 'var(--t1)' : 'var(--t3)',
+                      fontSize: 13, fontWeight: tab === tabItem.id ? 700 : 400,
+                      cursor: 'pointer', fontFamily: 'inherit',
+                    }}>{tabItem.label}</button>
+                  ))}
                 </div>
 
-                {/* Members list */}
+                {isCoach && tab === 'pt' ? <PtClientsTable clients={ptClients} /> : (
                 <div data-walkthrough="roster-members" style={{
                   background: 'var(--card)', border: '1px solid var(--border)',
                   borderRadius: 8, overflow: 'hidden',
@@ -433,6 +438,7 @@ export default function OwnerUserProfile() {
                     </Table>
                   )}
                 </div>
+                )}
               </>
             )}
 

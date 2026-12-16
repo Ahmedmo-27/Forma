@@ -16,6 +16,7 @@
     "seed:tenant-types": "node src/scripts/seedTenantTypes.js",
     "retire:legacy-plans": "node src/scripts/retireLegacyPlans.js",
     "seed:tenant-types:prod": "node src/scripts/seedTenantTypes.js --prod",
+    "seed:catalog:prod": "node src/scripts/seedCatalogProd.js",
     "retire:legacy-plans:prod": "node src/scripts/retireLegacyPlans.js --prod",
     "verify:commercial-catalog": "node src/scripts/verifyCommercialCatalog.js",
     "verify:commercial-catalog:prod": "node src/scripts/verifyCommercialCatalog.js --prod",

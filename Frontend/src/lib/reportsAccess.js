@@ -17,6 +17,7 @@ export const REPORT_HUB_PATHS = [
   '/reports/funnel',
   '/reports/guests',
   '/reports/expired',
+  '/reports/pt',
   '/sales/targets',
   '/sales/import',
   '/reports/imported',

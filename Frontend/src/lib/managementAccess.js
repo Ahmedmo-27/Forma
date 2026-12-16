@@ -34,6 +34,9 @@ export const MANAGEMENT_ACCESS_KEYS = [
   'manage_maintenance',
   'retail_reports',
   'accounting_dashboard',
+  'payroll',
+  'payroll_team',
+  'staff_attendance',
 ];
 
 /** Plan features for any module linked from the Management hub. */
@@ -50,6 +53,8 @@ export const MANAGEMENT_PLAN_FEATURES = [
   'accounting',
   'exception_approvals',
   'app_notifications',
+  'payroll',
+  'staff_attendance',
 ];
 
 /** True when the person has any access key that belongs on the Management page. */
