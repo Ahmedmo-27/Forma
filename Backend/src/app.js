@@ -188,6 +188,7 @@ app.use("/api/users", userRoutes);
 app.use("/api/members", membersRoutes);
 app.use("/api/member-portal", require("./routes/memberPortalRoutes"));
 app.use("/api/sales-requests", salesRequestRoutes);
+app.use("/api/leads", require("./routes/leadRoutes"));
 app.use("/api/packages", packageRoutes);
 app.use("/api/sessions", sessionRoutes);
 app.use("/api/session-categories", require("./routes/sessionCategoryRoutes"));

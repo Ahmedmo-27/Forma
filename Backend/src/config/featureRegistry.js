@@ -199,7 +199,7 @@ const FEATURES = [
         description: "Lead tracking, pipeline stages, sales rep assignment, and conversion reports",
         isCore: false,
         backfill: null,
-        pages: ["Sales dashboard", "Sales members", "Requests", "Sales team", "Call center", "Sales subscriptions"],
+        pages: ["Sales dashboard", "Sales members", "Pipeline", "Requests", "Sales team", "Call center", "Sales subscriptions"],
     },
     {
         key: "whatsapp",

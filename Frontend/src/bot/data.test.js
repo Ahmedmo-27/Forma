@@ -585,8 +585,8 @@ suite('bot: what is going on now', () => {
     expect(roles('data.app-orders')).toEqual(DESK);
     expect(roles('data.approvals')).toEqual(['Accountant', ...DESK]);
     expect(roles('data.maintenance')).toEqual(['General Manager', 'Owner', 'Receptionist']);
-    // Check-in shows neither the headcount nor the waitlist.
-    for (const id of ['data.crowd', 'data.waitlist']) expect(describe(id, ctxFor('Receptionist')).route, id).toBeNull();
+    // No page shows the headcount. Every role opens the schedule, which shows the waitlist.
+    expect(describe('data.crowd', ctxFor('Receptionist')).route).toBeNull();
     expect(describe('data.waitlist', owner).route).toBe('/sales/schedule');
     // GET /maintenance/board needs the checklist key; managing the list alone opens only the page.
     expect(describe('data.maintenance', { ...ctxFor('Sales'), user: { role: 'Sales', access: ['manage_maintenance'] } })).toBeNull();

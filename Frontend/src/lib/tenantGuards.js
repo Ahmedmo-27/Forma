@@ -39,6 +39,7 @@ export const TENANT_GUARDS = [
   { path: '/sales/dashboard', roles: ['Sales', 'Sales Manager', 'Owner', 'General Manager'], feature: 'sales_crm', access: 'sales_dashboard', page: 'SalesDashboard' },
   { path: '/sales/members', roles: ['Sales', 'Sales Manager', 'Owner', 'General Manager'], feature: 'sales_crm', access: 'sales_members', page: 'SalesMembers' },
   { path: '/sales/expiring', roles: ['Sales', 'Sales Manager'], feature: 'sales_crm', access: 'sales_members', page: 'SalesExpiring' },
+  { path: '/sales/pipeline', roles: ['Sales', 'Sales Manager', 'Owner', 'General Manager'], feature: 'sales_crm', access: 'sales_members', page: 'SalesPipeline' },
   { path: '/sales/requests', roles: ['Sales', 'Sales Manager', 'Owner', 'General Manager'], feature: 'sales_crm', access: ['approve_requests', 'sales_members'], page: 'SalesRequests' },
   { path: '/sales/team', roles: ['Sales Manager', 'Owner', 'General Manager', 'Accountant'], feature: 'sales_crm', access: 'sales_team', page: 'SalesTeam' },
   { path: '/sales/team/receptionist/:id', roles: ['Sales Manager', 'Owner', 'General Manager'], feature: 'sales_crm', access: 'sales_team', page: 'ReceptionistProfile' },
@@ -48,7 +49,8 @@ export const TENANT_GUARDS = [
   { path: '/sales/packages', roles: ['Sales Manager', 'Owner', 'General Manager'], feature: 'packages', access: ['packages', 'packages_create', 'packages_update', 'packages_delete'], page: 'ManagePackages' },
   { path: '/sales/sessions', roles: ['Sales Manager', 'Owner', 'General Manager'], feature: 'packages', access: 'packages', page: 'ManageSessions' },
   { path: '/sales/session-categories', roles: ['Sales Manager', 'Owner', 'General Manager'], feature: 'packages', access: 'packages', page: 'ManageSessionCategories' },
-  { path: '/sales/schedule', roles: ['Sales Manager', 'Owner', 'General Manager'], feature: 'packages', access: 'packages', page: 'SessionSchedule' },
+  // Every role sees the timetable; the page hides what the person may not do.
+  { path: '/sales/schedule', feature: 'packages', page: 'SessionSchedule' },
   { path: '/sales/drop-in-pricing', roles: ['Sales Manager', 'Owner', 'General Manager'], feature: 'packages', access: 'packages', page: 'DropInPricing' },
   { path: '/app-inbox', roles: ['Receptionist', 'Owner', 'General Manager', 'Sales Manager', 'Sales'], feature: 'mobile_app', access: ['check_in', 'members'], page: 'AppInbox' },
   { path: '/app-notifications', roles: ['Owner', 'General Manager', 'Sales Manager'], feature: 'app_notifications', access: 'app_push', page: 'AppNotifications' },

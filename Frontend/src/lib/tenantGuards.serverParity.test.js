@@ -18,6 +18,8 @@ const SERVER_ALLOWS = {
   "/tasks/assign": ["Owner", "General Manager", "Sales Manager", "Head Coach"],
   "/tasks/filter": ["Owner", "General Manager", "Sales Manager", "Head Coach"],
   "/tasks/assigned": ["Owner", "General Manager", "Sales Manager", "Sales", "Head Coach", "Coach"],
+  "/sales/pipeline": ["Owner", "General Manager", "Sales Manager", "Sales"],
+  "/sales/schedule": GYM_ROLES,
   "/sales/requests": ["Owner", "General Manager", "Sales Manager", "Sales"],
 };
 

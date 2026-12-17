@@ -310,6 +310,11 @@ function runCoachingPtExpiryJob() {
     return runPtExpiry();
 }
 
+function runLeadFollowUpsJob() {
+    const { runLeadFollowUps } = require("../services/leadService");
+    return runLeadFollowUps();
+}
+
 /** Job name, interval, and runner for every scheduled task. */
 const JOBS = [
     { name: "freeze_cycles", intervalMs: HALF_HOUR_MS, run: processFreezeCycles, startDelayMs: 0 },
@@ -334,6 +339,8 @@ const JOBS = [
     { name: "coaching_pt_expiry", intervalMs: 24 * HOUR_MS, run: runCoachingPtExpiryJob, startDelayMs: 4 * 60 * 1000 },
     // Coaches hear about PT clients with nothing logged for 4+ days; de-duplicated per member per 4 days.
     { name: "coaching_inactivity_alerts", intervalMs: HOUR_MS, run: runCoachingInactivityAlertsJob, startDelayMs: 4.5 * 60 * 1000 },
+    // Guests become leads, sales close them, and reps get one follow-up reminder a day.
+    { name: "lead_followups", intervalMs: HOUR_MS, run: runLeadFollowUpsJob, startDelayMs: 5.5 * 60 * 1000 },
 ];
 
 /**

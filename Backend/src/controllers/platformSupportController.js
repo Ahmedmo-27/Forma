@@ -8,6 +8,7 @@ const BillingEvent = require("../models/BillingEvent");
 const WhatsAppTemplate = require("../models/WhatsAppTemplate");
 const CoachRepRequest = require("../models/CoachRepRequest");
 const SalesRepRequest = require("../models/SalesRepRequest");
+const Lead = require("../models/Lead");
 const PackageExceptionRequest = require("../models/PackageExceptionRequest");
 const ProfileView = require("../models/ProfileView");
 const ContractSignature = require("../models/ContractSignature");
@@ -248,6 +249,7 @@ async function purgeTenant(req, res) {
                 TenantNote.deleteMany({ tenantId }),
                 CoachRepRequest.deleteMany({ tenantId }),
                 SalesRepRequest.deleteMany({ tenantId }),
+                Lead.deleteMany({ tenantId }),
                 PackageExceptionRequest.deleteMany({ tenantId }),
                 ProfileView.deleteMany({ tenantId }),
                 ContractSignature.deleteMany({ tenantId }),

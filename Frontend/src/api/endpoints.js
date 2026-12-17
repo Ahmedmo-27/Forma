@@ -556,6 +556,13 @@ export const deleteExerciseImage = (id, file) => api.delete(`/exercises/custom/$
 /** One of the gym's own exercise pictures, as a blob (it needs the signed-in session). `path` is the API path. */
 export const fetchExerciseImageBlob = (path) => api.get(path.replace(/^\/api(?=\/)/, ''), { ...EXERCISE_REQ, responseType: 'blob' });
 
+// ── Sales pipeline ─────────────────────────────────────────────────────
+export const getLeadBoard = (params) => api.get('/leads/board', { params });
+export const getLead = (id) => api.get(`/leads/${id}`);
+export const createLead = (data) => api.post('/leads', data);
+export const updateLead = (id, data) => api.patch(`/leads/${id}`, data);
+export const logLeadActivity = (id, data) => api.post(`/leads/${id}/activities`, data);
+
 // ── Payroll ────────────────────────────────────────────────────────────
 export const getMyPay = () => api.get('/payroll/me');
 export const getPayrollStaff = () => api.get('/payroll/staff');

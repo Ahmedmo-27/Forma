@@ -9,6 +9,7 @@ import WhatsAppTemplate from "../models/WhatsAppTemplate";
 import TenantNote from "../models/TenantNote";
 import CoachRepRequest from "../models/CoachRepRequest";
 import SalesRepRequest from "../models/SalesRepRequest";
+import Lead from "../models/Lead";
 import PackageExceptionRequest from "../models/PackageExceptionRequest";
 import ProfileView from "../models/ProfileView";
 import ContractSignature from "../models/ContractSignature";
@@ -388,6 +389,7 @@ describe("Phase 6: Support, Impersonation & Operations Tools", () => {
             vi.spyOn(TenantNote, "deleteMany").mockResolvedValue({ deletedCount: 1 });
             vi.spyOn(CoachRepRequest, "deleteMany").mockResolvedValue({ deletedCount: 0 });
             vi.spyOn(SalesRepRequest, "deleteMany").mockResolvedValue({ deletedCount: 0 });
+            vi.spyOn(Lead, "deleteMany").mockResolvedValue({ deletedCount: 0 });
             vi.spyOn(PackageExceptionRequest, "deleteMany").mockResolvedValue({ deletedCount: 0 });
             vi.spyOn(ProfileView, "deleteMany").mockResolvedValue({ deletedCount: 0 });
             vi.spyOn(ContractSignature, "deleteMany").mockResolvedValue({ deletedCount: 0 });

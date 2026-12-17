@@ -47,6 +47,7 @@ const MemberProfile = lazy(() => import('./pages/member/MemberProfile'));
 const SalesDashboard = lazy(() => import('./pages/sales/SalesDashboard'));
 const SalesMembers = lazy(() => import('./pages/sales/SalesMembers'));
 const SalesExpiring = lazy(() => import('./pages/sales/SalesExpiring'));
+const SalesPipeline = lazy(() => import('./pages/sales/SalesPipeline'));
 const SalesRequests = lazy(() => import('./pages/sales/SalesRequests'));
 const SalesTeam = lazy(() => import('./pages/sales/SalesTeam'));
 const SalesPersonProfile = lazy(() => import('./pages/sales/SalesPersonProfile'));
@@ -139,6 +140,7 @@ const PAGES = {
   SalesDashboard,
   SalesMembers,
   SalesExpiring,
+  SalesPipeline,
   SalesRequests,
   SalesTeam,
   ReceptionistProfile,

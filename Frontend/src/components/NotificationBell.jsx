@@ -181,6 +181,10 @@ export default function NotificationBell({ variant = 'bar' }) {
         return;
       }
     }
+    if (n.type === 'lead_followups_due') {
+      navigate('/sales/pipeline?view=today');
+      return;
+    }
     if (n.type === 'sales_rep_request_pending') {
       navigate('/sales/requests');
       return;

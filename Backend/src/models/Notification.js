@@ -27,6 +27,8 @@ const notificationSchema = new mongoose.Schema({
             // Coaching plans (docs/COACHING_PLANS_PLAN.md §C7)
             "coaching_measurement_logged",
             "coaching_inactive_client",
+            // Sales pipeline
+            "lead_followups_due",
         ],
         required: true,
     },

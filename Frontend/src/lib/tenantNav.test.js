@@ -6,15 +6,15 @@ const on = () => true;
 const off = () => false;
 
 const NAV_PATHS = {
-    Owner: ["/owner/dashboard", "/members", "/tasks", "/checkin", "/inbox", "/maintenance", "/retail/pos", "/reports", "/sales/import", "/sales/schedule", "/management", "/sales/callcenter", "/owner/access", "/analytics", "/contacts", "/owner/settings"],
-    "General Manager": ["/owner/dashboard", "/members", "/tasks", "/checkin", "/inbox", "/maintenance", "/retail/pos", "/reports", "/sales/import", "/sales/schedule", "/management", "/sales/callcenter", "/owner/access", "/analytics", "/my-pay", "/contacts"],
-    "Sales Manager": ["/sales/dashboard", "/members", "/sales/expiring", "/tasks", "/checkin", "/inbox", "/reports", "/sales/schedule", "/management", "/sales/callcenter", "/analytics", "/my-pay", "/owner/access", "/contacts"],
-    Sales: ["/sales/dashboard", "/sales/members", "/sales/expiring", "/tasks", "/checkin", "/inbox", "/reports", "/accounting/contract-history", "/sales/my-callcenter", "/management", "/my-pay", "/contacts"],
-    "Head Coach": ["/coach/dashboard", "/coach/members", "/tasks", "/coach/checkin", "/coach/classes", "/coach/foods", "/coach/exercises", "/coach/clients", "/coach/attendance", "/reports", "/management", "/my-pay", "/contacts"],
-    Coach: ["/coach/dashboard", "/coach/members", "/tasks", "/coach/checkin", "/coach/classes", "/coach/foods", "/coach/exercises", "/coach/clients", "/coach/my-transfers", "/management", "/my-pay", "/contacts"],
-    Receptionist: ["/checkin", "/members", "/maintenance", "/retail/pos", "/management", "/my-pay", "/contacts"],
-    Accountant: ["/accounting/dashboard", "/members", "/tasks", "/sales/import", "/accounting/contract-history", "/accounting/package-requests", "/retail/reports", "/analytics", "/reports", "/management", "/my-pay", "/contacts"],
-    Retail: ["/retail/pos", "/my-pay", "/contacts"],
+    Owner: ["/owner/dashboard", "/members", "/sales/pipeline", "/tasks", "/checkin", "/inbox", "/maintenance", "/retail/pos", "/reports", "/sales/import", "/sales/schedule", "/management", "/sales/callcenter", "/owner/access", "/analytics", "/contacts", "/owner/settings"],
+    "General Manager": ["/owner/dashboard", "/members", "/sales/pipeline", "/tasks", "/checkin", "/inbox", "/maintenance", "/retail/pos", "/reports", "/sales/import", "/sales/schedule", "/management", "/sales/callcenter", "/owner/access", "/analytics", "/my-pay", "/contacts"],
+    "Sales Manager": ["/sales/dashboard", "/members", "/sales/pipeline", "/sales/expiring", "/tasks", "/checkin", "/inbox", "/reports", "/sales/schedule", "/management", "/sales/callcenter", "/analytics", "/my-pay", "/owner/access", "/contacts"],
+    Sales: ["/sales/dashboard", "/sales/members", "/sales/pipeline", "/sales/expiring", "/tasks", "/checkin", "/inbox", "/reports", "/accounting/contract-history", "/sales/my-callcenter", "/sales/schedule", "/management", "/my-pay", "/contacts"],
+    "Head Coach": ["/coach/dashboard", "/coach/members", "/tasks", "/coach/checkin", "/coach/classes", "/coach/foods", "/coach/exercises", "/coach/clients", "/coach/attendance", "/reports", "/management", "/sales/schedule", "/my-pay", "/contacts"],
+    Coach: ["/coach/dashboard", "/coach/members", "/tasks", "/coach/checkin", "/coach/classes", "/coach/foods", "/coach/exercises", "/coach/clients", "/coach/my-transfers", "/sales/schedule", "/management", "/my-pay", "/contacts"],
+    Receptionist: ["/checkin", "/members", "/maintenance", "/retail/pos", "/sales/schedule", "/management", "/my-pay", "/contacts"],
+    Accountant: ["/accounting/dashboard", "/members", "/tasks", "/sales/import", "/accounting/contract-history", "/accounting/package-requests", "/retail/reports", "/sales/schedule", "/analytics", "/reports", "/management", "/my-pay", "/contacts"],
+    Retail: ["/retail/pos", "/sales/schedule", "/my-pay", "/contacts"],
 };
 
 const BOTTOM = {

@@ -43,6 +43,13 @@ export function localizeNotification(n, t) {
     };
   }
 
+  if (type === 'lead_followups_due') {
+    return {
+      title: t('Follow-ups due today'),
+      message: t('Leads that need a follow-up today: {count}', { count: meta.count }),
+    };
+  }
+
   if (type === 'package_payment_overdue') {
     const name = meta.memberName || n?.member?.name || '';
     const due = meta.dueAt || meta.settleBy || '';

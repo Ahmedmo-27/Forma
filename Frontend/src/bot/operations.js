@@ -177,12 +177,10 @@ function replyAppOrders({ packageOrders, dropInOrders, toVerify, needsAttention,
   };
 }
 
-const CLASS_PAGES = ['/sales/schedule', '/checkin'];
-
 export const OPERATIONS = [
   // GET /locations/occupancy is open to all staff, for their own branches. No page shows the headcount.
   { id: 'data.crowd', title: tr('How busy the gym is now'), route: null, allowed: ({ user, hasFeature }) => Boolean(user) && hasFeature('checkin'), fetch: fetchCrowd, reply: replyCrowd, next: ['data.check-ins', 'data.classes'] },
-  { id: 'data.waitlist', title: tr('Class waitlists'), route: '/sales/schedule', allowed: (ctx) => ctx.hasSessions && ctx.hasFeature('packages') && CLASS_PAGES.some((route) => canOpen(route)(ctx)), fetch: fetchWaitlist, reply: replyWaitlist, next: ['data.classes'] },
+  { id: 'data.waitlist', title: tr('Class waitlists'), route: '/sales/schedule', allowed: (ctx) => ctx.hasSessions && ctx.hasFeature('packages') && hasAccess(ctx.user, ['packages', 'check_in']), fetch: fetchWaitlist, reply: replyWaitlist, next: ['data.classes'] },
   { id: 'data.approvals', title: tr('Waiting for approval'), route: null, allowed: (ctx) => approvalsFor(ctx).length > 0, fetch: fetchApprovals, reply: replyApprovals, next: ['data.app-orders'] },
   { id: 'data.maintenance', title: tr('Maintenance checks due'), route: '/maintenance', allowed: (ctx) => canOpen('/maintenance')(ctx) && hasAccess(ctx.user, 'maintenance_checklist'), fetch: fetchMaintenance, reply: replyMaintenance },
   { id: 'data.app-orders', title: tr('Orders from the app'), route: '/app-inbox', allowed: (ctx) => DESK.includes(ctx.user?.role) && canOpen('/app-inbox')(ctx), fetch: fetchAppOrders, reply: replyAppOrders, next: ['data.approvals'] },
