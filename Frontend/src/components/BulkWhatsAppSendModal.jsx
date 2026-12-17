@@ -21,6 +21,8 @@ import { useI18n } from '../i18n/useI18n';
 import { useFormat } from '../i18n/useFormat';
 import { tr } from '../i18n/translate';
 import { packageDurationLabel } from '../lib/packageDuration';
+import { roundPercent } from '../lib/saleDiscount';
+import DiscountFields from './DiscountFields';
 
 const TEMPLATE_CREATE_ROLES = [
   'Owner', 'Sales Manager', 'Accountant', 'Head Coach', 'General Manager',
@@ -36,7 +38,7 @@ function typeLabel(type) {
 
 function typeHelp(type) {
   if (type === 'packages') return tr('Shows membership packages and prices in the message.');
-  if (type === 'discounts') return tr('Pick a package and a %, and the new price is written for you.');
+  if (type === 'discounts') return tr('Pick a package and a discount, and the new price is written for you.');
   return tr('A free-text message you can edit before sending.');
 }
 
@@ -684,15 +686,13 @@ export default function BulkWhatsAppSendModal({ open, onClose, members = [] }) {
                         </option>
                       ))}
                     </Select>
-                    <Input
-                      label={t('Discount %')}
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={discountPercent}
-                      onChange={(e) => {
+                    <DiscountFields
+                      key={templateId}
+                      price={selectedDiscountPkg?.price}
+                      percent={discountPercent}
+                      onChange={(next) => {
                         setCampaignDirty(false);
-                        setDiscountPercent(Math.min(100, Math.max(0, Number(e.target.value) || 0)));
+                        setDiscountPercent(next);
                       }}
                     />
                     {selectedDiscountPkg && Number(discountPercent) > 0 && (
@@ -711,7 +711,7 @@ export default function BulkWhatsAppSendModal({ open, onClose, members = [] }) {
                           oldPrice: fmtNumber(selectedDiscountPkg.price),
                           newPrice: fmtNumber(calcNewPrice(selectedDiscountPkg.price, discountPercent)),
                           currency,
-                          percent: discountPercent,
+                          percent: roundPercent(discountPercent),
                         })}
                       </div>
                     )}

@@ -1,3 +1,4 @@
+import { roundPercent } from '../lib/saleDiscount';
 import { Btn } from '../components/ui';
 import { useI18n } from '../i18n/useI18n';
 import { tr } from '../i18n/translate';
@@ -144,7 +145,7 @@ function formatDiscountAppliedLine(pkg, percent, currency = 'EGP') {
   const pct = Math.min(100, Math.max(0, Number(percent) || 0));
   const original = Number(pkg.price) || 0;
   const next = discountedPrice(original, pct);
-  return `${pkg.name} (${pkg.duration})\nPrice was ${original.toLocaleString()} ${currency}, now it's ${next.toLocaleString()} ${currency} (${pct}% off).`;
+  return `${pkg.name} (${pkg.duration})\nPrice was ${original.toLocaleString()} ${currency}, now it's ${next.toLocaleString()} ${currency} (${roundPercent(pct)}% off).`;
 }
 
 function formatDiscountBlock(selected, percent, lang, currency = 'EGP') {

@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Btn, Modal, Select, Textarea, Input, Spinner } from './ui';
+import { Btn, Modal, Select, Textarea, Spinner } from './ui';
 import SendAsSalesRepModal from './SendAsSalesRepModal';
 import WhatsAppSendActions from './WhatsAppSendActions';
 import { getWhatsAppTemplates, getPackages, sendWhatsAppMessage } from '../api/endpoints';
@@ -12,6 +12,8 @@ import { useI18n } from '../i18n/useI18n';
 import { useFormat } from '../i18n/useFormat';
 import { tr } from '../i18n/translate';
 import { packageDurationLabel } from '../lib/packageDuration';
+import { roundPercent } from '../lib/saleDiscount';
+import DiscountFields from './DiscountFields';
 
 // Return source strings; callers translate with t() at render time.
 function typeLabel(type) {
@@ -22,7 +24,7 @@ function typeLabel(type) {
 
 function typeHelp(type) {
   if (type === 'packages') return tr('Shows membership packages and prices in the message.');
-  if (type === 'discounts') return tr('Pick a package and a %, and the new price is written for you.');
+  if (type === 'discounts') return tr('Pick a package and a discount, and the new price is written for you.');
   return tr('A free-text message you can edit before sending.');
 }
 
@@ -403,7 +405,7 @@ export default function WhatsAppTemplateSendModal({ open, onClose, phone, member
             <div>
               <div style={stepLabel}>{t('Step 2 — Choose the discount')}</div>
               <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--t3)' }}>
-                {t('Select the package and how much % off. We will write the old and new price in the message for you.')}
+                {t('Select the package and the discount. We will write the old and new price in the message for you.')}
               </p>
               <Select
                 label={t('Which package is discounted?')}
@@ -420,15 +422,13 @@ export default function WhatsAppTemplateSendModal({ open, onClose, phone, member
                   </option>
                 ))}
               </Select>
-              <Input
-                label={t('Discount %')}
-                type="number"
-                min={1}
-                max={100}
-                value={discountPercent}
-                onChange={(e) => {
+              <DiscountFields
+                key={templateId}
+                price={selectedDiscountPkg?.price}
+                percent={discountPercent}
+                onChange={(next) => {
                   setMessageDirty(false);
-                  setDiscountPercent(Math.min(100, Math.max(0, Number(e.target.value) || 0)));
+                  setDiscountPercent(next);
                 }}
                 hint={t('Example: 50 means half price')}
               />
@@ -448,7 +448,7 @@ export default function WhatsAppTemplateSendModal({ open, onClose, phone, member
                     oldPrice: fmtNumber(selectedDiscountPkg.price),
                     newPrice: fmtNumber(calcNewPrice(selectedDiscountPkg.price, discountPercent)),
                     currency,
-                    percent: discountPercent,
+                    percent: roundPercent(discountPercent),
                   })}
                 </div>
               )}

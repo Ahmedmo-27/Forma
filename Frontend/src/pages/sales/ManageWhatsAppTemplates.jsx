@@ -17,6 +17,8 @@ import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { tr } from '../../i18n/translate';
 import { packageDurationLabel } from '../../lib/packageDuration';
+import { roundPercent } from '../../lib/saleDiscount';
+import DiscountFields from '../../components/DiscountFields';
 
 const PAGE_SIZE = 15;
 const ROLE_OPTIONS = [
@@ -323,13 +325,11 @@ function TemplateForm({ form, onChange, errors, packages }) {
           <p style={{ margin: '0 0 8px', fontSize: 12, color: 'var(--t3)' }}>
             {t('When someone sends this template, they will choose the package and percentage. You can set helpful defaults here.')}
           </p>
-          <Input
+          <DiscountFields
             label={t('Suggested discount %')}
-            type="number"
-            min={1}
-            max={100}
-            value={form.defaultDiscountPercent}
-            onChange={(e) => set('defaultDiscountPercent', Math.min(100, Math.max(0, Number(e.target.value) || 0)))}
+            price={(packages || []).find((p) => String(p._id) === form.defaultPackageIds[0])?.price}
+            percent={form.defaultDiscountPercent}
+            onChange={(next) => set('defaultDiscountPercent', next)}
             hint={t('Example: 50 means “price was 2000, now it’s 1000”')}
             error={errors.defaultDiscountPercent}
           />
@@ -691,7 +691,7 @@ export default function ManageWhatsAppTemplates() {
                   {typeLabel(tpl.type, t)}
                   {tpl.type === 'discounts' && tpl.defaultDiscountPercent > 0 && (
                     <div style={{ fontSize: 11, color: 'var(--green)', fontWeight: 600 }}>
-                      {t('Usually {percent}% off', { percent: tpl.defaultDiscountPercent })}
+                      {t('Usually {percent}% off', { percent: roundPercent(tpl.defaultDiscountPercent) })}
                     </div>
                   )}
                 </td>
