@@ -8,6 +8,7 @@ const { allowsSessionsAndSchedule, loadTenantBehavior } = require("../utils/tena
 const { TIME_RE, parseHhMm, dateKeyInZone, zonedLocalDateTimeUtc } = require("../utils/scheduleTime");
 const { addLocalDays } = require("../services/bi/time");
 const { mergePackageLogsIntoSlotAttendance } = require("../utils/sessionSlotAttendance");
+const { featureDecision } = require("../middleware/accessMiddleware");
 const {
     DEFAULT_HORIZON_DAYS,
     rematerializeSeriesFuture,
@@ -17,6 +18,18 @@ const {
     horizonRange,
     assertSessionForSchedule,
 } = require("../services/scheduleService");
+
+/** Who may see the people in a class: same as GET /schedule/slots/:id. Everyone else gets the timetable with counts only. */
+const ATTENDANCE_KEYS = ["packages", "check_in"];
+const ATTENDANCE_ROLES = [
+    "Owner",
+    "Sales Manager",
+    "General Manager",
+    "Receptionist",
+    "Accountant",
+    "Head Coach",
+    "Sales",
+];
 
 async function assertSessionsEnabled(req) {
     const tenant = await loadTenantBehavior(req.user.tenantId, "settings.locale.timezone");
@@ -292,12 +305,20 @@ const getSchedule = async (req, res) => {
             includeCancelled: req.query.includeCancelled === "true",
         });
 
+        const canSeeAttendance = ATTENDANCE_KEYS.some(
+            (key) => featureDecision(req, key, ATTENDANCE_ROLES) === "allow"
+        );
+
         res.json({
             from: fromKey,
             to: toKey,
             timeZone,
             count: slots.length,
-            slots,
+            canSeeAttendance,
+            slots: canSeeAttendance ? slots : slots.map((slot) => {
+                const plain = slot.toJSON();
+                return { ...plain, attendees: (plain.attendees || []).map(() => ({})) };
+            }),
         });
     } catch (error) {
         res.status(500).json({ message: error.message });

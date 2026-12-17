@@ -47,20 +47,9 @@ router.use(enforceSubscriptionStatus);
 router.use(requireFeature("packages"));
 router.use(locationScopeOptional);
 
-router.get(
-    "/",
-    allowAnyFeature(
-        ["packages", "check_in"],
-        "Owner",
-        "Sales Manager",
-        "General Manager",
-        "Receptionist",
-        "Accountant",
-        "Head Coach",
-        "Sales"
-    ),
-    getSchedule
-);
+// The timetable is open to every staff role. Who sees attendee names is decided in
+// getSchedule (ATTENDANCE_KEYS / ATTENDANCE_ROLES): keep that list equal to /slots/:id below.
+router.get("/", getSchedule);
 
 router.get(
     "/slots/:id",

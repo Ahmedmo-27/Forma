@@ -18,6 +18,8 @@ import ClassCheckInModal from '../../components/ClassCheckInModal';
 import SlotWaitlistPanel from '../../components/SlotWaitlistPanel';
 import SlotDropInModal from '../../components/SlotDropInModal';
 import { useAuth } from '../../context/AuthContext';
+import { hasAccess } from '../../lib/access';
+import { hasManagementAccess } from '../../lib/managementAccess';
 import {
   getSchedule, getSessionSeries, getSessionSlot, getAppBookings,
   createSessionSeries, updateSessionSeries, deleteSessionSeries,
@@ -81,9 +83,16 @@ export default function SessionSchedule() {
   const { t, lang, isRtl } = useI18n();
   const { hasSessions, timezone, hasFeature, allowsSessionDropIns } = useTenant();
   const { user } = useAuth();
-  // Same roles the drop-in endpoint accepts.
+  // Every role sees the timetable. These mirror what scheduleRoutes accepts for the rest.
+  const canManage = hasAccess(user, 'packages');
+  const isDesk = hasAccess(user, 'check_in') && user?.role !== 'Coach';
+  const canCheckIn = (slot) => isDesk || (hasAccess(user, 'class_checkin')
+    && (user?.role !== 'Coach' || (slot.coachIds || []).some((c) => String(c?._id || c) === String(user?._id || user?.id))));
+  // Same roles the drop-in and app booking endpoints accept.
+  const isBookingDesk = ['Receptionist', 'Owner', 'Sales Manager', 'Sales', 'General Manager'].includes(user?.role);
   const canDropIn = Boolean(allowsSessionDropIns)
-    && ['Receptionist', 'Owner', 'Sales Manager', 'Sales', 'General Manager'].includes(user?.role);
+    && hasAccess(user, ['check_in', 'packages'])
+    && isBookingDesk;
   const { selectedLocationId } = useLocationScope();
   usePageTitle(t('Schedule'));
   const coachingEnabled = hasFeature('coaching');
@@ -93,6 +102,7 @@ export default function SessionSchedule() {
 
   const [selectedDate, setSelectedDate] = useState(() => today);
   const [slots, setSlots] = useState([]);
+  const [canSeeAttendance, setCanSeeAttendance] = useState(false);
   const [series, setSeries] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [locations, setLocations] = useState([]);
@@ -131,14 +141,15 @@ export default function SessionSchedule() {
       if (effectiveLocationId) params.locationId = effectiveLocationId;
       const [sched, ser, cls, locs, team] = await Promise.all([
         getSchedule(params),
-        getSessionSeries(effectiveLocationId ? { locationId: effectiveLocationId } : undefined),
-        getSessions({ limit: 200 }),
+        canManage ? getSessionSeries(effectiveLocationId ? { locationId: effectiveLocationId } : undefined) : {},
+        canManage ? getSessions({ limit: 200 }) : {},
         listLocations(),
-        coachingEnabled
+        canManage && coachingEnabled
           ? getCoachTeam().catch(() => ({ data: { team: [] } }))
           : Promise.resolve({ data: { team: [] } }),
       ]);
       setSlots(sched.data?.slots || []);
+      setCanSeeAttendance(Boolean(sched.data?.canSeeAttendance));
       setSeries(ser.data?.series || []);
       setSessions(cls.data?.sessions || []);
       setLocations(locs.data?.locations || []);
@@ -149,7 +160,7 @@ export default function SessionSchedule() {
     } finally {
       setLoading(false);
     }
-  }, [selectedKey, effectiveLocationId, t, coachingEnabled]);
+  }, [selectedKey, effectiveLocationId, t, coachingEnabled, canManage]);
 
   useLocationEffect(() => { load(); }, [load]);
 
@@ -363,7 +374,7 @@ export default function SessionSchedule() {
     setAttendanceRows(Array.isArray(slot.attendees) ? slot.attendees : []);
     setAppBookings([]);
     setAttendanceLoading(true);
-    if (hasFeature?.('mobile_app') && Number(slot.bookedCount) > 0) {
+    if (hasFeature?.('mobile_app') && isBookingDesk && Number(slot.bookedCount) > 0) {
       getAppBookings({ slotId: slot._id })
         .then((res) => setAppBookings(res.data?.bookings || []))
         .catch(() => {});
@@ -396,12 +407,18 @@ export default function SessionSchedule() {
   const renderSlotActions = (slot) => (
     // Attendance has no button: clicking the row opens it.
     <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'nowrap' }}>
-      <Btn variant="success" size="xs" onClick={() => setCheckInSlotId(slot._id)}>{t('Check in')}</Btn>
+      {canCheckIn(slot) && (
+        <Btn variant="success" size="xs" onClick={() => setCheckInSlotId(slot._id)}>{t('Check in')}</Btn>
+      )}
       {canDropIn && (
         <Btn variant="blue" size="xs" onClick={() => setDropInSlot(slot)}>{t('Drop-in')}</Btn>
       )}
-      <Btn variant="outline" size="xs" title={t('Edit')} onClick={() => openEditSlot(slot)}><Pencil size={14} /></Btn>
-      <Btn variant="danger" size="xs" title={t('Delete')} onClick={() => setDeleteSlotTarget(slot)}><Trash2 size={14} /></Btn>
+      {canManage && (
+        <>
+          <Btn variant="outline" size="xs" title={t('Edit')} onClick={() => openEditSlot(slot)}><Pencil size={14} /></Btn>
+          <Btn variant="danger" size="xs" title={t('Delete')} onClick={() => setDeleteSlotTarget(slot)}><Trash2 size={14} /></Btn>
+        </>
+      )}
     </div>
   );
 
@@ -410,12 +427,14 @@ export default function SessionSchedule() {
       <PageHeader
         walkthrough="schedule-header"
         title={t('Scheduled sessions')}
-        backTo="/management"
+        backTo={hasManagementAccess(user) ? '/management' : undefined}
         backLabel={t('Management')}
       >
-        <span data-walkthrough="schedule-new">
-          <Btn variant="blue" size="sm" onClick={openCreate}>{t('Schedule session')}</Btn>
-        </span>
+        {canManage && (
+          <span data-walkthrough="schedule-new">
+            <Btn variant="blue" size="sm" onClick={openCreate}>{t('Schedule session')}</Btn>
+          </span>
+        )}
       </PageHeader>
 
       <div className="page-wrap" data-walkthrough="schedule-board" style={{ paddingTop: 16, paddingBottom: 32, display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -439,10 +458,14 @@ export default function SessionSchedule() {
             ) : daySlots.length === 0 ? (
               <div className="cs-empty">
                 <strong>{t('No sessions scheduled')}</strong>
-                <span>{t('Schedule a session to get started')}</span>
-                <div style={{ marginTop: 14 }}>
-                  <Btn variant="blue" size="sm" onClick={openCreate}>{t('Schedule session')}</Btn>
-                </div>
+                {canManage && (
+                  <>
+                    <span>{t('Schedule a session to get started')}</span>
+                    <div style={{ marginTop: 14 }}>
+                      <Btn variant="blue" size="sm" onClick={openCreate}>{t('Schedule session')}</Btn>
+                    </div>
+                  </>
+                )}
               </div>
             ) : (
               <>
@@ -466,8 +489,8 @@ export default function SessionSchedule() {
                         return (
                           <tr
                             key={slot._id}
-                            style={{ cursor: 'pointer' }}
-                            onClick={() => openAttendance(slot)}
+                            style={canSeeAttendance ? { cursor: 'pointer' } : undefined}
+                            onClick={canSeeAttendance ? () => openAttendance(slot) : undefined}
                           >
                             <td>
                               <div className="cs-session-name">{slot.sessionId?.name || t('Session')}</div>
@@ -499,15 +522,17 @@ export default function SessionSchedule() {
                       <div
                         key={slot._id}
                         className="cs-mobile-card"
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => openAttendance(slot)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            openAttendance(slot);
-                          }
-                        }}
+                        {...(canSeeAttendance && {
+                          role: 'button',
+                          tabIndex: 0,
+                          onClick: () => openAttendance(slot),
+                          onKeyDown: (e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              openAttendance(slot);
+                            }
+                          },
+                        })}
                       >
                         <div className="cs-mobile-card-top">
                           <div>
@@ -578,7 +603,7 @@ export default function SessionSchedule() {
           </aside>
         </div>
 
-        <Card noPad>
+        {canManage && <Card noPad>
           <div style={{ padding: '14px 16px 0' }}>
             <button
               type="button"
@@ -629,7 +654,7 @@ export default function SessionSchedule() {
             </Table>
           )}
           {!showRecurring && <div style={{ height: 14 }} />}
-        </Card>
+        </Card>}
       </div>
 
       <Modal
@@ -796,7 +821,7 @@ export default function SessionSchedule() {
               </div>
             )}
 
-            {hasFeature?.('mobile_app') && attendanceSlot.status !== 'cancelled' && attendanceSlot._id && (
+            {hasFeature?.('mobile_app') && (hasAccess(user, ['check_in', 'packages']) || user?.role === 'Head Coach') && attendanceSlot.status !== 'cancelled' && attendanceSlot._id && (
               <SlotWaitlistPanel slotId={attendanceSlot._id} onChanged={load} />
             )}
 
