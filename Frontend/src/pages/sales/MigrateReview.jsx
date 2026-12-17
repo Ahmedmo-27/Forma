@@ -8,6 +8,7 @@ import DatePicker from '../../components/DatePicker';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { tr } from '../../i18n/translate';
+import { amountToPercent, percentToAmount } from '../../lib/saleDiscount';
 import {
   confirmMigrationDraft,
   getMigrationAssignees,
@@ -39,6 +40,14 @@ const PAYMENT_OPTIONS = ['cash', 'card', 'wallet'];
 const GENDER_OPTIONS = ['', 'male', 'female'];
 const SOURCE_OPTIONS = ['', 'Social media', 'Walk in', 'Word of mouth', 'referral', 'sales call', 'data entry', 'others'];
 
+/** List price of a contract row: from a typed discount amount, or else from its percent. */
+function paidListPrice(row, off) {
+  const paid = Number(row.amount);
+  if (off !== undefined) return paid + off;
+  const percent = Number(row.discountPercent) || 0;
+  return percent < 100 ? paid / (1 - percent / 100) : 0;
+}
+
 const ENTITY_COLUMNS = {
   locations: [
     { key: 'name', label: tr('Location Name'), type: 'text', minWidth: 160, required: true },
@@ -64,6 +73,7 @@ const ENTITY_COLUMNS = {
     { key: 'freezeDays', label: tr('Freeze Days'), type: 'number', width: 80 },
     { key: 'invitationLimit', label: tr('Invitations'), type: 'number', width: 80 },
     { key: 'renewalDiscountPercent', label: tr('Discount %'), type: 'number', width: 85 },
+    { key: 'renewalDiscountAmount', label: tr('Discount amount'), type: 'discountAmount', percentKey: 'renewalDiscountPercent', listPrice: (row) => Number(row.amount) || 0, width: 95 },
     { key: 'freePtSessions', label: tr('Free PT'), type: 'number', width: 80 },
     { key: 'isShared', label: tr('Shared'), type: 'checkbox', width: 65 },
     { key: 'sharedMemberCount', label: tr('Shared Count'), type: 'number', width: 80 },
@@ -104,6 +114,8 @@ const ENTITY_COLUMNS = {
     { key: 'offerRaw', label: tr('Package'), type: 'text', minWidth: 140, required: true },
     { key: 'amount', label: tr('Amount'), type: 'number', width: 85 },
     { key: 'discountPercent', label: tr('Discount %'), type: 'number', width: 80 },
+    // Amount here is what the member paid, so the list price is paid + discount. A deposit does not tell it.
+    { key: 'discountAmount', label: tr('Discount amount'), type: 'discountAmount', percentKey: 'discountPercent', listPrice: (row, off) => (Number(row.amount) > 0 && row.offerKind !== 'deposit' ? paidListPrice(row, off) : 0), width: 95 },
     { key: 'date', label: tr('Start Date'), type: 'date', minWidth: 125 },
     { key: 'endDate', label: tr('End Date'), type: 'date', minWidth: 125 },
     { key: 'paymentMethod', label: tr('Payment'), type: 'select', options: PAYMENT_OPTIONS, minWidth: 90 },
@@ -1094,6 +1106,27 @@ export default function MigrateReview() {
                                             section.id, row.line, col.key, e.target.value === '' ? null : Number(e.target.value),
                                           )}
                                           style={{ ...cellInputStyle, width: col.width || 85 }}
+                                        />
+                                      </td>
+                                    );
+                                  }
+                                  if (col.type === 'discountAmount') {
+                                    // Only the percent is stored; this cell writes it.
+                                    const price = col.listPrice(row);
+                                    return (
+                                      <td key={col.key} style={{ padding: '6px' }}>
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          aria-label={t(col.label)}
+                                          disabled={!(price > 0)}
+                                          value={price > 0 ? percentToAmount(price, row[col.percentKey]) || '' : ''}
+                                          onChange={(e) => {
+                                            const off = Math.max(0, Number(e.target.value) || 0);
+                                            updateLocalRow(section.id, row.line, { [col.percentKey]: amountToPercent(col.listPrice(row, off), off) });
+                                          }}
+                                          onBlur={() => commitLocalRow(section.id, row.line, col.percentKey, row[col.percentKey])}
+                                          style={{ ...cellInputStyle, width: col.width }}
                                         />
                                       </td>
                                     );

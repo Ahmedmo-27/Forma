@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { applyDiscountChange, discountAmountValue, applyRenewalDiscountChange, renewalDiscountAmountValue } from './saleDiscount';
+import { applyDiscountChange, discountAmountValue, applyRenewalDiscountChange, renewalDiscountAmountValue, amountToPercent, percentToAmount, cartDiscount } from './saleDiscount';
 
 describe('applyDiscountChange', () => {
   it('fixed amount sets percent and pricePaid', () => {
@@ -22,6 +22,23 @@ describe('applyDiscountChange', () => {
   });
   it('derives amount for loaded forms', () => {
     expect(discountAmountValue({ price: '2000', discountPercent: '10' })).toBe('200');
+  });
+});
+
+describe('amount and percent', () => {
+  it('a typed amount survives the round trip', () => {
+    for (const [price, amount] of [[1500, 100], [2999, 333], [120000, 12345]]) {
+      expect(percentToAmount(price, amountToPercent(price, amount))).toBe(amount);
+    }
+    expect(amountToPercent(500, 900)).toBe(100);
+    expect(amountToPercent(0, 50)).toBe(0);
+  });
+  it('cart percent follows the subtotal, cart amount stays and is capped', () => {
+    expect(cartDiscount(99.99, { amount: '', percent: '10' })).toBe(10);
+    expect(cartDiscount(200, { amount: '', percent: '10' })).toBe(20);
+    expect(cartDiscount(200, { amount: '15.5', percent: '' })).toBe(15.5);
+    expect(cartDiscount(10, { amount: '15', percent: '' })).toBe(10);
+    expect(cartDiscount(10, { amount: '', percent: '' })).toBe(0);
   });
 });
 

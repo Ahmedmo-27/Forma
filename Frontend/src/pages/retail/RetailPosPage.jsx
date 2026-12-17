@@ -18,6 +18,7 @@ import {
   useRetailBranch,
 } from './retailShared';
 import { printReceipt } from './receipt';
+import { cartDiscount, roundPercent } from '../../lib/saleDiscount';
 import PrintButton from '../../components/PrintButton';
 import { usePrintBrand } from '../../hooks/usePrintBrand';
 
@@ -58,7 +59,7 @@ export default function RetailPosPage() {
   const [categoryId, setCategoryId] = useState('');
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState({});
-  const [discount, setDiscount] = useState('');
+  const [discount, setDiscount] = useState({ amount: '', percent: '' }); // only the typed one is set
   const [payment, setPayment] = useState('cash');
   const [member, setMember] = useState(null);
   const [memberQuery, setMemberQuery] = useState('');
@@ -127,7 +128,7 @@ export default function RetailPosPage() {
     .map(([productId, qty]) => ({ product: productsById.get(productId), qty }))
     .filter((l) => l.product);
   const subtotal = lines.reduce((sum, l) => sum + l.product.price * l.qty, 0);
-  const discountValue = Math.min(Math.max(Number(discount) || 0, 0), subtotal);
+  const discountValue = cartDiscount(subtotal, discount);
   const total = Math.round((subtotal - discountValue) * 100) / 100;
 
   function maxQty(product) {
@@ -159,7 +160,7 @@ export default function RetailPosPage() {
 
   function clearCart() {
     setCart({});
-    setDiscount('');
+    setDiscount({ amount: '', percent: '' });
     setMember(null);
     setMemberQuery('');
     setPayment('cash');
@@ -315,15 +316,27 @@ export default function RetailPosPage() {
             )}
 
             <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <Input
-                label={t('Discount (EGP)')}
-                type="number"
-                min="0"
-                step="0.01"
-                value={discount}
-                onChange={(e) => setDiscount(e.target.value)}
-                disabled={!lines.length}
-              />
+              <div className="grid-2">
+                <Input
+                  label={t('Discount %')}
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="any"
+                  value={discount.amount !== '' && subtotal > 0 ? roundPercent((discountValue / subtotal) * 100) : discount.percent}
+                  onChange={(e) => setDiscount({ amount: '', percent: e.target.value })}
+                  disabled={!lines.length}
+                />
+                <Input
+                  label={t('Discount (EGP)')}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={discount.percent !== '' ? discountValue : discount.amount}
+                  onChange={(e) => setDiscount({ amount: e.target.value, percent: '' })}
+                  disabled={!lines.length}
+                />
+              </div>
 
               <div>
                 <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--t3)', marginBottom: 6 }}>{t('Payment')}</div>
