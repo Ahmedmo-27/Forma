@@ -5,6 +5,8 @@ import { Alert, Btn, Checkbox, Input, Modal, Spinner, Textarea } from '../../ui'
 import { useI18n } from '../../../i18n/useI18n';
 import { tr } from '../../../i18n/translate';
 import { createMeasurement, updateMeasurement, uploadMeasurementPhoto, scanMeasurement } from '../../../api/coachingProgress';
+import { readyForUpload } from '../../../lib/shrinkImage';
+import { uploadHint } from '../../../lib/validation';
 import {
   MEASUREMENT_FIELDS, SEGMENT_FIELDS, CIRCUMFERENCE_FIELDS,
   emptyMeasurementForm, measurementToForm, validateMeasurementForm, formToPayload,
@@ -58,10 +60,25 @@ export default function MeasurementFormModal({ memberId, measurement, canComment
     }
   };
 
-  const pickFile = (e) => {
-    const file = e.target.files?.[0];
+  const pickFile = async (e) => {
+    const picked = e.target.files?.[0];
     e.target.value = ''; // the same file can be picked again
+    if (!picked) return;
+    const { file, error } = await readyForUpload(picked, 'printout');
+    if (error) return toast.error(error);
     runScan(file);
+  };
+
+  const pickPhoto = async (e) => {
+    const picked = e.target.files?.[0] || null;
+    if (!picked) return setPhoto(null);
+    const { file, error } = await readyForUpload(picked, 'printout');
+    if (error) {
+      e.target.value = '';
+      toast.error(error);
+      return setPhoto(null);
+    }
+    setPhoto(file);
   };
 
   const fieldHint = (key) => {
@@ -144,6 +161,7 @@ export default function MeasurementFormModal({ memberId, measurement, canComment
               <div style={{ flex: 1, minWidth: 180 }}>
                 <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--t1)' }}>{t('Scan document')}</div>
                 <div style={{ fontSize: 12, color: 'var(--t3)' }}>{t('Upload the InBody printout and the numbers are filled in for you to check.')}</div>
+                <div style={{ fontSize: 11.5, color: 'var(--t3)' }}>{uploadHint('document')}</div>
               </div>
               <Btn variant="outline" size="sm" onClick={() => imageInput.current?.click()} disabled={scanning}>
                 <ImageIcon size={14} /> {t('Image')}
@@ -226,7 +244,10 @@ export default function MeasurementFormModal({ memberId, measurement, canComment
             {photo && scan ? (
               <span>{t('The scanned file {file} is kept with this entry.', { file: photo.name })}</span>
             ) : (
-              <input type="file" accept={PRINTOUT_ACCEPT} onChange={(e) => setPhoto(e.target.files?.[0] || null)} />
+              <>
+                <input type="file" accept={PRINTOUT_ACCEPT} onChange={pickPhoto} />
+                <span style={{ fontSize: 11.5, color: 'var(--t3)' }}>{uploadHint('document')}</span>
+              </>
             )}
           </label>
         )}

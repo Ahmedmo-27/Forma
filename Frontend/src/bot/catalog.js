@@ -31,6 +31,7 @@ const PAGES = [
   { id: 'page.foods', title: 'Foods', route: '/coach/foods' },
   { id: 'page.exercises', title: 'Exercises', route: '/coach/exercises' },
   { id: 'page.adherence', title: 'Adherence', route: '/coach/adherence' },
+  { id: 'page.pt-app', title: 'PT in the App', route: '/coach/pt-app' },
 ];
 
 export const ENTRIES = [

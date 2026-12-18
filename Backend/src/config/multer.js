@@ -151,23 +151,25 @@ const uploadPaymentProof = (req, res, next) => {
     });
 };
 
-/**
- * A picture of a gym's own exercise (field "image"): jpeg, png or webp, stored as "exr-<random>". Keeps the
- * tenant context across multer's callback.
- */
-const uploadExerciseImage = (req, res, next) => {
+/** One picture (field "image"): jpeg, png or webp, stored as "<prefix><random>". Keeps the tenant context across multer's callback. */
+const uploadImageAs = (prefix) => (req, res, next) => {
     const tenant = getTenantContext();
     photoUpload.single("image")(req, res, (err) => {
         const proceed = () => {
             if (err) return handleUploadError(err, res);
             if (!req.file) return next();
-            stampFilename(req.file, "exr-");
+            stampFilename(req.file, prefix);
             return prepareUpload(req.file, "photo").then(() => next()).catch((error) => handleUploadError(error, res));
         };
         if (tenant?.tenantId) return runWithTenant(tenant, proceed);
         return proceed();
     });
 };
+
+const uploadExerciseImage = uploadImageAs("exr-");
+const uploadCoachPhoto = uploadImageAs("coach-");
+const uploadStaffPhoto = uploadImageAs("staff-");
+const uploadMemberAppPhoto = uploadImageAs("mapp-");
 
 const uploadSpreadsheet = (req, res, next) => {
     // Multer finishes large files on a later tick, after the request has left
@@ -224,6 +226,9 @@ module.exports = {
     uploadLogo,
     uploadPaymentProof,
     uploadExerciseImage,
+    uploadCoachPhoto,
+    uploadStaffPhoto,
+    uploadMemberAppPhoto,
     uploadSpreadsheet,
     uploadMigrationTables,
     handleUploadError,

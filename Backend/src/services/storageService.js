@@ -5,9 +5,9 @@ const { prepareUpload, profileForUpload } = require("../utils/prepareUpload");
 let s3Client = null;
 
 function loadS3() {
-    const { S3Client, PutObjectCommand, DeleteObjectCommand, HeadObjectCommand, GetObjectCommand, ListObjectsV2Command } = require("@aws-sdk/client-s3");
+    const s3 = require("@aws-sdk/client-s3");
     const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
-    return { S3Client, PutObjectCommand, DeleteObjectCommand, HeadObjectCommand, GetObjectCommand, ListObjectsV2Command, getSignedUrl };
+    return { ...s3, getSignedUrl };
 }
 
 class StorageService {
@@ -217,6 +217,99 @@ class StorageService {
             ContentType: contentType,
             CacheControl: "public, max-age=31536000, immutable",
         }));
+    }
+
+    /**
+     * A short-lived link the phone uploads one file to directly (form clips are too big to pass through the API).
+     * The type and exact size are signed, so a different file is refused by R2. Check the object afterwards
+     * (objectInfo + readStart) before trusting it.
+     */
+    async getUploadUrl(tenantId, filename, contentType, contentLength, expiresInSeconds = 900) {
+        const { PutObjectCommand, getSignedUrl } = loadS3();
+        return getSignedUrl(
+            this.getClient(),
+            new PutObjectCommand({
+                Bucket: this.bucketName(),
+                Key: this.objectKey(tenantId, path.basename(filename)),
+                ContentType: contentType,
+                ContentLength: contentLength,
+            }),
+            { expiresIn: expiresInSeconds, signableHeaders: new Set(["content-type", "content-length"]) }
+        );
+    }
+
+    /** Starts a multipart upload (form clips go up in parts so a dropped part is retried alone). */
+    async startMultipart(tenantId, filename, contentType) {
+        const { CreateMultipartUploadCommand } = loadS3();
+        const out = await this.getClient().send(new CreateMultipartUploadCommand({
+            Bucket: this.bucketName(),
+            Key: this.objectKey(tenantId, path.basename(filename)),
+            ContentType: contentType,
+        }));
+        return out.UploadId;
+    }
+
+    /** One signed link per part; each part's exact size is signed, like getUploadUrl. */
+    async getPartUrls(tenantId, filename, uploadId, sizes, expiresInSeconds = 900) {
+        const { UploadPartCommand, getSignedUrl } = loadS3();
+        const Key = this.objectKey(tenantId, path.basename(filename));
+        return Promise.all(sizes.map((size, i) => getSignedUrl(
+            this.getClient(),
+            new UploadPartCommand({ Bucket: this.bucketName(), Key, UploadId: uploadId, PartNumber: i + 1, ContentLength: size }),
+            { expiresIn: expiresInSeconds, signableHeaders: new Set(["content-length"]) }
+        )));
+    }
+
+    async completeMultipart(tenantId, filename, uploadId, parts) {
+        const { CompleteMultipartUploadCommand } = loadS3();
+        await this.getClient().send(new CompleteMultipartUploadCommand({
+            Bucket: this.bucketName(),
+            Key: this.objectKey(tenantId, path.basename(filename)),
+            UploadId: uploadId,
+            MultipartUpload: { Parts: parts.map((p) => ({ PartNumber: p.partNumber, ETag: p.etag })) },
+        }));
+    }
+
+    /** Drops the stored parts of an upload that will not finish; an upload already gone is fine. */
+    async abortMultipart(tenantId, filename, uploadId) {
+        const { AbortMultipartUploadCommand } = loadS3();
+        try {
+            await this.getClient().send(new AbortMultipartUploadCommand({
+                Bucket: this.bucketName(),
+                Key: this.objectKey(tenantId, path.basename(filename)),
+                UploadId: uploadId,
+            }));
+        } catch (err) {
+            if (err?.name === "NoSuchUpload" || err?.$metadata?.httpStatusCode === 404) return;
+            throw err;
+        }
+    }
+
+    /** Size and type of a stored file, or null when it is not there. */
+    async objectInfo(tenantId, filename) {
+        const { HeadObjectCommand } = loadS3();
+        try {
+            const out = await this.getClient().send(new HeadObjectCommand({
+                Bucket: this.bucketName(),
+                Key: this.objectKey(tenantId, path.basename(filename)),
+            }));
+            return { size: Number(out.ContentLength) || 0, contentType: out.ContentType || null };
+        } catch (err) {
+            const status = err?.$metadata?.httpStatusCode;
+            if (err?.name === "NoSuchKey" || err?.name === "NotFound" || status === 404) return null;
+            throw err;
+        }
+    }
+
+    /** The first `bytes` bytes of a stored file, to check what it really is. */
+    async readStart(tenantId, filename, bytes = 32) {
+        const { GetObjectCommand } = loadS3();
+        const out = await this.getClient().send(new GetObjectCommand({
+            Bucket: this.bucketName(),
+            Key: this.objectKey(tenantId, path.basename(filename)),
+            Range: `bytes=0-${bytes - 1}`,
+        }));
+        return Buffer.from(await out.Body.transformToByteArray());
     }
 
     async getSignedUrl(tenantId, filename, expiresInSeconds = 3600) {

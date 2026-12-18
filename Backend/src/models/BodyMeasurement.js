@@ -31,6 +31,8 @@ const bodyMeasurementSchema = new mongoose.Schema(
             kind: { type: String, enum: ["member", "staff"], required: true },
             userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null }, // staff only
         },
+        // The member logged this with no active PT: staff see it only while a PT period is active.
+        selfLogged: { type: Boolean, default: false },
         weightKg: { type: Number, min: 20, max: 400, required: true },
         skeletalMuscleMassKg: { type: Number, min: 0, max: 200, default: null },
         bodyFatMassKg: { type: Number, min: 0, max: 300, default: null },

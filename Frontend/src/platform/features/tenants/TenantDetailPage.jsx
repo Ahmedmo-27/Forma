@@ -53,6 +53,7 @@ import TenantOutOfPlanPanel from "./TenantOutOfPlanPanel";
 import TenantSubscriptionPanel from "./TenantSubscriptionPanel";
 import TenantStaffAccess from "./TenantStaffAccess";
 import TenantBranchesPanel from "./TenantBranchesPanel";
+import TenantFormClipsPanel from "./TenantFormClipsPanel";
 import { usePermission } from "../../lib/auth/PermissionContext";
 import { usePlatformAuth } from "../../lib/auth/AuthContext";
 import { formatCurrency, formatDate, formatBytes } from "../../lib/utils/formatters";
@@ -1094,6 +1095,7 @@ export default function TenantDetailPage() {
             <TenantSubscriptionPanel tenant={tenant} onSaved={refetch} />
             <TenantOutOfPlanPanel tenant={tenant} onSaved={refetch} />
             <TenantFeatureEditor tenant={tenant} onSaved={refetch} />
+            <TenantFormClipsPanel tenant={tenant} onSaved={refetch} />
           </div>
         </TabContent>
 

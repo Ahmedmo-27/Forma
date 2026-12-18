@@ -82,6 +82,8 @@ export const TENANT_GUARDS = [
   { path: '/coach/plans/workout/:planId', roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'], feature: 'coaching_workouts', access: 'coach_clients', page: 'WorkoutPlanBuilder' },
   { path: '/coach/plans/nutrition/:planId', roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'], feature: 'coaching_nutrition', access: 'coach_clients', page: 'NutritionPlanBuilder' },
   { path: '/coach/adherence', roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'], feature: ['coaching_workouts', 'coaching_nutrition'], access: 'coach_clients', page: 'CoachAdherence' },
+  { path: '/coach/pt-times', roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'], feature: 'pt_tracking', access: 'coach_clients', page: 'PtTimes' },
+  { path: '/coach/pt-app', roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'], feature: 'app_training', access: 'coach_clients', page: 'PtInApp' },
   { path: '/contacts', feature: 'contacts', page: 'ReceptionContacts' },
   { path: '/owner/dashboard', roles: ['Owner', 'General Manager'], access: 'owner_dashboard', page: 'OwnerDashboard' },
   { path: '/owner/teams', roles: ['Owner', 'General Manager'], feature: 'staff_management', access: 'teams_overview', page: 'OwnerTeams' },
@@ -92,7 +94,7 @@ export const TENANT_GUARDS = [
   { path: '/management/access', roles: ['Owner', 'General Manager', 'Sales Manager', 'Head Coach'], feature: 'access_control', access: 'access_control', page: 'AccessControl' },
   { path: '/management/quick-transfer', feature: 'tasks', access: ['transfer', 'coach_transfer'], page: 'QuickTransfer' },
   { path: '/analytics', roles: ANALYTICS_ROLES, feature: 'members', page: 'AnalyticsHome' },
-  { path: '/reports', roles: ['Owner', 'General Manager', 'Sales Manager', 'Sales', 'Head Coach', 'Accountant'], feature: REPORT_FEATURES, access: ['reports', 'accounting_dashboard', 'targets'], page: 'Reports' },
+  { path: '/reports', roles: ['Owner', 'General Manager', 'Sales Manager', 'Sales', 'Head Coach', 'Accountant'], feature: REPORT_FEATURES, access: ['reports', 'accounting_dashboard', 'targets', 'pt_report'], page: 'Reports' },
   { path: '/reports/executive', roles: ANALYTICS_ROLES, feature: 'business_intelligence', page: 'ExecutiveSummary' },
   { path: '/reports/churn', roles: ANALYTICS_ROLES, feature: 'exec_analytics', page: 'ChurnReport' },
   { path: '/reports/forecast', roles: ANALYTICS_ROLES, feature: 'exec_analytics', page: 'ForecastReport' },
@@ -103,6 +105,6 @@ export const TENANT_GUARDS = [
   // without inheriting guest/expired/imported lists.
   { path: '/reports/guests', roles: ['Owner', 'General Manager', 'Sales Manager', 'Sales', 'Head Coach'], feature: 'reports_basic', page: 'GuestMembers' },
   { path: '/reports/expired', roles: ['Owner', 'General Manager', 'Sales Manager', 'Sales', 'Head Coach'], feature: 'reports_basic', page: 'ExpiredMembers' },
-  { path: '/reports/pt', roles: ['Owner', 'General Manager', 'Head Coach'], feature: 'coaching', access: 'coach_team', page: 'PtReport' },
+  { path: '/reports/pt', roles: ['Owner', 'General Manager', 'Head Coach'], feature: 'coaching', access: 'pt_report', page: 'PtReport' },
   { path: '/reports/imported', roles: ['Owner', 'General Manager', 'Sales Manager'], feature: 'reports_basic', page: 'ImportedMembers' },
 ];

@@ -1,10 +1,9 @@
-const mongoose = require("mongoose");
 const Member = require("../models/Member");
 const User = require("../models/User");
 const WorkoutPlan = require("../models/WorkoutPlan");
 const NutritionPlan = require("../models/NutritionPlan");
 const BodyMeasurement = require("../models/BodyMeasurement");
-const { activePtSubscription, latestPtSubscription, PT_MEMBER_FIELDS, HAS_PT_FILTER } = require("../utils/coachingAccess");
+const { activePtSubscription, latestPtSubscription, staffMeasurementFilter, PT_MEMBER_FIELDS, HAS_PT_FILTER } = require("../utils/coachingAccess");
 const { fail } = require("./coachingPlanController");
 const { coachingClientsQuerySchema } = require("../validation/coachingProgressSchemas");
 
@@ -136,10 +135,10 @@ async function latestPlans(Model, memberIds) {
     return map;
 }
 
-async function lastMeasurements(memberIds) {
-    if (!memberIds.length) return new Map();
+async function lastMeasurements(members, now) {
+    if (!members.length) return new Map();
     const rows = await BodyMeasurement.aggregate([
-        { $match: { memberId: { $in: memberIds.map((id) => new mongoose.Types.ObjectId(String(id))) }, deletedAt: null } },
+        { $match: { memberId: { $in: members.map((m) => m._id) }, deletedAt: null, ...staffMeasurementFilter(members, now) } },
         { $group: { _id: "$memberId", last: { $max: "$measuredAt" } } },
     ]);
     return new Map(rows.map((r) => [String(r._id), r.last]));
@@ -170,7 +169,7 @@ async function listClients(user, query = {}, now = new Date()) {
     const [workouts, nutritions, measured] = await Promise.all([
         latestPlans(WorkoutPlan, ids),
         latestPlans(NutritionPlan, ids),
-        lastMeasurements(ids),
+        lastMeasurements(members, now),
     ]);
     const coachIds = [...new Set(members.map((m) => (m.current_couch ? String(m.current_couch) : null)).filter(Boolean))];
     const coachUsers = seesAll

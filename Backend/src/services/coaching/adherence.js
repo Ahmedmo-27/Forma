@@ -3,14 +3,19 @@ const Member = require("../../models/Member");
 const WorkoutPlan = require("../../models/WorkoutPlan");
 const NutritionPlan = require("../../models/NutritionPlan");
 const WorkoutLog = require("../../models/WorkoutLog");
+const SelfWorkoutLog = require("../../models/SelfWorkoutLog");
+const FormClip = require("../../models/FormClip");
+const WeeklyCheckIn = require("../../models/WeeklyCheckIn");
 const NutritionLog = require("../../models/NutritionLog");
 const BodyMeasurement = require("../../models/BodyMeasurement");
 const CoachingPlanVersion = require("../../models/CoachingPlanVersion");
 const Tenant = require("../../models/Tenant");
-const { canCoachMember, activePtSubscription, PT_MEMBER_FIELDS } = require("../../utils/coachingAccess");
+const { canCoachMember, activePtSubscription, staffMeasurementFilter, PT_MEMBER_FIELDS } = require("../../utils/coachingAccess");
 const { runAsPlatform } = require("../../context/tenantContext");
 const { localDateKey, addLocalDays } = require("../bi/time");
 const lifecycle = require("./planLifecycle");
+const { feedbackView } = require("./workoutFeedback");
+const { loadTarget } = require("./responseTime");
 
 /**
  * Coach oversight: how well each PT client follows their plans (docs/COACHING_PLANS_PLAN.md §C7).
@@ -442,6 +447,9 @@ function workoutSessions(logs, plans, versions = []) {
             }
             const sets = exercises.flatMap((ex) => ex.sets);
             return {
+                logId: idOf(log._id),
+                kind: "plan",
+                feedback: feedbackView(log.coachFeedback),
                 planId: idOf(log.planId),
                 date: log.date,
                 planTitle: planById.get(idOf(log.planId))?.title || "",
@@ -474,16 +482,18 @@ async function gymTimeZone(tenantId) {
 }
 
 /** Plans, logs and measurements for these members since `from`, grouped by member id. */
-async function loadCoachingData(memberIds, from, to) {
+/** `members` need PT_MEMBER_FIELDS, or measurements they logged for themselves are left out. */
+async function loadCoachingData(members, from, to) {
+    const memberIds = members.map((m) => m._id);
     const ids = memberIds.map((id) => new mongoose.Types.ObjectId(String(id)));
     const fromDate = new Date(`${addLocalDays(from, -1)}T00:00:00Z`);
     const planQuery = { memberId: { $in: ids }, status: { $in: ["published", "archived"] }, version: { $gt: 0 } };
     const [wPlans, nPlans, wLogs, nLogs, measurements] = await Promise.all([
         WorkoutPlan.find(planQuery).select(PLAN_FIELDS).lean(),
         NutritionPlan.find(planQuery).select(PLAN_FIELDS).lean(),
-        WorkoutLog.find({ memberId: { $in: ids }, date: { $gte: from, $lte: to } }).select("memberId planId planVersion dayKey date entries completedAt").lean(),
+        WorkoutLog.find({ memberId: { $in: ids }, date: { $gte: from, $lte: to } }).select("memberId planId planVersion dayKey date entries completedAt coachFeedback").lean(),
         NutritionLog.find({ memberId: { $in: ids }, date: { $gte: from, $lte: to } }).select("memberId planId planVersion dayTypeKey date meals").lean(),
-        BodyMeasurement.find({ memberId: { $in: ids }, measuredAt: { $gte: fromDate }, deletedAt: null }).select("memberId measuredAt weightKg deletedAt").sort({ measuredAt: 1 }).lean(),
+        BodyMeasurement.find({ memberId: { $in: ids }, measuredAt: { $gte: fromDate }, deletedAt: null, ...staffMeasurementFilter(members) }).select("memberId measuredAt weightKg deletedAt").sort({ measuredAt: 1 }).lean(),
     ]);
     const by = new Map(memberIds.map((id) => [String(id), { workoutPlans: [], nutritionPlans: [], workoutLogs: [], nutritionLogs: [], measurements: [] }]));
     const push = (key, rows) => rows.forEach((r) => by.get(idOf(r.memberId))?.[key].push(r));
@@ -562,7 +572,7 @@ async function summary(user, { days = 14, coachId = null, now = new Date() } = {
 
     const { members, coaches } = await scopedMembers(user, { coachId });
     const visible = members.filter((m) => canCoachMember(user, m, { now }).canView);
-    const data = visible.length ? await loadCoachingData(visible.map((m) => m._id), loadFrom, today) : new Map();
+    const data = visible.length ? await loadCoachingData(visible, loadFrom, today) : new Map();
 
     const rows = [];
     for (const member of visible) {
@@ -586,7 +596,7 @@ async function memberDetail(user, memberId, { days = 30, now = new Date() } = {}
     const from = addLocalDays(today, -(period - 1));
     const recentFrom = addLocalDays(today, -(LOW_ADHERENCE_WINDOW - 1));
     const loadFrom = from < recentFrom ? from : recentFrom;
-    const data = (await loadCoachingData([member._id], loadFrom, today)).get(String(member._id));
+    const data = (await loadCoachingData([member], loadFrom, today)).get(String(member._id));
     const metrics = computeAdherence({ ...data, from, to: today, today, timeZone });
     const recent = computeAdherence({ ...data, from: recentFrom, to: today, today, timeZone });
     const logs = data.workoutLogs.filter((l) => l.date >= from);
@@ -611,6 +621,100 @@ async function memberDetail(user, memberId, { days = 30, now = new Date() } = {}
     };
 }
 
+const QUEUE_DAYS = 14;
+const QUEUE_MAX = 200;
+
+/**
+ * GET /review-queue — workouts the user's PT clients logged in the last 14 days that have no coach note yet, newest
+ * first, plus each client's last workout day. Plan workouts and workouts logged alone (My training) alike. Only
+ * clients with an active PT period: a workout logged alone is visible to staff only then.
+ */
+async function reviewQueue(user, { now = new Date() } = {}) {
+    const timeZone = await gymTimeZone(user.tenantId);
+    const today = localDateKey(now, timeZone);
+    const from = addLocalDays(today, -(QUEUE_DAYS - 1));
+    const { members } = await scopedMembers(user);
+    const clients = members.filter((m) => activePtSubscription(m, now) && canCoachMember(user, m, { now }).canView);
+    if (!clients.length) return { from, to: today, items: [], lastWorkout: {} };
+    const byId = new Map(clients.map((m) => [String(m._id), m]));
+    const range = { memberId: { $in: [...byId.keys()] }, date: { $gte: from, $lte: today } };
+    const [planLogs, selfLogs, clips, checkIns] = await Promise.all([
+        WorkoutLog.find(range).select("memberId planId date entries completedAt coachFeedback createdAt").lean().exec(),
+        SelfWorkoutLog.find(range).select("memberId date title exercises coachFeedback createdAt").lean().exec(),
+        // Form clips wait for a note too; kept a week by default, so all of them are recent.
+        FormClip.find({ memberId: range.memberId, status: "ready", "coachFeedback.text": { $exists: false } }).select("memberId exercise createdAt").lean().exec(),
+        WeeklyCheckIn.find({ memberId: range.memberId, weekKey: { $gte: addLocalDays(from, -6) }, "coachFeedback.text": { $exists: false } })
+            .select("memberId weekKey createdAt updatedAt").lean().exec(),
+    ]);
+    const planIds = [...new Set(planLogs.map((l) => String(l.planId)))];
+    const titles = new Map(
+        (planIds.length ? await WorkoutPlan.find({ _id: { $in: planIds } }).select("title").lean() : []).map((p) => [String(p._id), p.title || ""])
+    );
+
+    const lastWorkout = {};
+    const items = [];
+    const add = (log, kind, title, sets) => {
+        const id = String(log.memberId);
+        if (!lastWorkout[id] || lastWorkout[id] < log.date) lastWorkout[id] = log.date;
+        if (log.coachFeedback?.text) return;
+        const member = byId.get(id);
+        items.push({
+            memberId: id,
+            systemId: member.systemId ?? null,
+            memberCode: member.memberId ?? null,
+            name: member.name || "",
+            coach: member.current_couch?.name || "",
+            kind,
+            logId: String(log._id),
+            sentAt: log.createdAt || null,
+            date: log.date,
+            title,
+            sets,
+        });
+    };
+    for (const log of planLogs) {
+        if (!hasWorkoutActivity(log)) continue;
+        add(log, "plan", titles.get(String(log.planId)) || "", (log.entries || []).filter((e) => e.done).length);
+    }
+    for (const log of selfLogs) add(log, "self", log.title || "", (log.exercises || []).reduce((n, ex) => n + (ex.sets || []).length, 0));
+    for (const row of checkIns) {
+        const member = byId.get(String(row.memberId));
+        items.push({
+            memberId: String(row.memberId),
+            systemId: member.systemId ?? null,
+            memberCode: member.memberId ?? null,
+            name: member.name || "",
+            coach: member.current_couch?.name || "",
+            kind: "checkin",
+            logId: String(row._id),
+            sentAt: row.createdAt || null,
+            date: localDateKey(row.updatedAt, timeZone),
+            title: "",
+            sets: 0,
+        });
+    }
+    for (const clip of clips) {
+        const member = byId.get(String(clip.memberId));
+        items.push({
+            memberId: String(clip.memberId),
+            systemId: member.systemId ?? null,
+            memberCode: member.memberId ?? null,
+            name: member.name || "",
+            coach: member.current_couch?.name || "",
+            kind: "clip",
+            logId: String(clip._id),
+            sentAt: clip.createdAt || null,
+            date: localDateKey(clip.createdAt, timeZone),
+            title: clip.exercise || "",
+            sets: 0,
+        });
+    }
+    items.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.name.localeCompare(b.name)));
+    // The gym's response target (null = none): the dashboard marks items waiting longer as late.
+    const responseTargetHours = await loadTarget(user.tenantId);
+    return { from, to: today, items: items.slice(0, QUEUE_MAX), total: items.length, lastWorkout, responseTargetHours };
+}
+
 module.exports = {
     // pure
     WORKING_SET_TYPES,
@@ -628,11 +732,14 @@ module.exports = {
     computeFlags,
     weightAgainstGoal,
     workoutSessions,
+    hasWorkoutActivity,
     parseDays,
     // queries
     gymTimeZone,
     loadCoachingData,
+    loadLoggedVersions,
     scopedMembers,
     summary,
     memberDetail,
+    reviewQueue,
 };

@@ -358,6 +358,8 @@ export default function SessionSchedule() {
 
   const dayLabel = format(selectedDate, 'EEEE d MMM yyyy', formatOptions);
   const showBranchSelect = !scopeLocationId && locations.length > 1;
+  // Nothing to pick when the slot is already at the only branch.
+  const atOnlyBranch = locations.length === 1 && form.locationId === String(locations[0]._id);
 
   const renderSlotsBadge = (slot) => {
     const { available, capacity } = slotCapacity(slot);
@@ -723,10 +725,12 @@ export default function SessionSchedule() {
             <option value="">{t('Select session')}</option>
             {sessions.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
           </Select>
-          <Select label={t('Branch *')} value={form.locationId} error={formErrors.locationId} onChange={(e) => setForm({ ...form, locationId: e.target.value })}>
-            <option value="">{t('Select branch')}</option>
-            {locations.map((l) => <option key={l._id} value={l._id}>{l.name}</option>)}
-          </Select>
+          {!atOnlyBranch && (
+            <Select label={t('Branch *')} value={form.locationId} error={formErrors.locationId} onChange={(e) => setForm({ ...form, locationId: e.target.value })}>
+              <option value="">{t('Select branch')}</option>
+              {locations.map((l) => <option key={l._id} value={l._id}>{l.name}</option>)}
+            </Select>
+          )}
 
           {!isRecurringMode ? (
             <DatePicker

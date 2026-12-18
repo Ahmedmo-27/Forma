@@ -4,6 +4,10 @@ import { getMemberPlans } from '../../../api/coaching';
 import { useI18n } from '../../../i18n/useI18n';
 import WorkoutPlansSection from '../../../components/coaching/WorkoutPlansSection';
 import MemberWorkoutLogs from '../../../components/coaching/adherence/MemberWorkoutLogs';
+import MemberOwnWorkouts from '../../../components/coaching/MemberOwnWorkouts';
+import MemberFormClips from '../../../components/coaching/MemberFormClips';
+import MemberCheckIns from '../../../components/coaching/MemberCheckIns';
+import MemberMonthlyReport from '../../../components/coaching/MemberMonthlyReport';
 import NutritionPlansSection from '../../../components/coaching/NutritionPlansSection';
 
 /**
@@ -17,6 +21,8 @@ export default function PlansTab({ member, user, hasFeature }) {
 
   const showWorkouts = typeof hasFeature !== 'function' || hasFeature('coaching_workouts');
   const showNutrition = typeof hasFeature !== 'function' || hasFeature('coaching_nutrition');
+
+  const showOwn = typeof hasFeature !== 'function' || hasFeature('app_training');
 
   // Each kind has its own module and endpoint; `access` is the same for both (it depends on the member).
   const load = useCallback(async () => {
@@ -46,7 +52,7 @@ export default function PlansTab({ member, user, hasFeature }) {
 
   return (
     <div style={{ display: 'grid', gap: 18 }}>
-      {!access.canEdit && (
+      {(showWorkouts || showNutrition) && !access.canEdit && (
         <Alert type="info">
           {access.reason === 'no_active_pt'
             ? t('This member has no active PT period. Plans can be hidden or unhidden, but not changed.')
@@ -57,6 +63,10 @@ export default function PlansTab({ member, user, hasFeature }) {
         <WorkoutPlansSection member={member} user={user} access={access} plans={workoutPlans} onRefresh={load} />
       )}
       {showWorkouts && workoutPlans.length > 0 && <MemberWorkoutLogs memberId={member._id} />}
+      {showWorkouts && <MemberFormClips memberId={member._id} />}
+      {showWorkouts && <MemberCheckIns memberId={member._id} />}
+      {showWorkouts && <MemberMonthlyReport member={member} />}
+      {showOwn && <MemberOwnWorkouts memberId={member._id} />}
       {showNutrition && (
         <NutritionPlansSection member={member} user={user} access={access} plans={nutritionPlans} onRefresh={load} />
       )}

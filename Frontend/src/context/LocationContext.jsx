@@ -12,6 +12,7 @@ export function LocationProvider({ children }) {
   const { hasFeature, loading: tenantLoading } = useTenant();
   const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [singleLocation, setSingleLocation] = useState(false);
   const [canManageLocations, setCanManageLocations] = useState(false);
   const [canAccessAllLocations, setCanAccessAllLocations] = useState(false);
   const [selectedLocationId, setSelectedLocationIdState] = useState(() => {
@@ -30,6 +31,14 @@ export function LocationProvider({ children }) {
       setLocations([]);
       setCanManageLocations(false);
       setCanAccessAllLocations(user?.role === 'Owner' || user?.canAccessAllLocations === true);
+      let single = false;
+      if (user) {
+        try {
+          const { data } = await listLocations();
+          single = data?.totalLocations === 1;
+        } catch { /* unknown count: keep the pickers */ }
+      }
+      setSingleLocation(single);
       return [];
     }
     setLoading(true);
@@ -37,11 +46,13 @@ export function LocationProvider({ children }) {
       const { data } = await listLocations();
       const list = data?.locations || [];
       setLocations(list);
+      setSingleLocation(data?.totalLocations === 1);
       setCanManageLocations(Boolean(data?.canManage));
       setCanAccessAllLocations(Boolean(data?.canAccessAllLocations) || user?.role === 'Owner');
       return list;
     } catch {
       setLocations([]);
+      setSingleLocation(false);
       return [];
     } finally {
       setLoading(false);
@@ -103,6 +114,8 @@ export function LocationProvider({ children }) {
     loading,
     multiEnabled,
     showSwitcher,
+    /** The gym itself has exactly one branch (not just one this user can see). False until known. */
+    singleLocation,
     canManageLocations,
     canAccessAllLocations,
     selectedLocationId,
@@ -116,6 +129,7 @@ export function LocationProvider({ children }) {
     loading,
     multiEnabled,
     showSwitcher,
+    singleLocation,
     canManageLocations,
     canAccessAllLocations,
     selectedLocationId,
@@ -140,6 +154,7 @@ export function useLocationScope() {
       loading: false,
       multiEnabled: false,
       showSwitcher: false,
+      singleLocation: false,
       canManageLocations: false,
       canAccessAllLocations: false,
       selectedLocationId: ALL_LOCATIONS,

@@ -3,7 +3,8 @@ import toast from 'react-hot-toast';
 import { X } from 'lucide-react';
 import { Avatar, Btn, Modal, Spinner } from './ui';
 import { deleteMemberPhoto, uploadMemberPhoto } from '../api/endpoints';
-import { validateFile, PHOTO_EXTENSIONS, PHOTO_ACCEPT, UPLOAD_INTAKE_MB } from '../lib/validation';
+import { PHOTO_ACCEPT, uploadHint } from '../lib/validation';
+import { readyForUpload } from '../lib/shrinkImage';
 import { useI18n } from '../i18n/useI18n';
 import { tr } from '../i18n/translate';
 import { memberLookupId } from '../lib/memberLookupId';
@@ -124,13 +125,13 @@ export default function ProfilePhotoUpload({ member, user, onUploaded }) {
   const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const check = validateFile(file, { maxSizeMB: UPLOAD_INTAKE_MB, allowedExtensions: PHOTO_EXTENSIONS });
-    if (!check.valid) {
-      toast.error(check.error);
+    const { file: ready, error } = await readyForUpload(file, 'photo');
+    if (error) {
+      toast.error(error);
       e.target.value = '';
       return;
     }
-    await uploadBlob(file, file.name || 'photo.jpg');
+    await uploadBlob(ready, ready.name || 'photo.jpg');
     e.target.value = '';
   };
 
@@ -364,6 +365,7 @@ export default function ProfilePhotoUpload({ member, user, onUploaded }) {
 
           <p style={{ fontSize: 12, color: 'var(--t4)', textAlign: 'center', margin: 0, lineHeight: 1.5 }}>
             {t('Take a photo with the camera, or choose an image from your device. On phones, “Choose file” can open the camera directly.')}
+            <br />{uploadHint('photo')}
           </p>
 
           {/* Extra mobile-friendly capture input */}

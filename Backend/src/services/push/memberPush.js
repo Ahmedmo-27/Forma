@@ -114,6 +114,54 @@ const COACHING_MESSAGES = {
         en: (p) => [p.planKind === "nutrition" ? "Nutrition plan updated" : "Workout plan updated", `Your coach updated "${p.title}".`],
         ar: (p) => [p.planKind === "nutrition" ? "خطة التغذية اتحدّثت" : "خطة التمرين اتحدّثت", `الكوتش عدّل "${p.title}".`],
     },
+    // The coach's note on a logged workout (params: coach). Plan workouts open Coaching → My coach (older apps: Home);
+    // workouts logged alone open My training.
+    coach_feedback_plan: {
+        section: "coach",
+        en: (p) => ["Your coach left a note", `${p.coach || "Your coach"} commented on your workout.`],
+        ar: (p) => ["الكوتش كتبلك ملاحظة", `${p.coach || "الكوتش"} علّق على تمرينك.`],
+    },
+    pt_booking_added: {
+        section: "coach",
+        en: (p) => ["PT session booked", `Your coach booked you for ${p.when}.`],
+        ar: (p) => ["تم حجز حصة تدريب شخصي", `الكوتش حجزلك يوم ${p.when}.`],
+    },
+    pt_booking_reminder: {
+        section: "coach",
+        en: (p) => ["PT session soon", `Your PT session is at ${p.when}. See you there.`],
+        ar: (p) => ["حصة التدريب الشخصي قربت", `حصتك ${p.when}. مستنيينك.`],
+    },
+    pt_booking_cancelled: {
+        section: "coach",
+        en: (p) => ["PT session cancelled", `Your PT session on ${p.when} was cancelled. Book another time in the app.`],
+        ar: (p) => ["اتلغت حصة التدريب الشخصي", `حصتك يوم ${p.when} اتلغت. احجز وقت تاني من التطبيق.`],
+    },
+    coach_feedback_checkin: {
+        section: "coach",
+        en: (p) => ["Your coach answered your check-in", `${p.coach || "Your coach"} left a note on your weekly check-in.`],
+        ar: (p) => ["الكوتش رد على متابعتك", `${p.coach || "الكوتش"} كتبلك ملاحظة على المتابعة الأسبوعية.`],
+    },
+    coach_feedback_clip: {
+        section: "coach",
+        en: (p) => ["Your coach watched your clip", `${p.coach || "Your coach"} left a note on your form clip.`],
+        ar: (p) => ["الكوتش شاف الفيديو بتاعك", `${p.coach || "الكوتش"} كتبلك ملاحظة على الفيديو.`],
+    },
+    coach_feedback_self: {
+        section: "training",
+        en: (p) => ["Your coach left a note", `${p.coach || "Your coach"} commented on your workout.`],
+        ar: (p) => ["الكوتش كتبلك ملاحظة", `${p.coach || "الكوتش"} علّق على تمرينك.`],
+    },
+    // Replies to "I'm interested in PT". They open My training (params: coach, note).
+    pt_coach_assigned: {
+        section: "training",
+        en: (p) => ["You have a coach", `${p.coach} will talk to you about personal training.`],
+        ar: (p) => ["بقى عندك كوتش", `${p.coach} هيكلمك عن التدريب الشخصي.`],
+    },
+    pt_interest_declined: {
+        section: "training",
+        en: (p) => ["About your PT request", p.note || "The gym can't offer personal training right now. Ask reception for details."],
+        ar: (p) => ["بخصوص طلب التدريب الشخصي", p.note || "التدريب الشخصي مش متاح في الجيم دلوقتي. اسأل الاستقبال عن التفاصيل."],
+    },
 };
 
 class DeviceError extends Error {

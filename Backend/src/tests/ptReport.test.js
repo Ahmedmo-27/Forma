@@ -59,4 +59,34 @@ describe("PT report", () => {
         expect(build().clients[0].phones).toBe("010");
         expect(build({ viewer }).clients[0].phones).toBe("hidden");
     });
+
+    it("counts renewals, interest that became PT, and intro sessions that became PT", () => {
+        const people = [
+            // Ended in the period and renewed 10 days after the end: renewed. Sara.
+            { _id: "r1", current_couch: "sara", pt_subscriptions: [
+                pack({ startDate: day(-40), createdAt: day(-40), endDate: day(-8) }),
+                pack({ startDate: day(2), createdAt: day(2), endDate: day(40) }),
+            ] },
+            // Ended in the period, nothing after; a fully refunded package is not due. Sara.
+            { _id: "r2", current_couch: "sara", pt_subscriptions: [
+                pack({ startDate: day(-40), createdAt: day(-40), endDate: day(-3) }),
+                pack({ startDate: day(-40), createdAt: day(-40), endDate: day(-4), refundAmount: 5000 }),
+            ] },
+            // Ends after today: not due yet. Omar.
+            { _id: "r3", current_couch: "omar", pt_subscriptions: [pack({ endDate: day(5) })] },
+            // Asked for PT, then bought; the other asked and did not. Omar.
+            { _id: "i1", current_couch: "omar", pt_subscriptions: [pack({ createdAt: day(-1), startDate: day(-1) })] },
+            { _id: "i2", current_couch: "omar", pt_subscriptions: [] },
+            // Membership with free PT in the period; first PT session by Sara, then paid PT. No current coach.
+            { _id: "f1", current_couch: null, subscriptions: [{ startDate: day(-9), packageSnapshot: { free_pt_sessions: 2 } }],
+                userlog: [log(-8, { coachId: "sara" })], pt_subscriptions: [pack({ createdAt: day(-2), startDate: day(-2) })] },
+            // Free PT, never bought; a cancelled one does not count.
+            { _id: "f2", current_couch: "omar", subscriptions: [{ startDate: day(-6), packageSnapshot: { free_pt_sessions: 1 } }] },
+            { _id: "f3", current_couch: "omar", subscriptions: [{ startDate: day(-6), cancelled: true, packageSnapshot: { free_pt_sessions: 1 } }] },
+        ];
+        const interests = [{ memberId: "i1", createdAt: day(-3) }, { memberId: "i2", createdAt: day(-2) }];
+        const rows = byId(build({ members: people, interests }));
+        expect(rows.sara).toMatchObject({ renewDue: 2, renewed: 1, introMembers: 1, introConverted: 1 });
+        expect(rows.omar).toMatchObject({ renewDue: 0, interested: 2, interestConverted: 1, introMembers: 1, introConverted: 0 });
+    });
 });

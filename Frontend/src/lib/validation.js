@@ -139,6 +139,18 @@ export const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.we
 export const DOCUMENT_ACCEPT = 'image/jpeg,image/png,image/gif,image/webp,application/pdf,.jpg,.jpeg,.png,.gif,.webp,.pdf';
 export const LOGO_ACCEPT = 'image/png,image/jpeg,image/webp,image/svg+xml,.png,.jpg,.jpeg,.webp,.svg';
 
+/** WhatsApp inbox attachments (config/whatsappUpload.js on the server). */
+export const INBOX_MEDIA_MB = 16;
+
+/** The limit line shown under a picker, before the file is chosen. */
+export function uploadHint(kind) {
+  switch (kind) {
+    case 'document': return tActive(tr('JPG, PNG, WebP or PDF (up to 40 pages), up to {mb} MB'), { mb: UPLOAD_INTAKE_MB });
+    case 'inbox': return tActive(tr('Images, documents and voice notes up to {mb} MB'), { mb: INBOX_MEDIA_MB });
+    default: return tActive(tr('JPG, PNG or WebP, up to {mb} MB'), { mb: UPLOAD_INTAKE_MB });
+  }
+}
+
 const CODE_EXTENSIONS = new Set([
   'js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx',
   'php', 'phtml', 'phar', 'php3', 'php4', 'php5', 'pht',

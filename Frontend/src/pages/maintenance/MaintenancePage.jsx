@@ -169,7 +169,7 @@ export default function MaintenancePage() {
     }
   }, [selectedLocationId, locationOptions, branchId]);
 
-  const needsBranchPicker = multiEnabled && (selectedLocationId === ALL_LOCATIONS || locationOptions.length > 1);
+  const needsBranchPicker = multiEnabled && locationOptions.length > 1;
 
   const loadBoard = useCallback(async () => {
     if (!canChecklist || !branchId) {
@@ -400,7 +400,7 @@ export default function MaintenancePage() {
               setCopyLocationIds([]);
             }}
             otherLocations={otherLocations}
-            multiEnabled={multiEnabled || locationOptions.length > 1}
+            multiEnabled={locationOptions.length > 1}
           />
         )}
       </div>

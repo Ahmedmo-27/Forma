@@ -21,11 +21,10 @@ import {
   
   normalizeHexColor,
   toColorPickerValue,
-  validateFile,
-  LOGO_EXTENSIONS,
-  LOGO_ACCEPT,
-  UPLOAD_INTAKE_MB,
+  PHOTO_ACCEPT,
+  uploadHint,
 } from '../../lib/validation';
+import { readyForUpload } from '../../lib/shrinkImage';
 import { Check, LayoutDashboard, Package, Plus, RefreshCw, Users } from 'lucide-react';
 import { tr } from '../../i18n/translate';
 import { useI18n } from '../../i18n/useI18n';
@@ -442,12 +441,13 @@ export default function TenantSettings() {
   };
 
   const handleLogoUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const picked = e.target.files?.[0];
+    if (!picked) return;
 
-    const check = validateFile(file, { maxSizeMB: UPLOAD_INTAKE_MB, allowedExtensions: LOGO_EXTENSIONS, allowSvg: true });
-    if (!check.valid) {
-      toast.error(check.error);
+    // The server takes the gym logo as a picture (uploadSinglePhoto): JPG, PNG or WebP, not SVG.
+    const { file, error } = await readyForUpload(picked, 'photo');
+    if (error) {
+      toast.error(error);
       e.target.value = '';
       return;
     }
@@ -616,16 +616,17 @@ export default function TenantSettings() {
                 </div>
                 <div style={{ flex: 1 }}>
                   <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>
-                    {t('Upload New Logo (PNG, JPG, WebP, or SVG)')}
+                    {t('Upload New Logo')}
                   </label>
                   <input
                     type="file"
-                    accept={LOGO_ACCEPT}
+                    accept={PHOTO_ACCEPT}
                     onChange={handleLogoUpload}
                     disabled={uploadingLogo}
                     style={{ fontSize: 13 }}
                   />
                   {uploadingLogo && <span style={{ marginInlineStart: 10, fontSize: 12, color: 'var(--navy)' }}>{t('Uploading…')}</span>}
+                  <div style={{ fontSize: 11.5, color: 'var(--t3)', marginTop: 4 }}>{uploadHint('photo')}</div>
                 </div>
               </div>
               <div style={{ marginTop: 20 }}>

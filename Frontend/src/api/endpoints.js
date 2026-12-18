@@ -185,6 +185,10 @@ export const checkInByBarcode  = (identifier, data = {}) => api.post('/members/c
 export const getTodayCheckIns  = (params = {}) => api.get('/members/today-checkins', { params });
 export const updateCheckInRecord = (memberId, entryId, data) => api.patch(`/members/${memberId}/checkins/${entryId}`, data);
 export const deleteCheckInRecord = (memberId, entryId) => api.delete(`/members/${memberId}/checkins/${entryId}`);
+// The signed-in staff member's own picture (field "image").
+export const uploadMyPhoto = (formData) =>
+  api.post('/users/me/photo', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+export const deleteMyPhoto = () => api.delete('/users/me/photo');
 export const uploadMemberPhoto = (id, formData) =>
   api.patch(`/members/${id}/photo`, formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
@@ -558,6 +562,7 @@ export const fetchExerciseImageBlob = (path) => api.get(path.replace(/^\/api(?=\
 
 // ── Sales pipeline ─────────────────────────────────────────────────────
 export const getLeadBoard = (params) => api.get('/leads/board', { params });
+export const getFollowUps = () => api.get('/leads/follow-ups', { skipGlobalError: true });
 export const getLead = (id) => api.get(`/leads/${id}`);
 export const createLead = (data) => api.post('/leads', data);
 export const updateLead = (id, data) => api.patch(`/leads/${id}`, data);

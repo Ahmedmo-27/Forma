@@ -298,10 +298,12 @@ export default function DropIns() {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 8 }}>
               {tab === 'open_gym' ? (
-                <Select label={t('Branch *')} value={branchId} onChange={(e) => setBranchId(e.target.value)}>
-                  <option value="">{t('Select branch')}</option>
-                  {locations.map((l) => <option key={l._id} value={l._id}>{l.name}</option>)}
-                </Select>
+                locations.length !== 1 && (
+                  <Select label={t('Branch *')} value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+                    <option value="">{t('Select branch')}</option>
+                    {locations.map((l) => <option key={l._id} value={l._id}>{l.name}</option>)}
+                  </Select>
+                )
               ) : (
                 <Select label={t('Slot *')} value={slotId} onChange={(e) => setSlotId(e.target.value)}>
                   <option value="">{t('Select today / tomorrow slot')}</option>

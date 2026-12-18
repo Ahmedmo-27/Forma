@@ -117,7 +117,7 @@ async function createMemberRequest({ tenant, member, type, body = {}, now = new 
 }
 
 async function listMemberRequests({ memberId, limit = 30 }) {
-    const rows = await MemberRequest.find({ memberId }).sort({ createdAt: -1 }).limit(limit).lean().exec();
+    const rows = await MemberRequest.find({ memberId, type: { $ne: "pt_interest" } }).sort({ createdAt: -1 }).limit(limit).lean().exec();
     return rows.map(requestView);
 }
 
@@ -139,7 +139,8 @@ async function cancelMemberRequest({ requestId, memberId }) {
  */
 async function reviewMemberRequest({ requestId, decision, user, staffNote = "", startDate = null, days = null, now = new Date() }) {
     if (!isValidId(requestId)) throw new RequestError(404, "REQUEST_NOT_FOUND", "Request not found.");
-    const request = await MemberRequest.findOne({ _id: requestId, status: "pending" }).exec();
+    // "I'm interested in PT" is the head coach's to answer (services/memberApp/ptInterest).
+    const request = await MemberRequest.findOne({ _id: requestId, status: "pending", type: { $ne: "pt_interest" } }).exec();
     if (!request) throw new RequestError(409, "REQUEST_NOT_PENDING", "This request was already handled.");
     const note = cleanText(staffNote, 500);
 

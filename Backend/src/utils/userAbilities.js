@@ -37,6 +37,7 @@ function formatUserResponse(user, options = {}) {
         blockedReason: user.blockedReason || null,
         blockedAt: user.blockedAt || null,
         mustChangePassword: Boolean(user.mustChangePassword),
+        photo: user.photo || null,
     };
 
     if (user.role === "Sales" || user.role === "Coach" || user.role === "Head Coach") {

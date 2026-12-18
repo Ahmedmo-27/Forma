@@ -14,6 +14,8 @@ const { tenantLoginDeniedPayload } = require("../utils/tenantLoginGate");
 const { getLockState, recordLoginFailure, clearLoginFailures } = require("../middleware/loginLockout");
 const { findMemberByIdentifier } = require("../utils/memberLookup");
 const { writeAudit } = require("../utils/audit");
+const storageService = require("../services/storageService");
+const { replacePhoto, removePhoto } = require("../services/profilePhoto");
 const {
     isClosedSubscription,
     isSessionPackage,
@@ -305,6 +307,9 @@ const deleteAccount = async (req, res) => {
 
         await MemberDevice.deleteMany({ member: account.member });
         await MemberPortalAccount.deleteOne({ _id: account._id });
+        // Their own picture goes with the account; the gym's check-in picture stays.
+        await removePhoto({ model: Member, filter: { _id: account.member }, field: "appPhoto", tenantId: req.memberAuth.tenantId })
+            .catch((error) => logger.error("member_portal", "App photo not removed on account delete", { error: error.message }));
 
         logger.auth("info", "Member deleted their app account", {
             memberId: String(account.member),
@@ -376,7 +381,7 @@ function openFreeze(member, now) {
 const getMe = async (req, res) => {
     try {
         const member = await Member.findById(req.memberAuth.memberId)
-            .select("name memberId systemId barcode phones gender birthdate status isMember subscriptions freeze freezeDaysUsed invitationsUsed isBlocked restrictionType suspendedUntil PT_sessions used_PT_sessions PT_sessions_expDate current_couch")
+            .select("name memberId systemId barcode phones gender birthdate status isMember subscriptions freeze freezeDaysUsed invitationsUsed isBlocked restrictionType suspendedUntil PT_sessions used_PT_sessions PT_sessions_expDate current_couch appPhoto")
             .populate("subscriptions.package", "name accessType sessionLimit sessionCredits freezeLimitDays invitationLimit")
             .populate("subscriptions.locationId", "name")
             .populate("current_couch", "name");
@@ -401,6 +406,7 @@ const getMe = async (req, res) => {
                 memberId: member.memberId ?? null,
                 systemId: member.systemId ?? null,
                 username: portalUsernameFor(req.memberAuth.tenantSlug, member),
+                photoUrl: await appPhotoUrl(req.memberAuth.tenantId, member.appPhoto),
                 viewer: req.memberAuth.viewer,
                 // Same value reception scans for check-in. Guests have none yet.
                 checkInCode: req.memberAuth.viewer === "member" && member.memberId != null
@@ -438,6 +444,36 @@ const getMe = async (req, res) => {
         return res.status(500).json({ message: "Server error" });
     }
 };
+
+const APP_PHOTO_URL_SECONDS = 24 * 60 * 60;
+
+/** A day-long signed link to the member's own picture (the app has no staff cookie for /uploads). */
+async function appPhotoUrl(tenantId, key) {
+    if (!key) return null;
+    try {
+        return await storageService.getSignedUrl(String(tenantId), key, APP_PHOTO_URL_SECONDS);
+    } catch (error) {
+        logger.error("member_portal", "Could not sign app photo", { error: error.message });
+        return null;
+    }
+}
+
+/** POST /member-portal/me/photo, DELETE /member-portal/me/photo: the picture the member sets for themselves. */
+async function appPhoto(req, res, action) {
+    const { memberId, tenantId } = req.memberAuth;
+    const args = { model: Member, filter: { _id: memberId }, field: "appPhoto", tenantId };
+    try {
+        const key = action === "update" ? await replacePhoto({ ...args, file: req.file }) : (await removePhoto(args), null);
+        return res.json({ photoUrl: await appPhotoUrl(tenantId, key) });
+    } catch (error) {
+        const status = Number(error.statusCode) || 500;
+        if (status === 500) logger.error("member_portal", "App photo failed", { error: error.message });
+        return res.status(status).json({ message: status === 500 ? "Could not save the picture. Try again." : error.message });
+    }
+}
+
+const uploadAppPhoto = (req, res) => appPhoto(req, res, "update");
+const deleteAppPhoto = (req, res) => appPhoto(req, res, "remove");
 
 /** GET /member-portal/config: what this gym's app shows this viewer (modules, payment modes). */
 const getConfig = async (req, res) => {
@@ -664,6 +700,8 @@ module.exports = {
     getMe,
     getAttendance,
     getConfig,
+    uploadAppPhoto,
+    deleteAppPhoto,
     getPortalAccessStatus,
     issuePortalAccess,
     revokePortalAccess,

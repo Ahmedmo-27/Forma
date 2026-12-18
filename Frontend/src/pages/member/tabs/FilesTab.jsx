@@ -4,7 +4,8 @@ import { IdCard } from 'lucide-react';
 import { Card, CardHeader, Btn, Spinner, EmptyState } from '../../../components/ui';
 import { uploadNationalId } from '../../../api/endpoints';
 import { fetchProtectedUploadBlobUrl } from '../../../api/axios';
-import { validateFile, DOCUMENT_EXTENSIONS, DOCUMENT_ACCEPT, UPLOAD_INTAKE_MB } from '../../../lib/validation';
+import { DOCUMENT_ACCEPT, uploadHint } from '../../../lib/validation';
+import { readyForUpload } from '../../../lib/shrinkImage';
 import { useI18n } from '../../../i18n/useI18n';
 import { memberLookupId } from '../../../lib/memberLookupId';
 
@@ -46,12 +47,12 @@ export default function FilesTab({ member, user, onRefresh }) {
   }, [nationalIdFile]);
 
   const handleUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const picked = e.target.files?.[0];
+    if (!picked) return;
 
-    const check = validateFile(file, { maxSizeMB: UPLOAD_INTAKE_MB, allowedExtensions: DOCUMENT_EXTENSIONS });
-    if (!check.valid) {
-      toast.error(check.error);
+    const { file, error } = await readyForUpload(picked, 'document');
+    if (error) {
+      toast.error(error);
       if (fileRef.current) fileRef.current.value = '';
       return;
     }
@@ -92,6 +93,7 @@ export default function FilesTab({ member, user, onRefresh }) {
                 size="sm"
                 onClick={() => fileRef.current?.click()}
                 disabled={uploading}
+                title={uploadHint('document')}
               >
                 {uploading
                   ? <><Spinner size="sm" /> {t('Uploading…')}</>

@@ -44,7 +44,7 @@ async function alertCurrentTenant(tenant, now = new Date()) {
     const members = await Member.find({ current_couch: { $ne: null } }).select("name current_couch").lean();
     if (!members.length) return { created: 0, skipped: 0 };
 
-    const data = await adherence.loadCoachingData(members.map((m) => m._id), from, today);
+    const data = await adherence.loadCoachingData(members, from, today);
     const alerted = await recentlyAlerted(members.map((m) => m._id), now);
     let created = 0;
     let skipped = 0;

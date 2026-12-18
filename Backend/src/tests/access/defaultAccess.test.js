@@ -16,6 +16,9 @@ const { hasExtraAccess } = nodeRequire("middleware/accessMiddleware.js");
 const ROLES = ["Owner", "General Manager", "Sales Manager", "Sales", "Head Coach", "Coach", "Receptionist", "Accountant", "Retail"];
 
 const REVIEWED = {
+    // PT requests are the head coach's and managers' to assign; a Coach opens the same page for their own app profile only.
+    "ptAppRoutes.js GET /requests": ["Coach"],
+    "ptAppRoutes.js POST /requests/:id/review": ["Coach"],
     // InBody entry/progress is reception + coaches + managers (COACHING_PLANS_PLAN §6.3); the Progress tab is hidden from sales/accounting.
     "bodyMeasurementRoutes.js POST /": ["Sales Manager", "Sales", "Accountant"],
     "bodyMeasurementRoutes.js POST /scan": ["Sales Manager", "Sales", "Accountant"],

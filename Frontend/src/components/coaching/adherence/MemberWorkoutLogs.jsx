@@ -23,7 +23,7 @@ export default function MemberWorkoutLogs({ memberId }) {
       <CardHeader title={t('Logged workouts (last 90 days)')} />
       {state.error && <Alert type="error">{state.error}</Alert>}
       {!state.error && !state.workouts && <div style={{ display: 'flex', justifyContent: 'center', padding: 24 }}><Spinner /></div>}
-      {state.workouts && <WorkoutLogList workouts={state.workouts} />}
+      {state.workouts && <WorkoutLogList workouts={state.workouts} memberId={memberId} />}
     </Card>
   );
 }

@@ -1056,6 +1056,14 @@ const memberAppSettingsSchema = z.object({
         purchases: z.boolean().optional(),
         requests: z.boolean().optional(),
         coaching: z.boolean().optional(),
+        training: z.boolean().optional(),
+    }).strict().optional(),
+    training: z.object({
+        records: z.boolean().optional(),
+        measurements: z.boolean().optional(),
+        insights: z.boolean().optional(),
+        ptPreview: z.boolean().optional(),
+        ownCoachOnly: z.boolean().optional(),
     }).strict().optional(),
     guests: z.object({
         enabled: z.boolean().optional(),
@@ -1071,6 +1079,8 @@ const memberAppSettingsSchema = z.object({
         windowDays: z.coerce.number().int().min(1).max(60).optional(),
         cancelCutoffHours: z.coerce.number().int().min(0).max(72).optional(),
         maxActiveBookings: z.coerce.number().int().min(1).max(50).optional(),
+        ptCancelCutoffHours: z.coerce.number().int().min(0).max(72).optional(),
+        ptPriorityDays: z.coerce.number().int().min(0).max(14).optional(),
     }).strict().optional(),
     payments: z.object({
         atGym: z.object({

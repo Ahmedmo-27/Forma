@@ -30,14 +30,15 @@ export default function ManageStaff() {
   usePageTitle(t('Manage Staff'));
   const { user } = useAuth();
   const { hasFeature, tenant } = useTenant() || {};
-  const { selectedLocationId } = useLocationScope();
+  const { selectedLocationId, singleLocation } = useLocationScope();
   const effectiveRoles = tenant?.effectiveRoles;
   const roleOptions = useMemo(
     () => creatableRolesFor(user, effectiveRoles),
     [user, effectiveRoles],
   );
   const canSetLocations = ['Owner', 'General Manager'].includes(user?.role)
-    && Boolean(hasFeature?.('multi_branches'));
+    && Boolean(hasFeature?.('multi_branches'))
+    && !singleLocation;
   const deskBranch =
     selectedLocationId && selectedLocationId !== ALL_LOCATIONS
       ? String(selectedLocationId)

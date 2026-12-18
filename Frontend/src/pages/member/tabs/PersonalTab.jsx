@@ -41,7 +41,7 @@ export default function PersonalTab({ member, user, onRefresh }) {
   const { fmtDate } = useMemberDates();
   const { hasFeature } = useTenant();
   const coachingEnabled = hasFeature('coaching');
-  const { multiEnabled, locations } = useLocationScope();
+  const { multiEnabled, singleLocation, locations } = useLocationScope();
   const addedAt = member.createdLocationId;
   const addedAtId = String(addedAt?._id ?? addedAt ?? '');
   // Keep the stored branch pickable for staff who have no access to it.
@@ -287,7 +287,7 @@ export default function PersonalTab({ member, user, onRefresh }) {
         <InfoRow label={t('Member ID')}         value={member.memberId ? <bdi dir="ltr">{'M' + member.memberId}</bdi> : '—'} />
         <InfoRow label={t('Status')}            value={<Badge status={member.status} />} />
         <InfoRow label={t('Added By')}          value={member.createdBy?.name} />
-        {multiEnabled && <InfoRow label={t('Added at branch')} value={addedAt?.name || t('Not set')} />}
+        {multiEnabled && !singleLocation && <InfoRow label={t('Added at branch')} value={addedAt?.name || t('Not set')} />}
         <InfoRow label={t('Added On')}          value={fmtDate(member.createdAt)} />
         <InfoRow label={t('Assigned Sales Rep')} value={member.assignedSales ? `${member.assignedSales.name} (${t(member.assignedSales.role)})` : '—'} />
         <InfoRow label={t('Assigned Coach')} value={coachLabel(member.current_couch, t)} />
@@ -332,7 +332,7 @@ export default function PersonalTab({ member, user, onRefresh }) {
                 <option value="">{t('— Select —')}</option>
                 {SOURCES.map((source) => <option key={source} value={source}>{t(source)}</option>)}
               </Select>
-              {multiEnabled && (
+              {multiEnabled && !singleLocation && (
                 <Select
                   label={t('Added at branch')}
                   name="createdLocationId"

@@ -62,7 +62,18 @@ const AR = {
   'Find a member or guest': 'ابحث عن عضو أو زائر',
   'No one found': 'لا توجد نتائج',
 
+  'Follow-ups': 'المتابعات',
+  'Open pipeline': 'فتح صفحة المتابعة',
+  'Contact now': 'تواصل معهم الآن',
+  'Nobody to contact right now': 'لا يوجد من تتواصل معه الآن',
+  'Coming up in the next 7 days': 'خلال الأيام السبعة القادمة',
+  'Nothing planned yet': 'لا توجد متابعات قادمة',
+  '{count} more in the pipeline': '{count} أخرى في صفحة المتابعة',
   'Follow-ups due today': 'متابعات مستحقة اليوم',
+  'Still waiting for a follow-up today': 'ما زالوا في انتظار المتابعة اليوم',
+  ', ': '، ',
+  '{names} and {count} more': '{names} و{count} آخرون',
+  'See follow-ups': 'عرض المتابعات',
   'Leads that need a follow-up today: {count}': 'عدد العملاء المحتملين المطلوب متابعتهم اليوم: {count}',
 };
 

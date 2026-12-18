@@ -498,6 +498,17 @@ const FEATURES = [
         pages: ["Member app Today", "Member app plans", "Member app progress"],
     },
     {
+        key: "app_training",
+        name: "Member App: My Training",
+        category: "members",
+        kind: "feature",
+        moduleGroup: "member_app",
+        description: "Every member logs their own workouts, sees records, streaks and insights, and can ask about PT",
+        isCore: false,
+        backfill: null,
+        pages: ["Member app My training", "Member app PT preview", "PT in the app"],
+    },
+    {
         key: "app_pay_at_gym",
         name: "Member App: Pay at Gym",
         category: "members",

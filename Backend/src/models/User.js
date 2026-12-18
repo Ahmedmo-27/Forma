@@ -172,6 +172,12 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: false,
     },
+
+    // Their own account picture: R2 key "staff-<random>" under their home gym (tenantId).
+    photo: {
+        type: String,
+        default: null,
+    },
 }, { timestamps: true });
 
 userSchema.plugin(tenantPlugin);
@@ -187,6 +193,8 @@ userSchema.index(
 );
 userSchema.index({ "memberships.tenantId": 1, "memberships.status": 1 });
 userSchema.index({ tenantId: 1, role: 1 });
+// GET /uploads/staff-* finds the picture's owner.
+userSchema.index({ photo: 1 }, { partialFilterExpression: { photo: { $type: "string" } } });
 userSchema.index(
     { suspendedUntil: 1 },
     {

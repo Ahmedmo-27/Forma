@@ -34,7 +34,8 @@ import { routeFeatureAllowed } from '../lib/canSeeRoute';
 import HelpButton from './tutorials/HelpButton';
 import BotButton from './bot/BotButton';
 import { useWalkthrough } from '../tutorials/walkthrough-context';
-import { MenuSelect, PasswordInput } from './ui';
+import { Avatar, MenuSelect, PasswordInput } from './ui';
+import MyPhotoField from './MyPhotoField';
 import LanguageSwitch from './LanguageSwitch';
 import { useI18n } from '../i18n/useI18n';
 import UsernameField, { validateUsernameClient } from './UsernameField';
@@ -78,10 +79,6 @@ function LocationSwitcher({ compact = false }) {
 
 const NAVBAR_BG = 'var(--nav-bg, var(--navy))';   /* complements the logo */
 const TAB_BG    = 'var(--nav-tab-bg, var(--nav-bg))';
-
-function ini(name = '') {
-  return name.split(' ').filter(Boolean).map(w => w[0]).join('').toUpperCase().slice(0, 2) || '?';
-}
 
 const NAV_ICONS = {
   dashboard: LayoutDashboard,
@@ -723,15 +720,10 @@ export default function Layout({ children }) {
                 onMouseLeave={e => { if (!drop) e.currentTarget.style.background = 'rgba(255,255,255,0.08)'; }}
                 aria-label={t('User Profile Menu')}
               >
-                <div style={{
-                  width: 34, height: 34, borderRadius: '50%',
-                  background: 'linear-gradient(135deg, var(--navy), var(--navy-2))',
-                  border: '2px solid rgba(255,255,255,0.20)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  fontSize: 12, fontWeight: 800, color: '#fff', flexShrink: 0,
-                }}>
-                  {ini(user?.name)}
-                </div>
+                <Avatar name={user?.name || ''} photo={user?.photo} style={{
+                  width: 34, height: 34, fontSize: 12, fontWeight: 800,
+                  border: '2px solid rgba(255,255,255,0.20)', boxShadow: 'none',
+                }} />
                 <div id="prof-text" style={{ textAlign: 'start', lineHeight: 1.25 }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>{user?.name}</div>
                   <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.50)' }}>{t(user?.role || '')}</div>
@@ -879,9 +871,7 @@ export default function Layout({ children }) {
         </nav>
         <div style={{ padding: '14px 16px 18px', borderTop: '1px solid rgba(255,255,255,0.07)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-            <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'rgba(255,255,255,0.20)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, color: '#fff', flexShrink: 0 }}>
-              {ini(user?.name)}
-            </div>
+            <Avatar name={user?.name || ''} photo={user?.photo} style={{ width: 34, height: 34, fontSize: 12, background: 'rgba(255,255,255,0.20)', boxShadow: 'none' }} />
             <div style={{ minWidth: 0, flex: 1 }}>
               <p style={{ fontSize: 13, fontWeight: 600, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user?.name}</p>
               <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)' }}>{t(user?.role || '')}</p>
@@ -1025,6 +1015,8 @@ export default function Layout({ children }) {
                 }
               }} noValidate>
 
+                <MyPhotoField user={user} onChanged={refreshUser} />
+
                 {/* Name */}
                 <div style={{ marginBottom: 16 }}>
                   <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--t3)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.3px' }}>{t('Display Name')}</label>
@@ -1151,6 +1143,8 @@ export default function Layout({ children }) {
           .bot-btn-badge { display: flex; }
           #tab-nav-bar, #desk-search { display: none !important; }
           #mob-btn, #mob-search-btn, .mobile-bottom-nav { display: flex !important; }
+          /* It stays open, so keep it off the bottom menu. */
+          .follow-up-reminder { margin-bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
         }
         @media (max-width: 640px) {
           /* Guides and What's new are in the More menu on a phone. */

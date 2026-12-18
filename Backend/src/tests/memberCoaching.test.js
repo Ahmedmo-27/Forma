@@ -131,7 +131,7 @@ function nutritionPlan(over = {}) {
 describe("module gating", () => {
     it("guards every route with member auth, mobile, full member and the coaching module", () => {
         const layers = routes.stack.filter((l) => l.route);
-        expect(layers.length).toBe(11);
+        expect(layers.length).toBe(23);
         for (const layer of layers) {
             const handles = layer.route.stack.map((s) => s.handle);
             for (const g of routes.guard) expect(handles).toContain(g);

@@ -1,3 +1,4 @@
+import toast from 'react-hot-toast';
 import { useContext, useState, useCallback, useEffect, useRef } from 'react';
 import { login as loginApi, selectTenant as selectTenantApi } from '../api/endpoints';
 import api from '../api/axios';
@@ -13,6 +14,7 @@ import { suppressAuthErrorModals } from '../lib/authErrorGate';
 import { subscribeSessionResume } from '../lib/sessionResume';
 import queryClient from '../api/queryClient';
 import { clearLocalAttachmentPreviews } from '../lib/inboxMediaPreviewCache';
+import { REMINDER_TOAST } from '../lib/followUpReminder';
 
 import { AuthContext } from './contextObjects';
 
@@ -21,6 +23,7 @@ function userIdOf(u) {
 }
 
 function clearSessionCaches() {
+  toast.remove(REMINDER_TOAST); // it names members and stays open until dismissed
   queryClient.clear();
   clearLocalAttachmentPreviews();
 }

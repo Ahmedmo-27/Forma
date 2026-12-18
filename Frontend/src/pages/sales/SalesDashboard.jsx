@@ -12,6 +12,7 @@ import Layout from '../../components/Layout';
 import { PageHeader, Card, StatCard, Avatar, EmptyState, toLocalDateString, DashboardSkeleton, CAIRO_ZONE } from '../../components/ui';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
+import FollowUps from './FollowUps';
 import { getAllMembers, getSalesTeam, getRequests, getTodayCheckIns, getSalesManagerRevenue, getSalesMySubscriptions, getContracts } from '../../api/endpoints';
 import {
   Check,
@@ -313,6 +314,7 @@ export default function SalesDashboard() {
       </PageHeader>
 
       <div className="page-wrap" data-walkthrough="sales-dash-board" style={{ paddingTop: 20, paddingBottom: 32 }}>
+        {canSeeRoute(user, hasFeature, '/sales/pipeline') && <FollowUps />}
         {loading ? (
           <DashboardSkeleton stats={6} listRows={5} />
         ) : (

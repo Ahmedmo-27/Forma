@@ -58,6 +58,8 @@ const listLocations = async (req, res) => {
 
         res.json({
             locations: visible.map((loc) => serializeLocation(loc, { defaultCheckInMode })),
+            // Gym-wide count: a restricted user's list can be shorter than this.
+            totalLocations: all.length,
             defaultCheckInMode,
             // null allowed set = unrestricted (incl. empty role defaults)
             canAccessAllLocations: userHasAllLocations(req.user) || allowed === null,

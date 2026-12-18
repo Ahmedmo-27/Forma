@@ -6,6 +6,13 @@
 const mongoose = require("mongoose");
 const logger = require("../utils/logger");
 const svc = require("../services/coaching/memberCoaching");
+const coachNotes = require("../services/coaching/coachNotes");
+const formClips = require("../services/coaching/formClips");
+const ptBooking = require("../services/coaching/ptBooking");
+const weeklyCheckIn = require("../services/coaching/weeklyCheckIn");
+const monthlyReport = require("../services/coaching/monthlyReport");
+const ptInterest = require("../services/memberApp/ptInterest");
+const { formClipStartSchema, formClipFinishSchema, weeklyCheckInSchema } = require("../validation/memberTrainingSchemas");
 const inbodyParser = require("../services/coaching/inbodyParser");
 const { inbodyPrintoutUpload } = require("../middleware/inbodyPrintoutUpload");
 const { getTenantContext } = require("../context/tenantContext");
@@ -29,7 +36,7 @@ function parse(schema, value, res) {
 }
 
 function sendError(res, error, what) {
-    if (error instanceof svc.CoachingError) {
+    if (error instanceof svc.CoachingError || error instanceof ptBooking.PtBookingError) {
         return res.status(error.status).json({ code: error.code, message: error.message });
     }
     logger.error("member_app", `Member coaching ${what} failed`, { error: error.message });
@@ -67,6 +74,50 @@ const getExerciseDetail = async (req, res) => {
         sendError(res, error, "exercise detail");
     }
 };
+
+/** GET /coach — the member's coach and the coach's latest notes on their workouts. */
+const getCoach = async (req, res) => {
+    try {
+        res.json(await coachNotes.getCoachSection({ memberId: memberIdOf(req), tenant: req.tenant }));
+    } catch (error) {
+        sendError(res, error, "coach section");
+    }
+};
+
+/** Form clips: start an upload (link to R2), finish it (server checks the file), list, delete. */
+const clipHandler = (what, fn) => async (req, res) => {
+    try {
+        const body = await fn(req, res);
+        if (body) res.json(body);
+    } catch (error) {
+        sendError(res, error, what);
+    }
+};
+const startClip = clipHandler("form clip start", (req, res) => {
+    const body = parse(formClipStartSchema, req.body, res);
+    return body && formClips.startUpload({ memberId: memberIdOf(req), tenant: req.tenant, body });
+});
+const finishClip = clipHandler("form clip finish", (req, res) => {
+    const body = parse(formClipFinishSchema, req.body || {}, res);
+    return body && formClips.finishUpload({ memberId: memberIdOf(req), tenant: req.tenant, clipId: req.params.id, parts: body.parts });
+});
+const listClips = clipHandler("form clips", (req) => formClips.listForMember({ memberId: memberIdOf(req), tenant: req.tenant }));
+const deleteClip = clipHandler("form clip delete", (req) => formClips.deleteForMember({ memberId: memberIdOf(req), tenant: req.tenant, clipId: req.params.id }));
+
+/** PT 1:1 booking: own coach's open times and the member's bookings; book; cancel before the cut-off. */
+const ptSessions = clipHandler("PT booking", (req) => ptBooking.memberView({ memberId: memberIdOf(req), config: req.memberAppConfig }));
+const bookPt = clipHandler("PT book", (req) => ptBooking.memberBook({ memberId: memberIdOf(req), config: req.memberAppConfig, slotId: req.params.slotId }));
+const cancelPt = clipHandler("PT cancel", (req) => ptBooking.memberCancel({ memberId: memberIdOf(req), config: req.memberAppConfig, bookingId: req.params.id }));
+
+/** Weekly check-in: this week's and recent ones with the coach's notes; send or update this week's. */
+const renewPt = clipHandler("PT renew", (req) => ptInterest.expressInterest({ tenant: req.tenant, memberId: memberIdOf(req), renew: true }));
+const getReport = clipHandler("monthly report", (req) =>
+    monthlyReport.forMember({ memberId: memberIdOf(req), tenant: req.tenant, month: typeof req.query.month === "string" ? req.query.month : undefined }));
+const getCheckIn = clipHandler("check-in", (req) => weeklyCheckIn.forMember({ memberId: memberIdOf(req) }));
+const saveCheckIn = clipHandler("check-in save", (req, res) => {
+    const body = parse(weeklyCheckInSchema, req.body, res);
+    return body && weeklyCheckIn.save({ memberId: memberIdOf(req), body });
+});
 
 const getHistory = async (req, res) => {
     const q = parse(historyQuerySchema, req.query, res);
@@ -110,7 +161,11 @@ const createMeasurement = async (req, res) => {
     const body = parse(measurementSchema, req.body, res);
     if (!body) return;
     try {
-        res.status(201).json(await svc.recordMeasurement({ memberId: memberIdOf(req), body }));
+        res.status(201).json(await svc.recordMeasurement({
+            memberId: memberIdOf(req),
+            body,
+            privateWithoutPt: req.memberAppConfig?.modules?.training === true,
+        }));
     } catch (error) {
         sendError(res, error, "record measurement");
     }
@@ -166,10 +221,24 @@ const deleteMeasurement = async (req, res) => {
 };
 
 module.exports = {
+    parse,
+    sendError,
     getToday,
     getPlans,
     getExerciseDetail,
     getHistory,
+    getCoach,
+    startClip,
+    ptSessions,
+    getCheckIn,
+    getReport,
+    renewPt,
+    saveCheckIn,
+    bookPt,
+    cancelPt,
+    finishClip,
+    listClips,
+    deleteClip,
     putWorkoutLog,
     putNutritionLog,
     listMeasurements,

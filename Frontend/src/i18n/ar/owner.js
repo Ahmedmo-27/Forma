@@ -156,7 +156,7 @@ const AR = {
   'Gym Brand Identity': 'هوية الجيم',
   'Customize the name and logo that appear across your workspace': 'خصّص الاسم والشعار اللذين يظهران في مساحة العمل',
   'Logo': 'الشعار',
-  'Upload New Logo (PNG, JPG, WebP, or SVG)': 'رفع شعار جديد (PNG أو JPG أو WebP أو SVG)',
+  'Upload New Logo': 'رفع شعار جديد',
   'Gym Display Name': 'اسم الجيم المعروض',
   'e.g. Spartan Gym': 'مثال: سبارتان جيم',
   'Theme Palette & Live Preview': 'ألوان المظهر والمعاينة المباشرة',

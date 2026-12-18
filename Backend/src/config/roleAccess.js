@@ -72,6 +72,7 @@ const FEATURE_AREA = {
     coach_templates_delete: "coaching",
     coach_notes: "coaching",
     coach_team: "coaching",
+    pt_report: "coaching",
     coach_transfer: "coaching",
     coach_targets: "coaching",
     coach_attendance: "coaching",

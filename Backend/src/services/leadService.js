@@ -13,7 +13,10 @@ const { OPEN_STAGES } = Lead;
 const FOLLOW_UP_DAYS = { new_guest: 1, referral: 1, pt_interest: 1, renewal: 2, upgrade: 3, win_back: 3 };
 /** These leads are about someone who has not bought yet; every other type but PT needs a past member. */
 const GUEST_TYPES = ["new_guest", "referral"];
-const REMINDER_HOUR = 8;
+/** Gym time: a morning reminder, then an afternoon one for whoever is still waiting. */
+const MORNING_HOUR = 8;
+const AFTERNOON_HOUR = 16;
+const REMINDER_NAMES = 3;
 /** One reply instead of 101 rows per round trip: each trip to the database costs ~180 ms. */
 const ONE_REPLY = 20000;
 /** Older guests become leads only when someone adds them by hand. */
@@ -101,22 +104,30 @@ async function syncLeads(today, now = new Date()) {
     return ops.length;
 }
 
-/** One reminder per rep per day, however many leads are due. */
-async function remindCurrentTenant(today) {
+/** One reminder per rep each morning and afternoon, however many leads are due. It names the ones waiting longest. */
+async function remindCurrentTenant(today, hour) {
+    if (hour < MORNING_HOUR) return 0;
+    const afternoon = hour >= AFTERNOON_HOUR;
     const due = await Lead.aggregate([
         { $match: { stage: { $in: OPEN_STAGES }, nextStepOn: { $lte: today }, owner: { $ne: null } } },
-        { $group: { _id: "$owner", count: { $sum: 1 } } },
+        { $sort: { nextStepOn: 1, _id: 1 } },
+        { $group: { _id: "$owner", count: { $sum: 1 }, members: { $push: "$member" } } },
+        { $project: { count: 1, members: { $slice: ["$members", REMINDER_NAMES] } } },
     ]);
+    if (!due.length) return 0;
+    const people = await Member.find({ _id: { $in: due.flatMap((d) => d.members) } }).select("name").lean();
+    const nameOf = new Map(people.map((m) => [String(m._id), m.name]));
     let created = 0;
-    for (const { _id: recipient, count } of due) {
+    for (const { _id: recipient, count, members } of due) {
+        const names = members.map((id) => nameOf.get(String(id))).filter(Boolean);
         try {
             await Notification.create({
                 recipient,
                 type: "lead_followups_due",
-                title: "Follow-ups due today",
-                message: `Leads that need a follow-up today: ${count}`,
-                metadata: { count },
-                dedupeKey: `lead_followups:${today}`,
+                title: afternoon ? "Still waiting for a follow-up today" : "Follow-ups due today",
+                message: `${count}: ${names.join(", ")}${count > names.length ? "…" : ""}`,
+                metadata: { count, names, afternoon },
+                dedupeKey: `lead_followups:${today}${afternoon ? ":pm" : ""}`,
             });
             created += 1;
         } catch (error) {
@@ -126,7 +137,7 @@ async function remindCurrentTenant(today) {
     return created;
 }
 
-/** Hourly: sync every gym with the sales CRM, and remind reps from 8:00 gym time. One gym failing never blocks the rest. */
+/** Hourly: sync every gym with the sales CRM, and remind reps in the morning and afternoon, gym time. One gym failing never blocks the rest. */
 async function runLeadFollowUps(now = new Date()) {
     const tenants = await runAsPlatform(
         () => Tenant.find({ status: { $nin: ["suspended", "cancelled"] } })
@@ -143,7 +154,7 @@ async function runLeadFollowUps(now = new Date()) {
             await runWithTenant({ tenantId: String(tenant._id), tenantSlug: tenant.slug }, async () => {
                 const today = gymToday(tenant, now);
                 await syncLeads(today, now);
-                if (zonedParts(now, gymTimeZone(tenant)).hour >= REMINDER_HOUR) totals.reminded += await remindCurrentTenant(today);
+                totals.reminded += await remindCurrentTenant(today, zonedParts(now, gymTimeZone(tenant)).hour);
             });
             totals.tenants += 1;
         } catch (error) {

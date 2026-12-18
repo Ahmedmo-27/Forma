@@ -75,6 +75,8 @@ import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { tr } from '../../i18n/translate';
 import { ERROR_MESSAGES } from '../../lib/errorCatalog';
+import { PHOTO_EDGE, shrinkImage } from '../../lib/shrinkImage';
+import { uploadHint } from '../../lib/validation';
 
 const IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp';
 const DOC_ACCEPT = 'application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.txt';
@@ -843,7 +845,7 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
     if (docInputRef.current) docInputRef.current.value = '';
   };
 
-  const pickImage = (event) => {
+  const pickImage = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
     if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
@@ -857,7 +859,7 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
       return;
     }
     setPendingKind('image');
-    setPendingFile(file);
+    setPendingFile(await shrinkImage(file, { maxEdge: PHOTO_EDGE }));
   };
 
   const pickDocument = (event) => {
@@ -1060,7 +1062,7 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
               disabled={sending || recording}
               onClick={() => imageInputRef.current?.click()}
               aria-label={t('Attach image')}
-              title={t('Attach image')}
+              title={`${t('Attach image')} · ${uploadHint('inbox')}`}
               style={{
                 flexShrink: 0, height: 40, width: 40, padding: 0, borderRadius: 8,
                 border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--t2)',
@@ -1075,7 +1077,7 @@ function Thread({ conversation, canReply, currentUserId, onBack }) {
               disabled={sending || recording}
               onClick={() => docInputRef.current?.click()}
               aria-label={t('Attach document')}
-              title={t('Attach document')}
+              title={`${t('Attach document')} · ${uploadHint('inbox')}`}
               style={{
                 flexShrink: 0, height: 40, width: 40, padding: 0, borderRadius: 8,
                 border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--t2)',

@@ -14,6 +14,7 @@ import {
   ScrollText,
   Shield,
   Smartphone,
+  CalendarClock,
   BellRing,
   Tags,
   Ticket,
@@ -105,6 +106,8 @@ export default function Management() {
     coachFoods: allow('coach_foods', '/coach/foods'),
     coachExercises: allow('coach_exercises', '/coach/exercises'),
     coachClients: allow('coach_clients', '/coach/clients'),
+    ptApp: allow('coach_clients', '/coach/pt-app'),
+    ptTimes: allow('coach_clients', '/coach/pt-times'),
     coachAttendance: allow('coach_attendance', '/coach/attendance'),
     assignCoaches: allow('coach_transfer', '/tasks'),
     taskRequests: ['Owner', 'General Manager'].includes(user?.role) && routeFeatureAllowed(hasFeature, '/tasks/requests'),
@@ -170,7 +173,7 @@ export default function Management() {
           </Section>
         )}
 
-        {(show.teams || show.salesTeam || show.staff || show.contracts || show.coachTeam || show.coachStaff || show.coachTransfers || show.coachFoods || show.coachExercises || show.coachClients) && (
+        {(show.teams || show.salesTeam || show.staff || show.contracts || show.coachTeam || show.coachStaff || show.coachTransfers || show.coachFoods || show.coachExercises || show.coachClients || show.ptTimes) && (
           <Section title={t('Team & Staff')} sub={t('Team members and staff accounts')}>
             {show.teams && (
               <MgmtCard walkthrough="mgmt-team" icon={Users} title={t('Team')} sub={t('All teams at a glance')} to="/owner/teams" iconBg="#FFF7ED" />
@@ -208,6 +211,12 @@ export default function Management() {
             )}
             {show.coachClients && (
               <MgmtCard icon={ClipboardList} title={t('PT Clients & Plans')} sub={t('Workout and nutrition plans, progress and adherence')} to="/coach/clients" iconBg="#FEF3C7" />
+            )}
+            {show.ptTimes && (
+              <MgmtCard icon={CalendarClock} title={t('PT times')} sub={t('1:1 times your PT clients book in the app')} to="/coach/pt-times" iconBg="#EEF2FF" />
+            )}
+            {show.ptApp && (
+              <MgmtCard icon={Smartphone} title={t('PT in the App')} sub={t('Members who asked about PT, and coach profiles in the app')} to="/coach/pt-app" iconBg="#ECFDF5" />
             )}
           </Section>
         )}

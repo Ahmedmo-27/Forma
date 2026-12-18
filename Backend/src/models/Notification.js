@@ -27,6 +27,10 @@ const notificationSchema = new mongoose.Schema({
             // Coaching plans (docs/COACHING_PLANS_PLAN.md §C7)
             "coaching_measurement_logged",
             "coaching_inactive_client",
+            // A member tapped "I'm interested in PT" in the app
+            "pt_interest",
+            // A PT client sent a form clip for their coach to watch
+            "coaching_form_clip",
             // Sales pipeline
             "lead_followups_due",
         ],

@@ -86,7 +86,7 @@ export function useRetailBranch() {
     if (!branchId && options.length) setBranchId(String(options[0]._id));
   }, [selectedLocationId, options, branchId]);
 
-  const needsPicker = multiEnabled && (selectedLocationId === ALL_LOCATIONS || options.length > 1);
+  const needsPicker = multiEnabled && options.length > 1;
 
   function chooseBranch(value) {
     setBranchId(value);

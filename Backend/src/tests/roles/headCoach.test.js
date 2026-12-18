@@ -35,6 +35,7 @@ describe("Head Coach", () => {
             "coach_templates_delete",
             "coach_notes",
             "coach_team",
+            "pt_report",
             "coach_staff",
             "coach_transfer",
             "coach_targets",

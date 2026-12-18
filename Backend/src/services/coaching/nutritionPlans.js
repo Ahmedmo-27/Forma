@@ -5,6 +5,7 @@ const CustomFood = require("../../models/CustomFood");
 const NutritionTemplate = require("../../models/NutritionTemplate");
 const lifecycle = require("./planLifecycle");
 const auditLog = require("../../utils/audit");
+const { staffMeasurementFilter } = require("../../utils/coachingAccess");
 const { hasAccess } = require("../../utils/accessControl");
 const math = require("./nutritionMath");
 
@@ -300,10 +301,10 @@ async function suggestTargetsFor(user, body) {
     const prefill = {};
     let measuredAt = null;
     if (body.memberId) {
-        await lifecycle.loadMemberForCoaching(user, body.memberId, "view");
+        const { member } = await lifecycle.loadMemberForCoaching(user, body.memberId, "view");
         const [profile, latest] = await Promise.all([
             Member.findById(body.memberId).select("gender birthdate").lean(),
-            BodyMeasurement.findOne({ memberId: body.memberId, deletedAt: null }).sort({ measuredAt: -1 }).lean(),
+            BodyMeasurement.findOne({ memberId: body.memberId, deletedAt: null, ...staffMeasurementFilter([member]) }).sort({ measuredAt: -1 }).lean(),
         ]);
         if (profile?.gender) prefill.sex = profile.gender;
         const age = math.ageFromBirthdate(profile?.birthdate);

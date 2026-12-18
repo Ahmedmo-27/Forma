@@ -127,6 +127,7 @@ export const PHRASES = {
   'page.foods': { en: ['food database', 'add a food', 'calories'], ar: ['الاكل', 'اضافة اكلة', 'سعرات'], franco: ['el akl', 'adeef akla', 'so3rat'] },
   'page.exercises': { en: ['exercise library', 'add an exercise'], ar: ['التمارين', 'اضافة تمرين', 'مكتبة التمارين'], franco: ['el tamareen', 'adeef tamreen'] },
   'page.adherence': { en: ['adherence page'], ar: ['صفحة الالتزام'], franco: ['saf7et el eltezam'] },
+  'page.pt-app': { en: ['pt in the app', 'members who asked about pt', 'interested in pt', 'my app profile', 'coach profiles'], ar: ['مهتمين بالتدريب الشخصي', 'صفحات الكوتشات في التطبيق', 'صفحتي في التطبيق'], franco: ['mohtam bel pt', 'saf7ty fel app'] },
 
   // Questions answered with numbers. Leave dates out: "last week" is read separately.
   'data.revenue': { en: ['how much did the gym make', 'how much did we make', 'sales', 'how much money did we make', 'how much did we earn', 'gym revenue', 'total revenue', 'revenue', 'how much money came in', 'gym income'], ar: ['الجيم عمل كام', 'المبيعات', 'الجيم دخل كام', 'الجيم كسب كام', 'عملنا كام', 'دخلنا كام', 'كسبنا كام', 'ايراد الجيم', 'الايراد كام', 'دخل الجيم'], franco: ['el gym 3amal kam', 'el mabe3at', 'el gym da5al kam', 'el gym keseb kam', '3amalna kam', 'da5alna kam', 'erad el gym', 'el erad kam'] },

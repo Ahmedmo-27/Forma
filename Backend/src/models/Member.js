@@ -535,6 +535,13 @@ const memberSchema = new mongoose.Schema({
         default: null
     },
 
+    // The picture the member picks in the app, shown only to them there. "photo" above stays the gym's
+    // (check-in, gates); members can't change that one.
+    appPhoto: {
+        type: String,
+        default: null
+    },
+
     gender: {
         type: String,
         enum: ["male", "female"],

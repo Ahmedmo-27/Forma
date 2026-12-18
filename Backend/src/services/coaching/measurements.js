@@ -1,7 +1,7 @@
 const BodyMeasurement = require("../../models/BodyMeasurement");
 const storageService = require("../storageService");
 const auditLog = require("../../utils/audit");
-const { canCoachMember, ptPeriods } = require("../../utils/coachingAccess");
+const { canCoachMember, ptPeriods, activePtSubscription, staffMeasurementFilter } = require("../../utils/coachingAccess");
 const { getTenantContext } = require("../../context/tenantContext");
 const { httpError, assertObjectId, loadMember, coachingOptions } = require("./planLifecycle");
 
@@ -254,7 +254,7 @@ async function createMeasurement(user, body) {
 async function listForMember(user, memberId) {
     const { member, access } = await loadMemberAccess(user, memberId);
     assertAccess(access, "canView");
-    const rows = await BodyMeasurement.find({ memberId: member._id, deletedAt: null })
+    const rows = await BodyMeasurement.find({ memberId: member._id, deletedAt: null, ...staffMeasurementFilter([member]) })
         .sort({ measuredAt: 1, createdAt: 1 })
         .populate("recordedBy.userId", "name")
         .lean();
@@ -280,6 +280,7 @@ async function loadEntry(user, id) {
     if (!entry || entry.deletedAt) throw httpError(404, "Measurement not found");
     const { member, access } = await loadMemberAccess(user, entry.memberId);
     assertAccess(access, "canView");
+    if (entry.selfLogged && !activePtSubscription(member)) throw httpError(404, "Measurement not found");
     return { entry, member, access };
 }
 

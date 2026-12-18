@@ -23,6 +23,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
 import ChangeRoleField from '../../components/ChangeRoleField';
 import LocationAccessEditor from '../../components/LocationAccessEditor';
+import { useLocationScope } from '../../context/LocationContext';
 import StaffRestrictionControls from '../../components/StaffRestrictionControls';
 import UserAreaAccess from '../../components/UserAreaAccess';
 import { canChangeUserRole, creatableRolesFor, ROLE_LABELS } from '../../lib/roles';
@@ -131,7 +132,8 @@ export default function AccessControl({ defaultTab = 'staff' }) {
   } = useTenant();
 
   const isOwner = user?.role === 'Owner';
-  const canManageLocations = isOwner || user?.role === 'General Manager';
+  const { singleLocation } = useLocationScope();
+  const canManageLocations = (isOwner || user?.role === 'General Manager') && !singleLocation;
   const multiBranches = typeof hasFeature === 'function' && hasFeature('multi_branches');
   const hasStaff = Boolean(
     isOwner ||

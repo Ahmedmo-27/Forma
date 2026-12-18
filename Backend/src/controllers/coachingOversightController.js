@@ -1,5 +1,10 @@
 const { z } = require("zod");
 const adherence = require("../services/coaching/adherence");
+const workoutFeedback = require("../services/coaching/workoutFeedback");
+const formClips = require("../services/coaching/formClips");
+const weeklyCheckIn = require("../services/coaching/weeklyCheckIn");
+const monthlyReport = require("../services/coaching/monthlyReport");
+const responseTime = require("../services/coaching/responseTime");
 
 /**
  * Coach oversight endpoints: /api/coaching/oversight (docs/COACHING_PLANS_PLAN.md §C7).
@@ -14,9 +19,10 @@ const summaryQuery = z.object({
     coachId: z.string().regex(/^[a-f\d]{24}$/i, "Invalid coach id").optional(),
 });
 const memberQuery = z.object({ days: daysSchema.optional() });
+const feedbackBody = z.object({ text: z.string().trim().max(1000, "Keep the note under 1000 characters") }).strict();
 
 function fail(res, error) {
-    if (error instanceof z.ZodError) return res.status(400).json({ message: error.issues[0]?.message || "Invalid query" });
+    if (error instanceof z.ZodError) return res.status(400).json({ message: error.issues[0]?.message || "Invalid request" });
     if (error?.status) return res.status(error.status).json({ message: error.message, ...(error.code ? { code: error.code } : {}) });
     console.error("[coaching-oversight]", error);
     return res.status(500).json({ message: "Server error" });
@@ -42,4 +48,70 @@ const member = async (req, res) => {
     }
 };
 
-module.exports = { summary, member };
+/** PUT /api/coaching/oversight/member/:memberId/workouts/:kind/:logId/feedback  { text }; empty text clears the note. */
+const saveFeedback = async (req, res) => {
+    try {
+        const { text } = feedbackBody.parse(req.body || {});
+        const { memberId, kind, logId } = req.params;
+        res.json(await workoutFeedback.saveFeedback(req.user, { memberId, kind, logId, text }));
+    } catch (error) {
+        fail(res, error);
+    }
+};
+
+/** GET /api/coaching/oversight/review-queue */
+const reviewQueue = async (req, res) => {
+    try {
+        res.json(await adherence.reviewQueue(req.user));
+    } catch (error) {
+        fail(res, error);
+    }
+};
+
+/** GET /api/coaching/oversight/member/:memberId/clips — form clips with links to watch them (active PT only). */
+const memberClips = async (req, res) => {
+    try {
+        res.json(await formClips.listForStaff(req.user, req.params.memberId));
+    } catch (error) {
+        fail(res, error);
+    }
+};
+
+/** DELETE /api/coaching/oversight/member/:memberId/clips/:clipId/video — the coach deletes a video no longer needed. */
+const removeClipVideo = async (req, res) => {
+    try {
+        res.json(await formClips.removeVideoForStaff(req.user, req.params.memberId, req.params.clipId));
+    } catch (error) {
+        fail(res, error);
+    }
+};
+
+/** GET /api/coaching/oversight/member/:memberId/check-ins — weekly check-ins (active PT only). */
+const memberCheckIns = async (req, res) => {
+    try {
+        res.json(await weeklyCheckIn.forStaff(req.user, req.params.memberId));
+    } catch (error) {
+        fail(res, error);
+    }
+};
+
+/** GET /api/coaching/oversight/member/:memberId/report?month=YYYY-MM — the printable PT report (active PT only). */
+const memberReport = async (req, res) => {
+    try {
+        const month = typeof req.query.month === "string" ? req.query.month : undefined;
+        res.json(await monthlyReport.forStaff(req.user, req.params.memberId, { month }));
+    } catch (error) {
+        fail(res, error);
+    }
+};
+
+/** PUT /api/coaching/oversight/response-target  { hours: 1-168 | null } — Owner / General Manager; null = no target. */
+const saveResponseTarget = async (req, res) => {
+    try {
+        res.json(await responseTime.setTarget(req.user, req.body?.hours ?? null));
+    } catch (error) {
+        fail(res, error);
+    }
+};
+
+module.exports = { summary, member, saveFeedback, reviewQueue, memberClips, removeClipVideo, memberCheckIns, memberReport, saveResponseTarget };

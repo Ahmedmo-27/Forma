@@ -599,6 +599,17 @@ const ACCESS_CATALOG = [
         nav: { to: "/coach/team", label: "Coach Team" },
     },
     {
+        key: "pt_report",
+        label: "PT Report",
+        description: "Every coach's PT sessions, packages sold, client status and response times, with the coach response target",
+        icon: "Dumbbell",
+        group: "Head Coach",
+        domain: "owner",
+        // General Manager follows the owner (below).
+        defaultRoles: ["Head Coach", "Owner"],
+        path: "/reports/pt",
+    },
+    {
         key: "coach_attendance",
         label: "Attendance",
         description: "See when members usually check in to plan coach shifts",

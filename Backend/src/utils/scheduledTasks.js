@@ -310,6 +310,16 @@ function runCoachingPtExpiryJob() {
     return runPtExpiry();
 }
 
+function runFormClipCleanupJob() {
+    const { runFormClipCleanup } = require("../services/coaching/formClips");
+    return runFormClipCleanup();
+}
+
+function runPtRemindersJob() {
+    const { runPtReminders } = require("../services/coaching/ptBooking");
+    return runPtReminders();
+}
+
 function runLeadFollowUpsJob() {
     const { runLeadFollowUps } = require("../services/leadService");
     return runLeadFollowUps();
@@ -339,8 +349,12 @@ const JOBS = [
     { name: "coaching_pt_expiry", intervalMs: 24 * HOUR_MS, run: runCoachingPtExpiryJob, startDelayMs: 4 * 60 * 1000 },
     // Coaches hear about PT clients with nothing logged for 4+ days; de-duplicated per member per 4 days.
     { name: "coaching_inactivity_alerts", intervalMs: HOUR_MS, run: runCoachingInactivityAlertsJob, startDelayMs: 4.5 * 60 * 1000 },
-    // Guests become leads, sales close them, and reps get one follow-up reminder a day.
+    // Guests become leads, sales close them, and reps are reminded of due follow-ups each morning and afternoon.
     { name: "lead_followups", intervalMs: HOUR_MS, run: runLeadFollowUpsJob, startDelayMs: 5.5 * 60 * 1000 },
+    // Form clips go after the gym's retention (7 days unless super admin changed it); unfinished uploads after a day.
+    // Members hear about a booked 1:1 PT session about 2 hours before it, once.
+    { name: "pt_reminders", intervalMs: 10 * 60 * 1000, run: runPtRemindersJob, startDelayMs: 6.5 * 60 * 1000 },
+    { name: "form_clip_cleanup", intervalMs: HOUR_MS, run: runFormClipCleanupJob, startDelayMs: 6 * 60 * 1000 },
 ];
 
 /**

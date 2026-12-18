@@ -4,6 +4,7 @@ import { Card, CardHeader, Btn, Input, Spinner, EmptyState } from '../../../comp
 import { addInvitation } from '../../../api/endpoints';
 import { fetchProtectedUploadBlobUrl } from '../../../api/axios';
 import { isValidPhone, validateFile, DOCUMENT_EXTENSIONS, DOCUMENT_ACCEPT, UPLOAD_INTAKE_MB } from '../../../lib/validation';
+import { readyForUpload } from '../../../lib/shrinkImage';
 import { useI18n } from '../../../i18n/useI18n';
 import { useMemberDates } from '../useMemberDates';
 import { memberLookupId } from '../../../lib/memberLookupId';
@@ -99,18 +100,18 @@ export default function InvitationsTab({ member, user, onRefresh }) {
               </div>
               <div style={{ marginBottom: 14 }}>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--t2)', marginBottom: 5 }}>{t('ID Photo / File')} <span style={{ fontWeight: 400, color: 'var(--t4)' }}>{t('(optional, image or PDF, up to 15 MB)')}</span></label>
-                <input type="file" accept={DOCUMENT_ACCEPT} onChange={e => {
-                  const selectedFile = e.target.files[0] ?? null;
-                  if (selectedFile) {
-                    const check = validateFile(selectedFile, { maxSizeMB: UPLOAD_INTAKE_MB, allowedExtensions: DOCUMENT_EXTENSIONS });
-                    if (!check.valid) {
-                      toast.error(check.error);
-                      e.target.value = '';
-                      setFile(null);
-                      return;
-                    }
+                <input type="file" accept={DOCUMENT_ACCEPT} onChange={async (e) => {
+                  const input = e.target;
+                  const selectedFile = input.files[0] ?? null;
+                  if (!selectedFile) return setFile(null);
+                  const { file: ready, error } = await readyForUpload(selectedFile, 'document');
+                  if (error) {
+                    toast.error(error);
+                    input.value = '';
+                    setFile(null);
+                    return;
                   }
-                  setFile(selectedFile);
+                  setFile(ready);
                 }}
                   style={{ width: '100%', padding: '7px 10px', background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 6, fontSize: 12, color: 'var(--t2)', fontFamily: 'inherit' }} />
                 {file && <p style={{ fontSize: 11, color: 'var(--t4)', marginTop: 3 }}>{t('Selected:')} <bdi>{file.name}</bdi> ({t('{size} KB', { size: (file.size/1024).toFixed(0) })})</p>}

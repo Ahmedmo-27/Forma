@@ -8,6 +8,8 @@ const Tenant = require("../models/Tenant");
 const MemberOrder = require("../models/MemberOrder");
 const MemberRequest = require("../models/MemberRequest");
 const SlotBooking = require("../models/SlotBooking");
+const Location = require("../models/Location");
+const { listLocations } = require("../controllers/locationController");
 const { listDropIns } = require("../controllers/dropInController");
 const { listAppOrders, listAppBookings, getAppInboxSummary } = require("../controllers/appInboxController");
 
@@ -67,6 +69,21 @@ describe("lists that follow the navbar branch", () => {
         await getAppInboxSummary(request(), response());
         for (const [filter] of orders.mock.calls) expect(filter.$or).toHaveLength(2);
         expect(bookings.mock.calls[0][0].locationId).toBe(branch);
-        expect(requests.mock.calls[0][0]).toEqual({ status: "pending" });
+        expect(requests.mock.calls[0][0]).toEqual({ status: "pending", type: { $ne: "pt_interest" } });
+    });
+});
+
+describe("branch list", () => {
+    it("totalLocations counts every branch of the gym, also for staff limited to one", async () => {
+        const other = new mongoose.Types.ObjectId();
+        vi.spyOn(Location, "find").mockReturnValue(chain([{ _id: branch, name: "A" }, { _id: other, name: "B" }]));
+        vi.spyOn(Tenant, "findById").mockReturnValue(chain({ settings: {} }));
+        const req = request();
+        req.user = { ...req.user, role: "General Manager", allowedLocationIds: [String(branch)] };
+        const res = response();
+        await listLocations(req, res);
+        const body = res.json.mock.calls[0][0];
+        expect(body.locations).toHaveLength(1);
+        expect(body.totalLocations).toBe(2);
     });
 });

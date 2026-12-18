@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
 import useLocationPage from '../../hooks/useLocationPage';
+import { useLocationScope } from '../../context/LocationContext';
 import Layout from '../../components/Layout';
 import {
   PageHeader, Card, CardHeader, Btn,
@@ -80,6 +81,12 @@ function SessionForm({ form, onChange, errors, locations, categories, currency }
   const { t } = useI18n();
   const set = (k, v) => onChange({ ...form, [k]: v });
   const err = (key) => errors?.[key];
+  const { singleLocation } = useLocationScope();
+  // Deleting a branch can leave a session limited to it; keep the picker so that can be fixed.
+  const showBranchScope = !singleLocation || (
+    form.locationScope === 'branches'
+    && !locations.some((loc) => (form.eligibleLocationIds || []).includes(String(loc._id)))
+  );
 
   const toggleLocation = (id, checked) => {
     const setIds = new Set(form.eligibleLocationIds || []);
@@ -161,47 +168,51 @@ function SessionForm({ form, onChange, errors, locations, categories, currency }
         placeholder={t('Leave blank for gym default')}
         onChange={(e) => set('dropInPrice', e.target.value)}
       />
-      <Select
-        label={t('Available at')}
-        value={form.locationScope || 'all'}
-        error={err('eligibleLocationIds')}
-        onChange={(e) => {
-          const locationScope = e.target.value === 'branches' ? 'branches' : 'all';
-          onChange({
-            ...form,
-            locationScope,
-            eligibleLocationIds: locationScope === 'all' ? [] : (form.eligibleLocationIds || []),
-          });
-        }}
-      >
-        <option value="all">{t('All branches')}</option>
-        <option value="branches">{t('Selected branches only')}</option>
-      </Select>
-      {form.locationScope === 'branches' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {locations.map((loc) => {
-            const id = String(loc._id);
-            const checked = (form.eligibleLocationIds || []).includes(id);
-            return (
-              <label
-                key={id}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 10,
-                  padding: '8px 10px', borderRadius: 8,
-                  border: '1px solid var(--border)', cursor: 'pointer',
-                  background: checked ? 'color-mix(in srgb, var(--navy) 6%, var(--card))' : 'var(--card)',
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={(e) => toggleLocation(id, e.target.checked)}
-                />
-                <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{loc.name}</span>
-              </label>
-            );
-          })}
-        </div>
+      {showBranchScope && (
+        <>
+          <Select
+            label={t('Available at')}
+            value={form.locationScope || 'all'}
+            error={err('eligibleLocationIds')}
+            onChange={(e) => {
+              const locationScope = e.target.value === 'branches' ? 'branches' : 'all';
+              onChange({
+                ...form,
+                locationScope,
+                eligibleLocationIds: locationScope === 'all' ? [] : (form.eligibleLocationIds || []),
+              });
+            }}
+          >
+            <option value="all">{t('All branches')}</option>
+            <option value="branches">{t('Selected branches only')}</option>
+          </Select>
+          {form.locationScope === 'branches' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {locations.map((loc) => {
+                const id = String(loc._id);
+                const checked = (form.eligibleLocationIds || []).includes(id);
+                return (
+                  <label
+                    key={id}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 10,
+                      padding: '8px 10px', borderRadius: 8,
+                      border: '1px solid var(--border)', cursor: 'pointer',
+                      background: checked ? 'color-mix(in srgb, var(--navy) 6%, var(--card))' : 'var(--card)',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => toggleLocation(id, e.target.checked)}
+                    />
+                    <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{loc.name}</span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

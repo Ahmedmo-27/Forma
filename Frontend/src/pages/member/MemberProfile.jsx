@@ -78,7 +78,7 @@ const TABS = [
   { id: 'checkins',    label: tr('Check-In History'), feature: 'checkin' },
   { id: 'sessionActivity', label: tr('Sessions & Drop-ins'), feature: 'packages', sessionsOnly: true },
   // Coaching (docs/COACHING_PLANS_PLAN.md). Who may act on which member is checked again by the API.
-  { id: 'plans',       label: tr('Plans'), feature: ['coaching_workouts', 'coaching_nutrition'], roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'] },
+  { id: 'plans',       label: tr('Plans'), feature: ['coaching_workouts', 'coaching_nutrition', 'app_training'], roles: ['Coach', 'Head Coach', 'Owner', 'General Manager'] },
   { id: 'progress',    label: tr('Progress'), feature: 'coaching_progress', roles: ['Coach', 'Head Coach', 'Owner', 'General Manager', 'Receptionist'] },
   { id: 'others',      label: tr('Others') },
 ];

@@ -25,6 +25,7 @@ const MODULE_FEATURES = Object.freeze({
     purchases: "app_purchases",
     requests: "app_requests",
     coaching: "app_coaching",
+    training: "app_training",
 });
 
 /** Payment mode → feature key. Owner switches for these arrive with their phases. */
@@ -54,7 +55,20 @@ function instapayHasDestination(instapay) {
 
 const MODULE_KEYS = Object.keys(MODULE_FEATURES);
 
-const DEFAULT_BOOKING = Object.freeze({ windowDays: 7, cancelCutoffHours: 2, maxActiveBookings: 3 });
+/** Parts of My training the owner can turn off one by one (settings.memberApp.training). On by default. */
+const TRAINING_PARTS = ["records", "measurements", "insights", "ptPreview"];
+
+const DEFAULT_BOOKING = Object.freeze({ windowDays: 7, cancelCutoffHours: 2, maxActiveBookings: 3, ptCancelCutoffHours: 12, ptPriorityDays: 2 });
+const numberOr = (value, fallback) => (value != null && Number.isFinite(Number(value)) ? Number(value) : fallback);
+
+function trainingParts(value) {
+    const saved = plain(value);
+    return {
+        ...Object.fromEntries(TRAINING_PARTS.map((part) => [part, saved[part] !== false])),
+        // Off by default: members see every coach (services/memberApp/ptInterest getPreview).
+        ownCoachOnly: saved.ownCoachOnly === true,
+    };
+}
 
 function plain(value) {
     if (!value) return {};
@@ -112,6 +126,10 @@ function resolveMemberAppConfig(tenant, { viewer = "member", features } = {}) {
     if (paymentModes.length === 0) modules.purchases = false;
     const instapay = plain(payments.instapay);
 
+    const training = trainingParts(settings.training);
+    // Nothing to preview at a gym without personal training.
+    if (!featureSet(tenant, features).has("pt_tracking")) training.ptPreview = false;
+
     const catalog = plain(settings.catalog);
     const booking = plain(settings.booking);
 
@@ -133,6 +151,8 @@ function resolveMemberAppConfig(tenant, { viewer = "member", features } = {}) {
                 ? Number(booking.cancelCutoffHours)
                 : DEFAULT_BOOKING.cancelCutoffHours,
             maxActiveBookings: Number(booking.maxActiveBookings) || DEFAULT_BOOKING.maxActiveBookings,
+            ptCancelCutoffHours: numberOr(booking.ptCancelCutoffHours, DEFAULT_BOOKING.ptCancelCutoffHours),
+            ptPriorityDays: numberOr(booking.ptPriorityDays, DEFAULT_BOOKING.ptPriorityDays),
         },
         atGym: {
             holdHours: Number(plain(payments.atGym).holdHours) || DEFAULT_HOLD_HOURS,
@@ -150,6 +170,8 @@ function resolveMemberAppConfig(tenant, { viewer = "member", features } = {}) {
             : null,
         // Card payments: which provider's checkout the app opens; null unless on.
         online: paymentModes.includes("online") ? { provider: plain(payments.online).provider || "paymob" } : null,
+        // Which parts of My training are on; null unless the module is.
+        training: modules.training ? training : null,
     };
 }
 
@@ -183,6 +205,7 @@ module.exports = {
     DEFAULT_PROOF_HOURS,
     ONLINE_HOLD_MINUTES,
     MODULE_KEYS,
+    trainingParts,
     instapayHasDestination,
     memberAppEntitlements,
     resolveMemberAppConfig,

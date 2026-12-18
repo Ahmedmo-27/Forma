@@ -2,7 +2,7 @@ const express = require("express");
 const router = express.Router();
 const loginLimiter = require("../middleware/loginLimiter");
 const uploadLimiter = require("../middleware/uploadLimiter");
-const { uploadPaymentProof } = require("../config/multer");
+const { uploadPaymentProof, uploadMemberAppPhoto } = require("../config/multer");
 const { csrfOrigin } = require("../middleware/csrfOrigin");
 const {
     protectMember,
@@ -18,6 +18,8 @@ const {
     getMe,
     getAttendance,
     getConfig,
+    uploadAppPhoto,
+    deleteAppPhoto,
 } = require("../controllers/memberPortalController");
 const {
     getCatalogPackages,
@@ -54,6 +56,9 @@ router.post("/login", loginLimiter, login);
 router.post("/logout", logout);
 
 router.get("/me", protectMember, getMe);
+// The member's own picture in the app (members and guests). The gym's check-in picture is separate and staff-only.
+router.post("/me/photo", protectMember, requireMobileClient, uploadLimiter, uploadMemberAppPhoto, uploadAppPhoto);
+router.delete("/me/photo", protectMember, requireMobileClient, uploadLimiter, deleteAppPhoto);
 // What this gym's app shows the signed-in member or guest (also embedded in /me).
 router.get("/config", protectMember, getConfig);
 router.get("/attendance", protectMember, getAttendance);
@@ -95,6 +100,8 @@ router.post("/requests/:requestId/cancel", ...requests, cancelMyRequest);
 // Push notifications: the app's Firebase Installation ID (members and guests).
 // Coaching (workout and nutrition plans, InBody): mobile only, behind the "coaching" app module.
 router.use("/coaching", require("./memberCoachingRoutes"));
+// My training (own workouts, records, insights, PT preview): mobile only, behind the "training" app module.
+router.use("/training", require("./memberTrainingRoutes"));
 
 // Access-card taps waiting for the member to choose (class, PT or open gym).
 const cardChoice = [protectMember, requireMobileClient];

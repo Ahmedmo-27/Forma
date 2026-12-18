@@ -114,6 +114,7 @@ const EQUIVALENT_NAV = {
   manager_call_center: ["/sales/callcenter", "/sales/my-callcenter"],
   coach_targets: ["/coach/team", "/coach/targets", "/management"],
   targets: ["/reports"],
+  pt_report: ["/reports"],
   retail_reports: ["/retail/reports", "/management"],
   reports: ["/reports", "/analytics"],
   access_control: ["/owner/access", "/management/access", "/management"],

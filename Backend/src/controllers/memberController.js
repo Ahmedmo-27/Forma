@@ -1284,6 +1284,8 @@ async function recordFrontDeskPtSession(req, res, { query, deskLoc, now }) {
     ).lean();
 
     if (updated) {
+        // Today's PT booking in the app, if any, is now attended.
+        await require("../services/coaching/ptBooking").markAttended(updated._id, now);
         if (updated.current_couch) {
             entry.coachId = updated.current_couch;
             // What the session is worth, frozen now for the coach's pay.
@@ -3966,13 +3968,18 @@ const uploadProfilePhoto = async (req, res) => {
             return res.status(err.statusCode || 400).json({ message: err.message });
         }
 
-        // Remove previous photo file if present
-        if (member.photo) {
-            await storageService.deleteFile(member.tenantId || req.user.tenantId, member.photo);
-        }
-
+        const previous = member.photo;
         member.photo = photoFileName;
-        await member.save();
+        try {
+            await member.save();
+        } catch (err) {
+            await storageService.deleteFile(member.tenantId || req.user.tenantId, photoFileName);
+            throw err;
+        }
+        // The old file goes only once the new one is saved, so a failed save keeps the picture.
+        if (previous && previous !== photoFileName) {
+            await storageService.deleteFile(member.tenantId || req.user.tenantId, previous);
+        }
 
         await writeAudit({
             action: "member_photo_uploaded",

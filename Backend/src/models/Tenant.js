@@ -183,6 +183,16 @@ const memberAppSettingsSchema = new mongoose.Schema(
             purchases: { type: Boolean, default: false },
             requests: { type: Boolean, default: false },
             coaching: { type: Boolean, default: false },
+            training: { type: Boolean, default: false },
+        },
+        // Parts of My training (services/memberApp/config TRAINING_PARTS).
+        training: {
+            records: { type: Boolean, default: true },
+            measurements: { type: Boolean, default: true },
+            insights: { type: Boolean, default: true },
+            ptPreview: { type: Boolean, default: true },
+            // Members see only the coach they are linked to, not every coach.
+            ownCoachOnly: { type: Boolean, default: false },
         },
         // Guests (people in the system without a member ID) may sign in with "<slug>.g<systemId>".
         guests: {
@@ -196,6 +206,10 @@ const memberAppSettingsSchema = new mongoose.Schema(
             windowDays: { type: Number, default: 7, min: 1, max: 60 },
             cancelCutoffHours: { type: Number, default: 2, min: 0, max: 72 },
             maxActiveBookings: { type: Number, default: 3, min: 1, max: 50 },
+            // PT 1:1 sessions (services/coaching/ptBooking): free cancel in the app until this many hours before.
+            ptCancelCutoffHours: { type: Number, default: 12, min: 0, max: 72 },
+            // Members with active PT can book group classes this many days earlier than others (0 = off).
+            ptPriorityDays: { type: Number, default: 2, min: 0, max: 14 },
         },
         // Payment modes the owner switched on (each also needs its app_pay_* key).
         payments: {
@@ -252,6 +266,12 @@ const tenantSettingsSchema = new mongoose.Schema(
         // Coaching plans (docs/COACHING_PLANS_PLAN.md §4). Off: coaches edit plans only during an active PT period.
         coaching: {
             allowPlansWithoutActivePt: { type: Boolean, default: false },
+            // Days a member's form clip is kept (services/coaching/formClips). Only super admin changes it;
+            // null keeps clips until the member deletes them. Read at cleanup time, so a change covers old clips too.
+            formClipDays: { type: Number, default: 7, min: 1, max: 365 },
+            // Hours a coach has to answer a client's workout, check-in or clip (services/coaching/responseTime).
+            // Set by the gym; null = no target.
+            responseTargetHours: { type: Number, default: null, min: 1, max: 168 },
         },
         branding: { type: brandingSchema, default: () => ({}) },
         locale: { type: localeSchema, default: () => ({}) },

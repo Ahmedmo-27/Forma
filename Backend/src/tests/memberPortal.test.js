@@ -388,7 +388,7 @@ describe("member mobile app entitlement", () => {
         expect(next).toHaveBeenCalled();
         expect(req.memberAuth.mobile).toBe(true);
         expect(req.memberAuth.viewer).toBe("member");
-        expect(req.memberAppConfig.modules).toEqual({ catalog: false, booking: false, purchases: false, requests: false, coaching: false });
+        expect(req.memberAppConfig.modules).toEqual({ catalog: false, booking: false, purchases: false, requests: false, coaching: false, training: false });
         vi.restoreAllMocks();
     });
 });
@@ -415,6 +415,7 @@ describe("member deletes their own app account", () => {
         vi.spyOn(MemberPortalAccount, "findById").mockResolvedValue({ _id: "acc1", member: memberId, passwordHash });
         const delAccount = vi.spyOn(MemberPortalAccount, "deleteOne").mockResolvedValue({ deletedCount: 1 });
         const delDevices = vi.spyOn(MemberDevice, "deleteMany").mockResolvedValue({ deletedCount: 2 });
+        const clearPhoto = vi.spyOn(Member, "findOneAndUpdate").mockReturnValue(chain({ appPhoto: null }));
 
         const missing = mockRes();
         await deleteAccount(deleteReq({}), missing);
@@ -433,6 +434,7 @@ describe("member deletes their own app account", () => {
         expect(ok.json).toHaveBeenCalledWith({ message: "Account deleted" });
         expect(delDevices).toHaveBeenCalledWith({ member: memberId });
         expect(delAccount).toHaveBeenCalledWith({ _id: "acc1" });
+        expect(clearPhoto).toHaveBeenCalledWith({ _id: memberId }, { $set: { appPhoto: null } }, { new: false });
         vi.restoreAllMocks();
     });
 });

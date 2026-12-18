@@ -11,6 +11,8 @@ import ReportFrame from './ReportFrame';
 import useAnalyticsReport from './useAnalyticsReport';
 import { formatEgp, SHORT_DATE } from './analyticsFormat';
 import { useI18n } from '../../i18n/useI18n';
+import { useAuth } from '../../context/AuthContext';
+import ResponseTargetControl from '../../components/coaching/ResponseTargetControl';
 import { useFormat } from '../../i18n/useFormat';
 
 const DATE_KEY = 'yyyy-MM-dd';
@@ -18,7 +20,10 @@ const cell = { padding: '10px 14px', fontSize: 13, color: 'var(--t2)' };
 const strong = { ...cell, fontWeight: 700, color: 'var(--t1)' };
 const rowStyle = { cursor: 'pointer', borderBottom: '1px solid var(--border)' };
 
-function CoachesTable({ coaches, onOpen }) {
+/** "3/4 · 75%", or a dash when nothing was due. */
+const rate = (done, of) => (of ? `${done}/${of} · ${Math.round((done / of) * 100)}%` : '—');
+
+function CoachesTable({ coaches, onOpen, target }) {
   const { t, lang } = useI18n();
   const [search, setSearch] = useState('');
   const query = search.trim().toLowerCase();
@@ -29,7 +34,7 @@ function CoachesTable({ coaches, onOpen }) {
         <SearchInput value={search} onChange={setSearch} placeholder={t('Search coach name')} width={240} />
       </div>
       {!rows.length ? <EmptyState message={t('No coaches match')} /> : (
-        <Table headers={[t('Coach'), t('Sessions delivered'), t('Packages sold'), t('Revenue'), t('Active clients'), t('Sessions left'), t('Low balance'), t('Expiring in 7 days')]}>
+        <Table headers={[t('Coach'), t('Sessions delivered'), t('Packages sold'), t('Revenue'), t('Active clients'), t('Sessions left'), t('Low balance'), t('Expiring in 7 days'), t('Notes written'), t('Average response'), ...(target ? [t('Answered within {hours} h', { hours: target }), t('Waiting past target')] : []), t('Plan follow-through'), t('Renewed'), t('Asked about PT → bought'), t('Free PT sessions → bought')]}>
           {rows.map((c) => (
             <tr key={c.id} className="tbl-row" style={rowStyle} onClick={() => onOpen(c.id)}>
               <td style={cell}>
@@ -44,6 +49,14 @@ function CoachesTable({ coaches, onOpen }) {
               <td style={cell}>{c.sessionsLeft}</td>
               <td style={c.low ? { ...strong, color: 'var(--amber)' } : cell}>{c.low}</td>
               <td style={c.ending ? { ...strong, color: 'var(--amber)' } : cell}>{c.ending}</td>
+              <td style={cell}>{c.replies ?? 0}</td>
+              <td style={cell}>{c.avgReplyHours == null ? '—' : t('{hours} h', { hours: c.avgReplyHours })}</td>
+              {target ? <td style={c.onTargetPct != null && c.onTargetPct < 80 ? { ...strong, color: 'var(--amber)' } : cell}>{c.onTargetPct == null ? '—' : `${c.onTargetPct}%`}</td> : null}
+              {target ? <td style={c.waitingPastTarget ? { ...strong, color: 'var(--amber)' } : cell}>{c.waitingPastTarget ?? 0}</td> : null}
+              <td style={cell}>{c.planPct == null ? '—' : `${c.planPct}%`}</td>
+              <td style={cell}>{rate(c.renewed, c.renewDue)}</td>
+              <td style={cell}>{rate(c.interestConverted, c.interested)}</td>
+              <td style={cell}>{rate(c.introConverted, c.introMembers)}</td>
             </tr>
           ))}
         </Table>
@@ -85,8 +98,13 @@ export default function PtReport() {
 
   const from = format(range.from, DATE_KEY);
   const to = format(range.to || range.from, DATE_KEY);
-  const load = useCallback(() => getPtReport({ from, to, ...(coachId ? { coachId } : {}) }), [from, to, coachId]);
+  // `version` reloads the report after the response target changes (the server clears its cached copy).
+  const [version, setVersion] = useState(0);
+  const load = useCallback(() => getPtReport({ from, to, ...(coachId ? { coachId } : {}) }), [from, to, coachId, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const { data, loading, error } = useAnalyticsReport(load);
+  const { user } = useAuth();
+  const canSetTarget = user?.role === 'Owner' || user?.role === 'General Manager';
+  const target = data?.responseTargetHours ?? null;
 
   const coach = coachId ? data?.coaches.find((c) => c.id === coachId) : null;
   const numbers = coachId ? coach : data?.totals;
@@ -110,7 +128,7 @@ export default function PtReport() {
   return (
     <ReportFrame
       title={t('PT Report')}
-      definition={t('Sessions delivered and packages sold are for the dates you pick. Clients and sessions left are as of now. A session counts for the coach who gave it; a package counts for the member’s current coach. Low balance means 2 sessions or fewer left.')}
+      definition={t('Sessions delivered and packages sold are for the dates you pick. Clients and sessions left are as of now. A session counts for the coach who gave it; a package counts for the member’s current coach. Low balance means 2 sessions or fewer left. Renewed means another PT package was bought before or up to 30 days after one ended. Asked about PT counts “I’m interested in PT” requests in the period, and bought means a paid PT package came after. Free PT sessions counts memberships with free PT that started in the period, credited to the coach who gave the first PT session.')}
       windowLabel={`${from} – ${to}`}
       loading={loading}
       error={error}
@@ -118,6 +136,7 @@ export default function PtReport() {
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 16 }}>
           <DateRangePicker value={range} onChange={setRange} loading={loading} />
           <ExportExcelButton resource={`pt-${active}`} params={{ from, to, ...(coachId ? { coachId } : {}) }} disabled={loading} />
+          {canSetTarget && data && <ResponseTargetControl value={target} onSaved={() => setVersion((v) => v + 1)} />}
         </div>
       )}
     >
@@ -137,10 +156,13 @@ export default function PtReport() {
           <StatCard label={t('Sessions left')} value={numbers.sessionsLeft} />
           <StatCard label={t('Low balance')} value={numbers.low} color="warning" onClick={() => openClients('low')} />
           <StatCard label={t('Expiring in 7 days')} value={numbers.ending} color="danger" onClick={() => openClients('ending')} />
+          <StatCard label={t('Renewal rate')} value={rate(numbers.renewed, numbers.renewDue)} sub={t('PT packages that ended')} />
+          <StatCard label={t('Asked about PT → bought')} value={rate(numbers.interestConverted, numbers.interested)} sub={t('From “I’m interested in PT”')} />
+          <StatCard label={t('Free PT sessions → bought')} value={rate(numbers.introConverted, numbers.introMembers)} sub={t('Memberships with free PT')} />
         </div>
       )}
       <Tabs tabs={tabs} active={active} onChange={setTab} />
-      {data && active === 'coaches' && <CoachesTable coaches={data.coaches} onOpen={openCoach} />}
+      {data && active === 'coaches' && <CoachesTable coaches={data.coaches} onOpen={openCoach} target={target} />}
       {data && active === 'clients' && <PtClientsTable key={`${coachId}-${filter}`} clients={clients} showCoach={!coachId} initialFilter={filter} />}
       {data && active === 'sessions' && (
         <ActivityTable rows={data.sessions} empty={t('No PT sessions in this window')} columns={[{ label: t('Sessions'), value: (row) => row.count }]} />

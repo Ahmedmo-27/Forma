@@ -314,6 +314,14 @@ const AR = {
   'Select package…': 'اختر باقة…',
   'Qty': 'الكمية',
   'Add promotional gift': 'إضافة هدية ترويجية',
+  // Own staff picture (MyPhotoField)
+  'Could not save the picture': 'مقدرناش نحفظ الصورة',
+  'Picture saved': 'الصورة اتحفظت',
+  'Remove your picture?': 'تشيل صورتك؟',
+  'Picture removed': 'الصورة اتشالت',
+  'Profile picture': 'الصورة الشخصية',
+  'Change picture': 'تغيير الصورة',
+  'Add a picture': 'إضافة صورة',
 };
 
 export default AR;

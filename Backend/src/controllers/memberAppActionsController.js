@@ -14,6 +14,7 @@ const {
     cancelBooking,
     listMemberBookings,
     bookingView,
+    PT_WINDOW_FIELDS,
 } = require("../services/memberApp/booking");
 const {
     joinWaitlist,
@@ -69,7 +70,7 @@ function sendError(res, error, what) {
 
 async function loadMember(req) {
     const member = await Member.findById(req.memberAuth.memberId)
-        .select("name status isBlocked subscriptions freezeDaysUsed freeze")
+        .select(`name status isBlocked subscriptions freezeDaysUsed freeze ${PT_WINDOW_FIELDS}`)
         .exec();
     if (!member) {
         const err = new BookingError(401, "AUTH_MEMBER_SESSION_INVALID", "Please sign in again.");

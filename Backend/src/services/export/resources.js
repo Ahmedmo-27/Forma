@@ -566,7 +566,7 @@ const PAYROLL_COLUMNS = [
 /** PT report tables, for the dates and coach on screen. The export route only checks the role, so coaching access is checked here. */
 const fetchPtReport = (list, toRow) => async (req, page) => {
     const allowed = req.planFeatures?.includes("coaching")
-        && featureDecision(req, "coach_team", ["Head Coach", "Owner"]) === "allow";
+        && featureDecision(req, "pt_report", ["Head Coach", "Owner", "General Manager"]) === "allow";
     if (!allowed) throw new ForbiddenError("AUTH_FORBIDDEN", "You do not have access to PT reports.");
     const { from, to, coachId } = req.query;
     const problem = dateRangeError(from, to);
@@ -603,6 +603,17 @@ const RESOURCES = {
             { key: "sessionsLeft", label: "Sessions left", width: 16 },
             { key: "low", label: "Low balance", width: 14 },
             { key: "ending", label: "Expiring in 7 days", width: 18 },
+            { key: "replies", label: "Notes written", width: 14 },
+            { key: "avgReplyHours", label: "Average response (hours)", width: 22 },
+            { key: "onTargetPct", label: "Answered within target (%)", width: 24 },
+            { key: "waitingPastTarget", label: "Waiting past target", width: 20 },
+            { key: "planPct", label: "Plan follow-through (%)", width: 22 },
+            { key: "renewDue", label: "PT packages ended", width: 18 },
+            { key: "renewed", label: "Renewed", width: 12 },
+            { key: "interested", label: "Asked about PT", width: 16 },
+            { key: "interestConverted", label: "Asked, then bought PT", width: 22 },
+            { key: "introMembers", label: "Got free PT sessions", width: 20 },
+            { key: "introConverted", label: "Free sessions, then bought PT", width: 26 },
         ],
         fetchRows: fetchPtReport("coaches", (row) => ({ ...row, name: row.name || "No coach" })),
     },

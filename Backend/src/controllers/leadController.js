@@ -2,6 +2,7 @@ const { Types } = require("mongoose");
 const Lead = require("../models/Lead");
 const Member = require("../models/Member");
 const { httpError, fail, assertId } = require("../services/retailService");
+const { addLocalDays } = require("../services/bi/time");
 const { GUEST_TYPES, gymToday, defaultNextStep, wonAt, syncLeads } = require("../services/leadService");
 const { redactMemberForViewer } = require("../utils/memberPrivacy");
 const { memberPackageLocationFilter } = require("../utils/packageLocationEligibility");
@@ -13,6 +14,8 @@ const MANAGER_ROLES = ["Owner", "General Manager", "Sales Manager"];
 const MEMBER_FIELDS = "name systemId phones photo status source assignedSales";
 const CLOSED_DAYS_SHOWN = 30;
 const MAX_CARDS = 300;
+const UPCOMING_DAYS = 7;
+const FOLLOW_UP_CARDS = 6;
 
 const handle = (fn) => async (req, res) => {
     try {
@@ -57,15 +60,17 @@ async function visibleFilter(req) {
     return filter;
 }
 
+async function findCards(req, where, sort, limit) {
+    const leads = await populated(Lead.find(where).select("-activities").sort(sort).limit(limit)).lean();
+    return leads.filter((l) => l.member).map((l) => present(l, req));
+}
+
 async function readBoard(req, today) {
     const filter = await visibleFilter(req);
     const limit = Math.min(MAX_CARDS, Math.max(1, parseInt(req.query.limit, 10) || 30));
     const closedSince = { closedAt: { $gte: new Date(Date.now() - CLOSED_DAYS_SHOWN * 86400000) } };
 
-    const cards = async (where, sort) => {
-        const leads = await populated(Lead.find({ ...filter, ...where }).select("-activities").sort(sort).limit(limit)).lean();
-        return leads.filter((l) => l.member).map((l) => present(l, req));
-    };
+    const cards = (where, sort) => findCards(req, { ...filter, ...where }, sort, limit);
     // Counted in one query: a query per column needs more database connections than the server keeps open.
     const [counts, due, ...columns] = await Promise.all([
         Lead.aggregate([
@@ -91,12 +96,41 @@ async function readBoard(req, today) {
     };
 }
 
-const getBoard = handle(async (req, res) => {
+/** Dashboard: the leads to contact now, then those due in the next week. */
+async function readFollowUps(req, today) {
+    const open = { ...await visibleFilter(req), stage: { $in: OPEN_STAGES } };
+    const due = { ...open, nextStepOn: { $lte: today } };
+    const lastDay = addLocalDays(today, UPCOMING_DAYS);
+    const upcoming = { ...open, nextStepOn: { $gt: today, $lte: lastDay } };
+    const soonest = { nextStepOn: 1, _id: 1 };
+    const [[counts = { total: 0, due: 0, overdue: 0 }], dueLeads, upcomingLeads] = await Promise.all([
+        Lead.aggregate([
+            { $match: { ...open, nextStepOn: { $lte: lastDay } } },
+            { $group: {
+                _id: null,
+                total: { $sum: 1 },
+                due: { $sum: { $cond: [{ $lte: ["$nextStepOn", today] }, 1, 0] } },
+                overdue: { $sum: { $cond: [{ $lt: ["$nextStepOn", today] }, 1, 0] } },
+            } },
+        ]),
+        findCards(req, due, soonest, FOLLOW_UP_CARDS),
+        findCards(req, upcoming, soonest, FOLLOW_UP_CARDS),
+    ]);
+    return {
+        today,
+        due: { total: counts.due, overdue: counts.overdue, leads: dueLeads },
+        upcoming: { total: counts.total - counts.due, leads: upcomingLeads },
+    };
+}
+
+/** The sync rarely changes anything, so read alongside it and read again only when it did. */
+const sendSynced = (read) => handle(async (req, res) => {
     const today = gymToday(req.tenant);
-    // The sync rarely changes anything, so read alongside it and read again only when it did.
-    const [changes, board] = await Promise.all([syncLeads(today), readBoard(req, today)]);
-    res.json(changes ? await readBoard(req, today) : board);
+    const [changes, data] = await Promise.all([syncLeads(today), read(req, today)]);
+    res.json(changes ? await read(req, today) : data);
 });
+const getBoard = sendSynced(readBoard);
+const getFollowUps = sendSynced(readFollowUps);
 
 /** One lead this person may work, or 404. Ownership is read from the member, so a transfer counts at once. */
 async function loadLead(req) {
@@ -177,4 +211,4 @@ const addActivity = handle(async (req, res) => {
     await saveAndSend(lead, req, res, 201);
 });
 
-module.exports = { getBoard, getLead, createLead, updateLead, addActivity };
+module.exports = { getBoard, getFollowUps, getLead, createLead, updateLead, addActivity };

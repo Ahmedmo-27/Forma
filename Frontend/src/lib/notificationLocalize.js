@@ -43,10 +43,28 @@ export function localizeNotification(n, t) {
     };
   }
 
-  if (type === 'lead_followups_due') {
+  if (type === 'coaching_form_clip') {
     return {
-      title: t('Follow-ups due today'),
-      message: t('Leads that need a follow-up today: {count}', { count: meta.count }),
+      title: t('New form clip'),
+      message: t('{name} sent a form clip. Watch it on their Plans tab.', { name: meta.memberName || n?.member?.name || '' }),
+    };
+  }
+
+  if (type === 'pt_interest') {
+    return {
+      title: t('Interested in PT'),
+      message: t('{name} asked about personal training in the app. Pick a coach for them.', { name: meta.memberName || n?.member?.name || '' }),
+    };
+  }
+
+  if (type === 'lead_followups_due') {
+    const names = (meta.names || []).join(t(', '));
+    const more = meta.count - (meta.names || []).length;
+    return {
+      title: meta.afternoon ? t('Still waiting for a follow-up today') : t('Follow-ups due today'),
+      message: !names
+        ? t('Leads that need a follow-up today: {count}', { count: meta.count })
+        : more > 0 ? t('{names} and {count} more', { names, count: more }) : names,
     };
   }
 

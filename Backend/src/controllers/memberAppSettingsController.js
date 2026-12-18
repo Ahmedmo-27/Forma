@@ -15,6 +15,7 @@ const {
     DEFAULT_PROOF_HOURS,
     instapayHasDestination,
     memberAppEntitlements,
+    trainingParts,
     resolveMemberAppConfig,
     unentitledSwitches,
 } = require("../services/memberApp/config");
@@ -29,7 +30,7 @@ const {
 } = require("../services/memberApp/payments");
 const { publicApiBase } = require("../services/memberApp/onlinePayments");
 
-const SECTIONS = ["modules", "guests", "catalog", "booking"];
+const SECTIONS = ["modules", "training", "guests", "catalog", "booking"];
 
 function plain(value) {
     if (!value) return {};
@@ -48,6 +49,7 @@ function settingsView(tenant) {
     const geidea = plain(online.geidea);
     return {
         modules: Object.fromEntries(MODULE_KEYS.map((key) => [key, modules[key] === true])),
+        training: trainingParts(raw.training),
         guests: { enabled: raw.guests?.enabled === true },
         catalog: {
             showPrices: catalog.showPrices !== false,
@@ -57,6 +59,8 @@ function settingsView(tenant) {
             windowDays: booking.windowDays ?? 7,
             cancelCutoffHours: booking.cancelCutoffHours ?? 2,
             maxActiveBookings: booking.maxActiveBookings ?? 3,
+            ptCancelCutoffHours: booking.ptCancelCutoffHours ?? 12,
+            ptPriorityDays: booking.ptPriorityDays ?? 2,
         },
         payments: {
             atGym: {

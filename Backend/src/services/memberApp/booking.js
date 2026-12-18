@@ -189,6 +189,16 @@ function bookingView(booking, { order = null, showPrices = true } = {}) {
  *   already counts on the slot: no seat is taken, none is released on failure
  *   (the hold keeps it), and the booking window is not checked again.
  */
+/** Members with active PT (as the desk counts it) see the gym's extra days ahead (owner, 2026-12-18). */
+const PT_WINDOW_FIELDS = "couch_subscription_status PT_sessions_expDate";
+function bookingWindowDays(config, member, now = new Date()) {
+    const base = Number(config?.booking?.windowDays) || 7;
+    const extra = Number(config?.booking?.ptPriorityDays) || 0;
+    const expires = member?.PT_sessions_expDate ? new Date(member.PT_sessions_expDate) : null;
+    const activePt = member?.couch_subscription_status === "active" && (!expires || expires >= new Date(now.getTime() - DAY_MS));
+    return activePt ? base + extra : base;
+}
+
 async function bookSlot({ tenant, member, viewer, config, slotId, paymentMode = null, now = new Date(), seatHeld = false }) {
     if (!isValidId(slotId)) throw new BookingError(404, "SLOT_NOT_FOUND", "This class is no longer on the schedule.");
     if (member.isBlocked) throw new BookingError(403, "MEMBER_BLOCKED", "Your account is on hold. Please ask reception.");
@@ -202,7 +212,7 @@ async function bookSlot({ tenant, member, viewer, config, slotId, paymentMode = 
     }
     const startAt = new Date(slot.startAt);
     if (startAt <= now) throw new BookingError(409, "SLOT_STARTED", "This class has already started.");
-    const windowDays = Number(config?.booking?.windowDays) || 7;
+    const windowDays = bookingWindowDays(config, member, now);
     if (!seatHeld && startAt.getTime() > now.getTime() + windowDays * DAY_MS) {
         throw new BookingError(409, "OUTSIDE_BOOKING_WINDOW", `You can book up to ${windowDays} days ahead.`, { windowDays });
     }
@@ -629,6 +639,8 @@ async function expireEndedBookings(now = new Date()) {
 }
 
 module.exports = {
+    bookingWindowDays,
+    PT_WINDOW_FIELDS,
     BookingError,
     findCoveringSubscription,
     sessionDropInPrice,

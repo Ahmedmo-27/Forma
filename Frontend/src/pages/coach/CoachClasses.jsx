@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { addDays, format, startOfDay } from 'date-fns';
 import { ar as arLocale } from 'date-fns/locale';
-import { CalendarCheck, Clock, MapPin, Users } from 'lucide-react';
+import { CalendarCheck, Clock, Dumbbell, MapPin, Users } from 'lucide-react';
 import Layout from '../../components/Layout';
 import usePageTitle from '../../hooks/usePageTitle';
 import { PageHeader, Card, Btn, Spinner, EmptyState, FilterTabs } from '../../components/ui';
 import ClassCheckInModal from '../../components/ClassCheckInModal';
 import { classCheckInReason } from '../../lib/classCheckInReason';
 import { getMyClasses } from '../../api/endpoints';
+import { getPtSlots } from '../../api/ptBooking';
 import { useAuth } from '../../context/AuthContext';
 import { useTenant } from '../../context/TenantContext';
 import { useLocationScope, ALL_LOCATIONS } from '../../context/LocationContext';
@@ -24,12 +25,15 @@ function hhmm(value) {
 /**
  * A coach's classes for the day. The class running now (or about to start)
  * comes first with its check-in button; the coach checks members in from there.
+ * Booked 1:1 PT times sit between the classes by start time (shown only: they never join the class schedule;
+ * the coach manages them on PT times).
  */
 export default function CoachClasses() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
   usePageTitle(t('My Sessions'));
-  const { hasSessions } = useTenant();
+  const { hasSessions, hasFeature } = useTenant();
+  const navigate = useNavigate();
   const { showSwitcher, selectedLocationId } = useLocationScope();
   // Staff locked to one branch have no switcher; they still see classes they teach elsewhere.
   const branchId = showSwitcher && selectedLocationId !== ALL_LOCATIONS ? selectedLocationId : '';
@@ -39,6 +43,9 @@ export default function CoachClasses() {
   const [day, setDay] = useState(today);
   const [scope, setScope] = useState('mine');
   const [classes, setClasses] = useState([]);
+  const [ptSlots, setPtSlots] = useState([]);
+  // The coach's own PT times; "All classes" lists every coach's classes, PT stays per coach.
+  const showPt = hasFeature('pt_tracking') && scope === 'mine';
   const [loading, setLoading] = useState(true);
   const [openSlotId, setOpenSlotId] = useState(null);
 
@@ -50,14 +57,19 @@ export default function CoachClasses() {
       const params = { date: dayKey };
       if (isHeadCoach && scope === 'all') params.scope = 'all';
       if (branchId) params.locationId = branchId;
-      const res = await getMyClasses(params);
+      const [res, pt] = await Promise.all([
+        getMyClasses(params),
+        // No PT access or none booked: the day still shows its classes.
+        showPt ? getPtSlots({ from: dayKey, days: 1 }).catch(() => null) : null,
+      ]);
       setClasses(res.data?.classes || []);
+      setPtSlots((pt?.data?.slots || []).filter((slot) => slot.bookings.length && (!branchId || !slot.locationId || slot.locationId === branchId)));
     } catch (err) {
       if (!quiet) toast.error(err.response?.data?.message || t('Failed to load classes'));
     } finally {
       if (!quiet) setLoading(false);
     }
-  }, [dayKey, isHeadCoach, scope, branchId, t]);
+  }, [dayKey, isHeadCoach, scope, branchId, showPt, t]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -71,7 +83,11 @@ export default function CoachClasses() {
     () => classes.find((c) => c.isNow) || classes.find((c) => c.checkIn?.open) || null,
     [classes],
   );
-  const others = classes.filter((c) => c !== current);
+  // Other classes and booked PT times, by start time.
+  const others = [
+    ...classes.filter((c) => c !== current).map((cls) => ({ key: cls._id, startAt: cls.startAt, cls })),
+    ...ptSlots.map((slot) => ({ key: `pt-${slot.id}`, startAt: slot.startAt, slot })),
+  ].sort((a, b) => new Date(a.startAt) - new Date(b.startAt));
   const isToday = dayKey === format(today, 'yyyy-MM-dd');
 
   if (!hasSessions) return <Navigate to="/coach/dashboard" replace />;
@@ -135,6 +151,31 @@ export default function CoachClasses() {
     );
   };
 
+  const ptStatus = { booked: t('Booked'), attended: t('Checked in'), used: t('Session used') };
+  const renderPt = (slot) => (
+    <Card key={`pt-${slot.id}`}>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ flex: 1, minWidth: 200 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Dumbbell size={15} aria-hidden style={{ color: 'var(--t3)' }} />
+            <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--t1)' }}>{t('Personal training')}</span>
+          </div>
+          <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 12, color: 'var(--t3)', marginTop: 6 }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <Clock size={13} />{hhmm(slot.startAt)}–{hhmm(slot.endAt)}
+            </span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 6, fontSize: 13, color: 'var(--t2)' }}>
+            {slot.bookings.map((b) => (
+              <span key={b.id}>{b.name} · <span style={{ color: 'var(--t3)' }}>{ptStatus[b.status] || b.status}</span></span>
+            ))}
+          </div>
+        </div>
+        <Btn variant="outline" size="sm" onClick={() => navigate('/coach/pt-times')}>{t('PT times')}</Btn>
+      </div>
+    </Card>
+  );
+
   return (
     <Layout>
       <PageHeader title={t('My Sessions')}>
@@ -159,7 +200,7 @@ export default function CoachClasses() {
 
         {loading ? (
           <div style={{ padding: 40, display: 'flex', justifyContent: 'center' }}><Spinner /></div>
-        ) : classes.length === 0 ? (
+        ) : classes.length === 0 && ptSlots.length === 0 ? (
           <Card>
             <EmptyState
               icon={CalendarCheck}
@@ -178,7 +219,7 @@ export default function CoachClasses() {
             {others.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {current && <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t2)' }}>{t('Other classes')}</div>}
-                {others.map((cls) => renderClass(cls))}
+                {others.map((item) => (item.slot ? renderPt(item.slot) : renderClass(item.cls)))}
               </div>
             )}
           </>

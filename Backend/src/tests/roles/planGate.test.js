@@ -106,7 +106,9 @@ describe("Plan features and area gates", () => {
         ]));
         expect(areaCalls.map((call) => call.area).sort()).toEqual([
             "accounting",
-            // coachRequest, exercise, food, coachingPlan, coachingClient, workoutPlan, nutritionPlan, coachingOversight
+            // coachRequest, exercise, food, coachingPlan, coachingClient, workoutPlan, nutritionPlan, coachingOversight, ptApp, ptBooking
+            "coaching",
+            "coaching",
             "coaching",
             "coaching",
             "coaching",

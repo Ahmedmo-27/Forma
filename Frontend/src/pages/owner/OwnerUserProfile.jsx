@@ -205,7 +205,7 @@ export default function OwnerUserProfile() {
             {/* ── Profile header ──────────────────────────────────── */}
             <Card style={{ marginBottom: 16 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 16, marginBottom: stats ? 20 : 0 }}>
-                <Avatar name={user?.name} size="lg" />
+                <Avatar name={user?.name} size="lg" photo={user?.photo} />
 
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 6 }}>

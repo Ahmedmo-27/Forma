@@ -5,7 +5,8 @@ import { getMemberAppSettings, testMemberAppOnline, updateMemberAppSettings } fr
 import { Alert, Btn, Card, CardHeader, Input, Select, Spinner, Switch, Textarea } from '../../components/ui';
 import { useI18n } from '../../i18n/useI18n';
 
-const MODULE_ORDER = ['catalog', 'booking', 'purchases', 'requests', 'coaching'];
+const MODULE_ORDER = ['catalog', 'booking', 'purchases', 'requests', 'coaching', 'training'];
+const TRAINING_PARTS = ['records', 'measurements', 'insights', 'ptPreview'];
 // Format examples, not prose: the same in every language.
 const IPA_EXAMPLE = 'yourgym@instapay';
 const LINK_EXAMPLE = 'https://ipn.eg/S/...';
@@ -23,6 +24,13 @@ function useLabels() {
       purchases: { label: t('Purchases'), hint: t('Members buy or renew packages and drop-ins. Needs a payment mode') },
       requests: { label: t('Freeze and PT requests'), hint: t('Members ask for a freeze or a PT session; staff approve it') },
       coaching: { label: t('Coaching plans'), hint: t('PT members see their workout and nutrition plans, tick them off and log InBody results') },
+      training: { label: t('My training'), hint: t('Every member logs their own workouts, with or without PT. Coaches see them only while the member has PT') },
+    },
+    training: {
+      records: { label: t('Records and streaks'), hint: t('Best sets, weekly streak and visit milestones') },
+      measurements: { label: t('Body measurements'), hint: t('Members log their weight and InBody results') },
+      insights: { label: t('Automatic tips'), hint: t('For example: a lift that has not improved for 3 weeks') },
+      ptPreview: { label: t('PT preview'), hint: t('Coach profiles, a sample plan and the "I\'m interested in PT" button') },
     },
     payments: {
       at_gym: t('Pay at the gym'),
@@ -124,6 +132,7 @@ export default function MemberAppSettingsPanel({ isOwner }) {
     try {
       const body = {
         modules: Object.fromEntries(MODULE_ORDER.map((m) => [m, Boolean(form.modules[m])])),
+        training: Object.fromEntries([...TRAINING_PARTS, 'ownCoachOnly'].map((p) => [p, Boolean(form.training?.[p])])),
         guests: { enabled: Boolean(form.guests.enabled) },
         catalog: {
           showPrices: Boolean(form.catalog.showPrices),
@@ -133,6 +142,8 @@ export default function MemberAppSettingsPanel({ isOwner }) {
           windowDays: Number(form.booking.windowDays),
           cancelCutoffHours: Number(form.booking.cancelCutoffHours),
           maxActiveBookings: Number(form.booking.maxActiveBookings),
+          ptCancelCutoffHours: Number(form.booking.ptCancelCutoffHours ?? 12),
+          ptPriorityDays: Number(form.booking.ptPriorityDays ?? 2),
         },
         payments: {
           atGym: {
@@ -228,6 +239,32 @@ export default function MemberAppSettingsPanel({ isOwner }) {
             );
           })}
         </div>
+        {entitled.modules?.training && form.modules.training && (
+          <div role="group" aria-label={labels.modules.training.label} style={{ display: 'grid', gap: 10, marginTop: 12, marginInlineStart: 12, paddingInlineStart: 12, borderInlineStart: '2px solid var(--border)' }}>
+            {TRAINING_PARTS.map((p) => (
+              <Switch
+                key={p}
+                label={labels.training[p].label}
+                hint={labels.training[p].hint}
+                checked={Boolean(form.training?.[p])}
+                disabled={!isOwner}
+                onChange={(v) => set('training', p, v)}
+              />
+            ))}
+            {form.training?.ptPreview && (
+              <Select
+                label={t('Coaches members see')}
+                hint={t('With the second choice, a member with no linked coach sees that the gym will choose one')}
+                value={form.training?.ownCoachOnly ? 'own' : 'all'}
+                disabled={!isOwner}
+                onChange={(e) => set('training', 'ownCoachOnly', e.target.value === 'own')}
+              >
+                <option value="all">{t('All coaches')}</option>
+                <option value="own">{t('Only the coach they are linked to')}</option>
+              </Select>
+            )}
+          </div>
+        )}
       </Card>
 
       <Card>
@@ -535,6 +572,22 @@ export default function MemberAppSettingsPanel({ isOwner }) {
             value={form.booking.maxActiveBookings}
             disabled={!isOwner}
             onChange={(e) => set('booking', 'maxActiveBookings', e.target.value)}
+          />
+          <Input
+            type="number" min={0} max={14}
+            label={t('PT clients book classes earlier (days)')}
+            hint={t('Members with active PT can book classes this many days before others. 0 turns it off.')}
+            value={form.booking.ptPriorityDays ?? 2}
+            disabled={!isOwner}
+            onChange={(e) => set('booking', 'ptPriorityDays', e.target.value)}
+          />
+          <Input
+            type="number" min={0} max={72}
+            label={t('PT sessions: cancel up to (hours before)')}
+            hint={t('After this, the member asks their coach, who decides whether the session is used.')}
+            value={form.booking.ptCancelCutoffHours ?? 12}
+            disabled={!isOwner}
+            onChange={(e) => set('booking', 'ptCancelCutoffHours', e.target.value)}
           />
         </div>
       </Card>

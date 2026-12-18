@@ -5,8 +5,9 @@ const Lead = require("../models/Lead");
 const Member = require("../models/Member");
 const Notification = require("../models/Notification");
 const { runWithTenant } = require("../context/tenantContext");
+const { addLocalDays } = require("../services/bi/time");
 const { wonAt, syncLeads, remindCurrentTenant } = require("../services/leadService");
-const { getBoard, updateLead, addActivity, createLead } = require("../controllers/leadController");
+const { getBoard, getFollowUps, updateLead, addActivity, createLead } = require("../controllers/leadController");
 const { updateLeadSchema, createLeadSchema } = require("../validation/leadSchemas");
 
 const oid = () => new mongoose.Types.ObjectId();
@@ -115,12 +116,32 @@ it("reads the board a second time only when the sync changed something", async (
     expect(counts).toHaveBeenCalledTimes(3);
 });
 
-it("reminds each rep once a day with the number of due leads", async () => {
-    const [a, b] = [oid(), oid()];
-    vi.spyOn(Lead, "aggregate").mockResolvedValue([{ _id: a, count: 4 }, { _id: b, count: 1 }]);
-    const create = vi.spyOn(Notification, "create").mockResolvedValueOnce({}).mockRejectedValueOnce({ code: 11000 });
-    expect(await remindCurrentTenant(TODAY)).toBe(1);
-    expect(create.mock.calls[0][0]).toMatchObject({ recipient: a, metadata: { count: 4 }, dedupeKey: "lead_followups:2026-12-17" });
+it("splits follow-ups into due now and the next 7 days, for the rep's own leads", async () => {
+    vi.spyOn(Member, "find").mockReturnValue(query([]));
+    vi.spyOn(Lead, "distinct").mockResolvedValue([]);
+    const find = vi.spyOn(Lead, "find").mockReturnValue(query([]));
+    const count = vi.spyOn(Lead, "aggregate").mockResolvedValue([{ total: 8, due: 3, overdue: 2 }]);
+    const rep = oid();
+    const res = mockRes();
+    await getFollowUps({ query: {}, user: { id: String(rep), role: "Sales" }, tenant: {} }, res);
+    const data = res.json.mock.calls[0][0];
+    expect(data).toMatchObject({ due: { total: 3, overdue: 2 }, upcoming: { total: 5 } });
+    const wheres = find.mock.calls.map(([where]) => where).filter((where) => where.nextStepOn);
+    expect(wheres.map((where) => where.nextStepOn)).toEqual([{ $lte: data.today }, { $gt: data.today, $lte: addLocalDays(data.today, 7) }]);
+    expect([...wheres, count.mock.calls[0][0][0].$match].every((where) => String(where.owner) === String(rep))).toBe(true);
+});
+
+it("reminds each rep once in the morning and once in the afternoon, naming who is waiting", async () => {
+    const [a, b, mona, omar] = [oid(), oid(), oid(), oid()];
+    const due = vi.spyOn(Lead, "aggregate").mockResolvedValue([{ _id: a, count: 4, members: [omar, mona] }, { _id: b, count: 1, members: [mona] }]);
+    vi.spyOn(Member, "find").mockReturnValue(query([{ _id: mona, name: "Mona" }, { _id: omar, name: "Omar" }]));
+    const create = vi.spyOn(Notification, "create").mockResolvedValueOnce({}).mockRejectedValueOnce({ code: 11000 }).mockResolvedValue({});
+    expect(await remindCurrentTenant(TODAY, 7)).toBe(0);
+    expect(due).not.toHaveBeenCalled();
+    expect(await remindCurrentTenant(TODAY, 8)).toBe(1);
+    expect(create.mock.calls[0][0]).toMatchObject({ recipient: a, metadata: { count: 4, names: ["Omar", "Mona"], afternoon: false }, dedupeKey: "lead_followups:2026-12-17" });
+    expect(await remindCurrentTenant(TODAY, 16)).toBe(2);
+    expect(create.mock.calls[2][0]).toMatchObject({ metadata: { afternoon: true }, dedupeKey: "lead_followups:2026-12-17:pm" });
 });
 
 describe("lead rules", () => {

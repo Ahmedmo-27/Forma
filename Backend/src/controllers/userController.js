@@ -2591,6 +2591,39 @@ const updateMyProfile = async (req, res) => {
     }
 };
 
+/**
+ * POST /api/users/me/photo, DELETE /api/users/me/photo: the signed-in staff member's own picture.
+ * Read across gyms (a login can work at several), stored under their home gym so it stays put whichever gym they use.
+ */
+async function myPhoto(req, res, action) {
+    const { replacePhoto, removePhoto } = require("../services/profilePhoto");
+    try {
+        const user = await runAsPlatform(() => User.findById(req.user.id).select("tenantId").lean(), { reason: "own staff photo" });
+        if (!user?.tenantId) return res.status(404).json({ message: "User not found" });
+        const args = { model: User, filter: { _id: user._id }, field: "photo", tenantId: user.tenantId };
+        const photo = await runAsPlatform(
+            () => (action === "update" ? replacePhoto({ ...args, file: req.file }) : removePhoto(args).then(() => null)),
+            { reason: "own staff photo" }
+        );
+        await writeAudit({
+            action: action === "update" ? "staff_photo_updated" : "staff_photo_removed",
+            actor: req.user.id,
+            actorRole: req.user.role,
+            targetType: "user",
+            targetId: user._id,
+            req,
+        });
+        return res.json({ photo });
+    } catch (error) {
+        const status = Number(error.statusCode) || 500;
+        if (status === 500) logger.error("users", "Own photo failed", { userId: String(req.user.id), error: error.message });
+        return res.status(status).json({ message: status === 500 ? "Could not save the picture" : error.message });
+    }
+}
+
+const uploadMyPhoto = (req, res) => myPhoto(req, res, "update");
+const deleteMyPhoto = (req, res) => myPhoto(req, res, "remove");
+
 const logoutUser = async (req, res) => {
     const { isCrossSiteAuthRequest } = require("../utils/crossSiteAuth");
     const { clearTenantAuthCookie } = require("../utils/authCookies");
@@ -2633,6 +2666,8 @@ module.exports = {
     getTeamsPage,
     checkUsernameAvailability,
     updateMyProfile,
+    uploadMyPhoto,
+    deleteMyPhoto,
     resetUserPassword,
     changeMyPassword,
     resendStaffInvite,

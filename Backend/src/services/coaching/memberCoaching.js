@@ -14,10 +14,12 @@ const BodyMeasurement = require("../../models/BodyMeasurement");
 const Member = require("../../models/Member");
 const CoachingPlanVersion = require("../../models/CoachingPlanVersion");
 const remap = require("./logRemap");
+const { feedbackView } = require("./workoutFeedback");
 const { isVisibleToMember } = require("../../models/coachingPlanSchemas");
 const { localDateKey, addLocalDays, weekdayOfKey } = require("../bi/time");
 const coachingNotify = require("./coachingNotify");
 const storageService = require("../storageService");
+const { activePtSubscription, PT_MEMBER_FIELDS } = require("../../utils/coachingAccess");
 const ReferenceExercise = require("../../models/ReferenceExercise");
 const CustomExercise = require("../../models/CustomExercise");
 const { serializeExercise, equipmentFor } = require("../exercises/exerciseSearch");
@@ -601,7 +603,7 @@ async function getHistory({ memberId, tenant, from, to, now = new Date() }) {
 
     const range = { memberId, date: { $gte: fromKey, $lte: toKey } };
     const [wLogs, nLogs] = await Promise.all([
-        WorkoutLog.find(range).select("planId dayKey date entries completedAt").lean().exec(),
+        WorkoutLog.find(range).select("planId dayKey date entries completedAt coachFeedback").lean().exec(),
         NutritionLog.find(range).select("planId dayTypeKey date meals").lean().exec(),
     ]);
     const wIds = [...new Set(wLogs.map((l) => String(l.planId)))];
@@ -622,7 +624,13 @@ async function getHistory({ memberId, tenant, from, to, now = new Date() }) {
     for (const log of wLogs) {
         const day = (wById.get(String(log.planId))?.published?.days || []).find((d) => d.key === log.dayKey);
         const p = workoutProgress(day, log);
-        at(log.date).workout = { dayKey: log.dayKey, setsDone: p.setsDone, setsTotal: p.setsTotal, completed: Boolean(log.completedAt) };
+        at(log.date).workout = {
+            dayKey: log.dayKey,
+            setsDone: p.setsDone,
+            setsTotal: p.setsTotal,
+            completed: Boolean(log.completedAt),
+            feedback: feedbackView(log.coachFeedback),
+        };
     }
     for (const log of nLogs) {
         const type = (nById.get(String(log.planId))?.published?.dayTypes || []).find((t) => t.key === log.dayTypeKey);
@@ -682,7 +690,8 @@ async function listMeasurements({ memberId, now = new Date() }) {
     return { items, sinceFirst };
 }
 
-async function recordMeasurement({ memberId, body, now = new Date() }) {
+/** @param {boolean} [privateWithoutPt]  the gym has My training: an entry logged without PT is the member's own */
+async function recordMeasurement({ memberId, body, privateWithoutPt = false, now = new Date() }) {
     const measuredAt = body.measuredAt ? new Date(body.measuredAt) : now;
     if (measuredAt.getTime() > now.getTime() + 60 * 60 * 1000) {
         throw new CoachingError(400, "MEASURED_IN_FUTURE", "The date can't be in the future.");
@@ -693,9 +702,12 @@ async function recordMeasurement({ memberId, body, now = new Date() }) {
     const doc = { memberId, measuredAt, recordedBy: { kind: "member", userId: null }, notes: body.notes || "" };
     for (const k of MEASUREMENT_FIELDS) if (body[k] != null) doc[k] = body[k];
 
+    const member = await Member.findById(memberId).select(`name memberId ${PT_MEMBER_FIELDS}`).lean().exec();
+    if (privateWithoutPt && !activePtSubscription(member, now)) doc.selfLogged = true;
+
     const created = await BodyMeasurement.create(doc);
     const measurement = plain(created);
-    const member = await Member.findById(memberId).select("name memberId current_couch").lean().exec();
+    if (doc.selfLogged) return measurementView(measurement, { now });
     // Fire and forget: the coach notification never blocks or fails the request.
     Promise.resolve()
         .then(() => coachingNotify.measurementRecorded({ measurement, member }))

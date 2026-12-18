@@ -8,8 +8,10 @@ const tenantPlugin = require("../plugins/tenantPlugin");
  *               freeze (same limits and shared-package rules).
  *   pt_session  ask for a personal training session. Staff arrange it and
  *               approve or deny with a note.
+ *   pt_interest "I'm interested in PT" from My training. The head coach picks
+ *               a coach (services/memberApp/ptInterest); never in the App inbox.
  */
-const REQUEST_TYPES = ["freeze", "pt_session"];
+const REQUEST_TYPES = ["freeze", "pt_session", "pt_interest"];
 const REQUEST_STATUSES = ["pending", "approved", "denied", "cancelled"];
 
 const memberRequestSchema = new mongoose.Schema(
@@ -26,6 +28,8 @@ const memberRequestSchema = new mongoose.Schema(
             preferredTime: { type: String, default: "", trim: true, maxlength: 120 },
         },
         note: { type: String, default: "", trim: true, maxlength: 500 },
+        // pt_interest only: a PT client asking to renew (services/memberApp/ptInterest), kept out of PT conversion.
+        renew: { type: Boolean, default: undefined },
         staffNote: { type: String, default: "", trim: true, maxlength: 500 },
         reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
         reviewedAt: { type: Date, default: null },

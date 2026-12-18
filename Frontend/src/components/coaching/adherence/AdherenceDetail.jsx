@@ -120,7 +120,7 @@ export default function AdherenceDetail({ row, days, onClose }) {
           )}
           {(m.workout.hasPlan || data.workouts?.length > 0) && (
             <ChartBlock title={t('Logged workouts')}>
-              <WorkoutLogList workouts={data.workouts} />
+              <WorkoutLogList workouts={data.workouts} memberId={row.memberId} />
             </ChartBlock>
           )}
           {m.nutrition.hasPlan && (

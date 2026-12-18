@@ -112,13 +112,21 @@ describe("resolveMemberAppConfig", () => {
         const switchedOn = { modules: { catalog: true, booking: true, requests: true } };
         // Owner switched on, not granted → off
         expect(resolveMemberAppConfig(tenantWith({ memberApp: switchedOn })).modules)
-            .toEqual({ catalog: false, booking: false, purchases: false, requests: false, coaching: false });
+            .toEqual({ catalog: false, booking: false, purchases: false, requests: false, coaching: false, training: false });
         // Granted, not switched on → off
         expect(resolveMemberAppConfig(tenantWith({ features: ALL_APP_KEYS })).modules)
-            .toEqual({ catalog: false, booking: false, purchases: false, requests: false, coaching: false });
+            .toEqual({ catalog: false, booking: false, purchases: false, requests: false, coaching: false, training: false });
         // Both → on
         expect(resolveMemberAppConfig(tenantWith({ features: ALL_APP_KEYS, memberApp: switchedOn })).modules)
-            .toEqual({ catalog: true, booking: true, purchases: false, requests: true, coaching: false });
+            .toEqual({ catalog: true, booking: true, purchases: false, requests: true, coaching: false, training: false });
+    });
+
+    it("turns My training parts on by default, and the PT preview only with PT", () => {
+        const on = (features, training) => resolveMemberAppConfig(tenantWith({ features, memberApp: { modules: { training: true }, training } })).training;
+        expect(on([])).toBeNull();
+        expect(on(["app_training"])).toEqual({ records: true, measurements: true, insights: true, ptPreview: false, ownCoachOnly: false });
+        expect(on(["app_training", "pt_tracking"], { insights: false })).toEqual({ records: true, measurements: true, insights: false, ptPreview: true, ownCoachOnly: false });
+        expect(on(["app_training", "pt_tracking"], { ownCoachOnly: true }).ownCoachOnly).toBe(true);
     });
 
     it("never offers purchases without a payment mode", () => {
@@ -135,7 +143,7 @@ describe("resolveMemberAppConfig", () => {
         expect(cfg.viewer).toBe("guest");
         // Without a populated TenantType, behavior defaults to no drop-ins and no class schedule.
         expect(cfg.catalog).toEqual({ showPrices: true, contactWhatsapp: null, hasSchedule: false, hasDropIns: false });
-        expect(cfg.booking).toEqual({ windowDays: 7, cancelCutoffHours: 2, maxActiveBookings: 3 });
+        expect(cfg.booking).toEqual({ windowDays: 7, cancelCutoffHours: 2, maxActiveBookings: 3, ptCancelCutoffHours: 12, ptPriorityDays: 2 });
         expect(cfg.guestsEnabled).toBe(false);
     });
 

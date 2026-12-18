@@ -13,6 +13,8 @@ import {
   archiveCustomExercise, setExerciseDevices, getExerciseEquipment, uploadExerciseImage, deleteExerciseImage,
 } from '../../api/endpoints';
 import MuscleMap from '../../components/coach/MuscleMap';
+import { readyForUpload } from '../../lib/shrinkImage';
+import { uploadHint } from '../../lib/validation';
 import ExerciseImage from '../../components/coach/ExerciseImage';
 import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
@@ -218,8 +220,14 @@ function PictureManager({ exercise, onChange }) {
   const uploads = exercise.images.filter((i) => i.source === 'upload');
   const full = exercise.images.length >= MAX_IMAGES;
 
-  const upload = async (file) => {
-    if (!file) return;
+  const upload = async (picked) => {
+    if (!picked) return;
+    const { file, error } = await readyForUpload(picked, 'photo');
+    if (error) {
+      toast.error(error);
+      if (inputRef.current) inputRef.current.value = '';
+      return;
+    }
     setBusy(true);
     try {
       const res = await uploadExerciseImage(exercise.id, file, position);
@@ -252,6 +260,7 @@ function PictureManager({ exercise, onChange }) {
       <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t2)' }}>{t('Pictures')}</div>
       <div style={{ fontSize: 12, color: 'var(--t3)' }}>
         {t('Add photos of the start and end of the movement, or of the machine, so members see exactly what to do. Up to {count} pictures.', { count: MAX_IMAGES })}
+        {' '}{uploadHint('photo')}
       </div>
       {uploads.length > 0 && (
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>

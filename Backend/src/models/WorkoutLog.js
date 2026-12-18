@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const tenantPlugin = require("../plugins/tenantPlugin");
+const coachFeedbackSchema = require("./coachFeedbackSchema");
 
 /**
  * What a member ticked for one workout plan on one day (docs/COACHING_PLANS_PLAN.md §3.6). Written by the
@@ -24,6 +25,7 @@ const workoutLogSchema = new mongoose.Schema(
             default: [],
         },
         completedAt: { type: Date, default: null },
+        coachFeedback: { type: coachFeedbackSchema, default: null },
     },
     { timestamps: true }
 );

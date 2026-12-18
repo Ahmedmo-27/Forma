@@ -117,7 +117,7 @@ async function joinWaitlist({ tenant = null, member, slotId, isManual = false, a
         throw new BookingError(409, "WAITLIST_CLOSED", "The waitlist closes an hour before the class.");
     }
     if (!isManual) {
-        const windowDays = Number(config?.booking?.windowDays) || 7;
+        const windowDays = booking.bookingWindowDays(config, member, now);
         if (startAt.getTime() > now.getTime() + windowDays * 24 * HOUR_MS) {
             throw new BookingError(409, "OUTSIDE_BOOKING_WINDOW", `You can book up to ${windowDays} days ahead.`, { windowDays });
         }

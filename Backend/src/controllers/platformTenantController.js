@@ -286,6 +286,8 @@ async function getTenantDetail(req, res) {
                         endsAt: t.endsAt,
                         requestId: t.requestId || null,
                     })),
+                // Form clip retention in days; null keeps clips (services/coaching/formClips).
+                formClipDays: tenant.settings?.coaching?.formClipDays === null ? null : (tenant.settings?.coaching?.formClipDays ?? 7),
                 featureVisibility: {
                     showOutOfPlan: Array.isArray(tenant.featureVisibility?.showOutOfPlan)
                         ? tenant.featureVisibility.showOutOfPlan
@@ -773,6 +775,18 @@ async function updateTenantLifecycle(req, res) {
                     tenant.limitOverrides = payload.limitOverrides;
                     afterState.limitOverrides = payload.limitOverrides;
                 }
+                break;
+            }
+
+            // Form clips: days kept (1-365), or null to keep them until the member deletes them.
+            case "set_form_clip_days": {
+                const days = payload.formClipDays;
+                if (days !== null && !(Number.isInteger(days) && days >= 1 && days <= 365)) {
+                    return res.status(400).json({ message: "formClipDays must be 1 to 365 days, or null to keep clips" });
+                }
+                beforeState.formClipDays = tenant.settings?.coaching?.formClipDays ?? 7;
+                tenant.set("settings.coaching.formClipDays", days);
+                afterState.formClipDays = days;
                 break;
             }
 

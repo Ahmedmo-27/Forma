@@ -1,14 +1,21 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import {
   getNotifications,
   getUnreadCount,
   markNotificationRead,
   markAllNotificationsRead,
 } from '../api/endpoints';
-import { useI18n } from '../i18n/useI18n';
+import { useAuth } from '../context/AuthContext';
+import { I18nContext, useI18n } from '../i18n/useI18n';
 import { localizeNotification } from '../lib/notificationLocalize';
+import FollowUpReminder from './FollowUpReminder';
+import { REMINDER_TOAST, nextReminder } from '../lib/followUpReminder';
+
+/** The last unread count per person. Every page mounts its own bell, so it lives outside them. */
+const seenUnread = new Map();
 
 function timeAgo(date, t) {
   const diff = Date.now() - new Date(date).getTime();
@@ -67,7 +74,10 @@ function computeNotifPanelRect(anchorEl, {
 
 export default function NotificationBell({ variant = 'bar' }) {
   const navigate = useNavigate();
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
+  const { user } = useAuth();
+  const userId = user?._id || user?.id;
   const [open, setOpen] = useState(false);
   const [count, setCount] = useState(0);
   const [notifications, setNotifications] = useState([]);
@@ -76,13 +86,29 @@ export default function NotificationBell({ variant = 'bar' }) {
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
   const panelRef = useRef(null);
+  const latest = useRef({});
 
   const fetchCount = useCallback(async () => {
     try {
       const res = await getUnreadCount();
-      setCount(res.data.count ?? 0);
+      const unread = res.data.count ?? 0;
+      setCount(unread);
+      const grew = unread > (seenUnread.get(userId) ?? 0);
+      seenUnread.set(userId, unread);
+      if (!grew) return;
+      const list = await getNotifications({ limit: 30, page: 1 });
+      const reminder = nextReminder(list.data.notifications ?? []);
+      if (!reminder) return;
+      toast.custom((item) => (
+        // Toasts render outside the language provider, so hand the language over.
+        <I18nContext.Provider value={latest.current.i18n}>
+          <FollowUpReminder notification={reminder} visible={item.visible}
+            onOpen={() => { toast.dismiss(item.id); latest.current.open(reminder); }}
+            onDismiss={() => toast.dismiss(item.id)} />
+        </I18nContext.Provider>
+      ), { id: REMINDER_TOAST, duration: Infinity });
     } catch { /* silent */ }
-  }, []);
+  }, [userId]);
 
   const fetchNotifications = useCallback(async () => {
     setLoading(true);
@@ -185,6 +211,10 @@ export default function NotificationBell({ variant = 'bar' }) {
       navigate('/sales/pipeline?view=today');
       return;
     }
+    if (n.type === 'pt_interest') {
+      navigate('/coach/pt-app');
+      return;
+    }
     if (n.type === 'sales_rep_request_pending') {
       navigate('/sales/requests');
       return;
@@ -199,9 +229,12 @@ export default function NotificationBell({ variant = 'bar' }) {
     }
     const memberId = n.member?.systemId || n.member?._id;
     if (!memberId) return;
-    const tab = (n.type === 'package_exception_pending' || n.type === 'package_exception_resolved') ? '?tab=packages' : '';
+    const tab = (n.type === 'package_exception_pending' || n.type === 'package_exception_resolved') ? '?tab=packages'
+      : n.type === 'coaching_form_clip' ? '?tab=plans' : '';
     navigate(`/members/${memberId}${tab}`);
   };
+
+  useLayoutEffect(() => { latest.current = { open: handleClick, i18n }; });
 
   const handleMarkAll = async () => {
     try {

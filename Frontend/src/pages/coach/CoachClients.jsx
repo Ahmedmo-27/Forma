@@ -9,6 +9,8 @@ import { useI18n } from '../../i18n/useI18n';
 import { useFormat } from '../../i18n/useFormat';
 import { getCoachingClients } from '../../api/coachingProgress';
 import { CLIENT_FLAGS } from '../../lib/progress';
+import { getReviewQueue } from '../../api/coachingOversight';
+import ReviewQueue from '../../components/coaching/ReviewQueue';
 
 /** My PT clients: plan status per client, PT-expired prompts. OWNED BY C4 (docs/COACHING_PLANS_PLAN.md). */
 
@@ -50,7 +52,7 @@ function PlanCell({ kind, plan }) {
   );
 }
 
-function ClientCard({ client }) {
+function ClientCard({ client, lastWorkout, waiting = 0 }) {
   const { t } = useI18n();
   const { fmtDate } = useFormat();
   const pt = client.pt;
@@ -86,6 +88,16 @@ function ClientCard({ client }) {
                 ? t('Last InBody: {date}', { date: fmtDate(client.lastMeasuredAt, { day: 'numeric', month: 'short', year: 'numeric' }) })
                 : t('No InBody yet')}
             </span>
+            {pt?.active && (
+              <span style={{ color: 'var(--t3)' }}>
+                {lastWorkout
+                  ? t('Last workout: {date}', { date: fmtDate(`${lastWorkout}T12:00:00`, { day: 'numeric', month: 'short' }) })
+                  : t('No workout in 14 days')}
+              </span>
+            )}
+            {waiting > 0 && (
+              <span style={{ color: 'var(--blue)', fontWeight: 700 }}>{t('{count} waiting for your note', { count: waiting })}</span>
+            )}
           </div>
           <PlanCell kind="workout" plan={client.workout} />
           <PlanCell kind="nutrition" plan={client.nutrition} />
@@ -117,6 +129,15 @@ export default function CoachClients() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [queue, setQueue] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    // Optional extra: the list still works if this fails.
+    getReviewQueue().then((res) => { if (alive) setQueue(res.data); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  const waitingByMember = (queue?.items || []).reduce((acc, item) => ({ ...acc, [item.memberId]: (acc[item.memberId] || 0) + 1 }), {});
 
   useEffect(() => {
     const handle = setTimeout(() => { setSearch(q.trim()); setPage(1); }, 300);
@@ -159,6 +180,7 @@ export default function CoachClients() {
         <Link to="/coach/adherence" style={{ fontSize: 13, fontWeight: 600, color: 'var(--blue)' }}>{t('Adherence')}</Link>
       </PageHeader>
       <div style={{ display: 'grid', gap: 14 }}>
+        <ReviewQueue queue={queue} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 10 }}>
           <StatCard label={t('Active PT clients')} value={counts.total ?? '—'} onClick={() => showFlag('')} />
           {CLIENT_FLAGS.map((f) => (
@@ -191,7 +213,9 @@ export default function CoachClients() {
           <CardListSkeleton rows={4} />
         ) : data?.clients?.length ? (
           <div style={{ display: 'grid', gap: 10, opacity: loading ? 0.6 : 1 }}>
-            {data.clients.map((client) => <ClientCard key={client.id} client={client} />)}
+            {data.clients.map((client) => (
+              <ClientCard key={client.id} client={client} lastWorkout={queue?.lastWorkout?.[client.id]} waiting={waitingByMember[client.id]} />
+            ))}
           </div>
         ) : !error ? (
           <EmptyState icon={Users} message={t('No PT clients match')} sub={t('Members appear here when they have an active PT package, or a package with PT sessions, and a coach is assigned.')} />

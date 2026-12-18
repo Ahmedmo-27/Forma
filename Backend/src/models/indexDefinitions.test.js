@@ -11,7 +11,11 @@ const ALLOWED_NON_TENANT_PREFIX_INDEXES = new Set([
     "users:{\"phoneKey\":1}",
     "users:{\"memberships.tenantId\":1,\"memberships.status\":1}",
     "users:{\"suspendedUntil\":1}",
+    // Staff pictures are read across gyms (a login can work at several).
+    "users:{\"photo\":1}",
     "members:{\"status\":1}",
+    // The PT reminder job looks across gyms for booked sessions starting soon.
+    "ptbookings:{\"status\":1,\"startAt\":1}",
     "members:{\"freeze.startDate\":1}",
     "members:{\"suspendedUntil\":1}",
     "inboxchannels:{\"type\":1,\"externalId\":1}",

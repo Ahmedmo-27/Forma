@@ -95,6 +95,15 @@ function latestPtSubscription(member, now = new Date()) {
     return best;
 }
 
+/**
+ * Mongo filter for the body measurements staff may read of these members (with PT_MEMBER_FIELDS loaded): an entry a
+ * member logged for themselves without PT stays theirs until a PT period is active (owner rule, 2026-12-17).
+ */
+function staffMeasurementFilter(members, now = new Date()) {
+    const withPt = members.filter((m) => activePtSubscription(m, now)).map((m) => m._id);
+    return { $or: [{ selfLogged: { $ne: true } }, { memberId: { $in: withPt } }] };
+}
+
 /** Mongo fields a member query must select for these helpers. */
 const PT_MEMBER_FIELDS = "current_couch pt_subscriptions subscriptions._id subscriptions.startDate subscriptions.endDate subscriptions.packageSnapshot.free_pt_sessions subscriptions.packageSnapshot.name subscriptions.refundAmount subscriptions.refunded subscriptions.cancelled subscriptions.subscriptionStatus";
 
@@ -190,6 +199,7 @@ module.exports = {
     activePtSubscription,
     latestPtSubscription,
     ptPeriods,
+    staffMeasurementFilter,
     PT_MEMBER_FIELDS,
     HAS_PT_FILTER,
     REFUSAL_MESSAGES,

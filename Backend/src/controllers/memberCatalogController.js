@@ -4,7 +4,7 @@
  */
 const logger = require("../utils/logger");
 const Member = require("../models/Member");
-const { canBuyDropIns } = require("../services/memberApp/booking");
+const { canBuyDropIns, bookingWindowDays, PT_WINDOW_FIELDS } = require("../services/memberApp/booking");
 const {
     listCatalogPackages,
     listCatalogCategories,
@@ -61,13 +61,13 @@ const getCatalogSchedule = async (req, res) => {
         let booking = null;
         if (config.modules?.booking === true) {
             const member = await Member.findById(req.memberAuth.memberId)
-                .select("status isBlocked subscriptions")
+                .select(`status isBlocked subscriptions ${PT_WINDOW_FIELDS}`)
                 .lean()
                 .exec();
             booking = {
                 enabled: Boolean(member) && !member.isBlocked,
                 dropIns: canBuyDropIns(config),
-                windowDays: config.booking?.windowDays,
+                windowDays: bookingWindowDays(config, member),
                 // Guests have no package: they can only book drop-ins.
                 member: req.memberAuth.viewer === "member" ? member : null,
             };

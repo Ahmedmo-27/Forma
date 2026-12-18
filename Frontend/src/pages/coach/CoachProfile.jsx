@@ -139,7 +139,7 @@ export default function CoachProfile() {
             {/* Profile header */}
             <Card style={{ marginBottom: 16 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 16, marginBottom: 20 }}>
-                <Avatar name={user?.name} size="lg" />
+                <Avatar name={user?.name} size="lg" photo={user?.photo} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 6 }}>
                     <h2 style={{ fontSize: 17, fontWeight: 800, color: 'var(--t1)', margin: 0 }}>{user?.name}</h2>

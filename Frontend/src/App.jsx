@@ -80,6 +80,8 @@ const CoachFoods = lazy(() => import('./pages/coach/CoachFoods'));
 const CoachExercises = lazy(() => import('./pages/coach/CoachExercises'));
 const CoachClients = lazy(() => import('./pages/coach/CoachClients'));
 const CoachAdherence = lazy(() => import('./pages/coach/CoachAdherence'));
+const PtInApp = lazy(() => import('./pages/coach/PtInApp'));
+const PtTimes = lazy(() => import('./pages/coach/PtTimes'));
 const WorkoutPlanBuilder = lazy(() => import('./pages/coach/plans/WorkoutPlanBuilder'));
 const NutritionPlanBuilder = lazy(() => import('./pages/coach/plans/NutritionPlanBuilder'));
 const CoachTargets = lazy(() => import('./pages/coach/CoachTargets'));
@@ -177,6 +179,8 @@ const PAGES = {
   CoachExercises,
   CoachClients,
   CoachAdherence,
+  PtInApp,
+  PtTimes,
   WorkoutPlanBuilder,
   NutritionPlanBuilder,
   ReceptionContacts,

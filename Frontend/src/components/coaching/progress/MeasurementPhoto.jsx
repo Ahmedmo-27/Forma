@@ -4,6 +4,8 @@ import { Image as ImageIcon, Upload, Trash2, FileText } from 'lucide-react';
 import { Btn, Modal, Spinner } from '../../ui';
 import { useI18n } from '../../../i18n/useI18n';
 import { fetchMeasurementPhotoBlob, uploadMeasurementPhoto, deleteMeasurementPhoto } from '../../../api/coachingProgress';
+import { readyForUpload } from '../../../lib/shrinkImage';
+import { uploadHint } from '../../../lib/validation';
 
 /**
  * The printout photo (or the PDF a member scanned in the app) of one entry: view (private, fetched as a blob with the session), upload / replace, remove.
@@ -40,8 +42,14 @@ export default function MeasurementPhoto({ measurement, canEdit, onChange }) {
     };
   }, [open, measurement.id, measurement.hasPhoto, measurement.updatedAt, t]);
 
-  const upload = async (file) => {
-    if (!file) return;
+  const upload = async (picked) => {
+    if (!picked) return;
+    const { file, error } = await readyForUpload(picked, 'printout');
+    if (error) {
+      toast.error(error);
+      if (fileRef.current) fileRef.current.value = '';
+      return;
+    }
     setBusy(true);
     try {
       const res = await uploadMeasurementPhoto(measurement.id, file);
@@ -76,7 +84,7 @@ export default function MeasurementPhoto({ measurement, canEdit, onChange }) {
       {measurement.hasPhoto ? (
         <Btn size="sm" variant="outline" onClick={() => setOpen(true)}><ImageIcon size={13} /> {t('Printout')}</Btn>
       ) : canEdit ? (
-        <Btn size="sm" variant="ghost" onClick={() => fileRef.current?.click()} disabled={busy}><Upload size={13} /> {t('Add printout')}</Btn>
+        <Btn size="sm" variant="ghost" onClick={() => fileRef.current?.click()} disabled={busy} title={uploadHint('document')}><Upload size={13} /> {t('Add printout')}</Btn>
       ) : null}
       {open && (
         <Modal

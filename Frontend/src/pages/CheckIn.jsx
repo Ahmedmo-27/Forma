@@ -121,11 +121,10 @@ export default function CheckIn() {
   const {
     multiEnabled,
     locations,
-    canAccessAllLocations,
     selectedLocationId,
   } = useLocationScope();
 
-  const needsDeskPicker = multiEnabled && (canAccessAllLocations || locations.length > 1);
+  const needsDeskPicker = multiEnabled && locations.length > 1;
 
   const [query,      setQuery]      = useState('');
   const [member,     setMember]     = useState(null);

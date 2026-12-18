@@ -207,6 +207,9 @@ const AR = {
   'Invalid file name': 'اسم الملف غير صالح',
   'This file type is not allowed': 'نوع الملف هذا غير مسموح',
   'Please select a file': 'يرجى اختيار ملف',
+  'JPG, PNG, WebP or PDF (up to 40 pages), up to {mb} MB': 'JPG أو PNG أو WebP أو PDF (حتى 40 صفحة)، حتى {mb} ميجابايت',
+  'Images, documents and voice notes up to {mb} MB': 'صور ومستندات ورسائل صوتية حتى {mb} ميجابايت',
+  'JPG, PNG or WebP, up to {mb} MB': 'JPG أو PNG أو WebP، حتى {mb} ميجابايت',
   'File size exceeds the {max} MB limit ({selected} MB selected)': 'حجم الملف يتجاوز الحد المسموح {max} ميجابايت (المحدد {selected} ميجابايت)',
   'Invalid file extension. Allowed: {allowed}': 'امتداد الملف غير صالح. المسموح: {allowed}',
 

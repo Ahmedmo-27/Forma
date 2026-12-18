@@ -7,7 +7,7 @@ const validate = require("../middleware/validate");
 const { requireFeature } = require("../middleware/featureGating");
 const { locationScopeOptional } = require("../middleware/locationScope");
 const { createLeadSchema, updateLeadSchema, leadActivitySchema } = require("../validation/leadSchemas");
-const { getBoard, getLead, createLead, updateLead, addActivity } = require("../controllers/leadController");
+const { getBoard, getFollowUps, getLead, createLead, updateLead, addActivity } = require("../controllers/leadController");
 
 router.use(protect);
 router.use(enforceSubscriptionStatus);
@@ -19,6 +19,7 @@ const salesStaff = allowRoles("sales_members", "Sales", "Sales Manager", "Owner"
 
 // Not cached: the board must show a move or a sale right away.
 router.get("/board", salesStaff, getBoard);
+router.get("/follow-ups", salesStaff, getFollowUps);
 router.get("/:id", salesStaff, getLead);
 router.post("/", salesStaff, validate(createLeadSchema), createLead);
 router.patch("/:id", salesStaff, validate(updateLeadSchema), updateLead);

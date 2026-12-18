@@ -303,14 +303,15 @@ export function packageEligibilityLabel(pkg, t = (text) => text) {
 
 export default function PackageForm({ form, onChange, errors, packageId = null }) {
   const { t } = useI18n();
-  const { selectedLocationId } = useLocationScope();
-  const productLocationId = selectedLocationId && selectedLocationId !== ALL_LOCATIONS
-    ? selectedLocationId
-    : null;
+  const { selectedLocationId, singleLocation } = useLocationScope();
   const set = (k, v) => onChange(applyRenewalDiscountChange({ ...form, [k]: v }, k));
   // Validation messages arrive as English source strings; server messages pass through untouched.
   const err = (key) => (errors?.[key] ? t(errors[key]) : errors?.[key]);
   const [locations, setLocations] = useState([]);
+  // A one-branch gym has no branch switcher, so its only branch is the one in use.
+  const productLocationId = selectedLocationId && selectedLocationId !== ALL_LOCATIONS
+    ? selectedLocationId
+    : (singleLocation && locations[0]?._id) || null;
   const [sessions, setSessions] = useState([]);
   const [categories, setCategories] = useState([]);
   let activities = ACTIVITY_TYPES;
@@ -783,59 +784,61 @@ export default function PackageForm({ form, onChange, errors, packageId = null }
         </div>
       )}
 
-      <div style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t2)', marginBottom: 8 }}>
-          {t('Branch eligibility')}
-        </div>
-        <Select
-          label={t('Available at')}
-          value={form.locationScope || 'all'}
-          error={err('eligibleLocationIds')}
-          onChange={(e) => {
-            const locationScope = e.target.value === 'branches' ? 'branches' : 'all';
-            onChange({
-              ...form,
-              locationScope,
-              eligibleLocationIds: locationScope === 'all' ? [] : (form.eligibleLocationIds || []),
-            });
-          }}
-        >
-          <option value="all">{t('All branches')}</option>
-          <option value="branches">{t('Selected branches only')}</option>
-        </Select>
-        {form.locationScope === 'branches' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
-            {locations.length === 0 && (
-              <p style={{ fontSize: 12, color: 'var(--t3)', margin: 0 }}>
-                {t('No locations yet. Add branches in Settings → Locations.')}
-              </p>
-            )}
-            {locations.map((loc) => {
-              const id = String(loc._id);
-              const checked = (form.eligibleLocationIds || []).includes(id);
-              return (
-                <label
-                  key={id}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: 10,
-                    padding: '8px 10px', borderRadius: 8,
-                    border: '1px solid var(--border)', cursor: 'pointer',
-                    background: checked ? 'color-mix(in srgb, var(--navy) 6%, var(--card))' : 'var(--card)',
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={(e) => toggleLocation(id, e.target.checked)}
-                  />
-                  <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{loc.name}</span>
-                  <span dir="ltr" style={{ fontSize: 11, color: 'var(--t3)', unicodeBidi: 'isolate' }}>{loc.locationId}</span>
-                </label>
-              );
-            })}
+      {!singleLocation && (
+        <div style={{ marginTop: 8, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--t2)', marginBottom: 8 }}>
+            {t('Branch eligibility')}
           </div>
-        )}
-      </div>
+          <Select
+            label={t('Available at')}
+            value={form.locationScope || 'all'}
+            error={err('eligibleLocationIds')}
+            onChange={(e) => {
+              const locationScope = e.target.value === 'branches' ? 'branches' : 'all';
+              onChange({
+                ...form,
+                locationScope,
+                eligibleLocationIds: locationScope === 'all' ? [] : (form.eligibleLocationIds || []),
+              });
+            }}
+          >
+            <option value="all">{t('All branches')}</option>
+            <option value="branches">{t('Selected branches only')}</option>
+          </Select>
+          {form.locationScope === 'branches' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+              {locations.length === 0 && (
+                <p style={{ fontSize: 12, color: 'var(--t3)', margin: 0 }}>
+                  {t('No locations yet. Add branches in Settings → Locations.')}
+                </p>
+              )}
+              {locations.map((loc) => {
+                const id = String(loc._id);
+                const checked = (form.eligibleLocationIds || []).includes(id);
+                return (
+                  <label
+                    key={id}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 10,
+                      padding: '8px 10px', borderRadius: 8,
+                      border: '1px solid var(--border)', cursor: 'pointer',
+                      background: checked ? 'color-mix(in srgb, var(--navy) 6%, var(--card))' : 'var(--card)',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => toggleLocation(id, e.target.checked)}
+                    />
+                    <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{loc.name}</span>
+                    <span dir="ltr" style={{ fontSize: 11, color: 'var(--t3)', unicodeBidi: 'isolate' }}>{loc.locationId}</span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

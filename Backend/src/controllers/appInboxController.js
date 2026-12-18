@@ -293,7 +293,7 @@ const cancelAppBooking = async (req, res) => {
 const listAppRequests = async (req, res) => {
     try {
         const open = req.query.status !== "closed";
-        const filter = open ? { status: "pending" } : { status: { $ne: "pending" } };
+        const filter = { type: { $ne: "pt_interest" }, status: open ? "pending" : { $ne: "pending" } };
         if (req.query.type === "freeze" || req.query.type === "pt_session") filter.type = req.query.type;
         const requests = await MemberRequest.find(filter)
             .sort(open ? { createdAt: 1 } : { updatedAt: -1 })
@@ -397,7 +397,7 @@ const getAppInboxSummary = async (req, res) => {
         const [packageOrders, dropInOrders, requests, bookingsToday, toVerify, needsAttention] = await Promise.all([
             MemberOrder.countDocuments({ kind: "package", status: { $in: OPEN_ORDER_STATUSES }, ...branch }).exec(),
             MemberOrder.countDocuments({ kind: "slot_drop_in", status: { $in: OPEN_ORDER_STATUSES }, ...branch }).exec(),
-            MemberRequest.countDocuments({ status: "pending" }).exec(),
+            MemberRequest.countDocuments({ status: "pending", type: { $ne: "pt_interest" } }).exec(),
             SlotBooking.countDocuments({ ...req.locationFilter, active: true, endAt: { $gte: now }, startAt: { $lte: new Date(now.getTime() + DAY_MS) } }).exec(),
             MemberOrder.countDocuments({ status: "awaiting_verification", ...branch }).exec(),
             MemberOrder.countDocuments({ status: "paid", activationProblem: { $type: "string" }, ...branch }).exec(),

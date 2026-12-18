@@ -15,7 +15,7 @@ import { goalLabels as nutritionGoals, nutrientLabels } from './nutrition/labels
 
 const dateText = (v) => (v ? String(v).slice(0, 10) : null);
 
-function Header({ title, member, plan, goal }) {
+export function Header({ title, member, plan, goal }) {
   const { t } = useI18n();
   const { name: gym, logoUrl, palette } = usePrintBrand();
   const [logoFailed, setLogoFailed] = useState(false);

@@ -14,6 +14,7 @@ const { withRateLimitStore } = require("./middleware/rateLimitStore");
 const { rateLimitKey } = require("./middleware/rateLimitKey");
 
 const Member = require("./models/Member");
+const { staffPhotoOwner } = require("./services/profilePhoto");
 const userRoutes = require("./routes/userRoutes");
 const membersRoutes = require("./routes/membersRoutes");
 const salesRequestRoutes = require("./routes/salesRequestRoutes");
@@ -214,6 +215,8 @@ app.use("/api/coaching/nutrition-plans", require("./routes/nutritionPlanRoutes")
 app.use("/api/coaching/clients", require("./routes/coachingClientRoutes"));
 app.use("/api/coaching/measurements", require("./routes/bodyMeasurementRoutes"));
 app.use("/api/coaching/oversight", require("./routes/coachingOversightRoutes"));
+app.use("/api/coaching/pt-app", require("./routes/ptAppRoutes"));
+app.use("/api/coaching/pt-booking", require("./routes/ptBookingRoutes"));
 app.use("/api/tenant", tenantRoutes);
 app.use("/api/feature-trials", featureTrialRoutes);
 app.use("/api/staff-identity-requests", staffIdentityRequestRoutes);
@@ -356,11 +359,26 @@ app.get(
         next();
     },
     protect,
-    authorize("Receptionist", "Owner", "General Manager", "Sales", "Sales Manager", "Coach", "Head Coach", "Accountant"),
+    authorize("Receptionist", "Owner", "General Manager", "Sales", "Sales Manager", "Coach", "Head Coach", "Accountant", "Retail"),
     async (req, res) => {
         const safe = path.basename(req.params.filename);
         if (safe !== req.params.filename || safe.includes("..")) {
             return res.status(400).json({ message: "Invalid filename" });
+        }
+
+        // A staff member's own picture: readable by anyone working at a gym they work at.
+        if (safe.startsWith("staff-")) {
+            try {
+                const owner = await staffPhotoOwner(safe, req.user.tenantId);
+                if (!owner) {
+                    return res.status(404).json({ message: "File not found" });
+                }
+                const sent = await sendRemoteObject(res, owner.tenantId, safe, { filename: safe, cache: "private, max-age=86400" });
+                if (!sent) return res.status(404).json({ message: "File not found" });
+                return;
+            } catch {
+                return res.status(500).json({ message: "Unable to read stored file" });
+            }
         }
 
         const member = await Member.findOne({
