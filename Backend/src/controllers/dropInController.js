@@ -247,13 +247,12 @@ const recordOpenGymDropIn = async (req, res) => {
             }
         }
 
-        // Decide the seller before a new guest gets the default sales manager as rep.
-        const soldBy = await resolveDropInSeller(req.user, member);
         let guestCreated = false;
         if (!member && person.pendingGuest) {
             member = await createDropInGuest(req, person.pendingGuest, locationId);
             guestCreated = true;
         }
+        const soldBy = await resolveDropInSeller(member, locationId);
 
         const dropIn = await DropIn.create({
             kind: "open_gym",
@@ -359,12 +358,12 @@ const recordSessionDropIn = async (req, res) => {
         const booked = ownBooking && await SlotBooking.exists({ slotId: slot._id, memberId: member._id, active: true });
         const payOnly = now < new Date(slot.endAt) && (booked || now < slotCheckInState(req.user, slot, now).opensAt);
         if (payOnly) {
-            const soldBy = await resolveDropInSeller(req.user, member);
             let guestCreated = false;
             if (!member && person.pendingGuest) {
                 member = await createDropInGuest(req, person.pendingGuest, slot.locationId);
                 guestCreated = true;
             }
+            const soldBy = await resolveDropInSeller(member, slot.locationId);
             const sessionName = priced.session?.name || "session";
             const seat = await secureDeskPaidSeat({ slot, member, sessionName, now });
             let dropIn;
@@ -460,12 +459,11 @@ const recordSessionDropIn = async (req, res) => {
         let guestCreated = false;
         let dropIn;
         try {
-        // Decide the seller before a new guest gets the default sales manager as rep.
-        const soldBy = await resolveDropInSeller(req.user, member);
         if (!member && person.pendingGuest) {
             member = await createDropInGuest(req, person.pendingGuest, slot.locationId);
             guestCreated = true;
         }
+        const soldBy = await resolveDropInSeller(member, slot.locationId);
 
         dropIn = await DropIn.create({
             kind: "session",

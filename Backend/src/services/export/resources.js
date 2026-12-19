@@ -276,7 +276,10 @@ async function fetchContracts(req, page = {}) {
             .populate("subscriptions.package", PACKAGE_FIELDS)
             .populate("subscriptions.createdBy", "name email role")
             .populate("subscriptions.approvedBy", "name email role")
-            .populate("subscriptions.salesManager", "name email role"),
+            .populate([
+                { path: "subscriptions.salesManager", select: "name email role" },
+                { path: "assignedSales", select: "name email role" },
+            ]),
         PackageExceptionRequest.find({ status: "accepted" })
             .populate("proposedBy", "name email role")
             .populate("reviewedBy", "name email role"),
@@ -291,6 +294,7 @@ async function fetchContracts(req, page = {}) {
             if (!subscriptionInLocationScope(sub, req.locationScope)) continue;
             const meta = resolveContractMeta(sub, member._id, acceptedRequests, financeUserIds, timeZone);
             if (!meta) continue;
+            meta.salesManager = meta.salesManager || member.assignedSales || null;
             if (!matchesContractFilters(sub, meta, req.query, timeZone)) continue;
             const addedAt = sub.createdAt ?? sub.startDate;
             if (!inDateRange(addedAt, dateFrom, dateTo, timeZone)) continue;

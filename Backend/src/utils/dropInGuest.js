@@ -57,9 +57,7 @@ async function resolveDropInGuest(req) {
  * locationId (the visit's branch) is only kept as the branch they were first added at.
  */
 async function createDropInGuest(req, pendingGuest, locationId, maxAttempts = 5) {
-    const assignedSales = await salesAssignment.resolveSalesAssignee(
-        salesAssignment.SALES_ASSIGNEE_ROLES.includes(req.user.role) ? req.user.id : null
-    );
+    const assignedSales = await salesAssignment.resolveSalesAssignee(null, locationId);
     const coachId = await coachAssignment.resolveCoachAssignee(null);
 
     const personData = {

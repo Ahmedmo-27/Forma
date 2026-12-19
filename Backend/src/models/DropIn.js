@@ -72,7 +72,7 @@ const dropInSchema = new mongoose.Schema(
             required: true,
         },
         // Sales / Sales Manager credited toward their monthly target.
-        // The seller who recorded it, else the member's / guest's assigned rep.
+        // The member's / guest's assigned rep, else the default rep (the GM).
         soldBy: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",

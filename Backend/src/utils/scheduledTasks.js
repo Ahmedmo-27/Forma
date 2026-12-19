@@ -195,12 +195,12 @@ async function processSuspensionLifts() {
 }
 
 /**
- * Members with no sales rep belong to that gym's primary sales manager.
+ * Members with no sales rep belong to that gym's default rep (the GM).
  * Runs per tenant so the tenant plugin does not assign one manager across gyms.
  */
 async function assignOpenMembers() {
     const Tenant = require("../models/Tenant");
-    const { assignOpenMembersToSalesManager } = require("./salesAssignment");
+    const { assignOpenMembersToDefaultRep } = require("./salesAssignment");
     const { assignOpenMembersToHeadCoach } = require("./coachAssignment");
     try {
         const tenants = await runAsPlatform(() => Tenant.find().select("_id slug").lean());
@@ -208,7 +208,7 @@ async function assignOpenMembers() {
             await runWithTenant(
                 { tenantId: String(tenant._id), tenantSlug: tenant.slug },
                 async () => {
-                    await assignOpenMembersToSalesManager();
+                    await assignOpenMembersToDefaultRep();
                     await assignOpenMembersToHeadCoach();
                 }
             );

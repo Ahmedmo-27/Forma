@@ -9,14 +9,18 @@ import {
     parseArgs,
 } from "../scripts/migrateAssignUnassignedMembersToSalesManager.js";
 import {
-    assignOpenMembersToSalesManager,
-    primarySalesManager,
+    assignOpenMembersToDefaultRep,
     resolveSalesAssignee,
 } from "../utils/salesAssignment.js";
+
+const stubGms = (gms) => vi.spyOn(User, "find").mockReturnValue({
+    sort: () => ({ select: () => ({ lean: async () => gms }) }),
+});
 
 describe("migrateAssignUnassignedMembersToSalesManager", () => {
     beforeEach(() => {
         vi.restoreAllMocks();
+        stubGms([]);
     });
 
     describe("CLI Argument Parsing", () => {
@@ -53,7 +57,7 @@ describe("migrateAssignUnassignedMembersToSalesManager", () => {
     });
 
     describe("resolveSalesAssignee", () => {
-        it("falls back to the primary sales manager for null, empty, and whitespace", async () => {
+        it("falls back to the sales manager when the gym has no GM", async () => {
             const managerId = new mongoose.Types.ObjectId();
             vi.spyOn(User, "findOne").mockReturnValue({
                 sort: () => ({
@@ -66,6 +70,17 @@ describe("migrateAssignUnassignedMembersToSalesManager", () => {
             await expect(resolveSalesAssignee("   ")).resolves.toEqual(managerId);
         });
 
+        it("defaults to the branch's own GM, then the gym-wide GM", async () => {
+            const branch = new mongoose.Types.ObjectId();
+            const branchGm = { _id: new mongoose.Types.ObjectId(), allowedLocationIds: [branch] };
+            const gymGm = { _id: new mongoose.Types.ObjectId(), allowedLocationIds: [] };
+            stubGms([branchGm, gymGm]);
+
+            await expect(resolveSalesAssignee(null, branch)).resolves.toEqual(branchGm._id);
+            await expect(resolveSalesAssignee(null, new mongoose.Types.ObjectId())).resolves.toEqual(gymGm._id);
+            await expect(resolveSalesAssignee(null)).resolves.toEqual(gymGm._id);
+        });
+
         it("keeps an explicit sales assignee", async () => {
             const salesId = new mongoose.Types.ObjectId().toString();
             const findSpy = vi.spyOn(User, "findOne");
@@ -75,7 +90,7 @@ describe("migrateAssignUnassignedMembersToSalesManager", () => {
         });
     });
 
-    describe("assignOpenMembersToSalesManager utility", () => {
+    describe("assignOpenMembersToDefaultRep utility", () => {
         it("returns NO_SALES_MANAGER when gym has no sales manager", async () => {
             vi.spyOn(User, "findOne").mockReturnValue({
                 sort: () => ({ select: vi.fn().mockResolvedValue(null) }),
@@ -83,7 +98,7 @@ describe("migrateAssignUnassignedMembersToSalesManager", () => {
             vi.spyOn(Member, "countDocuments").mockResolvedValue(15);
             const updateSpy = vi.spyOn(Member, "updateMany");
 
-            const result = await assignOpenMembersToSalesManager();
+            const result = await assignOpenMembersToDefaultRep();
 
             expect(result.reason).toBe("NO_SALES_MANAGER");
             expect(result.unassignedCount).toBe(15);
@@ -104,7 +119,7 @@ describe("migrateAssignUnassignedMembersToSalesManager", () => {
             vi.spyOn(Member, "countDocuments").mockResolvedValue(10);
             const updateSpy = vi.spyOn(Member, "updateMany");
 
-            const result = await assignOpenMembersToSalesManager({ isDryRun: true });
+            const result = await assignOpenMembersToDefaultRep({ isDryRun: true });
 
             expect(result.isDryRun).toBe(true);
             expect(result.managerId).toEqual(mockManager._id);
@@ -126,7 +141,7 @@ describe("migrateAssignUnassignedMembersToSalesManager", () => {
             vi.spyOn(Member, "countDocuments").mockResolvedValue(8);
             const updateSpy = vi.spyOn(Member, "updateMany").mockResolvedValue({ modifiedCount: 8 });
 
-            const result = await assignOpenMembersToSalesManager({ isDryRun: false });
+            const result = await assignOpenMembersToDefaultRep({ isDryRun: false });
 
             expect(result.isDryRun).toBe(false);
             expect(result.managerId).toEqual(mockManager._id);
@@ -144,6 +159,23 @@ describe("migrateAssignUnassignedMembersToSalesManager", () => {
             );
         });
 
+        it("gives branch GMs their branch's people and the rest to the gym-wide GM", async () => {
+            const branch = new mongoose.Types.ObjectId();
+            const branchGm = { _id: new mongoose.Types.ObjectId(), allowedLocationIds: [branch] };
+            const gymGm = { _id: new mongoose.Types.ObjectId(), canAccessAllLocations: true };
+            stubGms([branchGm, gymGm]);
+            vi.spyOn(Member, "countDocuments").mockResolvedValue(5);
+            const updateSpy = vi.spyOn(Member, "updateMany")
+                .mockResolvedValueOnce({ modifiedCount: 2 })
+                .mockResolvedValueOnce({ modifiedCount: 3 });
+
+            const result = await assignOpenMembersToDefaultRep();
+
+            expect(result.updated).toBe(5);
+            expect(updateSpy.mock.calls[0][0].createdLocationId).toEqual({ $in: [String(branch)] });
+            expect(updateSpy.mock.calls.map((call) => call[1].$set.assignedSales)).toEqual([branchGm._id, gymGm._id]);
+        });
+
         it("allows specifying an explicit managerId override", async () => {
             const customId = new mongoose.Types.ObjectId();
             const mockManager = {
@@ -158,7 +190,7 @@ describe("migrateAssignUnassignedMembersToSalesManager", () => {
             vi.spyOn(Member, "countDocuments").mockResolvedValue(3);
             const updateSpy = vi.spyOn(Member, "updateMany").mockResolvedValue({ modifiedCount: 3 });
 
-            const result = await assignOpenMembersToSalesManager({
+            const result = await assignOpenMembersToDefaultRep({
                 managerId: customId.toString(),
             });
 

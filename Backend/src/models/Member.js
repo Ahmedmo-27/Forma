@@ -714,6 +714,20 @@ const memberSchema = new mongoose.Schema({
 
 memberSchema.plugin(tenantPlugin);
 
+// Every new contract is in the name of the member's assigned rep, whoever created it;
+// a member without one gets the default rep (the GM) first.
+// Only new rows: later reassignment or an edited sales person must not be overwritten.
+memberSchema.pre("validate", async function stampContractSeller() {
+    const added = (this.subscriptions || []).filter((sub) => sub.isNew);
+    if (!added.length) return;
+    if (!this.assignedSales && this.isSelected("assignedSales")) {
+        const { resolveSalesAssignee } = require("../utils/salesAssignment");
+        this.assignedSales = await resolveSalesAssignee(null, added[0].locationId || this.createdLocationId);
+    }
+    if (!this.assignedSales) return;
+    for (const sub of added) sub.salesManager = this.assignedSales;
+});
+
 // ── Compound Indexes for Multi-Tenant Performance & Isolation ────────────────
 memberSchema.index(
     { tenantId: 1, systemId: 1 },

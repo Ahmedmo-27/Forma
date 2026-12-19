@@ -231,7 +231,7 @@ export default function AssigningTasksPage() {
   };
 
   const people = kind === 'sales'
-    ? salesUsers.filter((person) => person.role === 'Sales')
+    ? salesUsers.filter((person) => person.role !== 'Sales Manager')
     : coaches;
   const salesManager = useMemo(
     () => primaryByRole(salesUsers, 'Sales Manager'),

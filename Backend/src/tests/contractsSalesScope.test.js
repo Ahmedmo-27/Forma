@@ -47,7 +47,7 @@ function mockRes() {
 }
 
 function memberFindChain(members) {
-    const chain = { populate: vi.fn().mockReturnThis() };
+    const chain = { select: vi.fn().mockReturnThis(), populate: vi.fn().mockReturnThis() };
     // package → createdBy → approvedBy → salesManager → reviewedBy (resolves)
     chain.populate
         .mockReturnValueOnce(chain)
@@ -167,7 +167,7 @@ describe("contracts sales scope", () => {
             }),
         });
         // Make second populate resolve
-        const reqChain = { populate: vi.fn() };
+        const reqChain = { select: vi.fn().mockReturnThis(), populate: vi.fn() };
         reqChain.populate
             .mockReturnValueOnce(reqChain)
             .mockResolvedValueOnce([]);
@@ -249,7 +249,7 @@ describe("contracts sales scope", () => {
         ];
 
         vi.spyOn(Member, "find").mockReturnValue(memberFindChain(members));
-        const reqChain = { populate: vi.fn() };
+        const reqChain = { select: vi.fn().mockReturnThis(), populate: vi.fn() };
         reqChain.populate
             .mockReturnValueOnce(reqChain)
             .mockResolvedValueOnce([]);
@@ -277,7 +277,7 @@ describe("contracts sales scope", () => {
     });
 
     it("filters to drop-ins only, and skips them for review filters", async () => {
-        const reqChain = { populate: vi.fn() };
+        const reqChain = { select: vi.fn().mockReturnThis(), populate: vi.fn() };
         reqChain.populate.mockReturnValueOnce(reqChain).mockResolvedValueOnce([]);
         vi.spyOn(PackageExceptionRequest, "find").mockReturnValue(reqChain);
         vi.spyOn(User, "find").mockReturnValue({ select: vi.fn().mockResolvedValue([{ _id: accountant }]) });
@@ -299,7 +299,7 @@ describe("contracts sales scope", () => {
 
         dropInFind.mockClear();
         vi.spyOn(Member, "find").mockReturnValue(memberFindChain([]));
-        const reqChain2 = { populate: vi.fn() };
+        const reqChain2 = { select: vi.fn().mockReturnThis(), populate: vi.fn() };
         reqChain2.populate.mockReturnValueOnce(reqChain2).mockResolvedValueOnce([]);
         vi.spyOn(PackageExceptionRequest, "find").mockReturnValue(reqChain2);
         const review = mockRes();
@@ -310,6 +310,28 @@ describe("contracts sales scope", () => {
         }, review);
         expect(dropInFind).not.toHaveBeenCalled();
         expect(review.json.mock.calls[0][0]).toMatchObject({ count: 0 });
+    });
+
+    it("asks the database only for members with a sale in the added range, without their logs", async () => {
+        const chain = memberFindChain([]);
+        const memberFind = vi.spyOn(Member, "find").mockReturnValue(chain);
+        const reqChain = { select: vi.fn().mockReturnThis(), populate: vi.fn() };
+        reqChain.populate.mockReturnValueOnce(reqChain).mockResolvedValueOnce([]);
+        vi.spyOn(PackageExceptionRequest, "find").mockReturnValue(reqChain);
+        vi.spyOn(User, "find").mockReturnValue({ select: vi.fn().mockResolvedValue([]) });
+
+        await getContracts({
+            query: { type: "subscription", dateFrom: "2026-11-01", dateTo: "2026-11-30" },
+            user: { id: String(accountant), role: "Accountant" },
+            tenant: { settings: { locale: { timezone: "Africa/Cairo" } } },
+        }, mockRes());
+
+        // Cairo days (UTC+2); rows without createdAt fall back to startDate, as the page shows them.
+        const range = { $gte: new Date("2026-10-31T22:00:00Z"), $lt: new Date("2026-11-30T22:00:00Z") };
+        expect(memberFind.mock.calls[0][0].subscriptions).toEqual({
+            $elemMatch: { $or: [{ createdAt: range }, { createdAt: null, startDate: range }] },
+        });
+        expect(chain.select.mock.calls[0][0]).not.toMatch(/userlog/);
     });
 
     describe("sales rep and package date filters", () => {
@@ -336,7 +358,7 @@ describe("contracts sales scope", () => {
             const member = { _id: new mongoose.Types.ObjectId(), name: "M", systemId: 1, memberId: 1, status: "active", subscriptions };
             const stub = () => {
                 vi.spyOn(Member, "find").mockReturnValue(memberFindChain([member]));
-                const reqChain = { populate: vi.fn() };
+                const reqChain = { select: vi.fn().mockReturnThis(), populate: vi.fn() };
                 reqChain.populate.mockReturnValueOnce(reqChain).mockResolvedValueOnce([]);
                 vi.spyOn(PackageExceptionRequest, "find").mockReturnValue(reqChain);
                 vi.spyOn(User, "find").mockReturnValue({ select: vi.fn().mockResolvedValue([{ _id: accountant }]) });

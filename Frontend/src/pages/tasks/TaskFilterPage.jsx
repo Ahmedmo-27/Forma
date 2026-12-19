@@ -85,7 +85,7 @@ export default function TaskFilterPage() {
 
   // ── Staff picker options ──
   const people = kind === 'sales'
-    ? salesUsers.filter((p) => p.role === 'Sales')
+    ? salesUsers.filter((p) => p.role !== 'Sales Manager')
     : coaches;
 
   // ── Active filter count (for badge) ──

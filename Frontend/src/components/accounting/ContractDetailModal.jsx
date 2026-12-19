@@ -408,7 +408,7 @@ export default function ContractDetailModal({ contract, open, onClose, onSaved }
             </Select>
           </div>
         ) : (
-          <SalesManagerSection salesManager={contract.salesManager} directAssignment={isDirect && !contract.salesManager} />
+          <SalesManagerSection label={t('Sales person')} salesManager={contract.salesManager} directAssignment={isDirect && !contract.salesManager} />
         )}
 
         {editing ? (

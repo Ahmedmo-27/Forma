@@ -144,7 +144,7 @@ async function saveProgress(jobId, fields) {
 }
 
 async function runJob(jobId, rows, { userId, locationId }) {
-    const salesAssignee = await resolveSalesAssignee(null);
+    const salesAssignee = await resolveSalesAssignee(null, locationId);
     const coachAssignee = await resolveCoachAssignee(null);
     const top = await Member.findOne({ systemId: { $type: "number" } })
         .sort({ systemId: -1 })

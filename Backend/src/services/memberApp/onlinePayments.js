@@ -141,6 +141,7 @@ async function confirmPaidDropIn({ order, actorId, now = new Date() }) {
     }
     if (!actorId) return { confirmed: false, message: "The gym has no owner account to record the sale." };
 
+    const buyer = await Member.findById(order.memberId).select("assignedSales").lean();
     const dropIn = await DropIn.create({
         kind: "session",
         locationId: order.item.locationId || booking.locationId,
@@ -154,7 +155,7 @@ async function confirmPaidDropIn({ order, actorId, now = new Date() }) {
         paymentMethod: "card",
         note: `Paid in the app (${order.orderNo})`,
         createdBy: actorId,
-        soldBy: null,
+        soldBy: buyer?.assignedSales || null,
     });
     await SlotBooking.updateOne({ _id: booking._id, active: true }, { $set: { status: "confirmed" } }).exec();
     const fulfilled = await MemberOrder.findOneAndUpdate(

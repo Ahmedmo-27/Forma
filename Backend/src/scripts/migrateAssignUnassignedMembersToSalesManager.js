@@ -3,12 +3,13 @@
  *
  * Purpose:
  *   Finds all members in the system that do not currently have an assigned sales representative
- *   (assignedSales is null or undefined) and assigns them to the Sales Manager.
+ *   (assignedSales is null or undefined) and assigns them to the default rep: the General
+ *   Manager, or the Sales Manager in a gym without one.
  *
  * Multi-Tenancy Architecture:
  *   - Iterates across all tenants using `runWithTenant` to preserve strict tenant data isolation.
  *   - Supports targeting a single tenant via `--tenant=<slug|id>`.
- *   - Identifies the primary Sales Manager for each tenant (oldest by createdAt, _id).
+ *   - Picks the default rep per tenant with the same rule as the app (utils/salesAssignment.js).
  *   - Supports assigning to an explicit Sales Manager via `--managerId=<id>` or `--managerEmail=<email>`.
  *   - Automatically evicts cached member lists via `invalidateTenantCache` upon successful assignment.
  *   - Resilient fallback for standalone/single-tenant databases when no tenants are configured.
@@ -30,7 +31,7 @@ dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 const Tenant = require("../models/Tenant");
 const Member = require("../models/Member");
 const { runAsPlatform, runWithTenant } = require("../context/tenantContext");
-const { assignOpenMembersToSalesManager } = require("../utils/salesAssignment");
+const { assignOpenMembersToDefaultRep } = require("../utils/salesAssignment");
 const cacheInvalidator = require("../utils/cacheInvalidator");
 
 /**
@@ -153,7 +154,7 @@ async function migrateAssignUnassignedMembersToSalesManager(options = {}) {
                 };
 
                 const detail = await runWithTenant(tenantContext, async () => {
-                    const result = await assignOpenMembersToSalesManager({
+                    const result = await assignOpenMembersToDefaultRep({
                         isDryRun,
                         managerId,
                         managerEmail,
@@ -164,7 +165,7 @@ async function migrateAssignUnassignedMembersToSalesManager(options = {}) {
                     if (result.reason === "NO_SALES_MANAGER") {
                         console.warn(
                             `  [WARN] ${tenantLabel}: Found ${result.unassignedCount} unassigned member(s), ` +
-                            `but no user with role "Sales Manager" exists. Skipping.`
+                            `but no user with role "General Manager" or "Sales Manager" exists. Skipping.`
                         );
                         return {
                             tenantId: tenant._id,
@@ -242,7 +243,7 @@ async function migrateAssignUnassignedMembersToSalesManager(options = {}) {
         } else {
             // Standalone / single-tenant legacy database fallback
             console.log("No Tenant records found; running in standalone database mode.\n");
-            const result = await assignOpenMembersToSalesManager({
+            const result = await assignOpenMembersToDefaultRep({
                 isDryRun,
                 managerId,
                 managerEmail,
@@ -251,7 +252,7 @@ async function migrateAssignUnassignedMembersToSalesManager(options = {}) {
             if (result.reason === "NO_SALES_MANAGER") {
                 console.warn(
                     `  [WARN] Standalone DB: Found ${result.unassignedCount} unassigned member(s), ` +
-                    `but no user with role "Sales Manager" exists. Skipping.`
+                    `but no user with role "General Manager" or "Sales Manager" exists. Skipping.`
                 );
                 summary.skippedTenants++;
                 summary.totalUnassignedRemaining += result.unassignedCount;
@@ -362,7 +363,7 @@ async function migrateAssignUnassignedMembersToSalesManager(options = {}) {
         console.log(`  Tenants Skipped:         ${summary.skippedTenants}`);
         console.log(`  Total Members Assigned:  ${summary.totalAssigned}`);
         if (summary.totalUnassignedRemaining > 0) {
-            console.log(`  Unassigned Remaining:    ${summary.totalUnassignedRemaining} (Action Required: Add Sales Manager)`);
+            console.log(`  Unassigned Remaining:    ${summary.totalUnassignedRemaining} (Action Required: Add General Manager)`);
         }
         console.log(`============================================================\n`);
 

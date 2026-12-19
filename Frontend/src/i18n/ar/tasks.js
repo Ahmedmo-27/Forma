@@ -114,6 +114,8 @@ const AR = {
   'Reset Default': 'استعادة الافتراضي',
   'Select All': 'تحديد الكل',
   'Apply Columns': 'تطبيق الأعمدة',
+  'Custom member IDs': 'أرقام أعضاء مخصصة',
+  'Type a System ID or Member ID by hand instead of using the next automatic number': 'كتابة معرّف النظام أو رقم العضو يدويًا بدلًا من استخدام الرقم التلقائي التالي',
   'Member detail columns': 'أعمدة تفاصيل الأعضاء',
   'Show extra member fields (phone, member ID, sales, etc.) on Check In and Attendance tables': 'إظهار حقول أعضاء إضافية (الهاتف، معرّف العضو، المبيعات، وغيرها) في جداول تسجيل الحضور والحضور',
   'Bypass package approval': 'تجاوز موافقة الباقة',

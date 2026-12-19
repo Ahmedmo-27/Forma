@@ -343,11 +343,13 @@ describe("payment callback", () => {
         const confirm = vi.spyOn(SlotBooking, "updateOne").mockReturnValue(query({ modifiedCount: 1 }));
         const sale = vi.spyOn(DropIn, "create").mockResolvedValue({ _id: oid() });
         vi.spyOn(Member, "updateOne").mockReturnValue(query({}));
+        const assignedSales = oid();
+        vi.spyOn(Member, "findById").mockReturnValue(query({ assignedSales }));
 
         const result = await inTenant(() => recordProviderEvent({ tenant, event: event(order, { amountCents: 15000 }) }));
 
         expect(result.outcome).toBe("activated");
-        expect(sale.mock.calls[0][0]).toMatchObject({ kind: "session", amount: 150, paymentMethod: "card", createdBy: tenant.ownerUserId });
+        expect(sale.mock.calls[0][0]).toMatchObject({ kind: "session", amount: 150, paymentMethod: "card", createdBy: tenant.ownerUserId, soldBy: assignedSales });
         expect(confirm.mock.calls[0][1]).toEqual({ $set: { status: "confirmed" } });
     });
 });

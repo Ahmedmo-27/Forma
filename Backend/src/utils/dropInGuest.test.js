@@ -49,7 +49,7 @@ describe("drop-in guest records", () => {
         const resolved = await resolveDropInGuest(req({ guestName: " Omar ", guestPhone: "01000000001" }, "Sales"));
         expect(resolved.pendingGuest).toEqual({ name: "Omar", phones: "01000000001", phoneKey: "201000000001" });
 
-        vi.spyOn(salesAssignment, "resolveSalesAssignee").mockImplementation(async (id) => id);
+        vi.spyOn(salesAssignment, "resolveSalesAssignee").mockImplementation(async (id) => id || "gm-default");
         vi.spyOn(coachAssignment, "resolveCoachAssignee").mockResolvedValue(null);
         vi.spyOn(sequence, "nextSystemId").mockResolvedValue(501);
         const create = vi.spyOn(Member, "create").mockImplementation(async (doc) => ({ _id: "new", ...doc }));
@@ -63,7 +63,7 @@ describe("drop-in guest records", () => {
             phoneKey: "201000000001",
             status: "guest",
             isMember: false,
-            assignedSales: userId,
+            assignedSales: "gm-default",
             createdBy: userId,
             createdLocationId: "branch1",
         });
@@ -71,16 +71,16 @@ describe("drop-in guest records", () => {
         expect(guest).not.toHaveProperty("locationIds");
     });
 
-    it("assigns a guest a General Manager records to that GM", async () => {
-        vi.spyOn(salesAssignment, "resolveSalesAssignee").mockImplementation(async (id) => id);
+    it("assigns the default rep, not whoever records the guest", async () => {
+        vi.spyOn(salesAssignment, "resolveSalesAssignee").mockImplementation(async (id) => id || "gm-default");
         vi.spyOn(coachAssignment, "resolveCoachAssignee").mockResolvedValue(null);
         vi.spyOn(sequence, "nextSystemId").mockResolvedValue(502);
         vi.spyOn(Member, "create").mockImplementation(async (doc) => ({ _id: "new", ...doc }));
 
         const guest = await createDropInGuest(
-            req({}, "General Manager"),
+            req({}, "Sales Manager"),
             { name: "Nour", phones: "01000000002", phoneKey: "201000000002" },
         );
-        expect(guest.assignedSales).toBe(userId);
+        expect(guest.assignedSales).toBe("gm-default");
     });
 });

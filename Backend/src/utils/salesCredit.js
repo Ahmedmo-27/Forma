@@ -3,13 +3,13 @@
  * collected on contracts (member subscriptions) and drop-ins.
  *
  * Contracts — credit goes to, in order:
- *   1) sub.salesManager  (the rep whose package request was approved / edited credit)
- *   2) member.assignedSales (desk / direct assignments leave salesManager null,
- *      so the member's or guest's assigned rep is credited)
+ *   1) sub.salesManager  (the member's assigned rep, stamped when the contract is
+ *      created, see models/Member.js; or the sales person set by editing it)
+ *   2) member.assignedSales (older desk / direct assignments left salesManager null)
  *   3) sub.createdBy as a last resort
  *
  * Drop-ins — credit goes to, in order:
- *   1) dropIn.soldBy (stamped at creation, see resolveDropInSoldBy)
+ *   1) dropIn.soldBy (stamped at creation, see resolveDropInSeller)
  *   2) the creator, when the creator is Sales / Sales Manager (a GM too, for
  *      drop-ins recorded since GMs could hold members; legacy rows keep the old rule)
  *   3) the linked member's / guest's assignedSales
@@ -18,8 +18,8 @@
 const { monthKey, subscriptionSalePrice } = require("./revenueUtils");
 
 const SELLER_ROLES = ["Sales", "Sales Manager"];
-// Who is credited when they record a drop-in now: a GM works members like a rep.
-const { SALES_ASSIGNEE_ROLES: CREDITED_SELLER_ROLES } = require("./salesAssignment");
+// Everyone who can hold members, so can be credited: a GM too.
+const { SALES_ASSIGNEE_ROLES: CREDITED_SELLER_ROLES, resolveSalesAssignee } = require("./salesAssignment");
 const STATUS_STAT_KEYS = { active: "active", frozen: "frozen", expired: "expired", guest: "guests" };
 
 function refId(value) {
@@ -32,29 +32,13 @@ function subscriptionSellerId(sub, member) {
     return refId(sub?.salesManager) || refId(member?.assignedSales) || refId(sub?.createdBy) || null;
 }
 
-/** Who should be credited for a drop-in being recorded right now. */
-function resolveDropInSoldBy(actor, member) {
-    if (actor && CREDITED_SELLER_ROLES.includes(actor.role)) return refId(actor.id || actor._id);
-    return refId(member?.assignedSales) || null;
-}
-
-/** Oldest active General Manager: the default seller for unassigned drop-ins. */
-async function primaryGeneralManagerId() {
-    const User = require("../models/User");
-    const gm = await User.findOne({ role: "General Manager", status: { $ne: "disabled" } })
-        .sort({ createdAt: 1, _id: 1 })
-        .select("_id")
-        .lean();
-    return gm?._id ? String(gm._id) : null;
-}
-
 /**
- * resolveDropInSoldBy, then the gym's GM when nobody else would be credited
- * (Owner / Receptionist recording a drop-in for someone with no sales rep).
- * Pass the person as found before any new guest record is created.
+ * Who is credited for a drop-in being recorded now: the person's assigned rep, never
+ * whoever records it. Without one, the default rep (the GM).
+ * Pass a new guest after creating it, so the rep they were given is credited.
  */
-async function resolveDropInSeller(actor, member, findDefaultSeller = primaryGeneralManagerId) {
-    return resolveDropInSoldBy(actor, member) || findDefaultSeller();
+async function resolveDropInSeller(member, locationId = null, findDefaultSeller = resolveSalesAssignee) {
+    return refId(member?.assignedSales) || refId(await findDefaultSeller(null, locationId));
 }
 
 /**
@@ -207,7 +191,6 @@ module.exports = {
     CREDITED_SELLER_ROLES,
     refId,
     subscriptionSellerId,
-    resolveDropInSoldBy,
     dropInSellerId,
     dropInAmount,
     loadAttributableDropIns,

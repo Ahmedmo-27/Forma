@@ -636,6 +636,7 @@ async function createDropInRow(member, {
         paymentMethod: method,
         note: row.offerRaw || "Migration import",
         createdBy: userId,
+        soldBy: member?.assignedSales || null,
         createdAt,
         updatedAt: createdAt,
     });

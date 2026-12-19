@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 const {
     subscriptionSellerId,
-    resolveDropInSoldBy,
     resolveDropInSeller,
     dropInSellerId,
     buildRepStats,
@@ -36,31 +35,6 @@ describe("contract attribution", () => {
 
     it("falls back to the creator when nobody is assigned", () => {
         expect(subscriptionSellerId(sub({ createdBy: REP_B }), { assignedSales: null })).toBe(REP_B);
-    });
-});
-
-describe("drop-in attribution at creation", () => {
-    const guest = { assignedSales: REP_A };
-
-    it("credits the Sales rep who records it", () => {
-        expect(resolveDropInSoldBy({ id: REP_B, role: "Sales" }, guest)).toBe(REP_B);
-    });
-
-    it("credits the Sales Manager who records it", () => {
-        expect(resolveDropInSoldBy({ id: MANAGER, role: "Sales Manager" }, guest)).toBe(MANAGER);
-    });
-
-    it("credits the General Manager who records it", () => {
-        const GM = "gm-1";
-        expect(resolveDropInSoldBy({ id: GM, role: "General Manager" }, guest)).toBe(GM);
-    });
-
-    it("credits the guest's assigned rep when the desk records it", () => {
-        expect(resolveDropInSoldBy({ id: RECEPTIONIST, role: "Receptionist" }, guest)).toBe(REP_A);
-    });
-
-    it("credits nobody for an anonymous walk-in recorded by the desk", () => {
-        expect(resolveDropInSoldBy({ id: RECEPTIONIST, role: "Receptionist" }, null)).toBeNull();
     });
 });
 
@@ -120,12 +94,11 @@ describe("target progress", () => {
 
 describe("resolveDropInSeller", () => {
     const gm = async () => "gm-default";
-    it("credits the GM when the Owner or Receptionist records for someone with no rep", async () => {
-        expect(await resolveDropInSeller({ id: "owner", role: "Owner" }, { assignedSales: null }, gm)).toBe("gm-default");
-        expect(await resolveDropInSeller({ id: "desk", role: "Receptionist" }, null, gm)).toBe("gm-default");
+    it("credits the person's assigned rep", async () => {
+        expect(await resolveDropInSeller({ assignedSales: REP_A }, null, gm)).toBe(REP_A);
     });
-    it("keeps the person's rep, or the recording seller, ahead of the GM", async () => {
-        expect(await resolveDropInSeller({ id: "desk", role: "Receptionist" }, { assignedSales: "rep-a" }, gm)).toBe("rep-a");
-        expect(await resolveDropInSeller({ id: "rep-b", role: "Sales" }, { assignedSales: "rep-a" }, gm)).toBe("rep-b");
+    it("credits the GM when the person has no rep", async () => {
+        expect(await resolveDropInSeller({ assignedSales: null }, null, gm)).toBe("gm-default");
+        expect(await resolveDropInSeller(null, null, gm)).toBe("gm-default");
     });
 });

@@ -16,11 +16,11 @@ const query = (value) => {
     return q;
 };
 
-async function add(body, { role = "Owner", locationScope, allowedLocationIds } = {}) {
+async function add(body, { role = "Owner", locationScope, allowedLocationIds, grants = [] } = {}) {
     const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
     await createMember({
         body: { name: "Sara", phones: "01012345678", systemId: 900, ...body },
-        user: { id: String(new mongoose.Types.ObjectId()), tenantId: new mongoose.Types.ObjectId(), role, allowedLocationIds },
+        user: { id: String(new mongoose.Types.ObjectId()), tenantId: new mongoose.Types.ObjectId(), role, allowedLocationIds, featureAccess: { grants, revokes: [] } },
         planFeatures: ["multi_branches"],
         locationScope,
         headers: {},
@@ -54,7 +54,7 @@ describe("adding a guest records the branch", () => {
     it("still adds the person when no branch is known, and refuses one out of reach", async () => {
         await add({});
         expect(create.mock.calls[0][0].createdLocationId).toBeNull();
-        const refused = await add({ locationId: String(Y) }, { role: "Receptionist", allowedLocationIds: [X] });
+        const refused = await add({ locationId: String(Y) }, { role: "Receptionist", allowedLocationIds: [X], grants: ["custom_member_ids"] });
         expect(refused.status).toHaveBeenCalledWith(403);
         expect(create).toHaveBeenCalledOnce();
     });

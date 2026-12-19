@@ -8,7 +8,7 @@ const { parsePagination, buildPagination } = require("../utils/pagination");
 const { isSameDay, zonedMidnightUtc, addLocalDays, CAIRO_ZONE, subscriptionSalePrice } = require("../utils/revenueUtils");
 const { resolveSubscriptionPackage } = require("../utils/packageSnapshot");
 const { isForfeitedCancellation, getReviewStatus } = require("../utils/subscriptionUtils");
-const { loadDropInContracts, parseContractTypeFilter, summarizeDropInRows } = require("../utils/dropInContracts");
+const { createdAtRange, loadDropInContracts, parseContractTypeFilter, summarizeDropInRows } = require("../utils/dropInContracts");
 const { memberSaleLocationFilter, subscriptionInLocationScope } = require("../utils/locationScope");
 
 const FINANCE_ROLES = ["Accountant", "Owner", "General Manager", "Sales Manager"];
@@ -145,6 +145,152 @@ const serializeContractPaymentPlan = (plan) => {
     };
 };
 
+/** Fills signed / signedAt / signerName on the page's package rows. */
+async function attachSignatures(pageItems) {
+    const signatures = pageItems.length
+        ? await ContractSignature.find({
+            subscription: { $in: pageItems.filter((c) => c.type !== "drop_in").map((c) => c._id) },
+        })
+            .select("subscription signedAt signerName")
+            .lean()
+        : [];
+    const signedBySub = new Map(signatures.map((s) => [String(s.subscription), s]));
+    for (const item of pageItems) {
+        if (item.type === "drop_in") continue;
+        const signature = signedBySub.get(String(item._id));
+        item.signed = Boolean(signature);
+        item.signedAt = signature?.signedAt || null;
+        item.signerName = signature?.signerName || null;
+    }
+}
+
+/** Fills sharedMembers (the other holders) on the page's shared packages. */
+async function attachSharedMembers(pageItems) {
+    // Recover sharedGroupId when snapshot says shared but the sub field is missing.
+    const orphanShared = pageItems.filter(
+        (item) => item.isShared && !item.sharedGroupId && item.member?._id != null
+    );
+    if (orphanShared.length) {
+        const orphanGroups = await SharedPackageGroup.find({
+            $or: orphanShared.map((item) => ({
+                holders: {
+                    $elemMatch: {
+                        member: item.member._id,
+                        subscriptionId: item.subscriptionId,
+                    },
+                },
+            })),
+        })
+            .select("holders sharedMemberCount")
+            .lean();
+
+        for (const item of orphanShared) {
+            const match = orphanGroups.find((group) =>
+                (group.holders || []).some(
+                    (holder) =>
+                        String(holder.member) === String(item.member._id)
+                        && Number(holder.subscriptionId) === Number(item.subscriptionId)
+                )
+            );
+            if (!match) continue;
+            item.sharedGroupId = match._id;
+            if (!item.sharedMemberCount && match.sharedMemberCount) {
+                item.sharedMemberCount = match.sharedMemberCount;
+            }
+        }
+    }
+
+    const sharedGroupIds = [
+        ...new Set(
+            pageItems
+                .filter((item) => item.sharedGroupId)
+                .map((item) => String(item.sharedGroupId))
+        ),
+    ];
+    if (sharedGroupIds.length) {
+        const groupObjectIds = sharedGroupIds
+            .filter((id) => mongoose.Types.ObjectId.isValid(id))
+            .map((id) => new mongoose.Types.ObjectId(id));
+
+        const [groups, coHolderMembers] = await Promise.all([
+            SharedPackageGroup.find({ _id: { $in: groupObjectIds } })
+                .select("holders sharedMemberCount")
+                .lean(),
+            // Resolve partners from member subscriptions too — survives missing/orphaned groups.
+            Member.find({ "subscriptions.sharedGroupId": { $in: groupObjectIds } })
+                .select("name systemId memberId status subscriptions.sharedGroupId subscriptions.shareRole")
+                .lean(),
+        ]);
+
+        const holdersByGroup = new Map();
+        const holdersByIdCache = new Map(
+            coHolderMembers.map((m) => [String(m._id), m])
+        );
+        const missingHolderIds = [
+            ...new Set(
+                groups.flatMap((group) =>
+                    (group.holders || []).map((holder) => String(holder.member))
+                )
+            ),
+        ].filter((id) => !holdersByIdCache.has(id));
+
+        if (missingHolderIds.length) {
+            const extra = await Member.find({ _id: { $in: missingHolderIds } })
+                .select("name systemId memberId status")
+                .lean();
+            for (const m of extra) holdersByIdCache.set(String(m._id), m);
+        }
+
+        for (const group of groups) {
+            const fromGroup = (group.holders || []).map((holder) => {
+                const m = holdersByIdCache.get(String(holder.member));
+                if (!m) return null;
+                return {
+                    _id: m._id,
+                    name: m.name,
+                    systemId: m.systemId,
+                    memberId: m.memberId,
+                    status: m.status,
+                    shareRole: holder.shareRole || null,
+                };
+            }).filter(Boolean);
+            holdersByGroup.set(String(group._id), fromGroup);
+        }
+
+        for (const m of coHolderMembers) {
+            for (const sub of m.subscriptions || []) {
+                if (!sub.sharedGroupId) continue;
+                const gid = String(sub.sharedGroupId);
+                if (!sharedGroupIds.includes(gid)) continue;
+                const list = holdersByGroup.get(gid) || [];
+                if (!list.some((h) => String(h._id) === String(m._id))) {
+                    list.push({
+                        _id: m._id,
+                        name: m.name,
+                        systemId: m.systemId,
+                        memberId: m.memberId,
+                        status: m.status,
+                        shareRole: sub.shareRole || null,
+                    });
+                }
+                holdersByGroup.set(gid, list);
+            }
+        }
+
+        for (const item of pageItems) {
+            if (!item.sharedGroupId) continue;
+            const holders = holdersByGroup.get(String(item.sharedGroupId)) || [];
+            const selfId = String(item.member?._id || "");
+            item.sharedMembers = holders.filter(
+                (holder) => String(holder._id) !== selfId
+            );
+            if (!item.sharedMemberCount && holders.length) {
+                item.sharedMemberCount = holders.length;
+            }
+        }
+    }
+}
+
 const getContracts = async (req, res) => {
     try {
         // Auth is enforced by allowRoles("contracts", ...) on the route.
@@ -166,15 +312,28 @@ const getContracts = async (req, res) => {
             "subscriptions.0": { $exists: true },
             ...memberSaleLocationFilter(req.locationScope),
         };
+        // Skip members with no sale in the range; the loop below still checks each subscription.
+        const addedRange = createdAtRange(dateFrom, dateTo, timeZone);
+        if (addedRange) {
+            memberFilter.subscriptions = {
+                $elemMatch: { $or: [{ createdAt: addedRange }, { createdAt: null, startDate: addedRange }] },
+            };
+        }
 
         const [members, acceptedRequests, financeUsers, allDropInRows] = await Promise.all([
             (includeSubscriptions ? Member.find(memberFilter) : Member.find({ _id: null }))
+                // Without this every member ships its whole activity log. Not lean: rows rely on schema defaults.
+                .select("name systemId memberId status assignedSales subscriptions")
                 .populate(`subscriptions.package`, PACKAGE_FIELDS)
                 .populate("subscriptions.createdBy", "name email role")
                 .populate("subscriptions.approvedBy", "name email role")
-                .populate("subscriptions.salesManager", "name email role")
+                .populate([
+                    { path: "subscriptions.salesManager", select: "name email role" },
+                    { path: "assignedSales", select: "name email role" },
+                ])
                 .populate("subscriptions.reviewedBy", "name email role"),
             PackageExceptionRequest.find({ status: "accepted" })
+                .select("member pricePaid startDate proposedBy reviewedBy")
                 .populate("proposedBy", "name email role")
                 .populate("reviewedBy", "name email role"),
             User.find({ role: { $in: FINANCE_ROLES } }).select("_id"),
@@ -200,6 +359,8 @@ const getContracts = async (req, res) => {
                 if (!subscriptionInLocationScope(sub, req.locationScope)) return;
                 const meta = resolveContractMeta(sub, member._id, acceptedRequests, financeUserIds, timeZone);
                 if (!meta) return;
+                // Older contracts saved no sales person: name the member's rep, as the targets do.
+                meta.salesManager = meta.salesManager || member.assignedSales || null;
                 if (salesScoped && !isSalesOwnContract(sub, meta, salesUserId)) return;
                 if (!matchesContractFilters(sub, meta, req.query, timeZone)) return;
 
@@ -282,145 +443,7 @@ const getContracts = async (req, res) => {
         const totalRevenue = contracts.reduce((sum, c) => sum + (c.netPaid || 0), 0);
         const dropInSummary = summarizeDropInRows(dropInRows);
         const pageItems = contracts.slice(skip, skip + limit);
-        const signatures = pageItems.length
-            ? await ContractSignature.find({
-                subscription: { $in: pageItems.filter((c) => c.type !== "drop_in").map((c) => c._id) },
-            })
-                .select("subscription signedAt signerName")
-                .lean()
-            : [];
-        const signedBySub = new Map(signatures.map((s) => [String(s.subscription), s]));
-        for (const item of pageItems) {
-            if (item.type === "drop_in") continue;
-            const signature = signedBySub.get(String(item._id));
-            item.signed = Boolean(signature);
-            item.signedAt = signature?.signedAt || null;
-            item.signerName = signature?.signerName || null;
-        }
-
-        // Recover sharedGroupId when snapshot says shared but the sub field is missing.
-        const orphanShared = pageItems.filter(
-            (item) => item.isShared && !item.sharedGroupId && item.member?._id != null
-        );
-        if (orphanShared.length) {
-            const orphanGroups = await SharedPackageGroup.find({
-                $or: orphanShared.map((item) => ({
-                    holders: {
-                        $elemMatch: {
-                            member: item.member._id,
-                            subscriptionId: item.subscriptionId,
-                        },
-                    },
-                })),
-            })
-                .select("holders sharedMemberCount")
-                .lean();
-
-            for (const item of orphanShared) {
-                const match = orphanGroups.find((group) =>
-                    (group.holders || []).some(
-                        (holder) =>
-                            String(holder.member) === String(item.member._id)
-                            && Number(holder.subscriptionId) === Number(item.subscriptionId)
-                    )
-                );
-                if (!match) continue;
-                item.sharedGroupId = match._id;
-                if (!item.sharedMemberCount && match.sharedMemberCount) {
-                    item.sharedMemberCount = match.sharedMemberCount;
-                }
-            }
-        }
-
-        const sharedGroupIds = [
-            ...new Set(
-                pageItems
-                    .filter((item) => item.sharedGroupId)
-                    .map((item) => String(item.sharedGroupId))
-            ),
-        ];
-        if (sharedGroupIds.length) {
-            const groupObjectIds = sharedGroupIds
-                .filter((id) => mongoose.Types.ObjectId.isValid(id))
-                .map((id) => new mongoose.Types.ObjectId(id));
-
-            const [groups, coHolderMembers] = await Promise.all([
-                SharedPackageGroup.find({ _id: { $in: groupObjectIds } })
-                    .select("holders sharedMemberCount")
-                    .lean(),
-                // Resolve partners from member subscriptions too — survives missing/orphaned groups.
-                Member.find({ "subscriptions.sharedGroupId": { $in: groupObjectIds } })
-                    .select("name systemId memberId status subscriptions.sharedGroupId subscriptions.shareRole")
-                    .lean(),
-            ]);
-
-            const holdersByGroup = new Map();
-            const holdersByIdCache = new Map(
-                coHolderMembers.map((m) => [String(m._id), m])
-            );
-            const missingHolderIds = [
-                ...new Set(
-                    groups.flatMap((group) =>
-                        (group.holders || []).map((holder) => String(holder.member))
-                    )
-                ),
-            ].filter((id) => !holdersByIdCache.has(id));
-
-            if (missingHolderIds.length) {
-                const extra = await Member.find({ _id: { $in: missingHolderIds } })
-                    .select("name systemId memberId status")
-                    .lean();
-                for (const m of extra) holdersByIdCache.set(String(m._id), m);
-            }
-
-            for (const group of groups) {
-                const fromGroup = (group.holders || []).map((holder) => {
-                    const m = holdersByIdCache.get(String(holder.member));
-                    if (!m) return null;
-                    return {
-                        _id: m._id,
-                        name: m.name,
-                        systemId: m.systemId,
-                        memberId: m.memberId,
-                        status: m.status,
-                        shareRole: holder.shareRole || null,
-                    };
-                }).filter(Boolean);
-                holdersByGroup.set(String(group._id), fromGroup);
-            }
-
-            for (const m of coHolderMembers) {
-                for (const sub of m.subscriptions || []) {
-                    if (!sub.sharedGroupId) continue;
-                    const gid = String(sub.sharedGroupId);
-                    if (!sharedGroupIds.includes(gid)) continue;
-                    const list = holdersByGroup.get(gid) || [];
-                    if (!list.some((h) => String(h._id) === String(m._id))) {
-                        list.push({
-                            _id: m._id,
-                            name: m.name,
-                            systemId: m.systemId,
-                            memberId: m.memberId,
-                            status: m.status,
-                            shareRole: sub.shareRole || null,
-                        });
-                    }
-                    holdersByGroup.set(gid, list);
-                }
-            }
-
-            for (const item of pageItems) {
-                if (!item.sharedGroupId) continue;
-                const holders = holdersByGroup.get(String(item.sharedGroupId)) || [];
-                const selfId = String(item.member?._id || "");
-                item.sharedMembers = holders.filter(
-                    (holder) => String(holder._id) !== selfId
-                );
-                if (!item.sharedMemberCount && holders.length) {
-                    item.sharedMemberCount = holders.length;
-                }
-            }
-        }
+        await Promise.all([attachSignatures(pageItems), attachSharedMembers(pageItems)]);
 
         const currency = req.tenant?.settings?.locale?.currency || "EGP";
 

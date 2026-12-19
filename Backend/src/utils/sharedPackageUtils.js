@@ -516,7 +516,7 @@ async function resolveSharePartner(sharePartner, {
             for: "member",
             tenantId,
         });
-        const salesAssignee = await resolveSalesAssignee(null);
+        const salesAssignee = await resolveSalesAssignee(null, primaryMember?.createdLocationId);
         const personData = {
             systemId: await generateSystemId(),
             name,

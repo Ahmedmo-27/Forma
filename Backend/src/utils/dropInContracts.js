@@ -186,6 +186,7 @@ async function loadDropInContracts({
 }
 
 module.exports = {
+    createdAtRange,
     loadDropInContracts,
     toContractRow,
     dropInLabel,

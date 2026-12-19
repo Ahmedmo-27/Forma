@@ -135,7 +135,7 @@ async function loadMoney(req, range, refunds) {
                 ...who,
                 kind: "pt pack",
                 item: `PT ${pack.sessions}`,
-                rep: staff.get(refId(pack.createdBy)) || "",
+                rep: staff.get(refId(member.assignedSales) || refId(pack.createdBy)) || "",
                 branch: "", // PT packs store no branch
                 renewal: "no",
                 money,

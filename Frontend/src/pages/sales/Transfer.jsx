@@ -91,7 +91,7 @@ export default function Transfer() {
   const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const repName = (rep) => {
-    if (!rep) return primaryByRole(salesUsers, 'Sales Manager')?.name || '—';
+    if (!rep) return (primaryByRole(salesUsers, 'General Manager') || primaryByRole(salesUsers, 'Sales Manager'))?.name || '—';
     return typeof rep === 'object' ? rep.name : salesUsers.find((s) => s._id === rep)?.name ?? '—';
   };
 
