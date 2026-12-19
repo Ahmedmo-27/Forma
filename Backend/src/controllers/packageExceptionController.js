@@ -12,6 +12,7 @@ const {
 } = require("../services/memberApp/orders");
 const {
     applyManualMemberId,
+    refuseManualId,
     assertManualMemberIdAvailable,
     isManualMemberIdError,
     manualMemberIdErrorPayload,
@@ -461,13 +462,13 @@ const applyApprovedException = async (request, reviewerId, { tenant = null, plan
 
     // Sales credit lives on subscription.salesManager, but dashboards/stats scope the
     // rep's book via assignedSales. Claim the member for the selling Sales rep when
-    // they are still on the manager pool (or unassigned) so their own stats populate.
+    // they are still on the Sales Manager's pool. Unassigned members go to the GM on save.
     const sellerId = request.proposedBy?._id || request.proposedBy;
     if (sellerId) {
         const seller = await User.findById(sellerId).select("name role");
         if (seller?.role === "Sales") {
             const currentId = member.assignedSales?._id || member.assignedSales;
-            let shouldClaim = !currentId;
+            let shouldClaim = false;
             if (currentId && String(currentId) !== String(seller._id)) {
                 const current = await User.findById(currentId).select("role");
                 shouldClaim = !current || current.role === "Sales Manager";
@@ -523,6 +524,7 @@ const createException = async (req, res) => {
             appOrderId,
         } = req.body;
 
+        if (refuseManualId(req, res, manualMemberId, "manualMemberId")) return;
         if (!memberId || !basePackageId) {
             return res.status(400).json({ message: "Member ID and base package are required" });
         }

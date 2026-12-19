@@ -41,6 +41,7 @@ const ABILITY_ONLY = new Set([
   "change_role",
   "request_feature_trials",
   "member_detail_columns",
+  "custom_member_ids",
   "retail_manage", // opened from Bar & Shop tools
 ]);
 

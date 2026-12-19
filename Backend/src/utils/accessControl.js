@@ -239,6 +239,7 @@ function canEditFeature(actor, feature) {
     if (!actor || !feature) return false;
     if (actor.role === "Owner") return true;
     if (feature.key === "settings") return false;
+    if (feature.key === "custom_member_ids") return actor.role === "General Manager";
 
     const area = featureArea(feature.key);
     if (Array.isArray(actor.areas)) {

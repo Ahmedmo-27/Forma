@@ -84,6 +84,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
   const canRequestPackage = hasAccess(user, 'request_package')
     || user?.role === 'Sales'
     || user?.role === 'Sales Manager';
+  const canSetCustomId = hasAccess(user, 'custom_member_ids');
   const canOfferPackage = canAssignDirectly || canRequestPackage;
 
   const resetAll = useCallback((loc = defaultLoc) => {
@@ -490,7 +491,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
                 onChange={(e) => setPkg('startDate', e.target.value)}
                 hint={t('Leave blank to start today')}
               />
-              {memberRef?.memberId == null && (
+              {canSetCustomId && memberRef?.memberId == null && (
                 <Input
                   label={t('Member ID (optional)')}
                   name="manualMemberId"
@@ -521,16 +522,18 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
                   <option key={s} value={s}>{t(s)}</option>
                 )}
               </Select>
-              <Input
-                label={t('System ID (optional)')}
-                name="systemId"
-                inputMode="numeric"
-                placeholder={t('Automatic')}
-                value={form.systemId}
-                onChange={e => set('systemId', e.target.value)}
-                error={errors.systemId}
-                hint={t('Leave blank to assign the next ID automatically (from S500)')}
-              />
+              {canSetCustomId && (
+                <Input
+                  label={t('System ID (optional)')}
+                  name="systemId"
+                  inputMode="numeric"
+                  placeholder={t('Automatic')}
+                  value={form.systemId}
+                  onChange={e => set('systemId', e.target.value)}
+                  error={errors.systemId}
+                  hint={t('Leave blank to assign the next ID automatically (from S500)')}
+                />
+              )}
               {mustPickSaleBranch && (
                 <Select
                   label={t('Added at branch')}

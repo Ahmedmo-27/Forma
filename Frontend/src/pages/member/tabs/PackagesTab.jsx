@@ -804,6 +804,7 @@ function PackagesContent({ member, user, onRefresh }) {
   const isOwner = user?.role === 'Owner';
   const isGM = user?.role === 'General Manager';
   const canBypassPackageApproval = hasAccess(user, 'bypass_package_approval');
+  const canSetCustomId = hasAccess(user, 'custom_member_ids');
   const canRequestPackage = hasAccess(user, 'request_package') || isSales || isSalesManager;
   const canReviewException = hasAccess(user, 'package_approvals')
     || isAccountant || isOwner || isGM;
@@ -1021,7 +1022,7 @@ function PackagesContent({ member, user, onRefresh }) {
         : t('No') },
       ...(sub.shareRole ? [{ label: t('Share role'), value: sub.shareRole === 'primary' ? t('Primary') : t('Secondary') }] : []),
       { label: t('Type'),             value: sub.transferredFrom ? t('Received by transfer from {name}', { name: sub.transferredFromName || t('another member') }) : sub.isUpgrade ? t('Upgrade') : sub.isRenewal ? t('Renewal') : t('New subscription') },
-      { label: t('Sold By'),          value: sub.createdBy?.name },
+      { label: t('Sold By'),          value: sub.salesManager?.name ?? member.assignedSales?.name ?? sub.createdBy?.name },
       { label: t('Status'),           value: <Badge status={subscriptionDisplayStatus(sub)} /> },
     ];
     if (progress) {
@@ -1502,6 +1503,7 @@ function PackagesContent({ member, user, onRefresh }) {
           canReview={canReviewException}
           canAssignDirectly={canAssignPackageDirectly}
           canCreateCatalogPackage={canCreateCatalogPackage}
+          canSetCustomId={canSetCustomId}
           upgrade={packageMode === 'upgrade'}
           onSuccess={(request) => {
             setShowAddPackage(false);
@@ -2053,7 +2055,7 @@ function EditPackageModal({ open, onClose, member, subscription, onSuccess }) {
   );
 }
 
-function AddPackageModal({ open, onClose, member, pending, canReview = false, canAssignDirectly = false, canCreateCatalogPackage = false, onSuccess, onReview, upgrade = false, appOrder = null }) {
+function AddPackageModal({ open, onClose, member, pending, canReview = false, canAssignDirectly = false, canCreateCatalogPackage = false, canSetCustomId = false, onSuccess, onReview, upgrade = false, appOrder = null }) {
   const { t } = useI18n();
   const { fmtNumber } = useFormat();
   const tenantCtx = useTenant() || {};
@@ -2076,7 +2078,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
   const [creatingPackage, setCreatingPackage] = useState(false);
   const [memberIdError, setMemberIdError] = useState('');
   // Only a member's first subscription gets a Member ID, so the field shows only until one exists.
-  const needsMemberId = member?.memberId == null;
+  const showMemberIdField = canSetCustomId && member?.memberId == null && !upgrade;
   const selectedCatalogPkg = packages.find((p) => p._id === form.basePackageId);
   const effectiveShared = Boolean(
     canSharePackages
@@ -2238,7 +2240,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
 
   // Blank = automatic Member ID (from 500); a typed id may be any free number.
   const readManualMemberId = () => {
-    if (!needsMemberId || upgrade) return { ok: true, value: null };
+    if (!showMemberIdField) return { ok: true, value: null };
     const parsed = parseManualId(form.manualMemberId, 'M');
     if (!parsed.valid) {
       setMemberIdError(t('Member ID must be a whole number'));
@@ -2593,7 +2595,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
               </div>
             )}
             <PackageFormFields form={form} set={set} allEditable lockStartDate={upgrade} showEndDate endDateOptional />
-            {needsMemberId && !upgrade && (
+            {showMemberIdField && (
               <Input
                 label={t('Member ID (optional)')}
                 name="manualMemberId"
@@ -2725,7 +2727,7 @@ function AddPackageModal({ open, onClose, member, pending, canReview = false, ca
             </div>
           )}
           <PackageFormFields form={form} set={set} readOnly={false} makeException={effectiveMakeException} lockStartDate={upgrade} showEndDate endDateOptional />
-          {needsMemberId && !upgrade && (
+          {showMemberIdField && (
             <Input
               label={t('Member ID (optional)')}
               name="manualMemberId"

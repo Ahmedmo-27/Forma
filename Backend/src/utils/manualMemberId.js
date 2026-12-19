@@ -1,5 +1,6 @@
 const Member = require("../models/Member");
 const { generateBarcode } = require("./barcodeHelper");
+const { hasAccess } = require("./accessControl");
 
 function idError(statusCode, code, message) {
     const err = new Error(message);
@@ -7,6 +8,17 @@ function idError(statusCode, code, message) {
     err.code = code;
     err.field = "memberId";
     return err;
+}
+
+/** Replies 403 and returns true when this person typed an id without the custom_member_ids ability. */
+function refuseManualId(req, res, manualId, field) {
+    if (manualId == null || hasAccess(req.user, "custom_member_ids")) return false;
+    res.status(403).json({
+        code: "CUSTOM_ID_NOT_ALLOWED",
+        message: "You are not allowed to set a custom ID. Leave it blank to use the next automatic one.",
+        field,
+    });
+    return true;
 }
 
 /**
@@ -52,6 +64,7 @@ function isManualMemberIdError(err) {
 }
 
 module.exports = {
+    refuseManualId,
     assertManualMemberIdAvailable,
     applyManualMemberId,
     manualMemberIdErrorPayload,

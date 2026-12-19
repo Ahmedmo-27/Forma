@@ -85,6 +85,7 @@ export const CATALOG_KEYS = [
     "access_control",
     "request_feature_trials",
     "member_detail_columns",
+    "custom_member_ids",
     "app_push",
 ];
 
@@ -159,6 +160,7 @@ export const EXPECTED_KEYS = {
         "access_control",
         "request_feature_trials",
         "member_detail_columns",
+        "custom_member_ids",
         "app_push",
     ],
     "General Manager": [
@@ -230,6 +232,7 @@ export const EXPECTED_KEYS = {
         "access_control",
         "request_feature_trials",
         "member_detail_columns",
+        "custom_member_ids",
         "app_push",
     ],
     "Sales Manager": [

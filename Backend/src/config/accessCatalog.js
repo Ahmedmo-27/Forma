@@ -784,6 +784,16 @@ const ACCESS_CATALOG = [
         // Ability-only — unlocks the Columns control on Check In / Attendance (no separate page).
     },
     {
+        key: "custom_member_ids",
+        label: "Custom member IDs",
+        description: "Type a System ID or Member ID by hand instead of using the next automatic number",
+        icon: "IdCard",
+        group: "Owner",
+        domain: "owner",
+        defaultRoles: ["Owner", "General Manager"],
+        // Ability-only. Left out of FEATURE_AREA on purpose: granting a whole area must not unlock it.
+    },
+    {
         key: "app_push",
         label: "App Notifications",
         description: "Send custom push notifications to members' phones through the member app",

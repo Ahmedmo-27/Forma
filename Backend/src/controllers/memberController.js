@@ -84,13 +84,14 @@ const { writeAudit } = require("../utils/audit");
 const sequence = require("../utils/sequence");
 const {
     applyManualMemberId,
+    refuseManualId,
     isManualMemberIdError,
     manualMemberIdErrorPayload,
 } = require("../utils/manualMemberId");
 const { normalizePhone, assertPhoneAvailable, findPhoneConflict, replyIfConflict } = require("../utils/identityUniqueness");
 const { startMemberImport, getMemberImport } = require("../services/memberImportRunner");
 const { remainingCapacity, planLimitPayload } = require("../services/planLimitService");
-const { SALES_ASSIGNEE_ROLES, resolveSalesAssignee, ensureSalesManagerAssignments } = require("../utils/salesAssignment");
+const { SALES_ASSIGNEE_ROLES, resolveSalesAssignee, ensureSalesRepAssignments } = require("../utils/salesAssignment");
 const { resolveCoachAssignee, ensureHeadCoachAssignments } = require("../utils/coachAssignment");
 const { sanitizePlainText } = require("../utils/sanitizeText");
 const {
@@ -567,6 +568,7 @@ const createMember = async (req, res) => {
             packageId, assignedSales, coachId,
             systemId: manualSystemId,
         } = req.body;
+        if (refuseManualId(req, res, manualSystemId, "systemId")) return;
         const hasManualSystemId = Number.isInteger(manualSystemId);
 
         const conflict = await findPhoneConflict(phones, {
@@ -597,11 +599,8 @@ const createMember = async (req, res) => {
             return res.status(409).json(systemIdTakenPayload(manualSystemId));
         }
         const systemId = hasManualSystemId ? manualSystemId : await generateSystemId();
-        // Sales / Sales Manager / GM creating a person keeps the book (and target credit)
-        // on themselves; others fall back to the primary sales manager.
-        const salesAssignee = await resolveSalesAssignee(
-            assignedSales || (SALES_ASSIGNEE_ROLES.includes(req.user.role) ? req.user.id : null)
-        );
+        // Nobody picked = the default rep (the GM), whoever is adding the person.
+        const salesAssignee = await resolveSalesAssignee(assignedSales, addedAt.locationId);
         let coachAssigneeId = null;
         if (coachId) {
             const coachAssignee = await validateCoachAssignee(coachId);
@@ -773,7 +772,7 @@ const getAllMembers = async (req, res) => {
     try {
         // Empty sales and coach fields belong to the sales manager and head coach.
         // A rep or coach already stored on the member is left alone.
-        await ensureSalesManagerAssignments();
+        await ensureSalesRepAssignments();
         await ensureHeadCoachAssignments();
 
         // Bulk "all" prefetch (limit >= 1000) or typed quick search (search + small limit)
@@ -1908,7 +1907,7 @@ const getMembers = async (req, res) => {
         }
 
         // Sales reps see their own book. A sales manager's scope is the whole gym
-        // (tenant plugin), including members held by the primary sales manager.
+        // (tenant plugin), including members held by the default rep.
         const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 10, maxLimit: 500 });
         const showAllMembers = req.query.allMembers === "true" || req.query.showAll === "true";
         const filter = buildMemberListFilter({
@@ -2938,6 +2937,7 @@ const assignPackage = async (req, res) => {
             appOrderId,
         } = req.body;
 
+        if (refuseManualId(req, res, manualMemberId, "manualMemberId")) return;
         if (!packageId) {
             return res.status(400).json({ message: "Package ID is required" });
         }
@@ -4997,7 +4997,7 @@ const transferPackage = async (req, res) => {
                 for: "member",
                 tenantId: req.user.tenantId,
             });
-            const salesAssignee = await resolveSalesAssignee(null);
+            const salesAssignee = await resolveSalesAssignee(null, target.locationId);
             const personData = {
                 systemId: await generateSystemId(),
                 name: newName,
