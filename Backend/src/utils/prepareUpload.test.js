@@ -11,6 +11,23 @@ async function jpegBuffer(width = 8, height = 8) {
 }
 
 describe("prepareUpload", () => {
+    it("stores a phone photo upright instead of dropping its rotation tag", async () => {
+        // 200x100, left half red; tag 6 means "turn a quarter clockwise to view", which puts red on top.
+        const red = await sharp({ create: { width: 100, height: 100, channels: 3, background: "red" } }).png().toBuffer();
+        const buffer = await sharp({ create: { width: 200, height: 100, channels: 3, background: "blue" } })
+            .composite([{ input: red, left: 0, top: 0 }])
+            .withMetadata({ orientation: 6 })
+            .jpeg()
+            .toBuffer();
+        const file = { originalname: "me.jpg", filename: "photo-1.jpg", buffer };
+        await prepareUpload(file, "photo");
+        const { data, info } = await sharp(file.buffer).raw().toBuffer({ resolveWithObject: true });
+        expect([info.width, info.height]).toEqual([100, 200]);
+        const at = (x, y) => [...data.subarray((y * info.width + x) * info.channels)].slice(0, 3);
+        expect(at(50, 20)[0]).toBeGreaterThan(200);
+        expect(at(50, 180)[2]).toBeGreaterThan(200);
+    });
+
     it("rejects JavaScript bytes named as a png", async () => {
         await expect(prepareUpload({
             originalname: "photo.png",

@@ -562,7 +562,7 @@ function ExerciseFormModal({ exercise, onClose, onSaved, equipmentList }) {
           <Select label={t('Movement')} value={form.movement} onChange={(e) => set('movement', e.target.value)}>
             {options(MOVEMENTS, movementLabels(t))}
           </Select>
-          <Select
+          <Select clearable
             label={t('Equipment')}
             value={form.equipmentKey}
             onChange={(e) => {
@@ -845,23 +845,23 @@ export default function CoachExercises() {
                 <SearchInput value={query} onChange={setQuery} placeholder={t('Search in Arabic or English, e.g. بنش or squat')} width={340} />
               </div>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                <Select aria-label={t('Training day')} value={split} onChange={(e) => setSplit(e.target.value)} fieldStyle={{ width: 170, marginBottom: 0 }}>
+                <Select clearable aria-label={t('Training day')} value={split} onChange={(e) => setSplit(e.target.value)} fieldStyle={{ width: 170, marginBottom: 0 }}>
                   <option value="">{t('Any training day')}</option>
                   {SPLIT_TAGS.map((s) => <option key={s} value={s}>{days[s]}</option>)}
                 </Select>
-                <Select aria-label={t('Muscle')} value={muscle} onChange={(e) => setMuscle(e.target.value)} fieldStyle={{ width: 160, marginBottom: 0 }}>
+                <Select clearable aria-label={t('Muscle')} value={muscle} onChange={(e) => setMuscle(e.target.value)} fieldStyle={{ width: 160, marginBottom: 0 }}>
                   <option value="">{t('All muscles')}</option>
                   {MUSCLES.map((m) => <option key={m} value={m}>{muscles[m]}</option>)}
                 </Select>
-                <Select aria-label={t('Equipment')} value={equipmentKey} onChange={(e) => setEquipmentKey(e.target.value)} fieldStyle={{ width: 200, marginBottom: 0 }}>
+                <Select clearable aria-label={t('Equipment')} value={equipmentKey} onChange={(e) => setEquipmentKey(e.target.value)} fieldStyle={{ width: 200, marginBottom: 0 }}>
                   <option value="">{t('All equipment')}</option>
                   <EquipmentOptions list={equipmentList} />
                 </Select>
-                <Select aria-label={t('Type')} value={category} onChange={(e) => setCategory(e.target.value)} fieldStyle={{ width: 150, marginBottom: 0 }}>
+                <Select clearable aria-label={t('Type')} value={category} onChange={(e) => setCategory(e.target.value)} fieldStyle={{ width: 150, marginBottom: 0 }}>
                   <option value="">{t('All types')}</option>
                   {CATEGORIES.map((c) => <option key={c} value={c}>{categories[c]}</option>)}
                 </Select>
-                <Select aria-label={t('Level')} value={level} onChange={(e) => setLevel(e.target.value)} fieldStyle={{ width: 140, marginBottom: 0 }}>
+                <Select clearable aria-label={t('Level')} value={level} onChange={(e) => setLevel(e.target.value)} fieldStyle={{ width: 140, marginBottom: 0 }}>
                   <option value="">{t('All levels')}</option>
                   {LEVELS.map((l) => <option key={l} value={l}>{levels[l]}</option>)}
                 </Select>

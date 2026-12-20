@@ -521,7 +521,7 @@ export default function CoachFoods() {
             <div style={{ display: 'grid', gap: 10, marginBottom: 14 }}>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
                 <SearchInput value={query} onChange={setQuery} placeholder={t('Search in Arabic or English, e.g. فراخ or oats')} width={360} />
-                <Select value={category} onChange={(e) => setCategory(e.target.value)} fieldStyle={{ width: 200, marginBottom: 0 }}>
+                <Select clearable value={category} onChange={(e) => setCategory(e.target.value)} fieldStyle={{ width: 200, marginBottom: 0 }}>
                   <option value="">{t('All categories')}</option>
                   {CATEGORY_KEYS.map((k) => <option key={k} value={k}>{labels[k]}</option>)}
                 </Select>

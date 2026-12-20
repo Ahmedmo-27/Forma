@@ -366,7 +366,7 @@ export default function WhatsAppTemplateSendModal({ open, onClose, phone, member
 
           <div>
             <div style={stepLabel}>{t('Step 1 — What do you want to send?')}</div>
-            <Select
+            <Select clearable
               label={t('Message type')}
               value={typeFilter}
               onChange={(e) => handleTypeChange(e.target.value)}

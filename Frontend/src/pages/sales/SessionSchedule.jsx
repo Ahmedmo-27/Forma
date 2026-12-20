@@ -590,7 +590,7 @@ export default function SessionSchedule() {
 
             {showBranchSelect && (
               <Card>
-                <Select
+                <Select clearable
                   label={t('Branch')}
                   value={branchFilter}
                   onChange={(e) => setBranchFilter(e.target.value)}

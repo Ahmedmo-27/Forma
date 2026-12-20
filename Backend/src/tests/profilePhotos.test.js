@@ -5,6 +5,7 @@ import { createRequire } from "module";
 const require = createRequire(import.meta.url);
 const mongoose = require("mongoose");
 const storageService = require("../services/storageService");
+const logger = require("../utils/logger");
 const User = require("../models/User");
 const Member = require("../models/Member");
 const { replacePhoto, removePhoto, staffPhotoOwner } = require("../services/profilePhoto");
@@ -66,6 +67,15 @@ describe("replacing a picture", () => {
         await expect(replacePhoto({ model: User, filter: { _id: "u1" }, field: "photo", tenantId, file })).rejects.toThrow("db down");
         expect(del).toHaveBeenCalledTimes(1);
         expect(del).toHaveBeenCalledWith(String(tenantId), "staff-new.jpg");
+    });
+
+    it("keeps the new picture and reports the old file when storage does not delete it", async () => {
+        const { del } = stubStorage();
+        del.mockResolvedValue(false);
+        const error = vi.spyOn(logger, "error").mockImplementation(() => {});
+        vi.spyOn(User, "findOneAndUpdate").mockReturnValue(query({ photo: "staff-old.jpg" }));
+        await expect(replacePhoto({ model: User, filter: { _id: "u1" }, field: "photo", tenantId, file })).resolves.toBe("staff-new.jpg");
+        expect(error).toHaveBeenCalledWith("storage", expect.any(String), { tenantId: String(tenantId), key: "staff-old.jpg" });
     });
 
     it("refuses an empty upload before touching storage", async () => {

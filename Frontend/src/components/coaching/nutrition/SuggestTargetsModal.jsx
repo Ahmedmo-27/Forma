@@ -85,7 +85,7 @@ export default function SuggestTargetsModal({ memberId, goal, onClose, onApply }
           {numberInput('weightKg', t('Weight (kg)'))}
           {numberInput('heightCm', t('Height (cm)'))}
           {numberInput('age', t('Age'))}
-          <Select label={t('Sex')} value={form.sex} onChange={(e) => set('sex', e.target.value)}>
+          <Select clearable label={t('Sex')} value={form.sex} onChange={(e) => set('sex', e.target.value)}>
             <option value="">{t('Not set')}</option>
             <option value="male">{t('Male')}</option>
             <option value="female">{t('Female')}</option>

@@ -406,5 +406,12 @@ describe("contracts sales scope", () => {
             expect(ids(await run({ endTo: "2026-11-30" }))).toEqual([]);
             expect(ids(await run({ startFrom: "2026-11-01", endFrom: "2027-01-01", salesRep: String(salesA) }))).toEqual([]);
         });
+
+        it("applies the start and end days to drop-ins when only drop-ins are asked for", async () => {
+            const day = { startFrom: "2026-11-02", startTo: "2026-11-02" };
+            expect(await run({ type: "drop_in", ...day })).toMatchObject({ count: 2, dropInCount: 2, dropInRevenue: 350 });
+            expect(await run({ type: "drop_in_class", ...day, salesRep: String(salesA) })).toMatchObject({ count: 1, totalRevenue: 150 });
+            expect(await run({ type: "drop_in", endFrom: "2026-11-03", endTo: "2026-11-03" })).toMatchObject({ count: 0, totalRevenue: 0 });
+        });
     });
 });

@@ -1,10 +1,11 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import mongoose from "mongoose";
 import { createRequire } from "node:module";
 
 // Same CommonJS instances the service uses, so the fake FCM client reaches it.
 const require = createRequire(import.meta.url);
 const MemberDevice = require("../models/MemberDevice");
+const MemberPortalAccount = require("../models/MemberPortalAccount");
 const { runWithTenant } = require("../context/tenantContext");
 const { _setMessagingForTests, readServiceAccount } = require("../services/push/fcm");
 const {
@@ -23,6 +24,9 @@ const chain = (value) => {
     const q = { select: () => q, lean: () => q, exec: async () => value };
     return q;
 };
+
+// Nobody here has an app login, so nothing goes to News (memberNews.test.js covers it).
+beforeEach(() => { vi.spyOn(MemberPortalAccount, "find").mockReturnValue(chain([])); });
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -74,7 +78,7 @@ describe("push messages", () => {
 });
 
 describe("sending", () => {
-    it("does nothing when FCM is not configured", async () => {
+    it("sends nothing when FCM is not configured", async () => {
         _setMessagingForTests(null);
         const find = vi.spyOn(MemberDevice, "find");
         const res = await notifyMember("m1", "order_expired", { orderNo: "AO-1" });

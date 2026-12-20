@@ -73,17 +73,17 @@ export default function ExercisePicker({ open, onClose, onPick, remaining }) {
       <div style={{ display: 'grid', gap: 10 }}>
         <SearchInput value={query} onChange={setQuery} placeholder={t('Search in Arabic or English, e.g. بنش or squat')} width="100%" />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
-          <Select
+          <Select clearable
             value={muscleGroup}
             onChange={(e) => setMuscleGroup(e.target.value)}
             options={[{ value: '', label: t('All muscles') }, ...MUSCLE_GROUPS.map((g) => ({ value: g, label: groupLabels[g] || g }))]}
           />
-          <Select
+          <Select clearable
             value={equipment}
             onChange={(e) => setEquipment(e.target.value)}
             options={[{ value: '', label: t('All equipment') }, ...EQUIPMENT_TYPES.map((g) => ({ value: g, label: equipLabels[g] || g }))]}
           />
-          <Select
+          <Select clearable
             value={split}
             onChange={(e) => setSplit(e.target.value)}
             options={[{ value: '', label: t('Any training day') }, ...SPLIT_TAGS.map((g) => ({ value: g, label: splits[g] || g }))]}

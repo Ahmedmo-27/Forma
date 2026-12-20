@@ -9,6 +9,9 @@
  * never hold up the request, the webhook or the job that triggered them. They
  * must run inside the gym's tenant context, like the service that calls them.
  *
+ * Every notification is also kept in the member's News (memberNews.js), before it
+ * is sent and whether or not they have a phone registered.
+ *
  * Each message carries `data.section`, the app tab a tap opens: an inner
  * My activity tab ("orders", "bookings", "requests", "packages").
  */
@@ -17,6 +20,7 @@ const MemberDevice = require("../../models/MemberDevice");
 const { getTenantId, runAsPlatform } = require("../../context/tenantContext");
 const logger = require("../../utils/logger");
 const { getMessaging } = require("./fcm");
+const { saveNews } = require("./memberNews");
 
 const LOCALES = ["en", "ar"];
 const DEAD_FID_CODES = new Set([
@@ -81,7 +85,9 @@ const MESSAGES = {
         ar: (p) => ["تم رفض الطلب", `تم رفض طلب ${p.requestType.ar}.${p.note ? ` ${p.note}` : ""}`],
     },
     // A card tap with more than one thing to check in for: the app asks which.
+    // Not kept in News: the question is only good for a moment.
     checkin_choice: {
+        keep: false,
         section: "checkin",
         en: (p) => ["What are you checking in for?", `You tapped your card${p.location ? ` at ${p.location}` : ""}. Choose a class, PT or open gym.`],
         ar: (p) => ["بتسجل دخول لإيه؟", `استخدمت كارتك${p.location ? ` في ${p.location}` : ""}. اختار حصة أو تدريب شخصي أو جيم مفتوح.`],
@@ -222,19 +228,38 @@ function fcmMessage(fid, title, body, data) {
     };
 }
 
-/** Builds the FCM messages for one event to a list of devices. Exported for tests. */
-function buildMessages(kind, params, devices) {
+function specFor(kind) {
     const spec = MESSAGES[kind] || COACHING_MESSAGES[kind];
     if (!spec) throw new Error(`Unknown push kind: ${kind}`);
+    return spec;
+}
+
+/** What a tap needs to open the right thing. FCM data values must be strings. */
+function linkData(params) {
+    return {
+        ...(params.orderId ? { orderId: String(params.orderId) } : {}),
+        ...(params.entryId ? { entryId: String(params.entryId) } : {}),
+        ...(params.planId ? { planId: String(params.planId), planKind: String(params.planKind || "") } : {}),
+        ...(params.slotId ? { slotId: String(params.slotId) } : {}),
+    };
+}
+
+/** The member's saved news item, so the app can mark it read when the push is tapped. */
+function newsData(newsIds, device) {
+    const newsId = newsIds.get(String(device.member));
+    return newsId ? { newsId } : {};
+}
+
+/** Builds the FCM messages for one event to a list of devices. Exported for tests. */
+function buildMessages(kind, params, devices, newsIds = new Map()) {
+    const spec = specFor(kind);
     return devices.map((d) => {
         const [title, body] = spec[cleanLocale(d.locale)](params);
         return fcmMessage(d.fid, title, body, {
             kind,
             section: spec.section,
-            ...(params.orderId ? { orderId: String(params.orderId) } : {}),
-            ...(params.entryId ? { entryId: String(params.entryId) } : {}),
-            ...(params.planId ? { planId: String(params.planId), planKind: String(params.planKind || "") } : {}),
-            ...(params.slotId ? { slotId: String(params.slotId) } : {}),
+            ...linkData(params),
+            ...newsData(newsIds, d),
         });
     });
 }
@@ -243,17 +268,23 @@ function buildMessages(kind, params, devices) {
  * Staff-written text: `texts.en` always, `texts.ar` (optional) for phones
  * using the app in Arabic. Exported for tests.
  */
-function buildCustomMessages(texts, section, devices) {
+function buildCustomMessages(texts, section, devices, newsIds = new Map()) {
     const hasArabic = Boolean(texts.ar?.title && texts.ar?.body);
     return devices.map((d) => {
         const t = hasArabic && cleanLocale(d.locale) === "ar" ? texts.ar : texts.en;
-        return fcmMessage(d.fid, t.title, t.body, { kind: "custom", section });
+        return fcmMessage(d.fid, t.title, t.body, { kind: "custom", section, ...newsData(newsIds, d) });
     });
 }
 
+const newsText = ([title, body]) => ({ title, body });
+
 async function sendToMembers(memberIds, kind, params) {
     if (!memberIds.length) return { sent: 0, failed: 0, pruned: 0 };
-    return deliver(memberIds, (devices) => buildMessages(kind, params, devices), kind);
+    const spec = specFor(kind);
+    const newsIds = spec.keep === false
+        ? new Map()
+        : await saveNews(memberIds, { kind, section: spec.section, link: linkData(params), en: newsText(spec.en(params)), ar: newsText(spec.ar(params)) });
+    return deliver(memberIds, (devices) => buildMessages(kind, params, devices, newsIds), kind);
 }
 
 /**
@@ -264,7 +295,7 @@ async function deliver(memberIds, build, kind, onProgress) {
     const messaging = getMessaging();
     if (!messaging) return { sent: 0, failed: 0, pruned: 0, devices: 0 };
 
-    const devices = await MemberDevice.find({ member: { $in: memberIds } }).select("fid locale").lean().exec();
+    const devices = await MemberDevice.find({ member: { $in: memberIds } }).select("fid locale member").lean().exec();
     if (!devices.length) return { sent: 0, failed: 0, pruned: 0, devices: 0 };
 
     const messages = build(devices);
@@ -306,7 +337,7 @@ async function deliver(memberIds, build, kind, onProgress) {
 }
 
 /**
- * Sends a staff-written notification and waits for FCM's answers, so the
+ * Keeps a staff-written notification in News, sends it and waits for FCM's answers, so the
  * caller can record how many phones got it. Throws PUSH_NOT_CONFIGURED when
  * the server has no Firebase key.
  */
@@ -316,7 +347,8 @@ async function sendCustomToMembers(memberIds, texts, section, onProgress) {
     }
     const ids = [...new Set((memberIds || []).filter(Boolean).map(String))];
     if (!ids.length) return { sent: 0, failed: 0, pruned: 0, devices: 0 };
-    return deliver(ids, (devices) => buildCustomMessages(texts, section, devices), "custom", onProgress);
+    const newsIds = await saveNews(ids, { kind: "custom", section, en: texts.en, ar: texts.ar });
+    return deliver(ids, (devices) => buildCustomMessages(texts, section, devices, newsIds), "custom", onProgress);
 }
 
 /**

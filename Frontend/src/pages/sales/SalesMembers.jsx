@@ -123,7 +123,7 @@ export default function SalesMembers() {
 
       <div className="page-wrap" data-walkthrough="sales-members-board" style={{ paddingTop: 20, paddingBottom: 32 }}>
         <div style={{ maxWidth: 280, marginBottom: 12 }}>
-          <Select label={t('More filters')} value={extra} onChange={(e) => setExtra(e.target.value)}>
+          <Select clearable label={t('More filters')} value={extra} onChange={(e) => setExtra(e.target.value)}>
             <option value="">{t('All of my members')}</option>
             <option value="all">{t('Show all members')}</option>
             <option value="transferred">{t('Transferred to me')}</option>

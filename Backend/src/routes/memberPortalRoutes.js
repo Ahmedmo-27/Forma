@@ -46,6 +46,7 @@ const {
 } = require("../controllers/memberAppActionsController");
 const { getMemberOccupancy } = require("../controllers/occupancyController");
 const { registerDevice, removeDevice } = require("../controllers/memberDeviceController");
+const { getNews, readNews, readAllNews, getBadges } = require("../controllers/memberNewsController");
 const { getPendingCardChoices, resolveCardChoice } = require("../controllers/memberCardCheckInController");
 const { memberClassCheckIn } = require("../controllers/memberClassCheckInController");
 
@@ -110,6 +111,12 @@ router.post("/card-checkin/:entryId/resolve", ...cardChoice, resolveCardChoice);
 
 // Scan a class's QR code to check in on a package (web portal and app).
 router.post("/class-check-in", protectMember, requireFullMember, memberClassCheckIn);
+// News: every notification kept for the signed-in member or guest, and the app's counts.
+const news = [protectMember, requireMobileClient];
+router.get("/news", ...news, getNews);
+router.post("/news/read-all", ...news, readAllNews);
+router.post("/news/:newsId/read", ...news, readNews);
+router.get("/badges", ...news, getBadges);
 router.post("/devices", protectMember, requireMobileClient, registerDevice);
 router.post("/devices/remove", protectMember, requireMobileClient, removeDevice);
 router.post("/password", loginLimiter, protectMember, changePassword);

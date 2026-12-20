@@ -58,7 +58,7 @@ export default function CoachAdherence() {
         <FilterTabs options={periodOptions} active={days} onChange={setDays} />
         {isManager && (
           <div style={{ minWidth: 200 }}>
-            <Select value={coachId} onChange={(e) => setCoachId(e.target.value)} options={coachOptions} aria-label={t('Coach')} />
+            <Select clearable value={coachId} onChange={(e) => setCoachId(e.target.value)} options={coachOptions} aria-label={t('Coach')} />
           </div>
         )}
         <div style={{ marginInlineStart: 'auto' }}>

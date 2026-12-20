@@ -197,12 +197,12 @@ export default function CoachClients() {
           <SearchInput value={q} onChange={setQ} placeholder={t('Search by name, phone or ID')} width={260} />
           <FilterTabs options={statusOptions} active={status} onChange={pick(setStatus)} />
           {data?.scope === 'all' && (
-            <Select value={coachId} onChange={(e) => pick(setCoachId)(e.target.value)} fieldStyle={{ width: 200, marginBottom: 0 }}>
+            <Select clearable value={coachId} onChange={(e) => pick(setCoachId)(e.target.value)} fieldStyle={{ width: 200, marginBottom: 0 }}>
               <option value="">{t('All coaches')}</option>
               {data.coaches.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
           )}
-          <Select value={flag} onChange={(e) => pick(setFlag)(e.target.value)} fieldStyle={{ width: 220, marginBottom: 0 }}>
+          <Select clearable value={flag} onChange={(e) => pick(setFlag)(e.target.value)} fieldStyle={{ width: 220, marginBottom: 0 }}>
             <option value="">{t('Any flag')}</option>
             {CLIENT_FLAGS.map((f) => <option key={f.key} value={f.key}>{t(f.label)}</option>)}
           </Select>

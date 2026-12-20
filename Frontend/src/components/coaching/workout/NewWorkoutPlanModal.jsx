@@ -144,7 +144,7 @@ export default function NewWorkoutPlanModal({ member, plans = [], onClose, onCre
         )}
 
         <Input label={t('Plan title')} value={title} maxLength={120} placeholder={t('e.g. Push / Pull / Legs')} onChange={(e) => setTitle(e.target.value)} />
-        <Select
+        <Select clearable
           label={t('Goal')}
           value={goal}
           onChange={(e) => setGoal(e.target.value)}

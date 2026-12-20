@@ -510,13 +510,13 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
             <div data-walkthrough="add-guest-form" className="grid-2-form">
               <Input label={t('Full Name *')} value={form.name} onChange={e => set('name', e.target.value)} error={errors.name} />
               <Input label={t('Phone *')} value={form.phones} onChange={e => set('phones', e.target.value)} error={errors.phones} />
-              <Select label={t('Gender')} value={form.gender} onChange={e => set('gender', e.target.value)}>
+              <Select clearable label={t('Gender')} value={form.gender} onChange={e => set('gender', e.target.value)}>
                 <option value="">{t('— Select —')}</option>
                 <option value="male">{t('Male')}</option>
                 <option value="female">{t('Female')}</option>
               </Select>
               <Input label={t('Birthdate')} type="date" value={form.birthdate} onChange={e => set('birthdate', e.target.value)} error={errors.birthdate} />
-              <Select label={t('Source')} value={form.source} onChange={e => set('source', e.target.value)}>
+              <Select clearable label={t('Source')} value={form.source} onChange={e => set('source', e.target.value)}>
                 <option value="">{t('— Select —')}</option>
                 {SOURCES.map(s =>
                   <option key={s} value={s}>{t(s)}</option>
@@ -551,11 +551,11 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
               )}
             </div>
             <div className="grid-2-form" style={{ marginTop: 12 }}>
-              <Select label={t('Assign Sales Rep')} value={form.assignedSales} onChange={e => set('assignedSales', e.target.value)}>
+              <Select clearable label={t('Assign Sales Rep')} value={form.assignedSales} onChange={e => set('assignedSales', e.target.value)}>
                 <option value="">{t('— None —')}</option>
                 {sales.map(s => <option key={s._id} value={s._id}>{`${s.name} (${t(s.role)})`}</option>)}
               </Select>
-              <Select label={t('Assign Coach')} value={form.coachId} onChange={e => set('coachId', e.target.value)}>
+              <Select clearable label={t('Assign Coach')} value={form.coachId} onChange={e => set('coachId', e.target.value)}>
                 <option value="">{t('— None —')}</option>
                 {coaches.filter(c => ['Coach', 'Head Coach'].includes(c.role)).map(c =>
                   <option key={c._id} value={c._id}>{c.name}</option>

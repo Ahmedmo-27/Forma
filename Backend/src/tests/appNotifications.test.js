@@ -5,6 +5,8 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const Member = require("../models/Member");
 const MemberDevice = require("../models/MemberDevice");
+const MemberNews = require("../models/MemberNews");
+const MemberPortalAccount = require("../models/MemberPortalAccount");
 const AppNotification = require("../models/AppNotification");
 const { _setMessagingForTests } = require("../services/push/fcm");
 const { buildCustomMessages } = require("../services/push/memberPush");
@@ -28,6 +30,8 @@ const MEMBERS = [
     { _id: "m-expired", status: "expired", isMember: true, memberId: 2 },
     { _id: "m-frozen", status: "frozen", isMember: true, memberId: 3 },
     { _id: "g-1", status: "guest", isMember: false, memberId: null },
+    // Has an app login, but no phone gets pushes.
+    { _id: "m-quiet", status: "active", isMember: true, memberId: 4 },
 ];
 const DEVICES = [
     { _id: "m-active", devices: 2 },
@@ -53,6 +57,8 @@ function stubGym({ sentToday = 0, latest = null } = {}) {
     progress = [];
     vi.spyOn(MemberDevice, "aggregate").mockReturnValue(chain(DEVICES));
     vi.spyOn(Member, "find").mockReturnValue(chain(MEMBERS));
+    vi.spyOn(MemberPortalAccount, "find").mockReturnValue(chain(MEMBERS.map((m) => ({ member: m._id }))));
+    vi.spyOn(MemberNews, "insertMany").mockImplementation(async (rows) => rows);
     vi.spyOn(AppNotification, "countDocuments").mockReturnValue(chain(sentToday));
     vi.spyOn(AppNotification, "findOne").mockReturnValue(chain(latest));
     vi.spyOn(AppNotification, "create").mockImplementation(async (doc) => {
@@ -87,12 +93,12 @@ describe("audiences", () => {
         expect(bucketsFor({ status: "active", isMember: true, memberId: null })).toEqual(["all", "guests"]);
     });
 
-    it("counts people and phones per group, only for people who have the app", async () => {
+    it("counts people with an app login and the phones they have, per group", async () => {
         stubGym();
         const counts = await audienceCounts();
-        expect(counts.all).toEqual({ members: 4, devices: 5 });
-        expect(counts.members).toEqual({ members: 3, devices: 4 });
-        expect(counts.active).toEqual({ members: 1, devices: 2 });
+        expect(counts.all).toEqual({ members: 5, devices: 5 });
+        expect(counts.members).toEqual({ members: 4, devices: 4 });
+        expect(counts.active).toEqual({ members: 2, devices: 2 });
         expect(counts.guests).toEqual({ members: 1, devices: 1 });
     });
 });
@@ -129,15 +135,15 @@ describe("sending", () => {
 
         const { first, final } = await sendAndFinish({ en, audience: "active", opens: "schedule", user });
 
-        expect(MemberDevice.find).toHaveBeenCalledWith({ member: { $in: ["m-active"] } });
+        expect(MemberDevice.find).toHaveBeenCalledWith({ member: { $in: ["m-active", "m-quiet"] } });
         expect(sendEach.mock.calls[0][0]).toHaveLength(2);
         // Saved before any phone is sent to, so the tracker can show it right away.
-        expect(first).toMatchObject({ status: "sending", stats: { members: 1, devices: 2, delivered: 0, failed: 0 } });
+        expect(first).toMatchObject({ status: "sending", stats: { members: 2, devices: 2, delivered: 0, failed: 0 } });
         expect(final).toMatchObject({
             audience: "active",
             opens: "schedule",
             status: "sent",
-            stats: { members: 1, devices: 2, delivered: 2, failed: 0 },
+            stats: { members: 2, devices: 2, delivered: 2, failed: 0 },
             sentBy: "u1",
             sentByName: "Sara",
         });
@@ -180,7 +186,7 @@ describe("sending", () => {
         await expect(sendAndFinish({ en, audience: "all", user, now: later })).resolves.toBeTruthy();
     });
 
-    it("says so when no one in the group has the app", async () => {
+    it("says so when no one in the group has an app login", async () => {
         stubGym();
         _setMessagingForTests({ sendEach: vi.fn() });
         vi.spyOn(Member, "find").mockReturnValue(chain([MEMBERS[3]]));

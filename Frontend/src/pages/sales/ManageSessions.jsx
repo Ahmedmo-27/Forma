@@ -116,7 +116,7 @@ function SessionForm({ form, onChange, errors, locations, categories, currency }
         rows={3}
         placeholder={t('Optional notes…')}
       />
-      <Select
+      <Select clearable
         label={t('Category')}
         value={form.categoryId || ''}
         onChange={(e) => set('categoryId', e.target.value)}

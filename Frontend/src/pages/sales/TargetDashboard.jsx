@@ -1015,14 +1015,14 @@ function DropInPaymentsTab() {
             <DatePicker label={t('To')} value={dateTo} min={dateFrom} max={TODAY} onChange={(e) => setDateTo(e.target.value)} fieldStyle={{ marginBottom: 0 }} />
           </div>
           <div style={{ flex: 1, minWidth: 150 }}>
-            <Select label={t('Type')} value={kind} onChange={(e) => setKind(e.target.value)} fieldStyle={{ marginBottom: 0 }}>
+            <Select clearable label={t('Type')} value={kind} onChange={(e) => setKind(e.target.value)} fieldStyle={{ marginBottom: 0 }}>
               <option value="">{t('All drop-ins')}</option>
               <option value="gym">{t('Gym drop-ins')}</option>
               <option value="class">{t('Class drop-ins')}</option>
             </Select>
           </div>
           <div style={{ flex: 1, minWidth: 150 }}>
-            <Select label={t('Sales Rep')} value={salesRepId} onChange={(e) => setSalesRepId(e.target.value)} fieldStyle={{ marginBottom: 0 }}>
+            <Select clearable label={t('Sales Rep')} value={salesRepId} onChange={(e) => setSalesRepId(e.target.value)} fieldStyle={{ marginBottom: 0 }}>
               <option value="">{t('All Sales Reps')}</option>
               {salesReps.map(r => <option key={r._id} value={r._id}>{r.name} ({t(r.role)})</option>)}
             </Select>

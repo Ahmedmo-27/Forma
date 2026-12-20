@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import usePageTitle from '../../hooks/usePageTitle';
@@ -40,7 +40,6 @@ function thirtyDaysAgo() {
   return toLocalDateString(d);
 }
 
-const TODAY = toLocalDateString();
 const NO_PKG_DATES = { startFrom: '', startTo: '', endFrom: '', endTo: '' };
 
 function dropInName(c, t) {
@@ -70,8 +69,11 @@ export default function ContractHistory() {
   const [salesUsers, setSalesUsers] = useState([]);
   const [pkgDates, setPkgDates] = useState(NO_PKG_DATES);
   const [page, setPage] = useLocationPage();
-  const [dateFrom, setDateFrom] = useState(thirtyDaysAgo());
-  const [dateTo, setDateTo] = useState(TODAY);
+  // Kept from when the page opened, so the default window is still recognised after midnight.
+  const [defaultRange] = useState(() => ({ from: thirtyDaysAgo(), to: toLocalDateString() }));
+  const [dateFrom, setDateFrom] = useState(defaultRange.from);
+  const [dateTo, setDateTo] = useState(defaultRange.to);
+  const today = toLocalDateString();
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
 
@@ -88,13 +90,16 @@ export default function ContractHistory() {
     setPage(1);
     setPkgDates((cur) => ({ ...cur, [key]: value }));
     // The default "added in the last 30 days" window would hide most matching packages.
-    if (value && dateFrom === thirtyDaysAgo() && dateTo === TODAY) {
+    if (value && dateFrom === defaultRange.from && dateTo === defaultRange.to) {
       setDateFrom('');
       setDateTo('');
     }
   };
 
+  // A slow earlier request must not overwrite the rows of the newest filters.
+  const fetchSeq = useRef(0);
   const fetchContracts = useCallback(async () => {
+    const seq = ++fetchSeq.current;
     setLoading(true);
     try {
       const params = { page, limit: PAGE_SIZE };
@@ -104,6 +109,7 @@ export default function ContractHistory() {
       if (salesRep) params.salesRep = salesRep;
       for (const [key, value] of Object.entries(pkgDates)) if (value) params[key] = value;
       const res = await getContracts(params);
+      if (seq !== fetchSeq.current) return;
       const list = res.data.contracts ?? [];
       setContracts(list);
       setPagination(res.data.pagination ?? { page: 1, totalPages: 1, total: 0, limit: PAGE_SIZE });
@@ -118,9 +124,9 @@ export default function ContractHistory() {
         cur ? list.find((item) => String(item._id) === String(cur._id)) ?? null : null
       ));
     } catch {
-      toast.error(t('Failed to load contract history.'));
+      if (seq === fetchSeq.current) toast.error(t('Failed to load contract history.'));
     } finally {
-      setLoading(false);
+      if (seq === fetchSeq.current) setLoading(false);
     }
   }, [page, dateFrom, dateTo, typeFilter, salesRep, pkgDates, t]);
 
@@ -171,7 +177,7 @@ export default function ContractHistory() {
               <DatePicker
                 label={t('Added from')}
                 value={dateFrom}
-                max={dateTo || TODAY}
+                max={dateTo || today}
                 onChange={(e) => { setPage(1); setDateFrom(e.target.value); }}
                 allowClear
                 fieldStyle={{ marginBottom: 0 }}
@@ -182,14 +188,14 @@ export default function ContractHistory() {
                 label={t('Added to')}
                 value={dateTo}
                 min={dateFrom}
-                max={TODAY}
+                max={today}
                 onChange={(e) => { setPage(1); setDateTo(e.target.value); }}
                 allowClear
                 fieldStyle={{ marginBottom: 0 }}
               />
             </div>
             <div style={{ flex: 1, minWidth: 150 }}>
-              <Select
+              <Select clearable
                 label={t('Type')}
                 value={typeFilter}
                 onChange={(e) => { setPage(1); setTypeFilter(e.target.value); }}
@@ -204,7 +210,7 @@ export default function ContractHistory() {
             </div>
             {canFilterByRep && (
               <div style={{ flex: 1, minWidth: 150 }}>
-                <Select
+                <Select clearable
                   label={t('Sales Rep')}
                   value={salesRep}
                   onChange={(e) => { setPage(1); setSalesRep(e.target.value); }}

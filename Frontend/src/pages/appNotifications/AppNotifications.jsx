@@ -21,7 +21,7 @@ const cell = { padding: '10px 14px', fontSize: 13, color: 'var(--t2)', verticalA
 function useAudienceLabels() {
   const { t } = useI18n();
   return {
-    all: [t('Everyone with the app'), t('Members and guests')],
+    all: [t('Everyone with an app login'), t('Members and guests')],
     members: [t('Members'), t('Anyone with a member ID')],
     active: [t('Active members'), t('Members with a running package')],
     frozen: [t('Frozen members'), t('Members on a freeze')],
@@ -237,7 +237,7 @@ export default function AppNotifications() {
     if (en.title.length > limits.title || ar.title.length > limits.title) return t('Keep the title under {n} characters.', { n: limits.title });
     if (en.body.length > limits.body || ar.body.length > limits.body) return t('Keep the message under {n} characters.', { n: limits.body });
     if (arStarted && (!ar.title || !ar.body)) return t('The Arabic version needs both a title and a message, or leave both empty.');
-    if (!reach.members) return t('No one in this group has the app on their phone yet.');
+    if (!reach.members) return t('No one in this group has an app login yet.');
     if (coolingDown) return t('Wait for the cooldown: one notification every {n} minutes.', { n: limits.cooldownMinutes });
     if (limits.usedToday >= limits.perDay) return t('Your gym can send up to {n} notifications a day. Try again tomorrow.', { n: limits.perDay });
     return '';
@@ -333,7 +333,7 @@ export default function AppNotifications() {
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid var(--border)', paddingTop: 14 }}>
                 <div style={{ fontSize: 12, color: problem ? 'var(--t3)' : 'var(--t2)', flex: '1 1 220px' }}>
-                  {problem || t('Goes to {people} people on {phones} phones.', { people: fmtNumber(reach.members), phones: fmtNumber(reach.devices) })}
+                  {problem || t('Saved in the app\'s News for {people} people, and sent to {phones} phones.', { people: fmtNumber(reach.members), phones: fmtNumber(reach.devices) })}
                   <div style={{ fontSize: 11, color: 'var(--t4)', marginTop: 2 }}>
                     {t('{used} of {max} sent in the last 24 hours', { used: fmtNumber(limits.usedToday), max: fmtNumber(limits.perDay) })}
                   </div>
@@ -364,7 +364,7 @@ export default function AppNotifications() {
         onConfirm={onSend}
         loading={sending}
         title={t('Send this notification?')}
-        message={t('"{title}" goes to {people} people on {phones} phones right away. It cannot be taken back.', {
+        message={t('"{title}" is saved in the app\'s News for {people} people and sent to {phones} phones right away. It cannot be taken back.', {
           title: en.title,
           people: fmtNumber(reach.members),
           phones: fmtNumber(reach.devices),

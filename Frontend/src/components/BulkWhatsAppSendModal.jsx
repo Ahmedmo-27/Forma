@@ -633,7 +633,7 @@ export default function BulkWhatsAppSendModal({ open, onClose, members = [] }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <div>
                   <div style={stepLabel}>{t('Step 1 — Choose a campaign')}</div>
-                  <Select
+                  <Select clearable
                     label={t('Message type')}
                     value={typeFilter}
                     onChange={(e) => handleTypeChange(e.target.value)}

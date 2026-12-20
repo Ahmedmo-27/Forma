@@ -308,7 +308,7 @@ export default function PersonalTab({ member, user, onRefresh }) {
           canEditNameGender ? (
             <div className="grid-2-form">
               <Input label={t('Full Name *')} value={editForm.name} onChange={(e) => setEdit('name', e.target.value)} error={editErrors.name} />
-              <Select label={t('Gender')} value={editForm.gender} onChange={(e) => setEdit('gender', e.target.value)}>
+              <Select clearable label={t('Gender')} value={editForm.gender} onChange={(e) => setEdit('gender', e.target.value)}>
                 <option value="">{t('— Select —')}</option>
                 <option value="male">{t('Male')}</option>
                 <option value="female">{t('Female')}</option>
@@ -322,18 +322,18 @@ export default function PersonalTab({ member, user, onRefresh }) {
               ) : (
                 <Input label={t('Phone')} value={t('Hidden')} disabled />
               )}
-              <Select label={t('Gender')} value={editForm.gender} onChange={(e) => setEdit('gender', e.target.value)}>
+              <Select clearable label={t('Gender')} value={editForm.gender} onChange={(e) => setEdit('gender', e.target.value)}>
                 <option value="">{t('— Select —')}</option>
                 <option value="male">{t('Male')}</option>
                 <option value="female">{t('Female')}</option>
               </Select>
               <Input label={t('Birthdate')} type="date" value={editForm.birthdate} onChange={(e) => setEdit('birthdate', e.target.value)} error={editErrors.birthdate} />
-              <Select label={t('Source')} value={editForm.source} onChange={(e) => setEdit('source', e.target.value)}>
+              <Select clearable label={t('Source')} value={editForm.source} onChange={(e) => setEdit('source', e.target.value)}>
                 <option value="">{t('— Select —')}</option>
                 {SOURCES.map((source) => <option key={source} value={source}>{t(source)}</option>)}
               </Select>
               {multiEnabled && !singleLocation && (
-                <Select
+                <Select clearable
                   label={t('Added at branch')}
                   name="createdLocationId"
                   value={editForm.createdLocationId}

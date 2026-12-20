@@ -249,7 +249,8 @@ function sharpOptions() {
 }
 
 async function encodeImage(input, mime, { quality, edge }) {
-    let pipeline = sharp(input, sharpOptions());
+    // Phones store the turn as a tag, which re-encoding drops; turn the pixels instead.
+    let pipeline = sharp(input, sharpOptions()).rotate();
     if (edge) {
         pipeline = pipeline.resize({
             width: edge,

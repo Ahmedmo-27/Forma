@@ -723,6 +723,7 @@ function SelectListbox({
   );
 }
 
+/** `clearable` lists the empty-value option ("All …") so a filter can be reset; forms leave it off. */
 export function Select({ label, error, hint, children, options: optionsProp, placeholder, initialLimit, fieldStyle, ...props }) {
   const { t } = useI18n();
   const options = useMemo(
@@ -756,6 +757,7 @@ function SearchableSelect({
   readOnly,
   placeholder,
   initialLimit,
+  clearable = false,
   error,
   style,
   name,
@@ -780,8 +782,8 @@ function SearchableSelect({
   const hasSelection = stringValue !== '' && !!selected;
 
   const selectableOptions = useMemo(
-    () => options.filter((o) => o.value !== ''),
-    [options],
+    () => (clearable ? options : options.filter((o) => o.value !== '')),
+    [options, clearable],
   );
 
   const filtered = useMemo(() => {

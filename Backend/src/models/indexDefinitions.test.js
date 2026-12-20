@@ -32,6 +32,8 @@ const ALLOWED_NON_TENANT_PREFIX_INDEXES = new Set([
     "notifications:{\"createdAt\":1}",
     "profileviews:{\"createdAt\":1}",
     "migrationdrafts:{\"expiresAt\":1}",
+    // Member News: TTL.
+    "membernews:{\"createdAt\":1}",
     // Push devices: TTL, and the FID lookup that drops a phone from its old gym.
     "memberdevices:{\"lastSeenAt\":1}",
     "memberdevices:{\"fid\":1}",

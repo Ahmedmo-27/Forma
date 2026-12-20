@@ -89,14 +89,14 @@ const inDateRange = (date, dateFrom, dateTo, timeZone = CAIRO_ZONE) => {
     return true;
 };
 
-/** Package start/end filters are set; drop-ins have no package period, so callers leave them out. */
-const hasPackageDateFilter = ({ startFrom, startTo, endFrom, endTo } = {}) =>
-    Boolean(startFrom || startTo || endFrom || endTo);
+/** Start/end filters look for packages, so drop-ins are left out unless the type asks for drop-ins only. */
+const showsDropIns = (typeScope, { startFrom, startTo, endFrom, endTo } = {}) =>
+    typeScope.includeDropIns && !(typeScope.includeSubscriptions && (startFrom || startTo || endFrom || endTo));
 
 /** salesRep matches the sales person named on the contract row (packages and drop-ins). */
 const isSoldBy = (salesManager, salesRep) => !salesRep || userRefId(salesManager) === String(salesRep);
 
-/** Contracts-page filters on sales person and package start/end days, shared with the Excel export. */
+/** Contracts-page filters on sales person and start/end days, shared with the Excel export. A drop-in row is its own meta. */
 const matchesContractFilters = (sub, meta, query = {}, timeZone = CAIRO_ZONE) => {
     const { salesRep, startFrom, startTo, endFrom, endTo } = query;
     if (!isSoldBy(meta.salesManager, salesRep)) return false;
@@ -300,8 +300,8 @@ const getContracts = async (req, res) => {
         // type: "subscription" | "drop_in" | "drop_in_gym" | "drop_in_class" (omit for all)
         const typeScope = parseContractTypeFilter(req.query.type);
         const { includeSubscriptions } = typeScope;
-        // Drop-ins have no review step or package period, so those filters show packages only.
-        const includeDropIns = typeScope.includeDropIns && !reviewStatusFilter && !hasPackageDateFilter(req.query);
+        // Drop-ins have no review step, so that filter shows packages only.
+        const includeDropIns = showsDropIns(typeScope, req.query) && !reviewStatusFilter;
         const salesScoped = req.user?.role === "Sales";
         const salesUserId = salesScoped
             ? (req.user.id?.toString() || req.user._id?.toString() || null)
@@ -350,7 +350,7 @@ const getContracts = async (req, res) => {
         ]);
 
         const financeUserIds = new Set(financeUsers.map((u) => u._id.toString()));
-        const dropInRows = allDropInRows.filter((row) => isSoldBy(row.salesManager, req.query.salesRep));
+        const dropInRows = allDropInRows.filter((row) => matchesContractFilters(row, row, req.query, timeZone));
 
         const contracts = [];
         let pendingReviewCount = 0;
@@ -471,7 +471,6 @@ module.exports = {
     isSalesOwnContract,
     resolveContractMeta,
     serializeContractPaymentPlan,
-    hasPackageDateFilter,
-    isSoldBy,
+    showsDropIns,
     matchesContractFilters,
 };

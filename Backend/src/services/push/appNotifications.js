@@ -1,12 +1,13 @@
 /**
  * Staff-written push notifications (Management → App notifications).
  *
- * Audiences are worked out from the phones the gym can actually reach: members
- * with at least one MemberDevice, then filtered by their membership status.
+ * Audiences are the people with an app login, filtered by their membership
+ * status. Each of them gets it in News; the push goes to the phones they have.
  * Runs inside the gym's tenant context.
  */
 const Member = require("../../models/Member");
 const MemberDevice = require("../../models/MemberDevice");
+const MemberPortalAccount = require("../../models/MemberPortalAccount");
 const AppNotification = require("../../models/AppNotification");
 const { AUDIENCES, OPENS, LIMITS } = require("../../models/AppNotification");
 const logger = require("../../utils/logger");
@@ -30,12 +31,15 @@ function bucketsFor(member) {
     return buckets;
 }
 
-/** Reachable members (have a phone) with their phone counts. */
+/** Members with an app login, with their phone counts (0: turned notifications off, or never opened the app). */
 async function reachableMembers() {
-    const perMember = await MemberDevice.aggregate([{ $group: { _id: "$member", devices: { $sum: 1 } } }]).exec();
-    if (!perMember.length) return [];
+    const [accounts, perMember] = await Promise.all([
+        MemberPortalAccount.find({ disabled: { $ne: true } }).select("member").lean().exec(),
+        MemberDevice.aggregate([{ $group: { _id: "$member", devices: { $sum: 1 } } }]).exec(),
+    ]);
+    if (!accounts.length) return [];
     const devicesById = new Map(perMember.map((r) => [String(r._id), r.devices]));
-    const members = await Member.find({ _id: { $in: perMember.map((r) => r._id) } })
+    const members = await Member.find({ _id: { $in: accounts.map((a) => a.member) } })
         .select("_id status isMember memberId")
         .lean()
         .exec();
@@ -124,7 +128,7 @@ async function sendAppNotification({ en, ar, audience, opens = "home", user, now
 
     const recipients = (await reachableMembers()).filter((m) => bucketsFor(m).includes(audience));
     if (!recipients.length) {
-        throw new DeviceError(409, "NO_RECIPIENTS", "No one in this group has the app on their phone yet.");
+        throw new DeviceError(409, "NO_RECIPIENTS", "No one in this group has an app login yet.");
     }
     const devices = recipients.reduce((sum, m) => sum + m.devices, 0);
 

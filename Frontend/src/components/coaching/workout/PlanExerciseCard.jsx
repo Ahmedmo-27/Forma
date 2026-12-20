@@ -83,14 +83,14 @@ export default function PlanExerciseCard({ row, index, count, devices = [], read
           disabled={readOnly}
           onChange={(e) => set('tempo', e.target.value)}
         />
-        <Select
+        <Select clearable
           label={t('Superset')}
           value={row.supersetGroup || ''}
           disabled={readOnly}
           onChange={(e) => set('supersetGroup', e.target.value || null)}
           options={[{ value: '', label: t('None') }, ...SUPERSET_LETTERS.map((l) => ({ value: l, label: t('Group {letter}', { letter: l }) }))]}
         />
-        <Select
+        <Select clearable
           label={t('Machine')}
           value={row.equipmentId || ''}
           disabled={readOnly}

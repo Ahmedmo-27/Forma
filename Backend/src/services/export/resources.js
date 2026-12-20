@@ -14,8 +14,7 @@ const { findStaffInTenant, withMembershipContext } = require("../../utils/staffM
 const { formatUserResponse } = require("../../utils/userAbilities");
 const {
     resolveContractMeta,
-    hasPackageDateFilter,
-    isSoldBy,
+    showsDropIns,
     matchesContractFilters,
 } = require("../../controllers/contractController");
 const { loadDropInContracts, parseContractTypeFilter } = require("../../utils/dropInContracts");
@@ -322,7 +321,7 @@ async function fetchContracts(req, page = {}) {
         }
     }
 
-    const dropIns = !typeScope.includeDropIns || hasPackageDateFilter(req.query) ? [] : await loadDropInContracts({
+    const dropIns = !showsDropIns(typeScope, req.query) ? [] : await loadDropInContracts({
         dateFrom,
         dateTo,
         timeZone,
@@ -330,7 +329,7 @@ async function fetchContracts(req, page = {}) {
         kind: typeScope.dropInKind,
     });
     for (const row of dropIns) {
-        if (!isSoldBy(row.salesManager, req.query.salesRep)) continue;
+        if (!matchesContractFilters(row, row, req.query, timeZone)) continue;
         allRows.push({
             type: row.dropIn?.kind === "session" ? "Class drop-in" : "Gym drop-in",
             memberName: row.member?.name || "",

@@ -1414,7 +1414,7 @@ function PackagesContent({ member, user, onRefresh }) {
           <div className="grid-2-form">
             <Input label={t('Full name *')} value={newName} onChange={e => setNewName(e.target.value)} />
             <Input label={t('Phone *')} value={newPhone} onChange={e => setNewPhone(e.target.value)} />
-            <Select label={t('Gender')} value={newGender} onChange={e => setNewGender(e.target.value)}>
+            <Select clearable label={t('Gender')} value={newGender} onChange={e => setNewGender(e.target.value)}>
               <option value="">{t('— Select —')}</option>
               <option value="male">{t('Male')}</option>
               <option value="female">{t('Female')}</option>
