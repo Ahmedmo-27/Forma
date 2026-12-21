@@ -8,6 +8,7 @@
 const Tenant = require("../models/Tenant");
 const { runAsPlatform } = require("../context/tenantContext");
 const { populateEntitlement } = require("../utils/entitlementLoader");
+const { scheduleLook } = require("../utils/classIcons");
 const { writeAudit } = require("../utils/audit");
 const {
     MODULE_KEYS,
@@ -30,7 +31,7 @@ const {
 } = require("../services/memberApp/payments");
 const { publicApiBase } = require("../services/memberApp/onlinePayments");
 
-const SECTIONS = ["modules", "training", "guests", "catalog", "booking"];
+const SECTIONS = ["modules", "training", "guests", "catalog", "schedule", "home", "gallery", "booking"];
 
 function plain(value) {
     if (!value) return {};
@@ -54,6 +55,15 @@ function settingsView(tenant) {
         catalog: {
             showPrices: catalog.showPrices !== false,
             contactWhatsapp: catalog.contactWhatsapp || "",
+        },
+        schedule: { look: scheduleLook(raw) },
+        home: {
+            showProgress: raw.home?.showProgress !== false,
+            showClassOffer: raw.home?.showClassOffer !== false,
+        },
+        gallery: {
+            enabled: raw.gallery?.enabled === true,
+            locationIds: (raw.gallery?.locationIds || []).map(String),
         },
         booking: {
             windowDays: booking.windowDays ?? 7,

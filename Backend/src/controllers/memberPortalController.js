@@ -6,6 +6,7 @@ const Location = require("../models/Location");
 const MemberPortalAccount = require("../models/MemberPortalAccount");
 const MemberDevice = require("../models/MemberDevice");
 const MemberNews = require("../models/MemberNews");
+const DailyHealth = require("../models/DailyHealth");
 const logger = require("../utils/logger");
 const { runWithTenant, runAsPlatform } = require("../context/tenantContext");
 const { hashPassword, verifyPassword } = require("../utils/passwordUtils");
@@ -285,7 +286,7 @@ const changePassword = async (req, res) => {
 /**
  * POST /member-portal/account/delete { password }
  * The member deletes their own app account (App Store / Play account-deletion rule).
- * Removes the login, the phones registered for push and their News, and ends every session.
+ * Removes the login, the phones registered for push, their News and watch data, and ends every session.
  * The member record, subscriptions and payments are the gym's records and stay;
  * staff can issue a new login later if the member asks.
  */
@@ -307,6 +308,7 @@ const deleteAccount = async (req, res) => {
         }
 
         await MemberDevice.deleteMany({ member: account.member });
+        await DailyHealth.deleteMany({ memberId: account.member });
         await MemberPortalAccount.deleteOne({ _id: account._id });
         // After the login: without one, no new News is kept.
         await MemberNews.deleteMany({ member: account.member });

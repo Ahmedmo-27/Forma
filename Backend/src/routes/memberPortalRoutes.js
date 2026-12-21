@@ -26,6 +26,7 @@ const {
     getCatalogSchedule,
     getCatalogDropIns,
 } = require("../controllers/memberCatalogController");
+const { getMemberGallery } = require("../controllers/galleryController");
 const {
     getMyBookings,
     createBooking,
@@ -49,6 +50,7 @@ const { registerDevice, removeDevice } = require("../controllers/memberDeviceCon
 const { getNews, readNews, readAllNews, getBadges } = require("../controllers/memberNewsController");
 const { getPendingCardChoices, resolveCardChoice } = require("../controllers/memberCardCheckInController");
 const { memberClassCheckIn } = require("../controllers/memberClassCheckInController");
+const { getHealth, putHealth, deleteHealth } = require("../controllers/memberHealthController");
 
 // Member-facing API. Staff routes live under /api/members/:memberId/portal-access.
 router.use(csrfOrigin);
@@ -65,6 +67,8 @@ router.get("/config", protectMember, getConfig);
 router.get("/attendance", protectMember, getAttendance);
 // How busy the gym is right now, plus today's peak hours (home screen).
 router.get("/occupancy", protectMember, getMemberOccupancy);
+// Branch photos on the app's Home (members and guests), when the gym turned the Gallery on.
+router.get("/gallery", protectMember, requireMobileClient, getMemberGallery);
 // Catalog (members and guests), mobile app only, when the gym has the catalog
 // module on. The web portal stays read-only (QR, active package, visits).
 const catalog = [protectMember, requireMobileClient, requireMemberAppModule("catalog")];
@@ -103,6 +107,11 @@ router.post("/requests/:requestId/cancel", ...requests, cancelMyRequest);
 router.use("/coaching", require("./memberCoachingRoutes"));
 // My training (own workouts, records, insights, PT preview): mobile only, behind the "training" app module.
 router.use("/training", require("./memberTrainingRoutes"));
+// My health: daily totals from the member's watch or phone. Members only; no staff route reads them.
+const health = [protectMember, requireMobileClient, requireFullMember];
+router.get("/health", ...health, getHealth);
+router.put("/health", ...health, putHealth);
+router.delete("/health", ...health, deleteHealth);
 
 // Access-card taps waiting for the member to choose (class, PT or open gym).
 const cardChoice = [protectMember, requireMobileClient];

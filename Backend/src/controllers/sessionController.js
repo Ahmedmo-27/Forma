@@ -4,6 +4,8 @@ const Location = require("../models/Location");
 const { parsePagination, buildPagination } = require("../utils/pagination");
 const { publishLive } = require("../utils/liveEvents");
 const { tenantAllowsSessions } = require("../utils/tenantTypeBehavior");
+const storageService = require("../services/storageService");
+const { signedImageUrl } = require("../utils/signedImage");
 const {
     normalizeLocationEligibility,
     packageListLocationFilter,
@@ -55,6 +57,8 @@ const createSession = async (req, res) => {
             dropInPrice,
             categoryId,
             visibleInApp,
+            appPictures,
+            appIcon,
         } = req.body;
         if (!name?.trim()) {
             return res.status(400).json({ message: "Name is required" });
@@ -78,6 +82,8 @@ const createSession = async (req, res) => {
             defaultCapacity: Math.max(1, Number(defaultCapacity) || 20),
             allowDropIn: allowDropIn !== false && allowDropIn !== "false",
             visibleInApp: visibleInApp !== false,
+            appPictures: appPictures || "default",
+            appIcon: appIcon || null,
             dropInPrice: dropInPrice === null || dropInPrice === "" || dropInPrice === undefined
                 ? null
                 : Math.max(0, Number(dropInPrice) || 0),
@@ -115,9 +121,14 @@ const getAllSessions = async (req, res) => {
                 .limit(limit),
         ]);
 
+        // Each class with a link to its app picture, for the preview in the class form.
+        const withImages = await Promise.all(sessions.map(async (s) => ({
+            ...(typeof s.toObject === "function" ? s.toObject() : s),
+            imageUrl: await signedImageUrl(req.user.tenantId, s.imageKey),
+        })));
         res.status(200).json({
             count: total,
-            sessions,
+            sessions: withImages,
             pagination: buildPagination(page, limit, total),
         });
     } catch (error) {
@@ -133,6 +144,8 @@ const SESSION_UPDATE_FIELDS = [
     "defaultCapacity",
     "allowDropIn",
     "visibleInApp",
+    "appPictures",
+    "appIcon",
 ];
 
 const updateSession = async (req, res) => {
@@ -232,4 +245,46 @@ const deleteSession = async (req, res) => {
     }
 };
 
-module.exports = { createSession, getAllSessions, updateSession, deleteSession };
+/** POST /api/sessions/:id/image (field "image"): the class picture in the member app; replaces the old one. */
+const setSessionImage = async (req, res) => {
+    try {
+        const blocked = await assertSessionsEnabled(req);
+        if (blocked) return res.status(blocked.status).json(blocked);
+        if (!req.file) return res.status(400).json({ message: "Choose a picture to upload." });
+        const tenantId = String(req.user.tenantId);
+        const before = await Session.findById(req.params.id).select("imageKey").lean();
+        if (!before) return res.status(404).json({ message: "Session not found" });
+        const key = await storageService.persistUpload(tenantId, req.file);
+        let cls;
+        try {
+            cls = await Session.findByIdAndUpdate(req.params.id, { $set: { imageKey: key } }, { returnDocument: "after" });
+        } catch (error) {
+            await storageService.deleteFile(tenantId, key).catch(() => {});
+            throw error;
+        }
+        if (!cls) {
+            await storageService.deleteFile(tenantId, key).catch(() => {});
+            return res.status(404).json({ message: "Session not found" });
+        }
+        if (before.imageKey) await storageService.deleteFile(tenantId, before.imageKey).catch(() => {});
+        return res.status(200).json({ imageUrl: await signedImageUrl(tenantId, key) });
+    } catch (error) {
+        return res.status(error.statusCode && error.statusCode < 500 ? error.statusCode : 500).json({ message: error.message });
+    }
+};
+
+/** DELETE /api/sessions/:id/image: removes the class picture (the app falls back to the class icon). */
+const removeSessionImage = async (req, res) => {
+    try {
+        const blocked = await assertSessionsEnabled(req);
+        if (blocked) return res.status(blocked.status).json(blocked);
+        const before = await Session.findByIdAndUpdate(req.params.id, { $set: { imageKey: null } }).select("imageKey").lean();
+        if (!before) return res.status(404).json({ message: "Session not found" });
+        if (before.imageKey) await storageService.deleteFile(String(req.user.tenantId), before.imageKey).catch(() => {});
+        return res.status(200).json({ imageUrl: null });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
+module.exports = { createSession, getAllSessions, updateSession, deleteSession, setSessionImage, removeSessionImage };

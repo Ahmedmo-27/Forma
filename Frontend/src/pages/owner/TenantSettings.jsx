@@ -54,9 +54,12 @@ const PALETTE_FIELDS = [
 import LocationsSettingsPanel from './LocationsSettingsPanel';
 import BillingProfilePanel from './BillingProfilePanel';
 import MemberAppSettingsPanel from './MemberAppSettingsPanel';
+import GalleryPanel from './GalleryPanel';
 import { useAuth } from '../../context/AuthContext';
 
-const SETTINGS_TABS = ['branding', 'locale', 'whatsapp', 'locations', 'memberApp', 'billing', 'plan'];
+// Tabs that need the mobile_app module.
+const APP_TABS = ['memberApp', 'gallery'];
+const SETTINGS_TABS = ['branding', 'locale', 'whatsapp', 'locations', 'memberApp', 'gallery', 'billing', 'plan'];
 
 const ACTIVITY_LABELS = {
   gym: tr('Gym'),
@@ -127,7 +130,7 @@ export default function TenantSettings() {
   // The Member App tab only exists for gyms that hold the mobile_app module.
   const memberAppUnlocked = Boolean(hasFeature?.('mobile_app'));
   const isTabAvailable = (tabId) => (
-    SETTINGS_TABS.includes(tabId) && (tabId !== 'memberApp' || memberAppUnlocked)
+    SETTINGS_TABS.includes(tabId) && (!APP_TABS.includes(tabId) || memberAppUnlocked)
   );
 
   const [activeTab, setActiveTab] = useState(() => (
@@ -163,14 +166,14 @@ export default function TenantSettings() {
 
   useEffect(() => {
     if (!SETTINGS_TABS.includes(settingsTab)) return undefined;
-    if (settingsTab === 'memberApp' && !memberAppUnlocked) return undefined;
+    if (APP_TABS.includes(settingsTab) && !memberAppUnlocked) return undefined;
     const frame = requestAnimationFrame(() => setActiveTab(settingsTab));
     return () => cancelAnimationFrame(frame);
   }, [settingsTab, memberAppUnlocked]);
 
   // Leave the Member App tab if the module is not (or no longer) unlocked.
   useEffect(() => {
-    if (tenantLoading || activeTab !== 'memberApp' || memberAppUnlocked) return undefined;
+    if (tenantLoading || !APP_TABS.includes(activeTab) || memberAppUnlocked) return undefined;
     const frame = requestAnimationFrame(() => setActiveTab('branding'));
     return () => cancelAnimationFrame(frame);
   }, [activeTab, memberAppUnlocked, tenantLoading]);
@@ -535,6 +538,7 @@ export default function TenantSettings() {
             },
             { id: 'locations', label: t('Locations') },
             memberAppUnlocked && { id: 'memberApp', label: t('Member App') },
+            memberAppUnlocked && { id: 'gallery', label: t('Gallery') },
             { id: 'billing', label: t('Billing & Reports') },
             { id: 'plan', label: t('Plan & Usage') },
           ].filter(Boolean).map(tabItem => {
@@ -945,6 +949,10 @@ export default function TenantSettings() {
 
         {activeTab === 'memberApp' && memberAppUnlocked && (
           <MemberAppSettingsPanel isOwner={user?.role === 'Owner'} />
+        )}
+
+        {activeTab === 'gallery' && memberAppUnlocked && (
+          <GalleryPanel isOwner={user?.role === 'Owner'} />
         )}
 
         {activeTab === 'billing' && (

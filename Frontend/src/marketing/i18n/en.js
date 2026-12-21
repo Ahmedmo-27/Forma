@@ -434,7 +434,7 @@ export default {
         "How Forma handles gym, staff, and member information for operators in Egypt — public signup, workspace data, bank-transfer billing, and requests.",
       h1: "Privacy policy",
       updatedLabel: "Updated",
-      updated: "15 December 2026",
+      updated: "21 December 2026",
       intro:
         "This policy explains what Forma collects on the public site and inside a gym workspace, and why.",
       sections: [
@@ -511,9 +511,17 @@ export default {
           ],
         },
         {
+          heading: "Health data from your watch or phone",
+          paragraphs: [
+            "My health in the member app is optional. If you connect it, the app reads your steps, active calories, sleep, heart rate and workouts from Apple Health on iPhone or Health Connect on Android. It only reads; it never adds or changes anything there.",
+            "The phone adds the readings up and sends Forma one summary for each day, with the names of the apps it came from. We use it only to show you your own numbers in the app. Your gym and your coach cannot see it in Forma, and we never sell it or use it for advertising or marketing.",
+            "In My health, choose Disconnect and delete to erase the saved health data and stop the reading on that phone. Deleting your member app account erases it too. You can also take back the permission in your phone’s settings.",
+          ],
+        },
+        {
           heading: "Deleting your member app account",
           paragraphs: [
-            "In the app, open Account, then Delete account, and enter your password. Your app login and password, and the phones registered for notifications, are deleted at once and every session ends.",
+            "In the app, open Account, then Delete account, and enter your password. Your app login and password, any health data from your watch or phone, and the phones registered for notifications, are deleted at once and every session ends.",
             "Your membership, subscriptions, payments and attendance are your gym’s records; the gym keeps them under its own retention rules. To have them erased, ask your gym, or email security@forma-official.com and we will pass the request to the gym.",
           ],
         },

@@ -145,6 +145,7 @@ async function getOverview({ memberId, tenant, parts, now = new Date() }) {
         records: parts.records
             ? records.slice(0, MAX_RECORDS).map((r) => ({
                 exerciseId: r.exerciseId, name: r.name, trackingType: r.trackingType, set: r.set, date: r.date,
+                beatsEarlier: r.beatsEarlier,
             }))
             : [],
         // With the PT preview off there is nothing to offer, so a tip that only sells PT says nothing.

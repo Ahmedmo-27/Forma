@@ -417,6 +417,8 @@ describe("member deletes their own app account", () => {
         const delDevices = vi.spyOn(MemberDevice, "deleteMany").mockResolvedValue({ deletedCount: 2 });
         const MemberNews = (await import("../models/MemberNews")).default;
         const delNews = vi.spyOn(MemberNews, "deleteMany").mockResolvedValue({ deletedCount: 3 });
+        const DailyHealth = (await import("../models/DailyHealth")).default;
+        const delHealth = vi.spyOn(DailyHealth, "deleteMany").mockResolvedValue({ deletedCount: 30 });
         const clearPhoto = vi.spyOn(Member, "findOneAndUpdate").mockReturnValue(chain({ appPhoto: null }));
 
         const missing = mockRes();
@@ -430,6 +432,7 @@ describe("member deletes their own app account", () => {
         expect(delAccount).not.toHaveBeenCalled();
         expect(delDevices).not.toHaveBeenCalled();
         expect(delNews).not.toHaveBeenCalled();
+        expect(delHealth).not.toHaveBeenCalled();
 
         const ok = mockRes();
         await deleteAccount(deleteReq({ password: "gym2026pass" }), ok);
@@ -437,6 +440,7 @@ describe("member deletes their own app account", () => {
         expect(ok.json).toHaveBeenCalledWith({ message: "Account deleted" });
         expect(delDevices).toHaveBeenCalledWith({ member: memberId });
         expect(delNews).toHaveBeenCalledWith({ member: memberId });
+        expect(delHealth).toHaveBeenCalledWith({ memberId });
         expect(delAccount).toHaveBeenCalledWith({ _id: "acc1" });
         expect(clearPhoto).toHaveBeenCalledWith({ _id: memberId }, { $set: { appPhoto: null } }, { new: false });
         vi.restoreAllMocks();

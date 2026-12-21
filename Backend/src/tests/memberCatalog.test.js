@@ -9,6 +9,8 @@ import User from "../models/User";
 import Tenant from "../models/Tenant";
 import SlotBooking from "../models/SlotBooking";
 import WaitlistEntry from "../models/WaitlistEntry";
+import CoachAppProfile from "../models/CoachAppProfile";
+import { createRequire } from "module";
 import {
     scheduleWindow,
     listCatalogPackages,
@@ -17,8 +19,12 @@ import {
     listCatalogSchedule,
     listCatalogDropIns,
 } from "../services/memberApp/catalog";
+import { listMemberBookings } from "../services/memberApp/booking";
 import { getCatalogPackages } from "../controllers/memberCatalogController";
 import { updatePackageSchema, updateSessionSchema } from "../validation/schemas";
+
+// The service code loads this with require(); spy on that same instance.
+const storageService = createRequire(import.meta.url)("../services/storageService");
 
 const oid = () => new mongoose.Types.ObjectId();
 
@@ -67,6 +73,21 @@ describe("visibleInApp flag", () => {
         expect(pkg.success).toBe(true);
         expect(pkg.data.visibleInApp).toBe(false);
         expect(updateSessionSchema.safeParse({ visibleInApp: false }).success).toBe(true);
+    });
+
+    it("takes a class look and icon, and refuses unknown ones", () => {
+        expect(updateSessionSchema.parse({ appPictures: "icons", appIcon: "yoga" })).toMatchObject({ appPictures: "icons", appIcon: "yoga" });
+        expect(updateSessionSchema.parse({ appIcon: null }).appIcon).toBeNull();
+        expect(updateSessionSchema.safeParse({ appIcon: "rocket" }).success).toBe(false);
+        expect(updateSessionSchema.safeParse({ appPictures: "sometimes" }).success).toBe(false);
+    });
+
+    it("keeps an empty drop-in price as the gym default, not 0", () => {
+        expect(updateSessionSchema.parse({ dropInPrice: null }).dropInPrice).toBeNull();
+        expect(updateSessionSchema.parse({ dropInPrice: "" }).dropInPrice).toBeUndefined();
+        expect(updateSessionSchema.parse({ dropInPrice: "150" }).dropInPrice).toBe(150);
+        expect(updateSessionSchema.parse({ dropInPrice: 0 }).dropInPrice).toBe(0);
+        expect(updateSessionSchema.safeParse({ dropInPrice: -5 }).success).toBe(false);
     });
 });
 
@@ -243,6 +264,8 @@ describe("catalog schedule", () => {
         const slotFind = stubFind(SessionSlot, slots);
         stubFind(User, [coach]);
         stubFind(SessionCategory, []);
+        stubFind(CoachAppProfile, [{ user: coach._id, tenantId: oid(), photoKey: "coach.jpg" }]);
+        vi.spyOn(storageService, "getSignedUrl").mockResolvedValue("https://signed/coach.jpg");
         return { sessionFind, slotFind };
     }
 
@@ -273,8 +296,65 @@ describe("catalog schedule", () => {
         });
         expect(spinSlot).not.toHaveProperty("attendees");
         expect(pilatesSlot).toMatchObject({ mine: false, seatsLeft: 2, coaches: ["Guest coach"], dropIn: null });
+        expect(spinSlot.coachPhoto).toBe("https://signed/coach.jpg");
+        expect(pilatesSlot.coachPhoto).toBeNull();
         // Without the booking module nothing is bookable.
         expect(spinSlot.bookable).toBeNull();
+    });
+
+    it("shows pictures by the gym switch unless a class says always or never", async () => {
+        const yoga = { _id: oid(), name: "Yoga", imageKey: "class-yoga.jpg", appPictures: "default" };
+        const boxing = { _id: oid(), name: "Boxing", imageKey: "class-box.jpg", appPictures: "show" };
+        const swim = { _id: oid(), name: "Swim", imageKey: "class-swim.jpg", appPictures: "hide" };
+        const spin = { _id: oid(), name: "Spin", imageKey: "class-spin.jpg", appPictures: "icons", appIcon: "cycling" };
+        const slot = (s) => ({
+            _id: oid(), sessionId: s._id, locationId: branch._id, coachIds: [coach._id],
+            startAt: soon, endAt: soon, capacity: 5, attendees: [],
+        });
+        const run = async (schedule) => {
+            vi.restoreAllMocks();
+            stubSchedule([slot(yoga), slot(boxing), slot(swim), slot(spin)]);
+            stubFind(Session, [yoga, boxing, swim, spin]);
+            stubFind(SlotBooking, []);
+            vi.spyOn(storageService, "getSignedUrl").mockImplementation(async (_t, key) => `https://signed/${key}`);
+            const tenant = { ...fullGym, settings: { memberApp: { schedule } } };
+            const out = await listCatalogSchedule({ tenant, memberId: String(me), showPrices: true });
+            return Object.fromEntries(out.slots.map((s) => [s.name, s]));
+        };
+
+        const on = await run({ showPictures: true });
+        expect(on.Yoga).toMatchObject({ look: "pictures", pictures: true, image: "https://signed/class-yoga.jpg", icon: null });
+        expect(on.Boxing).toMatchObject({ look: "pictures", pictures: true, image: "https://signed/class-box.jpg" });
+        expect(on.Swim).toMatchObject({ look: "plain", pictures: false, image: null, coachPhoto: null });
+        // A class set to icons: its chosen icon, never its photo or the coach's.
+        expect(on.Spin).toMatchObject({ look: "icons", pictures: true, icon: "cycling", image: null, coachPhoto: null });
+
+        // Old switch off: the plain schedule, except classes with their own look.
+        const off = await run({ showPictures: false });
+        expect(off.Yoga).toMatchObject({ look: "plain", pictures: false, image: null, coachPhoto: null });
+        expect(off.Boxing).toMatchObject({ look: "pictures", image: "https://signed/class-box.jpg" });
+        expect(off.Swim).toMatchObject({ look: "plain", image: null });
+        expect(off.Spin).toMatchObject({ look: "icons", icon: "cycling" });
+
+        // Gym look = icons (wins over the old switch): icons only, no photos at all.
+        const icons = await run({ look: "icons", showPictures: true });
+        expect(icons.Yoga).toMatchObject({ look: "icons", pictures: true, image: null, coachPhoto: null, icon: null });
+        expect(icons.Boxing).toMatchObject({ look: "pictures", image: "https://signed/class-box.jpg" });
+    });
+
+    it("gives upcoming bookings their class photo, under the same rule", async () => {
+        const yoga = { _id: oid(), imageKey: "class-yoga.jpg", appPictures: "default" };
+        const swim = { _id: oid(), imageKey: "class-swim.jpg", appPictures: "hide" };
+        const booking = (s) => ({ _id: oid(), slotId: oid(), sessionId: s._id, status: "confirmed", coveredBy: "package", startAt: soon, endAt: soon });
+        vi.spyOn(SlotBooking, "find")
+            .mockImplementationOnce(() => query([booking(yoga), booking(swim)]))
+            .mockImplementationOnce(() => query([booking(yoga)]));
+        stubFind(Session, [yoga, swim]);
+        stubFind(SessionSlot, []);
+        vi.spyOn(storageService, "getSignedUrl").mockImplementation(async (_t, key) => `https://signed/${key}`);
+        const out = await listMemberBookings({ tenant: fullGym, memberId: String(me) });
+        expect(out.upcoming.map((b) => b.image)).toEqual(["https://signed/class-yoga.jpg", null]);
+        expect(out.past[0]).not.toHaveProperty("image");
     });
 
     it("counts app bookings as taken seats and says how each class can be booked", async () => {

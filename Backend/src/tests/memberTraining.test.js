@@ -142,6 +142,17 @@ describe("own workouts", () => {
         const off = await training.getOverview({ memberId, tenant, parts: { records: false, insights: false, ptPreview: false }, now: NOW });
         expect(off).toMatchObject({ streakWeeks: null, milestone: null, records: [], insights: [] });
     });
+
+    it("tells the app which records beat an earlier time", async () => {
+        const log = (date, weightKg) => ({ clientId: date, date, exercises: [{ exerciseId, nameSnapshot: bench, trackingType: "reps_weight", sets: [{ reps: 5, weightKg }] }] });
+        vi.spyOn(Member, "aggregate").mockReturnValue(query([{ visits: [] }]));
+        vi.spyOn(WorkoutLog, "find").mockReturnValue(query([]));
+        vi.spyOn(BodyMeasurement, "find").mockReturnValue(query([]));
+        const logs = vi.spyOn(SelfWorkoutLog, "find").mockReturnValue(query([log("2026-12-10", 60)]));
+        expect((await training.getOverview({ memberId, tenant, parts: allParts, now: NOW })).records[0].beatsEarlier).toBe(false);
+        logs.mockReturnValue(query([log("2026-12-15", 70), log("2026-12-10", 60)]));
+        expect((await training.getOverview({ memberId, tenant, parts: allParts, now: NOW })).records[0]).toMatchObject({ date: "2026-12-15", beatsEarlier: true });
+    });
 });
 
 describe("what staff may see", () => {

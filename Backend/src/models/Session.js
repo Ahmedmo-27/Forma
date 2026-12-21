@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const tenantPlugin = require("../plugins/tenantPlugin");
+const { CLASS_ICONS } = require("../utils/classIcons");
 
 const sessionSchema = new mongoose.Schema(
     {
@@ -61,6 +62,24 @@ const sessionSchema = new mongoose.Schema(
             type: mongoose.Schema.Types.ObjectId,
             ref: "Location",
         }],
+        // Picture shown in the member app schedule (storage key, "class-…").
+        imageKey: {
+            type: String,
+            default: null,
+        },
+        // How this class looks in the app schedule: follow the gym's look
+        // (settings.memberApp.schedule.look), or its own: show = picture, icons = icon only, hide = plain.
+        appPictures: {
+            type: String,
+            enum: ["default", "show", "icons", "hide"],
+            default: "default",
+        },
+        // Chosen icon key (utils/classIcons). null = picked automatically from the name.
+        appIcon: {
+            type: String,
+            enum: [...CLASS_ICONS, null],
+            default: null,
+        },
         createdBy: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "User",

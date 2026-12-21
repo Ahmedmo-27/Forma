@@ -170,6 +170,8 @@ const uploadExerciseImage = uploadImageAs("exr-");
 const uploadCoachPhoto = uploadImageAs("coach-");
 const uploadStaffPhoto = uploadImageAs("staff-");
 const uploadMemberAppPhoto = uploadImageAs("mapp-");
+const uploadClassImage = uploadImageAs("class-");
+const uploadGalleryPhoto = uploadImageAs("gal-");
 
 const uploadSpreadsheet = (req, res, next) => {
     // Multer finishes large files on a later tick, after the request has left
@@ -229,6 +231,8 @@ module.exports = {
     uploadCoachPhoto,
     uploadStaffPhoto,
     uploadMemberAppPhoto,
+    uploadClassImage,
+    uploadGalleryPhoto,
     uploadSpreadsheet,
     uploadMigrationTables,
     handleUploadError,

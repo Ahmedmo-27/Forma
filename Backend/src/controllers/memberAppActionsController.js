@@ -83,7 +83,7 @@ async function loadMember(req) {
 
 const getMyBookings = async (req, res) => {
     try {
-        const data = await listMemberBookings({ memberId: req.memberAuth.memberId, showPrices: showPrices(req) });
+        const data = await listMemberBookings({ tenant: req.tenant, memberId: req.memberAuth.memberId, showPrices: showPrices(req) });
         return res.json(data);
     } catch (error) {
         return sendError(res, error, "bookings list");

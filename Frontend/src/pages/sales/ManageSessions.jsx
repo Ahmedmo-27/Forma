@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import toast from 'react-hot-toast';
 import usePageTitle from '../../hooks/usePageTitle';
 import useLocationEffect from '../../hooks/useLocationEffect';
@@ -11,13 +11,15 @@ import {
 } from '../../components/ui';
 import {
   getSessions, createSession, updateSession, deleteSession, listLocations, getSessionCategories,
+  uploadSessionImage, removeSessionImage,
 } from '../../api/endpoints';
 import ClassQrPanel from '../../components/ClassQrPanel';
 import { useTenant } from '../../context/TenantContext';
 import { Navigate } from 'react-router-dom';
-import { CalendarDays, QrCode } from 'lucide-react';
+import { CalendarDays, QrCode, Image as ImageIcon } from 'lucide-react';
 import { useI18n } from '../../i18n/useI18n';
 import { useEffect } from 'react';
+import { CLASS_ICONS, autoClassIcon, classIconByKey } from '../../lib/classIcons';
 
 const PAGE_SIZE = 20;
 const EMPTY_FORM = {
@@ -31,6 +33,8 @@ const EMPTY_FORM = {
   allowDropIn: true,
   dropInPrice: '',
   visibleInApp: true,
+  appPictures: 'default',
+  appIcon: null,
 };
 
 function validateSessionForm(form, t) {
@@ -58,6 +62,8 @@ function sessionToForm(cls) {
     allowDropIn: cls.allowDropIn !== false,
     dropInPrice: cls.dropInPrice == null ? '' : String(cls.dropInPrice),
     visibleInApp: cls.visibleInApp !== false,
+    appPictures: cls.appPictures || 'default',
+    appIcon: cls.appIcon || null,
   };
 }
 
@@ -74,6 +80,8 @@ function sessionFormToPayload(form) {
     allowDropIn: form.allowDropIn !== false,
     dropInPrice: form.dropInPrice === '' || form.dropInPrice == null ? null : Number(form.dropInPrice),
     visibleInApp: form.visibleInApp !== false,
+    appPictures: form.appPictures || 'default',
+    appIcon: form.appIcon || null,
   };
 }
 
@@ -159,6 +167,24 @@ function SessionForm({ form, onChange, errors, locations, categories, currency }
         />
         {t('Show in member app schedule')}
       </label>
+      <Select
+        label={t('Look in the member app')}
+        value={form.appPictures || 'default'}
+        onChange={(e) => set('appPictures', e.target.value)}
+        options={[
+          { value: 'default', label: t('Follow the gym setting') },
+          { value: 'show', label: t('Picture') },
+          { value: 'icons', label: t('Icon') },
+          { value: 'hide', label: t('Plain (no picture or icon)') },
+        ]}
+      />
+      {form.appPictures !== 'hide' && (
+        <ClassIconPicker
+          value={form.appIcon || null}
+          auto={autoClassIcon(form.name, (categories || []).find((c) => String(c._id) === String(form.categoryId))?.name)}
+          onChange={(key) => set('appIcon', key)}
+        />
+      )}
       <Input
         label={t('Drop-in price override ({currency})', { currency })}
         type="number"
@@ -214,6 +240,108 @@ function SessionForm({ form, onChange, errors, locations, categories, currency }
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** The class picture for the member app: preview, upload (replaces) and remove. Saved at once, apart from the form. */
+/** Automatic (from the class name) or one chosen icon. Shown in the app when the class has no picture, or in the Icon look. */
+function ClassIconPicker({ value, auto, onChange }) {
+  const { t } = useI18n();
+  const AutoIcon = classIconByKey(auto).Icon;
+  const tile = (selected) => ({
+    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '8px 4px',
+    borderRadius: 8, cursor: 'pointer', fontSize: 11, fontWeight: 600, background: 'var(--surface, #fff)',
+    border: selected ? '2px solid var(--primary, #14233c)' : '1px solid var(--border, #e2d9c8)',
+    color: 'inherit', minHeight: 56,
+  });
+  return (
+    <div role="radiogroup" aria-label={t('Class icon')}>
+      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>{t('Class icon')}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(76px, 1fr))', gap: 6 }}>
+        <button type="button" role="radio" aria-checked={!value} style={tile(!value)} onClick={() => onChange(null)}>
+          <AutoIcon size={20} aria-hidden="true" />
+          {t('Automatic')}
+        </button>
+        {CLASS_ICONS.map(({ key, label, Icon }) => (
+          <button key={key} type="button" role="radio" aria-checked={value === key} style={tile(value === key)} onClick={() => onChange(key)}>
+            <Icon size={20} aria-hidden="true" />
+            {t(label)}
+          </button>
+        ))}
+      </div>
+      <div style={{ fontSize: 12, opacity: 0.7, marginTop: 4 }}>
+        {t('Automatic picks an icon from the class name. Icons look slightly different in the app.')}
+      </div>
+    </div>
+  );
+}
+
+function ClassPicture({ session, onChanged }) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef(null);
+  const url = session?.imageUrl || null;
+
+  const upload = async (file) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('image', file);
+      const res = await uploadSessionImage(session._id, fd);
+      onChanged(res.data?.imageUrl || null);
+      toast.success(t('Picture saved'));
+    } catch (err) {
+      toast.error(err.response?.data?.message || t('Could not upload the picture'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await removeSessionImage(session._id);
+      onChanged(null);
+      toast.success(t('Picture removed'));
+    } catch (err) {
+      toast.error(err.response?.data?.message || t('Could not remove the picture'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 16 }}>
+      <div
+        style={{
+          width: 96, height: 64, borderRadius: 8, overflow: 'hidden', flexShrink: 0,
+          background: 'var(--surface-2, #f1f1f1)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+        }}
+      >
+        {url
+          ? <img src={url} alt={t('Class picture')} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+          : <ImageIcon size={22} aria-hidden="true" style={{ opacity: 0.45 }} />}
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <span style={{ fontSize: 13, fontWeight: 600 }}>{t('Class picture in the member app')}</span>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            style={{ display: 'none' }}
+            onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }}
+          />
+          <Btn variant="ghost" size="sm" disabled={busy} onClick={() => fileRef.current?.click()}>
+            {busy ? <Spinner size="sm" /> : (url ? t('Change picture') : t('Upload picture'))}
+          </Btn>
+          {url && (
+            <Btn variant="ghost" size="sm" onClick={remove} disabled={busy}>{t('Remove')}</Btn>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -422,6 +550,7 @@ export default function ManageSessions() {
           </>
         )}
       >
+        <p style={{ fontSize: 12, opacity: 0.75, marginTop: 0 }}>{t('You can add a picture for the member app after you create the session.')}</p>
         <SessionForm form={createForm} onChange={setCreateForm} errors={createErrors} locations={locations} categories={categories} currency={currency} />
       </Modal>
 
@@ -439,6 +568,15 @@ export default function ManageSessions() {
           </>
         )}
       >
+        {editTarget && (
+          <ClassPicture
+            session={editTarget}
+            onChanged={(imageUrl) => {
+              setEditTarget((cur) => (cur ? { ...cur, imageUrl } : cur));
+              setSessions((list) => list.map((s) => (s._id === editTarget._id ? { ...s, imageUrl } : s)));
+            }}
+          />
+        )}
         <SessionForm form={editForm} onChange={setEditForm} errors={editErrors} locations={locations} categories={categories} currency={currency} />
       </Modal>
 

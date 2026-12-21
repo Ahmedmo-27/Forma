@@ -1,5 +1,6 @@
 const { z } = require("zod");
 const { sanitizePlainText } = require("../utils/sanitizeText");
+const { CLASS_ICONS } = require("../utils/classIcons");
 const {
     MIN_PASSWORD_LENGTH,
     MAX_PASSWORD_LENGTH,
@@ -726,9 +727,12 @@ const sessionFieldsSchema = z.object({
     defaultCapacity: z.coerce.number().int().min(1).max(500).optional(),
     allowDropIn: z.boolean().optional(),
     visibleInApp: z.boolean().optional(),
+    appPictures: z.enum(["default", "show", "icons", "hide"]).optional(),
+    appIcon: z.enum(CLASS_ICONS).nullable().optional(),
     dropInPrice: z.preprocess(
         (v) => (v === "" || v === undefined ? undefined : v === null ? null : v),
-        z.union([z.coerce.number().min(0), z.null()]).optional()
+        // nullable first: coerce alone turns null (use the gym default) into 0.
+        z.coerce.number().min(0).nullable().optional()
     ),
     locationScope: z.enum(["all", "branches"]).optional(),
     eligibleLocationIds: z.array(z.string().trim().min(1)).optional(),
@@ -1074,6 +1078,18 @@ const memberAppSettingsSchema = z.object({
             (v) => (v == null ? "" : String(v).trim()),
             z.string().max(30).regex(/^[+\d\s-]*$/, "Enter a phone number")
         ).optional(),
+    }).strict().optional(),
+    schedule: z.object({
+        look: z.enum(["pictures", "icons", "plain"]).optional(),
+        showPictures: z.boolean().optional(),
+    }).strict().optional(),
+    home: z.object({
+        showProgress: z.boolean().optional(),
+        showClassOffer: z.boolean().optional(),
+    }).strict().optional(),
+    gallery: z.object({
+        enabled: z.boolean().optional(),
+        locationIds: z.array(objectId).max(100).optional(),
     }).strict().optional(),
     booking: z.object({
         windowDays: z.coerce.number().int().min(1).max(60).optional(),

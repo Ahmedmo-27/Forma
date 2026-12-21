@@ -33,6 +33,8 @@ const { allowsSessionDropIns } = require("../../utils/tenantTypeBehavior");
 const { getTenantDropInDefaults, asMoney } = require("../../utils/dropInPricing");
 const { STAFF_OPENS_BEFORE_MS, STAFF_CLOSES_AFTER_MS } = require("../../utils/classCheckIn");
 const { publishLive } = require("../../utils/liveEvents");
+const { scheduleLook, classLook } = require("../../utils/classIcons");
+const { signedImageUrl } = require("../../utils/signedImage");
 const { createWithOrderNo, orderHistory } = require("./orderNumbers");
 const { ONLINE_HOLD_MINUTES } = require("./config");
 const push = require("../push/memberPush");
@@ -539,8 +541,21 @@ async function hasActiveBooking({ slotId, memberId, now = new Date() }) {
     return hasWaitlistHold({ slotId, memberId, now });
 }
 
+/** Links to the photos of these bookings' classes, by class id. Only classes the app may show pictures for. */
+async function classPhotos(tenant, bookings) {
+    if (!bookings.length) return new Map();
+    const gymLook = scheduleLook(tenant?.settings?.memberApp);
+    const sessions = await Session.find({ _id: { $in: bookings.map((b) => b.sessionId) }, imageKey: { $ne: null } })
+        .select("imageKey appPictures")
+        .lean()
+        .exec();
+    return new Map(await Promise.all(sessions
+        .filter((s) => classLook(s, gymLook) === "pictures")
+        .map(async (s) => [String(s._id), await signedImageUrl(tenant?._id, s.imageKey)])));
+}
+
 /** Upcoming active bookings plus the latest past ones, newest first for the past. */
-async function listMemberBookings({ memberId, showPrices = true, now = new Date(), pastLimit = 20 }) {
+async function listMemberBookings({ tenant, memberId, showPrices = true, now = new Date(), pastLimit = 20 }) {
     const [upcoming, past] = await Promise.all([
         SlotBooking.find({ memberId, active: true, endAt: { $gte: now } }).sort({ startAt: 1 }).limit(50).lean().exec(),
         SlotBooking.find({ memberId, $or: [{ active: false }, { endAt: { $lt: now } }] })
@@ -550,9 +565,12 @@ async function listMemberBookings({ memberId, showPrices = true, now = new Date(
             .exec(),
     ]);
     const orderIds = [...upcoming, ...past].map((b) => b.orderId).filter(Boolean);
-    const orders = orderIds.length
-        ? await MemberOrder.find({ _id: { $in: orderIds } }).select("orderNo status amount paymentMode").lean().exec()
-        : [];
+    const [orders, photos] = await Promise.all([
+        orderIds.length
+            ? MemberOrder.find({ _id: { $in: orderIds } }).select("orderNo status amount paymentMode").lean().exec()
+            : [],
+        classPhotos(tenant, upcoming),
+    ]);
     const byId = new Map(orders.map((o) => [String(o._id), o]));
     // On the roster but not closed yet: show "attended", never something to cancel.
     const attended = upcoming.length
@@ -561,7 +579,10 @@ async function listMemberBookings({ memberId, showPrices = true, now = new Date(
     const attendedIds = new Set(attended.map((s) => String(s._id)));
     for (const b of upcoming) if (attendedIds.has(String(b.slotId))) b.status = "attended";
     const view = (b) => bookingView(b, { order: b.orderId ? byId.get(String(b.orderId)) : null, showPrices });
-    return { upcoming: upcoming.map(view), past: past.map(view) };
+    return {
+        upcoming: upcoming.map((b) => ({ ...view(b), image: photos.get(String(b.sessionId)) || null })),
+        past: past.map(view),
+    };
 }
 
 /**

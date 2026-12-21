@@ -281,4 +281,4 @@ async function setProfilePhoto(user, coachId, file) {
     return staffProfileView(coach, profile);
 }
 
-module.exports = { profileView, getPreview, expressInterest, listInterests, reviewInterest, listProfiles, saveProfile, setProfilePhoto };
+module.exports = { photoUrl, profileView, getPreview, expressInterest, listInterests, reviewInterest, listProfiles, saveProfile, setProfilePhoto };

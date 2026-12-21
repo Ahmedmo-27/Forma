@@ -12,6 +12,7 @@ const Lead = require("../models/Lead");
 const PackageExceptionRequest = require("../models/PackageExceptionRequest");
 const ProfileView = require("../models/ProfileView");
 const ContractSignature = require("../models/ContractSignature");
+const DailyHealth = require("../models/DailyHealth");
 const TenantNote = require("../models/TenantNote");
 const Announcement = require("../models/Announcement");
 const storageService = require("../services/storageService");
@@ -253,6 +254,7 @@ async function purgeTenant(req, res) {
                 PackageExceptionRequest.deleteMany({ tenantId }),
                 ProfileView.deleteMany({ tenantId }),
                 ContractSignature.deleteMany({ tenantId }),
+                DailyHealth.deleteMany({ tenantId }),
             ]);
 
             try {

@@ -129,6 +129,18 @@ describe("resolveMemberAppConfig", () => {
         expect(on(["app_training", "pt_tracking"], { ownCoachOnly: true }).ownCoachOnly).toBe(true);
     });
 
+    it("shows Home's progress card unless the gym turned it off", () => {
+        expect(resolveMemberAppConfig(tenantWith({ features: ALL_APP_KEYS })).progress).toBe(true);
+        expect(resolveMemberAppConfig(tenantWith({ features: ALL_APP_KEYS, memberApp: { home: { showProgress: true } } })).progress).toBe(true);
+        expect(resolveMemberAppConfig(tenantWith({ features: ALL_APP_KEYS, memberApp: { home: { showProgress: false } } })).progress).toBe(false);
+    });
+
+    it("offers the next class on Home unless the gym turned it off", () => {
+        const offer = (home) => resolveMemberAppConfig(tenantWith({ features: ALL_APP_KEYS, memberApp: { home } })).classOffer;
+        expect([offer(undefined), offer({ showProgress: false }), offer({ showClassOffer: true }), offer({ showClassOffer: false })])
+            .toEqual([true, true, true, false]);
+    });
+
     it("never offers purchases without a payment mode", () => {
         const cfg = resolveMemberAppConfig(tenantWith({
             features: [...ALL_APP_KEYS, "app_pay_at_gym"],

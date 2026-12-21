@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { CheckCircle2, Lock } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, Lock } from 'lucide-react';
 import { getMemberAppSettings, testMemberAppOnline, updateMemberAppSettings } from '../../api/endpoints';
 import { Alert, Btn, Card, CardHeader, Input, Select, Spinner, Switch, Textarea } from '../../components/ui';
 import { useI18n } from '../../i18n/useI18n';
@@ -19,12 +19,36 @@ function useLabels() {
   const { t } = useI18n();
   return {
     modules: {
-      catalog: { label: t('Catalog'), hint: t('Members and guests see your packages, class schedule and drop-in prices') },
-      booking: { label: t('Class booking'), hint: t('Members book places in scheduled classes') },
-      purchases: { label: t('Purchases'), hint: t('Members buy or renew packages and drop-ins. Needs a payment mode') },
-      requests: { label: t('Freeze and PT requests'), hint: t('Members ask for a freeze or a PT session; staff approve it') },
-      coaching: { label: t('Coaching plans'), hint: t('PT members see their workout and nutrition plans, tick them off and log InBody results') },
-      training: { label: t('My training'), hint: t('Every member logs their own workouts, with or without PT. Coaches see them only while the member has PT') },
+      catalog: {
+        label: t('Shop and schedule'),
+        who: t('Members and guests'),
+        hint: t('Adds the Shop tab with your packages, and the Schedule tab if you run classes. This is for looking only: booking and buying are the next two switches.'),
+      },
+      booking: {
+        label: t('Class booking'),
+        who: t('Members and guests'),
+        hint: t('Adds a Book button to each class, the waitlist for full classes, and Bookings under My activity.'),
+      },
+      purchases: {
+        label: t('Buying in the app'),
+        who: t('Members and guests'),
+        hint: t('Adds ordering to the Shop, paying for a single class, and Orders under My activity. You choose the ways to pay.'),
+      },
+      requests: {
+        label: t('Freeze and PT requests'),
+        who: t('Members only'),
+        hint: t('Adds Requests under My activity: members ask for a freeze or a PT session, and staff approve it.'),
+      },
+      coaching: {
+        label: t('Coaching plans'),
+        who: t('Members with PT'),
+        hint: t('Adds their workout and nutrition plans, InBody results and PT session booking.'),
+      },
+      training: {
+        label: t('My training'),
+        who: t('Members only'),
+        hint: t('Every member logs their own workouts, with or without PT. Coaches see them only while the member has PT'),
+      },
     },
     training: {
       records: { label: t('Records and streaks'), hint: t('Best sets, weekly streak and visit milestones') },
@@ -40,10 +64,52 @@ function useLabels() {
   };
 }
 
+/** One app feature: what it adds, who gets it, what it still needs, and its own settings folded under it. */
+function FeatureRow({ id, label, who, hint, checked, disabled, warning, open, onToggleOpen, onChange, children }) {
+  const { t } = useI18n();
+  const panelId = `member-app-${id}-settings`;
+  const hasSettings = checked && Boolean(children);
+  return (
+    <div style={{ padding: '14px 0', borderTop: '1px solid var(--border)' }}>
+      <Switch
+        label={label}
+        hint={<><strong style={{ color: 'var(--t3)' }}>{who}</strong>{' · '}{hint}</>}
+        checked={checked}
+        disabled={disabled}
+        onChange={onChange}
+      />
+      {warning && (
+        <div role="status" style={{ display: 'flex', alignItems: 'flex-start', gap: 6, marginTop: 6, fontSize: 12, fontWeight: 600, color: 'var(--warning, #B45309)' }}>
+          <AlertTriangle size={14} aria-hidden style={{ flexShrink: 0, marginTop: 1 }} />
+          <span>{warning}</span>
+        </div>
+      )}
+      {hasSettings && (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-label={`${label}: ${t('Settings')}`}
+          onClick={onToggleOpen}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 4, padding: '6px 0', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 12, fontWeight: 600, color: 'var(--navy)' }}
+        >
+          {t('Settings')}
+          <ChevronDown size={14} aria-hidden style={{ transform: open ? 'rotate(180deg)' : 'none' }} />
+        </button>
+      )}
+      {hasSettings && open && (
+        <div id={panelId} style={{ display: 'grid', gap: 14, marginTop: 8, marginInlineStart: 4, paddingInlineStart: 14, borderInlineStart: '2px solid var(--border)' }}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
- * Owner settings for the member app and web portal: which modules members get,
- * guest sign-in, catalog and booking rules. Switches Forma did not grant are
- * locked; the server refuses them too.
+ * Owner settings for the member app and web portal: one row per
+ * feature with its own settings under it, then what is always in the app, then
+ * what Forma did not grant (the server refuses those too).
  */
 export default function MemberAppSettingsPanel({ isOwner }) {
   const { t } = useI18n();
@@ -53,6 +119,8 @@ export default function MemberAppSettingsPanel({ isOwner }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  // Which features have their settings unfolded.
+  const [open, setOpen] = useState({});
   // Secrets are write-only: typed here, sent once, never read back.
   const [secrets, setSecrets] = useState({ secretKey: '', hmacSecret: '', apiPassword: '' });
 
@@ -131,12 +199,17 @@ export default function MemberAppSettingsPanel({ isOwner }) {
     setSaving(true);
     try {
       const body = {
-        modules: Object.fromEntries(MODULE_ORDER.map((m) => [m, Boolean(form.modules[m])])),
+        modules: Object.fromEntries(MODULE_ORDER.map((m) => [m, Boolean(entitled.modules?.[m] && form.modules[m])])),
         training: Object.fromEntries([...TRAINING_PARTS, 'ownCoachOnly'].map((p) => [p, Boolean(form.training?.[p])])),
         guests: { enabled: Boolean(form.guests.enabled) },
         catalog: {
           showPrices: Boolean(form.catalog.showPrices),
           contactWhatsapp: String(form.catalog.contactWhatsapp || '').trim(),
+        },
+        schedule: { look: form.schedule?.look || 'pictures' },
+        home: {
+          showProgress: form.home?.showProgress !== false,
+          showClassOffer: form.home?.showClassOffer !== false,
         },
         booking: {
           windowDays: Number(form.booking.windowDays),
@@ -209,66 +282,99 @@ export default function MemberAppSettingsPanel({ isOwner }) {
   };
 
   const lockedHint = t('Not in your plan. Ask Forma to add it.');
+  const moduleOn = (m) => Boolean(entitled.modules?.[m] && form.modules[m]);
+  const grantedModules = MODULE_ORDER.filter((m) => entitled.modules?.[m]);
+  const lockedModules = MODULE_ORDER.filter((m) => !entitled.modules?.[m]);
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {!entitled.mobileApp && (
-        <Alert type="info">
-          {t('Your members use the web member portal. The Forma mobile app is not in your plan yet; these settings apply to both once it is.')}
-        </Alert>
-      )}
+  // Same rule as the server (services/memberApp/config): without a working way to pay, buying stays off.
+  const atGymReady = atGymAllowed && Boolean(form.payments?.atGym?.enabled);
+  const instapayReady = instapayAllowed && Boolean(instapay.enabled) && instapayHasDestination;
+  const onlineReady = onlineAllowed && Boolean(online.enabled) && onlineKeysComplete;
+  // Shop and Schedule are the only way into booking and buying.
+  const needsCatalog = moduleOn('catalog')
+    ? ''
+    : t('Members cannot reach this yet. Also switch on "Shop and schedule".');
+  const warnings = {
+    booking: needsCatalog,
+    purchases: needsCatalog || (atGymReady || instapayReady || onlineReady
+      ? ''
+      : t('Members cannot buy yet. Open the settings and finish at least one way to pay.')),
+  };
+  const toggleOpen = (m) => setOpen((prev) => ({ ...prev, [m]: !prev[m] }));
 
-      <Card>
-        <CardHeader title={t('What members can do')} sub={t('Switch on only what you want members to see in the app and portal')} />
-        <div style={{ display: 'grid', gap: 10, marginTop: 8 }}>
-          {MODULE_ORDER.map((m) => {
-            const allowed = Boolean(entitled.modules?.[m]);
-            return (
-              <div key={m} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div style={{ flex: 1 }}>
-                  <Switch
-                    label={labels.modules[m].label}
-                    hint={allowed ? labels.modules[m].hint : lockedHint}
-                    checked={allowed && Boolean(form.modules[m])}
-                    disabled={!isOwner || !allowed}
-                    onChange={(v) => set('modules', m, v)}
-                  />
-                </div>
-                {!allowed && <Lock size={14} aria-label={lockedHint} style={{ color: 'var(--t4)' }} />}
-              </div>
-            );
-          })}
+  const moduleSettings = {
+    catalog: (
+      <>
+        <Switch
+          label={t('Show prices')}
+          hint={t('Turn off to show packages without prices')}
+          checked={Boolean(form.catalog.showPrices)}
+          disabled={!isOwner}
+          onChange={(v) => set('catalog', 'showPrices', v)}
+        />
+        <Select
+          label={t('Look for every class')}
+          value={form.schedule?.look || 'pictures'}
+          disabled={!isOwner}
+          onChange={(e) => set('schedule', 'look', e.target.value)}
+          hint={t('Each class can still have its own look on the Sessions page.')}
+          options={[
+            { value: 'pictures', label: t('Pictures: class photo (or icon) and coach photo') },
+            { value: 'icons', label: t('Icons: a class icon, no photos') },
+            { value: 'plain', label: t('Plain: text only') },
+          ]}
+        />
+      </>
+    ),
+    booking: (
+      <>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+          <Input
+            type="number" min={1} max={60}
+            label={t('Book up to (days ahead)')}
+            value={form.booking.windowDays}
+            disabled={!isOwner}
+            onChange={(e) => set('booking', 'windowDays', e.target.value)}
+          />
+          <Input
+            type="number" min={0} max={72}
+            label={t('Cancel up to (hours before)')}
+            value={form.booking.cancelCutoffHours}
+            disabled={!isOwner}
+            onChange={(e) => set('booking', 'cancelCutoffHours', e.target.value)}
+          />
+          <Input
+            type="number" min={1} max={50}
+            label={t('Active bookings per member')}
+            value={form.booking.maxActiveBookings}
+            disabled={!isOwner}
+            onChange={(e) => set('booking', 'maxActiveBookings', e.target.value)}
+          />
+          <Input
+            type="number" min={0} max={14}
+            label={t('PT clients book classes earlier (days)')}
+            hint={t('Members with active PT can book classes this many days before others. 0 turns it off.')}
+            value={form.booking.ptPriorityDays ?? 2}
+            disabled={!isOwner}
+            onChange={(e) => set('booking', 'ptPriorityDays', e.target.value)}
+          />
         </div>
-        {entitled.modules?.training && form.modules.training && (
-          <div role="group" aria-label={labels.modules.training.label} style={{ display: 'grid', gap: 10, marginTop: 12, marginInlineStart: 12, paddingInlineStart: 12, borderInlineStart: '2px solid var(--border)' }}>
-            {TRAINING_PARTS.map((p) => (
-              <Switch
-                key={p}
-                label={labels.training[p].label}
-                hint={labels.training[p].hint}
-                checked={Boolean(form.training?.[p])}
-                disabled={!isOwner}
-                onChange={(v) => set('training', p, v)}
-              />
-            ))}
-            {form.training?.ptPreview && (
-              <Select
-                label={t('Coaches members see')}
-                hint={t('With the second choice, a member with no linked coach sees that the gym will choose one')}
-                value={form.training?.ownCoachOnly ? 'own' : 'all'}
-                disabled={!isOwner}
-                onChange={(e) => set('training', 'ownCoachOnly', e.target.value === 'own')}
-              >
-                <option value="all">{t('All coaches')}</option>
-                <option value="own">{t('Only the coach they are linked to')}</option>
-              </Select>
-            )}
-          </div>
+        <Switch
+          label={t('Show the next class to book')}
+          hint={t('For members with nothing booked, once class booking is on. When off, they see a plain "Book a class" row instead.')}
+          checked={form.home?.showClassOffer !== false}
+          disabled={!isOwner}
+          onChange={(v) => set('home', 'showClassOffer', v)}
+        />
+        {!(moduleOn('purchases') && (atGymReady || onlineReady)) && (
+          <p style={{ fontSize: 12, color: 'var(--t3)', margin: 0 }}>
+            {t('Now only members whose package covers a class can book it. To let others pay for one class, switch on "Buying in the app" with pay at the gym or card. InstaPay is for packages only.')}
+          </p>
         )}
-      </Card>
-
-      <Card>
-        <CardHeader title={t('Payment modes')} sub={t('How members pay for what they order in the app')} />
+      </>
+    ),
+    purchases: (
+      <div role="group" aria-label={t('Payment modes')}>
         <div style={{ display: 'grid', gap: 12, marginTop: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <div style={{ flex: 1 }}>
@@ -510,87 +616,127 @@ export default function MemberAppSettingsPanel({ isOwner }) {
             </div>
           )}
         </div>
-        <p style={{ fontSize: 12, color: 'var(--t4)', margin: '12px 0 0' }}>
-          {t('Without any payment mode, members see prices with a "visit reception" message and cannot buy in the app.')}
-        </p>
-      </Card>
-
-      <Card>
-        <CardHeader title={t('Guests')} sub={t('People in your system who have not subscribed yet')} />
-        <Switch
-          label={t('Let guests sign in')}
-          hint={t('Guests sign in with their system ID, like {example}. Send them a login from their profile.', { example: 'gym.g512' })}
-          checked={Boolean(form.guests.enabled)}
-          disabled={!isOwner}
-          onChange={(v) => set('guests', 'enabled', v)}
-        />
-      </Card>
-
-      <Card>
-        <CardHeader title={t('Catalog and contact')} />
-        <div style={{ display: 'grid', gap: 12 }}>
+      </div>
+    ),
+    training: (
+      <>
+        {TRAINING_PARTS.map((p) => (
           <Switch
-            label={t('Show prices')}
-            hint={t('Turn off to show packages without prices')}
-            checked={Boolean(form.catalog.showPrices)}
+            key={p}
+            label={labels.training[p].label}
+            hint={labels.training[p].hint}
+            checked={Boolean(form.training?.[p])}
             disabled={!isOwner}
-            onChange={(v) => set('catalog', 'showPrices', v)}
+            onChange={(v) => set('training', p, v)}
           />
-          <Input
-            label={t('WhatsApp number for members')}
-            hint={t('Shown as a "Message the gym" button. Leave empty to hide it.')}
-            value={form.catalog.contactWhatsapp || ''}
-            maxLength={30}
-            inputMode="tel"
-            dir="ltr"
+        ))}
+        {form.training?.ptPreview && (
+          <Select
+            label={t('Coaches members see')}
+            hint={t('With the second choice, a member with no linked coach sees that the gym will choose one')}
+            value={form.training?.ownCoachOnly ? 'own' : 'all'}
             disabled={!isOwner}
-            onChange={(e) => set('catalog', 'contactWhatsapp', e.target.value)}
-          />
+            onChange={(e) => set('training', 'ownCoachOnly', e.target.value === 'own')}
+          >
+            <option value="all">{t('All coaches')}</option>
+            <option value="own">{t('Only the coach they are linked to')}</option>
+          </Select>
+        )}
+      </>
+    ),
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      {!entitled.mobileApp && (
+        <Alert type="info">
+          {t('Your members use the web member portal. The Forma mobile app is not in your plan yet; the features below work only in the app.')}
+        </Alert>
+      )}
+
+      <Card>
+        <CardHeader title={t('What members can do')} sub={t('Each switch adds one feature to the app. Its settings open under it.')} />
+        <div>
+          {grantedModules.map((m) => (
+            <FeatureRow
+              key={m}
+              id={m}
+              {...labels.modules[m]}
+              checked={moduleOn(m)}
+              disabled={!isOwner}
+              warning={moduleOn(m) ? warnings[m] : ''}
+              open={Boolean(open[m])}
+              onToggleOpen={() => toggleOpen(m)}
+              onChange={(v) => {
+                set('modules', m, v);
+                setOpen((prev) => ({ ...prev, [m]: v }));
+              }}
+            >
+              {moduleSettings[m]}
+            </FeatureRow>
+          ))}
+          {grantedModules.length === 0 && (
+            <p style={{ fontSize: 13, color: 'var(--t3)', margin: 0 }}>{lockedHint}</p>
+          )}
         </div>
       </Card>
 
       <Card>
-        <CardHeader title={t('Booking rules')} sub={t('Used once class booking is on')} />
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-          <Input
-            type="number" min={1} max={60}
-            label={t('Book up to (days ahead)')}
-            value={form.booking.windowDays}
+        <CardHeader title={t('General settings')} sub={t('These work whichever features are on')} />
+        <div style={{ display: 'grid', gap: 14 }}>
+          <Switch
+            label={t('Let guests sign in')}
+            hint={t('Guests sign in with their system ID, like {example}. Send them a login from their profile.', { example: 'gym.g512' })}
+            checked={Boolean(form.guests.enabled)}
             disabled={!isOwner}
-            onChange={(e) => set('booking', 'windowDays', e.target.value)}
+            onChange={(v) => set('guests', 'enabled', v)}
           />
-          <Input
-            type="number" min={0} max={72}
-            label={t('Cancel up to (hours before)')}
-            value={form.booking.cancelCutoffHours}
+          <Switch
+            label={t('Show "Your progress"')}
+            hint={t("Each member's visit streak, visits this month and badges, on the app home screen.")}
+            checked={form.home?.showProgress !== false}
             disabled={!isOwner}
-            onChange={(e) => set('booking', 'cancelCutoffHours', e.target.value)}
+            onChange={(v) => set('home', 'showProgress', v)}
           />
-          <Input
-            type="number" min={1} max={50}
-            label={t('Active bookings per member')}
-            value={form.booking.maxActiveBookings}
-            disabled={!isOwner}
-            onChange={(e) => set('booking', 'maxActiveBookings', e.target.value)}
-          />
-          <Input
-            type="number" min={0} max={14}
-            label={t('PT clients book classes earlier (days)')}
-            hint={t('Members with active PT can book classes this many days before others. 0 turns it off.')}
-            value={form.booking.ptPriorityDays ?? 2}
-            disabled={!isOwner}
-            onChange={(e) => set('booking', 'ptPriorityDays', e.target.value)}
-          />
-          <Input
-            type="number" min={0} max={72}
-            label={t('PT sessions: cancel up to (hours before)')}
-            hint={t('After this, the member asks their coach, who decides whether the session is used.')}
-            value={form.booking.ptCancelCutoffHours ?? 12}
-            disabled={!isOwner}
-            onChange={(e) => set('booking', 'ptCancelCutoffHours', e.target.value)}
-          />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+            <Input
+              label={t('WhatsApp number for members')}
+              hint={t('Shown as a "Message the gym" button. Leave empty to hide it.')}
+              value={form.catalog.contactWhatsapp || ''}
+              maxLength={30}
+              inputMode="tel"
+              dir="ltr"
+              disabled={!isOwner}
+              onChange={(e) => set('catalog', 'contactWhatsapp', e.target.value)}
+            />
+            <Input
+              type="number" min={0} max={72}
+              label={t('PT sessions: cancel up to (hours before)')}
+              hint={t('After this, the member asks their coach, who decides whether the session is used.')}
+              value={form.booking.ptCancelCutoffHours ?? 12}
+              disabled={!isOwner}
+              onChange={(e) => set('booking', 'ptCancelCutoffHours', e.target.value)}
+            />
+          </div>
         </div>
       </Card>
+
+      {lockedModules.length > 0 && (
+        <Card>
+          <CardHeader title={t('Not in your plan')} sub={t('Ask Forma to add any of these')} />
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 12 }}>
+            {lockedModules.map((m) => (
+              <li key={m} style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                <Lock size={14} aria-hidden style={{ color: 'var(--t4)', marginTop: 2, flexShrink: 0 }} />
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--t2)' }}>{labels.modules[m].label}</div>
+                  <div style={{ fontSize: 12, color: 'var(--t4)', marginTop: 2 }}>{labels.modules[m].hint}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       {isOwner && (
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>

@@ -202,6 +202,24 @@ const memberAppSettingsSchema = new mongoose.Schema(
             showPrices: { type: Boolean, default: true },
             contactWhatsapp: { type: String, trim: true, maxlength: 30, default: "" },
         },
+        // Look of the app schedule: pictures (class photo, else icon, + coach photo), icons
+        // (class icon only) or plain. Each class can follow it or override it (Session.appPictures).
+        // showPictures is the older on/off switch, read only while look is unset.
+        schedule: {
+            look: { type: String, enum: ["pictures", "icons", "plain", null], default: null },
+            showPictures: { type: Boolean, default: true },
+        },
+        // Home's "Your progress" card (streak, month ring, badges).
+        home: {
+            showProgress: { type: Boolean, default: true },
+            // The next class to book, for a member with nothing booked.
+            showClassOffer: { type: Boolean, default: true },
+        },
+        // Branch photos shown on the app's Home. Only the listed branches appear.
+        gallery: {
+            enabled: { type: Boolean, default: false },
+            locationIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Location" }],
+        },
         booking: {
             windowDays: { type: Number, default: 7, min: 1, max: 60 },
             cancelCutoffHours: { type: Number, default: 2, min: 0, max: 72 },

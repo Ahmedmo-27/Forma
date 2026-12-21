@@ -6,7 +6,9 @@ const { requireFeature } = require("../middleware/featureGating");
 const { enforceSubscriptionStatus } = require("../middleware/tenantStatus");
 const validate = require("../middleware/validate");
 const { tenantSettingsSchema, packageTransferFeeSchema, memberAppSettingsSchema } = require("../validation/schemas");
-const { uploadSinglePhoto } = require("../config/multer");
+const { uploadSinglePhoto, uploadGalleryPhoto } = require("../config/multer");
+const uploadLimiter = require("../middleware/uploadLimiter");
+const { listPhotos, addPhoto, updatePhoto, deletePhoto } = require("../controllers/galleryController");
 const { cacheResponse } = require("../middleware/apiCache");
 const { autoInvalidate } = require("../utils/cacheInvalidator");
 const {
@@ -54,6 +56,12 @@ router.patch("/me", allowRoles("settings", "Owner"), validate(tenantSettingsSche
 router.patch("/me/member-app", allowRoles("settings", "Owner"), validate(memberAppSettingsSchema), autoInvalidate(["tenant"]), updateMemberAppSettings);
 // POST /api/tenant/me/member-app/online/test — check the gym's Paymob or Geidea keys
 router.post("/me/member-app/online/test", allowRoles("settings", "Owner"), autoInvalidate(["tenant"]), testOnlineConnection);
+// Branch photos for the member app Gallery (which branches show is in member-app settings).
+const galleryEditor = [requireFeature("mobile_app"), allowRoles("settings", "Owner")];
+router.get("/me/gallery", ...galleryEditor, listPhotos);
+router.post("/me/gallery", ...galleryEditor, uploadLimiter, uploadGalleryPhoto, addPhoto);
+router.patch("/me/gallery/:id", ...galleryEditor, updatePhoto);
+router.delete("/me/gallery/:id", ...galleryEditor, deletePhoto);
 
 // PATCH /api/tenant/package-transfer-fee — Owner, Accountant, General Manager
 router.patch(

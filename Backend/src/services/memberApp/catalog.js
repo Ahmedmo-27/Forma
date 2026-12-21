@@ -17,6 +17,7 @@ const SessionSlot = require("../../models/SessionSlot");
 const Location = require("../../models/Location");
 const SessionCategory = require("../../models/SessionCategory");
 const User = require("../../models/User");
+const CoachAppProfile = require("../../models/CoachAppProfile");
 const {
     allowsOpenGymDropIns,
     allowsSessionDropIns,
@@ -28,6 +29,9 @@ const SlotBooking = require("../../models/SlotBooking");
 const { findCoveringSubscription } = require("./booking");
 const { sessionSplitView } = require("../../utils/sessionPackageUtils");
 const { waitlistForSlots, WAITLIST_CUTOFF_MS } = require("./waitlist");
+const { photoUrl: coachPhotoUrl } = require("./ptInterest");
+const { signedImageUrl } = require("../../utils/signedImage");
+const { scheduleLook, classLook } = require("../../utils/classIcons");
 
 const MAX_SCHEDULE_DAYS = 14;
 const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -257,10 +261,16 @@ async function listCatalogSchedule({ tenant, memberId, showPrices, from, days, d
     }
 
     const sessions = await Session.find({ isActive: true, ...VISIBLE })
-        .select("name description categoryId allowDropIn dropInPrice")
+        .select("name description categoryId allowDropIn dropInPrice imageKey appPictures appIcon")
         .lean()
         .exec();
     const sessionById = new Map(sessions.map((s) => [String(s._id), s]));
+    const gymLook = scheduleLook(tenant?.settings?.memberApp);
+    const lookOf = (s) => classLook(s, gymLook);
+    const picturesOn = (s) => lookOf(s) === "pictures";
+    const classImages = new Map(await Promise.all(sessions
+        .filter((s) => s.imageKey && picturesOn(s))
+        .map(async (s) => [String(s._id), await signedImageUrl(tenant?._id, s.imageKey)])));
     const locations = await Location.find({}).select("name").sort({ name: 1 }).lean().exec();
     const locationNames = nameMap(locations);
 
@@ -284,12 +294,22 @@ async function listCatalogSchedule({ tenant, memberId, showPrices, from, days, d
     const categoryIds = new Set();
     for (const slot of slots) (slot.coachIds || []).forEach((id) => coachIds.add(String(id)));
     for (const s of sessions) if (s.categoryId) categoryIds.add(String(s.categoryId));
-    const [coaches, categories, dropInPrices] = await Promise.all([
+    const [coaches, categories, dropInPrices, coachProfiles] = await Promise.all([
         coachIds.size ? User.find({ _id: { $in: [...coachIds] } }).select("name").lean().exec() : [],
         categoryIds.size ? SessionCategory.find({ _id: { $in: [...categoryIds] } }).select("name").lean().exec() : [],
         sessionDropInPrices(tenant, sessions),
+        coachIds.size
+            ? CoachAppProfile.find({ user: { $in: [...coachIds] }, photoKey: { $ne: null } })
+                .select("user tenantId photoKey")
+                .lean()
+                .exec()
+            : [],
     ]);
     const coachNames = nameMap(coaches);
+    // Signed once per coach, not per class.
+    const coachPhotos = new Map(
+        await Promise.all(coachProfiles.map(async (p) => [String(p.user), await coachPhotoUrl(p)])),
+    );
     const categoryNames = nameMap(categories);
     const me = memberId ? String(memberId) : null;
 
@@ -355,6 +375,17 @@ async function listCatalogSchedule({ tenant, memberId, showPrices, from, days, d
                 category: categoryNames.get(idOf(session.categoryId)) || null,
                 location: { id: String(slot.locationId), name: locationNames.get(String(slot.locationId)) || "" },
                 coaches: coachesList,
+                // pictures: photo (else icon) + coach photo; icons: icon only; plain: text only.
+                look: lookOf(session),
+                // Older apps read only this: false = plain. They pick their own icon.
+                pictures: lookOf(session) !== "plain",
+                // Chosen icon key; null = the app picks one from the name.
+                icon: lookOf(session) === "plain" ? null : session.appIcon || null,
+                image: classImages.get(String(slot.sessionId)) || null,
+                // The first coach of the class who has an app photo.
+                coachPhoto: picturesOn(session)
+                    ? (slot.coachIds || []).map((id) => coachPhotos.get(String(id))).find(Boolean) || null
+                    : null,
                 startAt: slot.startAt,
                 endAt: slot.endAt,
                 capacity,

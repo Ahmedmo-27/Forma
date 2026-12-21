@@ -221,6 +221,16 @@ export const getSessions   = (params) => api.get('/sessions', { params });
 export const createSession  = (data)     => api.post('/sessions', data);
 export const updateSession  = (id, data) => api.patch(`/sessions/${id}`, data);
 export const deleteSession  = (id)       => api.delete(`/sessions/${id}`);
+// The class picture in the member app schedule (field "image").
+export const uploadSessionImage = (id, formData) =>
+  api.post(`/sessions/${id}/image`, formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+export const removeSessionImage = (id) => api.delete(`/sessions/${id}/image`);
+// Branch photos for the member app Gallery (field "image" + locationId).
+export const getGalleryPhotos = () => api.get('/tenant/me/gallery');
+export const uploadGalleryPhoto = (formData) =>
+  api.post('/tenant/me/gallery', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
+export const updateGalleryPhoto = (id, data) => api.patch(`/tenant/me/gallery/${id}`, data);
+export const deleteGalleryPhoto = (id) => api.delete(`/tenant/me/gallery/${id}`);
 
 export const getSessionCategories = (params) => api.get('/session-categories', { params });
 export const createSessionCategory = (data) => api.post('/session-categories', data);

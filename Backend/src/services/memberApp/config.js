@@ -170,6 +170,14 @@ function resolveMemberAppConfig(tenant, { viewer = "member", features } = {}) {
             : null,
         // Card payments: which provider's checkout the app opens; null unless on.
         online: paymentModes.includes("online") ? { provider: plain(payments.online).provider || "paymob" } : null,
+        // Branch photos on Home; the app skips the request when off.
+        gallery: settings.gallery?.enabled === true,
+        // Home's "Your progress" card; on unless the gym turned it off.
+        progress: settings.home?.showProgress !== false,
+        // Home offers the next class to book; on unless the gym turned it off.
+        classOffer: settings.home?.showClassOffer !== false,
+        // My health (watch data); tells the app this server has the routes. Members only.
+        health: viewer !== "guest",
         // Which parts of My training are on; null unless the module is.
         training: modules.training ? training : null,
     };
