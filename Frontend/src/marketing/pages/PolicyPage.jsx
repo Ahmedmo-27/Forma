@@ -6,12 +6,14 @@ const PATHS = {
   privacy: "/privacy",
   terms: "/terms",
   refunds: "/refunds",
+  support: "/support",
 };
 
 const RELATED = {
   privacy: ["terms", "refunds"],
   terms: ["privacy", "refunds"],
   refunds: ["terms", "privacy"],
+  support: ["privacy", "terms"],
 };
 
 export default function PolicyPage({ policyKey }) {

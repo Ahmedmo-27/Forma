@@ -47,6 +47,7 @@ function pageCopy(locale, barePath) {
     "/privacy": t.policies.privacy,
     "/terms": t.policies.terms,
     "/refunds": t.policies.refunds,
+    "/support": t.policies.support,
   };
   return map[barePath] || t.home;
 }

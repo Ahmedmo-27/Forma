@@ -35,6 +35,7 @@ export default {
     privacy: "Privacy",
     terms: "Terms",
     refunds: "Refunds",
+    support: "Support",
   },
   home: {
     title: "Forma — The operating system for serious gyms",
@@ -434,7 +435,7 @@ export default {
         "How Forma handles gym, staff, and member information for operators in Egypt — public signup, workspace data, bank-transfer billing, and requests.",
       h1: "Privacy policy",
       updatedLabel: "Updated",
-      updated: "21 December 2026",
+      updated: "22 December 2026",
       intro:
         "This policy explains what Forma collects on the public site and inside a gym workspace, and why.",
       sections: [
@@ -536,6 +537,7 @@ export default {
           heading: "Services that process information for us",
           paragraphs: [
             "Email — invitations, password setup, invoices, and messages a gym sends — is delivered through Brevo. The public site is hosted on Vercel. The application API runs on Railway. Gym data is stored in MongoDB and files on Cloudflare R2.",
+            "Errors and slow requests in our applications, including the member app, are reported to Sentry so we can fix them. A report covers the fault, the device or browser, and the page or request. It can include internal account and gym identifiers, but we do not send passwords, card numbers, or health readings.",
             "If your gym uses Forma Bot, questions its built-in answers cannot place are sent to Groq, which runs the AI model that replies. We send the typed text with phone numbers and email addresses removed, and never member records or the gym’s figures. Names typed in a question may be included.",
             "These providers process information so Forma can run the service.",
           ],
@@ -680,6 +682,47 @@ export default {
           heading: "How to ask",
           paragraphs: [
             "Email sales@forma-official.com from the owner address on the workspace. Include the gym name and the payment reference.",
+          ],
+        },
+      ],
+    },
+    support: {
+      title: "Member app support — Forma",
+      description: "Help with the Forma Member app: signing in, bookings, payments, notifications, and deleting your account.",
+      h1: "Member app support",
+      updatedLabel: "Last updated",
+      updated: "22 December 2026",
+      intro: "Help for members using the Forma Member app on iPhone, iPad, or Android.",
+      sections: [
+        {
+          heading: "Signing in",
+          paragraphs: [
+            "Your gym gives you your username and password. The app does not create accounts.",
+            "If you forgot your password, ask the gym reception to send a new one.",
+          ],
+        },
+        {
+          heading: "Packages, bookings, and payments",
+          paragraphs: [
+            "Your gym manages your package, class bookings, freezes, payments, and refunds. For a question about any of them, contact your gym reception.",
+          ],
+        },
+        {
+          heading: "Notifications and health data",
+          paragraphs: [
+            "If notifications do not arrive, allow them for Forma Member in your phone’s settings.",
+            "My health is optional. In the app, open Account, then My health, to connect it or to choose Disconnect and delete.",
+          ],
+        },
+        {
+          heading: "Deleting your account",
+          paragraphs: ["In the app, open Account, then Delete account, and enter your password."],
+          links: [{ to: "/privacy", label: "What is deleted and what your gym keeps" }],
+        },
+        {
+          heading: "Contact us",
+          paragraphs: [
+            "If the app does not work as it should, email sales@forma-official.com. Tell us your gym’s name, your phone model, and what happened. Do not send your password.",
           ],
         },
       ],

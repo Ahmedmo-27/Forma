@@ -24,9 +24,11 @@ Forma is gym management software at https://www.forma-official.com. Staff use th
 - [Privacy](https://www.forma-official.com/privacy)
 - [Terms](https://www.forma-official.com/terms)
 - [Refund and payment](https://www.forma-official.com/refunds)
+- [Member app support](https://www.forma-official.com/support)
 - [Privacy (Arabic)](https://www.forma-official.com/ar/privacy)
 - [Terms (Arabic)](https://www.forma-official.com/ar/terms)
 - [Refund and payment (Arabic)](https://www.forma-official.com/ar/refunds)
+- [Member app support (Arabic)](https://www.forma-official.com/ar/support)
 
 ## Contact
 

@@ -491,6 +491,14 @@ export default function App() {
                     </Suspense>
                   }
                 />
+                <Route
+                  path="support"
+                  element={
+                    <Suspense fallback={<MarketingFallback variant="article" />}>
+                      <MarketingPolicyPage policyKey="support" />
+                    </Suspense>
+                  }
+                />
                 <Route path="checkout" element={<Navigate to="/get-started" replace />} />
 
                 {/* Arabic locale mirrors (EN stays at unprefixed paths) */}
@@ -597,6 +605,14 @@ export default function App() {
                     element={
                       <Suspense fallback={<MarketingFallback variant="article" />}>
                         <MarketingPolicyPage policyKey="refunds" />
+                      </Suspense>
+                    }
+                  />
+                  <Route
+                    path="support"
+                    element={
+                      <Suspense fallback={<MarketingFallback variant="article" />}>
+                        <MarketingPolicyPage policyKey="support" />
                       </Suspense>
                     }
                   />

@@ -284,6 +284,7 @@ export default function MarketingLayout() {
             <Link to={path("/privacy")}>{t.footer.privacy}</Link>
             <Link to={path("/terms")}>{t.footer.terms}</Link>
             <Link to={path("/refunds")}>{t.footer.refunds}</Link>
+            <Link to={path("/support")}>{t.footer.support}</Link>
             <a href={SALES_MAILTO}>sales@forma-official.com</a>
             <a href={`${appOrigin()}/login`}>{t.nav.staffLogin}</a>
           </nav>

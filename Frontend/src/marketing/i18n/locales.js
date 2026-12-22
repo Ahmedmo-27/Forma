@@ -21,6 +21,7 @@ export const MARKETING_PATHS = [
   "/privacy",
   "/terms",
   "/refunds",
+  "/support",
 ];
 
 export function isLocale(value) {
