@@ -1,10 +1,16 @@
+/** Two code files that do not match each other (FORMA-WEB-W): a bad cached copy, which a plain reload reuses. */
+export function isChunkMismatchError(error) {
+  // Safari, Chrome, Firefox wording.
+  return /Importing binding name|does(?: not|n't) provide an export named/.test(String(error?.message || ""));
+}
+
 /**
  * Stale deploy / missing hashed asset: old tab requests a chunk that 404s as HTML.
  * Includes Chrome/Safari MIME-type failures and Vite/Firefox dynamic-import variants.
  */
 export function isChunkLoadError(error) {
   if (!error) return false;
-  if (error.name === "ChunkLoadError") return true;
+  if (error.name === "ChunkLoadError" || isChunkMismatchError(error)) return true;
   const message = String(error.message || "");
   return (
     message.includes("Failed to fetch dynamically imported module")
@@ -12,6 +18,17 @@ export function isChunkLoadError(error) {
     || message.includes("error loading dynamically imported module")
     || message.includes("is not a valid JavaScript MIME type")
     || message.includes("Unable to preload CSS")
+  );
+}
+
+/** Re-download this page's code files past the browser cache. Never rejects; gives up after 8s so the reload still happens. */
+export async function refreshCachedChunks() {
+  const nodes = document.querySelectorAll('link[rel="modulepreload"], script[type="module"][src]');
+  const urls = new Set([...nodes].map((node) => node.href || node.src));
+  const signal = AbortSignal.timeout(8_000);
+  // Read each body: the cache only keeps a finished download.
+  await Promise.allSettled(
+    [...urls].map((url) => fetch(url, { cache: "reload", signal }).then((res) => res.arrayBuffer()))
   );
 }
 

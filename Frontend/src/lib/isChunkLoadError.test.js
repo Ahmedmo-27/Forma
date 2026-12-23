@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { claimChunkReload, isChunkLoadError } from "./isChunkLoadError";
+import { claimChunkReload, isChunkLoadError, isChunkMismatchError, refreshCachedChunks } from "./isChunkLoadError";
 
 describe("isChunkLoadError", () => {
   it("detects FORMA-WEB-D Safari/Chrome MIME-type chunk failure", () => {
@@ -20,6 +20,19 @@ describe("isChunkLoadError", () => {
     expect(isChunkLoadError(new Error("Unable to preload CSS for /assets/x.css"))).toBe(true);
   });
 
+  it("detects FORMA-WEB-W mismatched files in every browser's wording", () => {
+    for (const message of [
+      "Importing binding name 'o' is not found.",
+      "The requested module './axios-x.js' does not provide an export named 'o'",
+      "The requested module 'http://x/assets/axios-x.js' doesn't provide an export named: 'o'",
+    ]) {
+      expect(isChunkMismatchError(new SyntaxError(message))).toBe(true);
+      expect(isChunkLoadError(new SyntaxError(message))).toBe(true);
+    }
+    expect(isChunkMismatchError(new Error("Importing a module script failed."))).toBe(false);
+    expect(isChunkMismatchError(null)).toBe(false);
+  });
+
   it("detects webpack-style ChunkLoadError by name", () => {
     const error = new Error("Loading chunk 3 failed.");
     error.name = "ChunkLoadError";
@@ -34,6 +47,27 @@ describe("isChunkLoadError", () => {
     ).toBe(false);
     expect(isChunkLoadError(null)).toBe(false);
     expect(isChunkLoadError(undefined)).toBe(false);
+  });
+});
+
+describe("refreshCachedChunks", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("re-downloads each file once past the cache and survives a failed one", async () => {
+    vi.stubGlobal("document", {
+      querySelectorAll: () => [{ href: "/assets/a.js" }, { href: "/assets/a.js" }, { src: "/assets/b.js" }],
+    });
+    const arrayBuffer = vi.fn();
+    const fetchMock = vi.fn((url) =>
+      url.endsWith("b.js") ? Promise.reject(new Error("offline")) : Promise.resolve({ arrayBuffer })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await refreshCachedChunks();
+    expect(fetchMock.mock.calls.map(([url, opts]) => [url, opts.cache])).toEqual([
+      ["/assets/a.js", "reload"],
+      ["/assets/b.js", "reload"],
+    ]);
+    expect(arrayBuffer).toHaveBeenCalledOnce();
   });
 });
 

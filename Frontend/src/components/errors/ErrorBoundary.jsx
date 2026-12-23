@@ -1,7 +1,7 @@
 import { Component } from "react";
 import { AlertTriangle, RefreshCw, Copy, Check, DownloadCloud } from "lucide-react";
 import { captureException } from "../../lib/monitoring";
-import { claimChunkReload, isChunkLoadError } from "../../lib/isChunkLoadError";
+import { claimChunkReload, isChunkLoadError, isChunkMismatchError, refreshCachedChunks } from "../../lib/isChunkLoadError";
 import { useI18n } from "../../i18n/useI18n";
 
 export { isChunkLoadError };
@@ -126,12 +126,16 @@ export class ErrorBoundary extends Component {
 
   componentDidCatch(error, errorInfo) {
     const chunkError = isChunkLoadError(error);
+    const mismatch = isChunkMismatchError(error);
     this.setState({ errorInfo, isChunkError: chunkError });
     console.error(`[ErrorBoundary:${this.props.level || "app"}]`, error, errorInfo);
     if (chunkError) {
-      if (claimChunkReload()) window.location.reload();
-      else this.setState({ showUpdateCard: true });
-    } else {
+      if (!claimChunkReload()) this.setState({ showUpdateCard: true });
+      else if (mismatch) refreshCachedChunks().finally(() => window.location.reload());
+      else window.location.reload();
+    }
+    // A mismatch is not a normal deploy, so it still goes to Sentry.
+    if (!chunkError || mismatch) {
       captureException(error, {
         tags: { boundary: this.props.level || "app" },
         extra: { componentStack: errorInfo?.componentStack },
