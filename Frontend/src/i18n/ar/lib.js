@@ -131,7 +131,7 @@ const AR = {
   'This phone number is not registered on WhatsApp.': 'رقم الهاتف هذا غير مسجل على واتساب.',
   'Check Number': 'تحقق من الرقم',
   'WhatsApp Timed Out': 'انتهت مهلة واتساب',
-  'WhatsApp message send timed out. Try again in a moment.': 'انتهت مهلة إرسال رسالة واتساب. حاول مرة أخرى بعد لحظات.',
+  'WhatsApp did not confirm the message was sent. Check the chat before sending it again.': 'لم يؤكد واتساب إرسال الرسالة. راجع المحادثة قبل إرسالها مرة أخرى.',
   'Message Not Sent': 'لم تُرسل الرسالة',
   'WhatsApp did not confirm the message was sent. Reconnect WhatsApp and try again.': 'لم يؤكد واتساب إرسال الرسالة. أعد ربط واتساب ثم حاول مرة أخرى.',
   'Channel Not Connected': 'القناة غير مربوطة',

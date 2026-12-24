@@ -306,9 +306,9 @@ const ERROR_CODES = {
     code: "WHATSAPP_TIMEOUT",
     status: 502,
     category: "system",
-    retryable: true,
-    message: "WhatsApp message send timed out. Try again in a moment.",
-    userAction: "Retry the send. If it keeps failing, reconnect WhatsApp.",
+    retryable: false,
+    message: "WhatsApp did not confirm the message was sent. Check the chat before sending it again.",
+    userAction: "Check the chat first. If the message is not there, send it again.",
   },
   WHATSAPP_SEND_FAILED: {
     code: "WHATSAPP_SEND_FAILED",

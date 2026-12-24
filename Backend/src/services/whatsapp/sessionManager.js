@@ -1127,17 +1127,29 @@ function createSessionManager(deps = {}) {
         }
     }
 
-    async function sendWithTimeout(entry, jid, payload, timeoutMessage) {
+    async function sendWithTimeout(entry, jid, payload) {
         let sendTimer;
         try {
             if (!entry?.sock || entry.status !== "connected") throw notConnectedError();
+            const startedAt = Date.now();
+            const sending = withTypingPresence(entry, jid, () => entry.sock.sendMessage(jid, payload));
             const result = await Promise.race([
-                withTypingPresence(entry, jid, () => entry.sock.sendMessage(jid, payload)),
+                sending,
                 new Promise((_, reject) => {
-                    sendTimer = setTimeout(
-                        () => reject(new WhatsAppSessionError("WHATSAPP_TIMEOUT", timeoutMessage)),
-                        sendTimeoutMs
-                    );
+                    sendTimer = setTimeout(() => {
+                        // The send cannot be cancelled and may still go out, so record how it ends.
+                        const logEnd = (outcome, error) => logger.warn("whatsapp", "Timed-out WhatsApp send finished late", {
+                            userId: String(entry.userId),
+                            outcome,
+                            error: error?.message || null,
+                            durationMs: Date.now() - startedAt,
+                        });
+                        sending.then(
+                            (late) => logEnd(late?.key?.id ? "sent" : "unconfirmed"),
+                            (error) => logEnd("failed", error)
+                        );
+                        reject(new WhatsAppSessionError("WHATSAPP_TIMEOUT", ERROR_CODES.WHATSAPP_TIMEOUT.message));
+                    }, sendTimeoutMs);
                 }),
             ]);
             const messageId = result?.key?.id || null;
@@ -1190,7 +1202,7 @@ function createSessionManager(deps = {}) {
         const entry = await ensureConnected({ tenantId, userId });
         return enqueueSend(entry, async () => {
             const jid = await resolveRecipient(entry, phone);
-            return sendWithTimeout(entry, jid, { text }, "WhatsApp message send timed out.");
+            return sendWithTimeout(entry, jid, { text });
         }, minGapMs, { jitter: true, trackBatch: true });
     }
 
@@ -1209,7 +1221,7 @@ function createSessionManager(deps = {}) {
             );
         }
         return enqueueSend(entry, async () => {
-            return sendWithTimeout(entry, jid, { text }, "WhatsApp message send timed out.");
+            return sendWithTimeout(entry, jid, { text });
         }, replyGapMs);
     }
 
@@ -1224,8 +1236,7 @@ function createSessionManager(deps = {}) {
                     image,
                     ...(mimetype ? { mimetype } : {}),
                     ...(caption ? { caption } : {}),
-                },
-                "WhatsApp image upload timed out. Media upload took too long."
+                }
             );
         }, minGapMs, { jitter: true, trackBatch: true });
     }
@@ -1251,8 +1262,7 @@ function createSessionManager(deps = {}) {
                     image,
                     ...(mimetype ? { mimetype } : {}),
                     ...(caption ? { caption } : {}),
-                },
-                "WhatsApp image upload timed out. Media upload took too long."
+                }
             );
         }, replyGapMs);
     }
@@ -1278,8 +1288,7 @@ function createSessionManager(deps = {}) {
                     mimetype: mimetype || "application/octet-stream",
                     fileName: fileName || "document",
                     ...(caption ? { caption } : {}),
-                },
-                "WhatsApp document upload timed out. Media upload took too long."
+                }
             );
         }, replyGapMs);
     }
@@ -1304,8 +1313,7 @@ function createSessionManager(deps = {}) {
                     audio,
                     mimetype: mimetype || "audio/ogg; codecs=opus",
                     ptt: Boolean(ptt),
-                },
-                "WhatsApp audio upload timed out. Media upload took too long."
+                }
             );
         }, replyGapMs);
     }

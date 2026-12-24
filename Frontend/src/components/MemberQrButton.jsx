@@ -183,10 +183,8 @@ export default function MemberQrButton({ member, onSent }) {
     } catch (err) {
       const status = err?.response?.status;
       const codeErr = err?.response?.data?.code || err?.normalized?.code;
-      if (status === 504 || codeErr === "WHATSAPP_TIMEOUT") {
-        toast.error(t("WhatsApp upload timed out. Please check your phone connection and retry."));
-      } else if (err?.code === "ECONNABORTED" || codeErr === "REQUEST_TIMEOUT") {
-        toast.error(t("WhatsApp request timed out. Please ensure your WhatsApp is connected."));
+      if (status === 504 || err?.code === "ECONNABORTED" || ["WHATSAPP_TIMEOUT", "REQUEST_TIMEOUT"].includes(codeErr)) {
+        toast.error(t("WhatsApp did not confirm the message was sent. Check the chat before sending it again."));
       } else if (!err?.normalized) {
         toast.error(err?.response?.data?.message || t("Could not send the QR code"));
       }

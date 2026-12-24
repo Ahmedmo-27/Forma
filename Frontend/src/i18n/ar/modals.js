@@ -293,8 +293,6 @@ const AR = {
   'Generating card…': 'جارٍ إنشاء البطاقة…',
   'Sending on WhatsApp…': 'جارٍ الإرسال عبر واتساب…',
   'QR check-in card sent on WhatsApp': 'تم إرسال بطاقة تسجيل الحضور برمز QR عبر واتساب',
-  'WhatsApp upload timed out. Please check your phone connection and retry.': 'انتهت مهلة رفع واتساب. يرجى التحقق من اتصال هاتفك وإعادة المحاولة.',
-  'WhatsApp request timed out. Please ensure your WhatsApp is connected.': 'انتهت مهلة طلب واتساب. يرجى التأكد من اتصال واتساب لديك.',
   'Could not send the QR code': 'تعذر إرسال رمز QR',
   'Last sent: {date}': 'آخر إرسال: {date}',
   'Send check-in QR code': 'إرسال رمز QR لتسجيل الحضور',

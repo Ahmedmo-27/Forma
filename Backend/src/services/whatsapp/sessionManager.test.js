@@ -1,7 +1,8 @@
 const { createSessionManager } = require("./sessionManager");
+const logger = require("../../utils/logger");
 const { getCachedMedia, clearCachedMedia } = require("../inbox/mediaProxy");
 
-function harness() {
+function harness(extra = {}) {
     const handlers = {};
     const sock = {
         user: { id: "201001234567:17@s.whatsapp.net" },
@@ -61,6 +62,7 @@ function harness() {
         hasCreds: async () => stored,
         sleep: async () => {},
         minGapMs: 0,
+        ...extra,
     });
     return {
         manager,
@@ -173,6 +175,33 @@ describe("WhatsApp session manager", () => {
                 caption: "Check-in QR",
             }
         );
+    });
+
+    it("says a stalled send is unconfirmed and logs how it ended", async () => {
+        const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+        const { manager, sock, handlers } = harness({ sendTimeoutMs: 10 });
+        let finish;
+        sock.sendMessage.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+        await manager.start({ tenantId: "t1", userId: "u1" });
+        await connect(handlers);
+
+        await expect(manager.sendImage({
+            tenantId: "t1",
+            userId: "u1",
+            phone: "01001234567",
+            image: Buffer.from([0xff, 0xd8]),
+        })).rejects.toMatchObject({
+            code: "WHATSAPP_TIMEOUT",
+            message: expect.stringContaining("Check the chat"),
+        });
+
+        finish({ key: { id: "LATE1" } });
+        await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(
+            "whatsapp",
+            "Timed-out WhatsApp send finished late",
+            expect.objectContaining({ outcome: "sent", userId: "u1" })
+        ));
+        warn.mockRestore();
     });
 
     it("sends inbox reply images via LID jid without onWhatsApp", async () => {

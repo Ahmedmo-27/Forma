@@ -329,10 +329,10 @@ export const ERROR_MESSAGES = {
   },
   WHATSAPP_TIMEOUT: {
     title: tr("WhatsApp Timed Out"),
-    message: tr("WhatsApp message send timed out. Try again in a moment."),
+    message: tr("WhatsApp did not confirm the message was sent. Check the chat before sending it again."),
     severity: "warning",
     presentation: "toast",
-    primaryAction: { label: tr("Retry"), action: "retry" },
+    primaryAction: { label: tr("Got it"), action: "dismiss" },
   },
   WHATSAPP_SEND_FAILED: {
     title: tr("Message Not Sent"),
