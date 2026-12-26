@@ -15,6 +15,8 @@ const { runWithTenant, runAsPlatform } = require("../context/tenantContext");
 const { resolveUsername } = require("../utils/username");
 const {
     applyLocationAccessToUser,
+    applyLocationAccessInTenant,
+    checkLocationIds,
     defaultLocationFieldsForRole,
 } = require("../utils/userLocationAccess");
 const { toIdStrings, userHasAllLocations } = require("../utils/locationScope");
@@ -503,7 +505,6 @@ const updateTenantStaff = async (req, res) => {
         const {
             setStaffRoleInTenant,
             repairSingleTenantRoleDrift,
-            syncMembershipLocationsFromUser,
             resolveMembership,
         } = require("../utils/staffMembership");
 
@@ -554,35 +555,24 @@ const updateTenantStaff = async (req, res) => {
             resolveMembership(user, tenant._id)?.role || user.role;
 
         if (canAccessAllLocations !== undefined || allowedLocationIds !== undefined) {
-            if (isPrimaryOwner || effectiveRole === "Owner") {
-                user.canAccessAllLocations = true;
-                user.allowedLocationIds = [];
-                syncMembershipLocationsFromUser(user, tenant._id);
-                changes.locationAccess = { canAccessAllLocations: true, allowedLocationIds: [] };
-            } else {
-                const grant = await runWithTenant(
-                    { tenantId: String(tenant._id), tenantSlug: tenant.slug },
-                    () => applyLocationAccessToUser(
-                        platformActor(req),
-                        user,
-                        {
-                            canAccessAllLocations,
-                            allowedLocationIds,
-                        },
-                        { requireBranches: true }
-                    )
-                );
-                if (grant?.error) {
-                    return res.status(grant.status || 400).json({ message: grant.error });
-                }
-                if (grant) {
-                    syncMembershipLocationsFromUser(user, tenant._id);
-                    changes.locationAccess = {
-                        canAccessAllLocations: grant.canAccessAllLocations,
-                        allowedLocationIds: grant.allowedLocationIds,
-                    };
-                }
+            const isOwner = isPrimaryOwner || effectiveRole === "Owner";
+            const grant = await runWithTenant(
+                { tenantId: String(tenant._id), tenantSlug: tenant.slug },
+                () => applyLocationAccessInTenant(
+                    platformActor(req),
+                    user,
+                    tenant._id,
+                    isOwner ? { canAccessAllLocations: true } : { canAccessAllLocations, allowedLocationIds },
+                    { requireBranches: true }
+                )
+            );
+            if (grant.error) {
+                return res.status(grant.status || 400).json({ message: grant.error });
             }
+            changes.locationAccess = {
+                canAccessAllLocations: grant.canAccessAllLocations,
+                allowedLocationIds: grant.allowedLocationIds,
+            };
         }
 
         if (Object.keys(changes).length === 0) {
@@ -797,21 +787,12 @@ const updateTenantRoleAccess = async (req, res) => {
 
         let nextRoleLocations = plainRoleAccess(tenant.roleLocationAccess) || {};
         if (Array.isArray(req.body?.locationIds)) {
-            const Location = require("../models/Location");
-            const ids = req.body.locationIds.map((id) => String(id || "").trim()).filter(Boolean);
-            if (ids.some((id) => !mongoose.Types.ObjectId.isValid(id))) {
-                return res.status(400).json({ message: "locationIds must be valid location ids" });
-            }
-            if (ids.length) {
-                const found = await runWithTenant(
-                    { tenantId: String(tenant._id), tenantSlug: tenant.slug },
-                    () => Location.find({ _id: { $in: ids } }).select("_id").lean()
-                );
-                if (found.length !== ids.length) {
-                    return res.status(400).json({ message: "One or more locations were not found" });
-                }
-            }
-            nextRoleLocations = { ...nextRoleLocations, [role]: ids };
+            const checked = await runWithTenant(
+                { tenantId: String(tenant._id), tenantSlug: tenant.slug },
+                () => checkLocationIds(req.body.locationIds, nextRoleLocations[role], "locationIds")
+            );
+            if (checked.error) return res.status(checked.status).json({ message: checked.error });
+            nextRoleLocations = { ...nextRoleLocations, [role]: checked.ids };
             tenant.roleLocationAccess = nextRoleLocations;
             tenant.markModified("roleLocationAccess");
         }

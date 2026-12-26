@@ -90,10 +90,20 @@ const {
     toIdStrings,
     filterUsersByLocationScope,
 } = require("../utils/locationScope");
-const { applyLocationAccessToUser } = require("../utils/userLocationAccess");
+const { applyLocationAccessInTenant } = require("../utils/userLocationAccess");
+const { resolveMembership } = require("../utils/staffMembership");
 
 async function applyLocationGrants(req, user) {
-    return applyLocationAccessToUser(req.user, user, req.body || {});
+    return applyLocationAccessInTenant(req.user, user, req.user.tenantId || user.tenantId, req.body || {});
+}
+
+/** Branch access as sign-in resolves it: this gym's membership, else the user's own fields. */
+function locationAccessView(req, user) {
+    const view = resolveMembership(user, req.user.tenantId) || user;
+    return {
+        allowedLocationIds: toIdStrings(view.allowedLocationIds),
+        canAccessAllLocations: userHasAllLocations(view),
+    };
 }
 
 const getUserAccess = async (req, res) => {
@@ -101,7 +111,7 @@ const getUserAccess = async (req, res) => {
         req.user.areas = await actorAreas(req);
         const context = await accessContextForReq(req);
         const user = await User.findById(req.params.id).select(
-            "name email username mobile_number role abilities canViewPhones featureAccess accessOverrides allowedLocationIds canAccessAllLocations isBlocked restrictionType suspendedUntil blockedReason blockedAt"
+            "name email username mobile_number role abilities canViewPhones featureAccess accessOverrides allowedLocationIds canAccessAllLocations tenantId memberships isBlocked restrictionType suspendedUntil blockedReason blockedAt"
         );
         if (!user) return res.status(404).json({ message: "User not found" });
         if (!canEditTarget(req.user, user)) {
@@ -123,8 +133,7 @@ const getUserAccess = async (req, res) => {
                 username: user.username || "",
                 mobile_number: user.mobile_number || "",
                 role: user.role,
-                allowedLocationIds: toIdStrings(user.allowedLocationIds),
-                canAccessAllLocations: userHasAllLocations(user),
+                ...locationAccessView(req, user),
                 accessOverrides: {
                     add: user.accessOverrides?.add || [],
                     remove: user.accessOverrides?.remove || [],
@@ -204,8 +213,7 @@ const updateUserAccess = async (req, res) => {
                 _id: user._id,
                 name: user.name,
                 role: user.role,
-                allowedLocationIds: toIdStrings(user.allowedLocationIds),
-                canAccessAllLocations: userHasAllLocations(user),
+                ...locationAccessView(req, user),
             },
             groups: groupFeaturesFor(req.user, user, context),
             locations: locations.map((loc) => ({

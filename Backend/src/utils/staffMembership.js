@@ -258,25 +258,6 @@ function setStaffRoleInTenant(user, tenantId, newRole) {
 }
 
 /**
- * Sync membership location grants for a tenant from the user document's
- * current top-level location fields (after applyLocationAccessToUser).
- * Preserves the membership role. Mutates; does not save.
- */
-function syncMembershipLocationsFromUser(user, tenantId) {
-    if (!user || tenantId == null) return user;
-    const current = resolveMembership(user, tenantId);
-    const role = current?.role || user.role;
-    if (!role) return user;
-    return upsertMembership(user, {
-        tenantId,
-        role,
-        allowedLocationIds: user.allowedLocationIds || [],
-        canAccessAllLocations: user.canAccessAllLocations === true,
-        status: current?.status || "active",
-    });
-}
-
-/**
  * Repair single-gym drift where User.role was updated but memberships[home].role
  * was left stale (the historical role-change bug). Safe only when the user has
  * exactly one membership and it is the home gym. Mutates; does not save.
@@ -362,7 +343,6 @@ module.exports = {
     ensureHomeMembership,
     upsertMembership,
     setStaffRoleInTenant,
-    syncMembershipLocationsFromUser,
     repairSingleTenantRoleDrift,
     transferHomeTenant,
 };

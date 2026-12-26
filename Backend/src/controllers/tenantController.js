@@ -589,20 +589,11 @@ const updateRoleAccess = async (req, res) => {
 
         let nextRoleLocations = plainRoleAccess(tenant.roleLocationAccess) || {};
         if (Array.isArray(req.body?.locationIds) && (req.user.role === "Owner" || req.user.role === "General Manager")) {
-            const mongoose = require("mongoose");
-            const Location = require("../models/Location");
-            const ids = req.body.locationIds.map((id) => String(id || "").trim()).filter(Boolean);
-            if (ids.some((id) => !mongoose.Types.ObjectId.isValid(id))) {
-                return res.status(400).json({ message: "locationIds must be valid location ids" });
-            }
-            if (ids.length) {
-                const found = await Location.find({ _id: { $in: ids } }).select("_id").lean();
-                if (found.length !== ids.length) {
-                    return res.status(400).json({ message: "One or more locations were not found" });
-                }
-            }
+            const { checkLocationIds } = require("../utils/userLocationAccess");
+            const checked = await checkLocationIds(req.body.locationIds, nextRoleLocations[role], "locationIds");
+            if (checked.error) return res.status(checked.status).json({ message: checked.error });
             // Empty array = all locations (no role restriction); explicit ids = default subset
-            nextRoleLocations = { ...nextRoleLocations, [role]: ids };
+            nextRoleLocations = { ...nextRoleLocations, [role]: checked.ids };
             tenant.roleLocationAccess = nextRoleLocations;
             tenant.markModified("roleLocationAccess");
         }
