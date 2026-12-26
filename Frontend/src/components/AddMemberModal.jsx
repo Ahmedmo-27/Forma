@@ -69,6 +69,8 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
   const [coaches, setCoaches] = useState([]);
   const [step, setStep] = useState('details'); // details | package
   const [memberRef, setMemberRef] = useState(null); // { systemId, name }
+  const [gmChoices, setGmChoices] = useState(null); // several GMs and no rep picked: [{ _id, name }]
+  const [gmId, setGmId] = useState('');
   const [packages, setPackages] = useState([]);
   const [pkgForm, setPkgForm] = useState(EMPTY_PKG);
   const [pkgErrors, setPkgErrors] = useState({});
@@ -185,7 +187,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
     return !Object.keys(e).length;
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (assignedSales = form.assignedSales || defaultSalesRep || null) => {
     if (!validate()) return;
     // Blank = next automatic id (S500+); a typed id may be any free number.
     const manualSystemId = parseManualId(form.systemId, 'S').value;
@@ -197,7 +199,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
         gender: form.gender || null,
         birthdate: form.birthdate || null,
         source: form.source || null,
-        assignedSales: form.assignedSales || defaultSalesRep || null,
+        assignedSales,
         coachId: form.coachId || null,
         locationId: form.locationId || null,
         ...(manualSystemId != null ? { systemId: manualSystemId } : {}),
@@ -206,7 +208,10 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
     } catch (e) {
       const code = e.normalized?.code || e.response?.data?.code;
       const data = e.response?.data || {};
-      if (code === 'SYSTEM_ID_TAKEN') {
+      if (code === 'GM_CHOICE_REQUIRED') {
+        setGmId('');
+        setGmChoices(data.generalManagers);
+      } else if (code === 'SYSTEM_ID_TAKEN') {
         setErrors({ systemId: t('System ID S{id} is already in use', { id: manualSystemId }) });
       } else if (code === 'MEMBER_EXISTS_HERE' && (data.member || data.existing)) {
         // Members are gym-wide: the same person is used at every branch.
@@ -223,6 +228,12 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
     } finally {
       setLoading(false);
     }
+  };
+
+  const confirmGm = () => {
+    setGmChoices(null);
+    set('assignedSales', gmId);
+    handleSubmit(gmId);
   };
 
   const handlePackageSelect = (id) => {
@@ -409,7 +420,7 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
           ) : (
             <>
               <Btn variant="ghost" size="sm" onClick={handleClose}>{t('Cancel')}</Btn>
-              <Btn size="sm" onClick={handleSubmit} disabled={loading}>
+              <Btn size="sm" onClick={() => handleSubmit()} disabled={loading}>
                 {loading ? <Spinner size="sm" /> : t('Add')}
               </Btn>
             </>
@@ -564,6 +575,26 @@ export default function AddMemberModal({ open, onClose, onSuccess, defaultSalesR
             </div>
           </>
         )}
+      </Modal>
+      <Modal
+        open={open && Boolean(gmChoices)}
+        onClose={() => setGmChoices(null)}
+        title={t('Choose a General Manager')}
+        size="sm"
+        footer={(
+          <>
+            <Btn variant="ghost" size="sm" onClick={() => setGmChoices(null)}>{t('Cancel')}</Btn>
+            <Btn size="sm" onClick={confirmGm} disabled={!gmId}>{t('Add')}</Btn>
+          </>
+        )}
+      >
+        <p style={{ fontSize: 13, color: 'var(--t2)', marginBottom: 12 }}>
+          {t('No sales rep was picked and this gym has more than one General Manager. Choose who this person belongs to.')}
+        </p>
+        <Select label={t('General Manager')} value={gmId} onChange={(e) => setGmId(e.target.value)}>
+          <option value="">{t('— Select —')}</option>
+          {gmChoices?.map((gm) => <option key={gm._id} value={gm._id}>{gm.name}</option>)}
+        </Select>
       </Modal>
     </>
   );

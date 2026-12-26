@@ -305,7 +305,7 @@ export default function MemberProfile() {
               {shownTab === 'files'       && <FilesTab       member={member} user={user} onRefresh={fetchProfile} />}
               {shownTab === 'alerts'      && <AlertsTab      member={member} user={user} onRefresh={fetchProfile} />}
               {shownTab === 'callcenter'  && <CallCenterTab  member={member} user={user} onRefresh={fetchProfile} />}
-              {shownTab === 'freeze'      && <FreezeTab      member={member} user={user} onRefresh={fetchProfile} />}
+              {shownTab === 'freeze'      && <FreezeTab      member={member} sub={currentSub} user={user} onRefresh={fetchProfile} />}
               {shownTab === 'invitations' && <InvitationsTab member={member} user={user} onRefresh={fetchProfile} />}
               {shownTab === 'checkins'    && <CheckInsTab    checkIns={data?.checkIns ?? []} ptSessions={data?.ptSessions ?? []} stats={data?.stats} member={member} />}
               {shownTab === 'sessionActivity' && <SessionActivityTab memberId={member._id || id} memberName={member.name} isBlocked={Boolean(member.isBlocked)} />}

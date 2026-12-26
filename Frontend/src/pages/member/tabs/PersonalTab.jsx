@@ -64,11 +64,11 @@ export default function PersonalTab({ member, user, onRefresh }) {
   const [coachLoading, setCoachLoading] = useState(false);
 
   // A General Manager works members like a sales rep: they can take any member,
-  // even one held by a Sales Manager, but only for themselves.
+  // even one held by a Sales Manager, or give the member to another rep.
   const isGm = user?.role === 'General Manager';
   const assignedSalesId = member.assignedSales?._id ?? member.assignedSales ?? null;
   const isAssignedToMe = Boolean(user?._id) && String(assignedSalesId) === String(user._id);
-  const canAssign = user?.role === 'Sales Manager' || user?.role === 'Owner' ||
+  const canAssign = isGm || user?.role === 'Sales Manager' || user?.role === 'Owner' ||
     (user?.role === 'Receptionist' && !member.assignedSales);
   const canAssignToMe = isGm && Boolean(user?._id) && !isAssignedToMe;
   const canAssignCoach = coachingEnabled && ASSIGN_COACH_ROLES.includes(user?.role);

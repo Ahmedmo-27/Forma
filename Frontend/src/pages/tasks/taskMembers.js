@@ -132,6 +132,11 @@ export function primaryByRole(people, role) {
     })[0] || null;
 }
 
+/** Reps a manager can move members to, plus the manager themselves. */
+export function salesDestinations(salesUsers, user) {
+  return (salesUsers || []).filter((person) => person.role === 'Sales' || String(person._id) === String(user?._id));
+}
+
 export function packageName(member) {
   return latestSubscription(member)?.package?.name || '';
 }

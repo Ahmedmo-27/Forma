@@ -180,7 +180,7 @@ router.patch("/:memberId/checkins/:entryId", ...checkInRecordAccess, updateCheck
 router.delete("/:memberId/checkins/:entryId", ...checkInRecordAccess, deleteCheckIn);
 router.patch("/:memberId/alerts/:alertId/deactivate", protect, allowRoles("members", "Receptionist", "Sales", "Sales Manager", "Owner"), autoInvalidate(["members"]), deactivateAlert);
 router.patch("/:memberId/assign-sales", allowRoles("members", "Receptionist", "Owner", "General Manager", "Sales Manager", "Sales"), autoInvalidate(["members", "revenue"]), assignSalesman);
-router.patch("/:memberId/freeze", allowRoles("members", "Receptionist", "Owner", "Sales", "Sales Manager"), validate(freezeMemberSchema), autoInvalidate(["members"]), freezeMember);
+router.patch("/:memberId/freeze", allowRoles("members", "Receptionist", "Owner", "General Manager", "Sales", "Sales Manager"), validate(freezeMemberSchema), autoInvalidate(["members"]), freezeMember);
 router.patch("/:memberId/block", protect, allowRoles("management", "Owner", "Sales Manager", "Head Coach", "General Manager"), validate(blockMemberSchema), autoInvalidate(["members"]), blockMember);
 router.patch("/:memberId/suspend", protect, allowRoles("management", "Owner", "General Manager", "Sales Manager", "Head Coach"), validate(suspendMemberSchema), autoInvalidate(["members"]), suspendMember);
 router.patch("/:memberId/unblock", protect, allowRoles("management", "Owner", "Sales Manager", "Head Coach", "General Manager"), autoInvalidate(["members"]), unblockMember);

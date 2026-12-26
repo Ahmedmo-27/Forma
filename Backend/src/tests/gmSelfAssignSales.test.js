@@ -3,7 +3,8 @@ import mongoose from "mongoose";
 import Member from "../models/Member.js";
 import User from "../models/User.js";
 import Notification from "../models/Notification.js";
-import { assignSalesman } from "../controllers/memberController.js";
+import Task from "../models/Task.js";
+import { assignSalesman, bulkTransferSalesReps } from "../controllers/memberController.js";
 
 const id = () => new mongoose.Types.ObjectId();
 
@@ -71,6 +72,28 @@ describe("General Manager as a sales rep", () => {
 
         expect(res.status).toHaveBeenCalledWith(200);
         expect(member.assignedSales).toBe(String(gmId));
+    });
+
+    it("lets a manager bulk transfer to themselves without opening a task", async () => {
+        const task = vi.spyOn(Task, "create").mockResolvedValue({ _id: id() });
+        vi.spyOn(Member, "populate").mockResolvedValue();
+        const transfer = async (role, toId, actorId) => {
+            vi.spyOn(User, "findById").mockResolvedValue({ _id: toId, name: "Rep", role });
+            const member = fakeMember(id());
+            vi.spyOn(Member, "find").mockResolvedValue([member]);
+            const res = mockRes();
+            await bulkTransferSalesReps({
+                body: { memberIds: [String(member._id)], toSalesRepId: String(toId), source: "tasks" },
+                user: { id: String(actorId), role: "Sales Manager" },
+            }, res);
+            expect(res.json.mock.calls[0][0].transferredCount).toBe(1);
+            expect(member.assignedSales).toBe(String(toId));
+        };
+        const me = id();
+        await transfer("Sales Manager", me, me);
+        expect(task).not.toHaveBeenCalled();
+        await transfer("Sales", id(), me);
+        expect(task).toHaveBeenCalledOnce();
     });
 
     it("still refuses a non-sales role as the rep", async () => {

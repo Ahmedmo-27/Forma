@@ -45,6 +45,13 @@ async function defaultSalesRep(locationId = null, gms = null) {
             .select("_id name email role");
 }
 
+/** GMs to choose from when nobody was picked and the gym has several; empty when there is nothing to ask. */
+async function gmChoices(assignedSales) {
+    if (!isMissingAssignee(assignedSales)) return [];
+    const gms = await generalManagers();
+    return gms.length > 1 ? gms.map(({ _id, name }) => ({ _id, name })) : [];
+}
+
 async function resolveSalesAssignee(assignedSales, locationId = null) {
     if (!isMissingAssignee(assignedSales)) return assignedSales;
     const rep = await defaultSalesRep(locationId);
@@ -148,6 +155,7 @@ async function ensureSalesRepAssignments() {
 module.exports = {
     SALES_ASSIGNEE_ROLES,
     defaultSalesRep,
+    gmChoices,
     resolveSalesAssignee,
     assignOpenMembersToDefaultRep,
     ensureSalesRepAssignments,

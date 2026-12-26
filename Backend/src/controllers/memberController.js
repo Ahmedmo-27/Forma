@@ -91,7 +91,7 @@ const {
 const { normalizePhone, assertPhoneAvailable, findPhoneConflict, replyIfConflict } = require("../utils/identityUniqueness");
 const { startMemberImport, getMemberImport } = require("../services/memberImportRunner");
 const { remainingCapacity, planLimitPayload } = require("../services/planLimitService");
-const { SALES_ASSIGNEE_ROLES, resolveSalesAssignee, ensureSalesRepAssignments } = require("../utils/salesAssignment");
+const { SALES_ASSIGNEE_ROLES, gmChoices, resolveSalesAssignee, ensureSalesRepAssignments } = require("../utils/salesAssignment");
 const { resolveCoachAssignee, ensureHeadCoachAssignments } = require("../utils/coachAssignment");
 const { sanitizePlainText } = require("../utils/sanitizeText");
 const {
@@ -597,6 +597,15 @@ const createMember = async (req, res) => {
         // A hand-entered id may be any free number (including below the automatic 500 floor).
         if (hasManualSystemId && await Member.exists({ systemId: manualSystemId })) {
             return res.status(409).json(systemIdTakenPayload(manualSystemId));
+        }
+        // With several GMs there is no obvious default, so the person adding must choose one.
+        const generalManagers = await gmChoices(assignedSales);
+        if (generalManagers.length) {
+            return res.status(409).json({
+                code: "GM_CHOICE_REQUIRED",
+                message: "This gym has more than one General Manager. Choose a sales rep or a General Manager.",
+                generalManagers,
+            });
         }
         const systemId = hasManualSystemId ? manualSystemId : await generateSystemId();
         // Nobody picked = the default rep (the GM), whoever is adding the person.
@@ -2258,6 +2267,16 @@ const bulkTransferSalesReps = async (req, res) => {
                 memberId: member.memberId ?? null,
                 phone: member.phones,
                 status: "pending",
+            });
+        }
+
+        // Taking members yourself is not a task: managers have no inbox to complete it in.
+        if (String(toSalesRepId) === String(req.user.id)) {
+            return res.json({
+                message: "Members transferred successfully",
+                transferredCount: transferredIds.length,
+                memberIds: transferredIds,
+                taskId: null,
             });
         }
 

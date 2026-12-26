@@ -1960,7 +1960,28 @@ function EditPackageModal({ open, onClose, member, subscription, onSuccess }) {
     return updated;
   });
 
+  const saveSalesPerson = async () => {
+    setLoading(true);
+    try {
+      await updateMemberSubscription(memberLookupId(member), subscription._id ?? subscription.subscriptionId, {
+        salesPersonId: form.salesPersonId || null,
+        reason: form.reason?.trim() || undefined,
+      });
+      toast.success(t('Package updated.'));
+      onSuccess?.();
+    } catch (e) {
+      toast.error(e.response?.data?.message ?? t('Failed to update package.'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSave = async () => {
+    // Signed contracts refuse any package terms but still accept a new sales person.
+    const saved = subscriptionToEditForm(subscription);
+    const termsChanged = Object.keys(saved).some((k) => !['salesPersonId', 'reason'].includes(k) && form[k] !== saved[k]);
+    if (!termsChanged && form.salesPersonId !== saved.salesPersonId) return saveSalesPerson();
+
     if (!form.name?.trim()) { toast.error(t('Package name is required.')); return; }
     if (!isValidPackageDuration(form.duration)) { toast.error(t('Enter a valid duration in months')); return; }
     if (form.pricePaid === '' || form.pricePaid == null || isNaN(Number(form.pricePaid)) || Number(form.pricePaid) < 0) {
@@ -2033,7 +2054,7 @@ function EditPackageModal({ open, onClose, member, subscription, onSuccess }) {
       </>}
     >
       <Alert type="info">
-        {t('Changes apply to this membership only. Signed contracts cannot be edited.')}
+        {t('Changes apply to this membership only. On signed contracts only the sales person can be changed.')}
       </Alert>
       <div style={{ marginBottom: 14 }}>
         <Select

@@ -18,7 +18,7 @@ import {
   ArrowLeft, CircleDot, Dumbbell, MessageCircle, RefreshCw, UserRound, Users,
 } from 'lucide-react';
 import {
-  filterMembersAdvanced, packageName, columnValue, coachName, salesmanName, primaryByRole,
+  filterMembersAdvanced, packageName, columnValue, coachName, salesmanName, primaryByRole, salesDestinations,
   taskPermissions, toggleId, toggleIds, requiresTaskApproval,
 } from './taskMembers';
 import { formatSystemId } from '../../lib/systemId';
@@ -624,7 +624,7 @@ function TaskFilterResults({ filters }) {
               onChange={(e) => setDestId(e.target.value)}
             >
               <option value="">{t('Choose recipient…')}</option>
-              {(destKind === 'sales' ? salesUsers.filter((u) => u.role === 'Sales') : coaches).map((p) => (
+              {(destKind === 'sales' ? salesDestinations(salesUsers, user) : coaches).map((p) => (
                 <option key={p._id} value={p._id}>{p.name}</option>
               ))}
             </Select>

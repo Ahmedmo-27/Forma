@@ -20,20 +20,19 @@ const STATUS_WORDS = {
   pending: tr('pending'),
 };
 
-export default function FreezeTab({ member, user, onRefresh }) {
+export default function FreezeTab({ member, sub, user, onRefresh }) {
   const { t } = useI18n();
   const { fmtDate, fmtDateTime } = useMemberDates();
   const [startDate, setStart] = useState('');
   const [endDate,   setEnd]   = useState('');
   const [loading,   setLoading] = useState(false);
 
-  const canFreeze = ['Receptionist', 'Owner', 'Sales', 'Sales Manager'].includes(user?.role);
+  const canFreeze = ['Receptionist', 'Owner', 'General Manager', 'Sales', 'Sales Manager'].includes(user?.role);
   const isActive  = member.status === 'active';
   const isFrozen  = member.status === 'frozen';
   const freezes   = [...(member.freeze ?? [])].reverse();
-  const sub       = member.subscriptions?.at(-1);
-  const pkg       = sub?.package;
-  const allowed   = pkg?.freezeLimitDays ?? 0;
+  // The terms sold to this member, not today's catalog package: the server checks the same ones.
+  const allowed   = sub?.packageSnapshot?.freezeLimitDays ?? sub?.package?.freezeLimitDays ?? 0;
   const used      = member.freezeDaysUsed ?? 0;
   const remaining = allowed - used;
   const reqDays   = startDate && endDate ? Math.ceil((new Date(endDate) - new Date(startDate)) / 86400000) : 0;

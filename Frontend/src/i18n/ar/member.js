@@ -401,6 +401,7 @@ const AR = {
   'Start and end dates are required.': 'تاريخ البدء والانتهاء مطلوبان.',
   'End date must be after start date.': 'يجب أن يكون تاريخ الانتهاء بعد تاريخ البدء.',
   'Optional note for this edit': 'ملاحظة اختيارية لهذا التعديل',
+  'Changes apply to this membership only. On signed contracts only the sales person can be changed.': 'تُطبَّق التغييرات على هذا الاشتراك فقط. في العقود الموقَّعة يمكن تغيير مندوب المبيعات فقط.',
   'Changes apply to this membership only. Signed contracts cannot be edited.': 'تُطبَّق التغييرات على هذا الاشتراك فقط. لا يمكن تعديل العقود الموقَّعة.',
   'End Date': 'تاريخ الانتهاء',
   'Sales person': 'مندوب المبيعات',

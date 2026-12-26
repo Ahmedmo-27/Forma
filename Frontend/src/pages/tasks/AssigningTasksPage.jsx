@@ -21,7 +21,7 @@ import { useFormat } from '../../i18n/useFormat.js';
 import { tr } from '../../i18n/translate.js';
 import {
   EXPORT_COLUMNS, buildExcel, columnsForExport,
-  columnValue, coachName, salesmanName, primaryByRole, withDefaultCoach, withDefaultSales, taskPermissions, toggleId, toggleIds, canUserReceiveTasks, requiresTaskApproval, formatTaskDateTime,
+  columnValue, coachName, salesmanName, primaryByRole, salesDestinations, withDefaultCoach, withDefaultSales, taskPermissions, toggleId, toggleIds, canUserReceiveTasks, requiresTaskApproval, formatTaskDateTime,
   filterMembersAdvanced, packageName, toLocalDateString,
   SELECTION_TEMPLATES, applySelectionTemplate, invertSelection,
 } from './taskMembers';
@@ -1535,7 +1535,7 @@ export default function AssigningTasksPage() {
                   onChange={(e) => setDestId(e.target.value)}
                 >
                   <option value="">{t('Choose recipient…')}</option>
-                  {(destKind === 'sales' ? salesUsers.filter((u) => u.role === 'Sales') : coaches).map((p) => (
+                  {(destKind === 'sales' ? salesDestinations(salesUsers, user) : coaches).map((p) => (
                     <option key={p._id} value={p._id}>{p.name}</option>
                   ))}
                 </Select>

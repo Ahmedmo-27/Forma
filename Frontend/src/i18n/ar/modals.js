@@ -202,6 +202,8 @@ const AR = {
   'Birthdate': 'تاريخ الميلاد',
   'Source': 'المصدر',
   'Location': 'الفرع',
+  'Choose a General Manager': 'اختر مديراً عاماً',
+  'No sales rep was picked and this gym has more than one General Manager. Choose who this person belongs to.': 'لم يتم اختيار مندوب مبيعات ويوجد أكثر من مدير عام في هذا النادي. اختر من سيكون هذا الشخص تابعاً له.',
   'Assign Sales Rep': 'تعيين مندوب مبيعات',
   '— None —': '— بدون —',
   'Assign Coach': 'تعيين مدرب',

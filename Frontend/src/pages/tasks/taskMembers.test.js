@@ -30,6 +30,7 @@ import {
   invertSelection,
   TASK_PLAYER_TYPES,
   getTaskPlayerType,
+  salesDestinations,
 } from "./taskMembers";
 
 function member(extra) {
@@ -57,6 +58,11 @@ function member(extra) {
 }
 
 describe("tasks member groups", () => {
+  it("offers reps and the manager themselves as transfer destinations", () => {
+    const [rep, me, other] = [{ _id: "1", role: "Sales" }, { _id: "2", role: "General Manager" }, { _id: "3", role: "General Manager" }];
+    expect(salesDestinations([rep, me, other], me)).toEqual([rep, me]);
+  });
+
   const rows = [
     member({ _id: "a", name: "Nour Ali", phones: "01011111111" }),
     member({

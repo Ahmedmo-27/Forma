@@ -51,6 +51,22 @@ describe("adding a guest records the branch", () => {
         expect(String(create.mock.calls[1][0].createdLocationId)).toBe(String(X));
     });
 
+    it("asks which GM when the gym has several and no rep was picked", async () => {
+        const [a, b] = [1, 2].map((n) => ({ _id: new mongoose.Types.ObjectId(), name: `GM ${n}` }));
+        User.find.mockReturnValue(query([a, b]));
+        const asked = await add({});
+        expect(asked.status).toHaveBeenCalledWith(409);
+        expect(asked.json.mock.calls[0][0]).toMatchObject({ code: "GM_CHOICE_REQUIRED", generalManagers: [a, b] });
+        expect(create).not.toHaveBeenCalled();
+
+        await add({ assignedSales: String(b._id) });
+        expect(create.mock.calls[0][0].assignedSales).toBe(String(b._id));
+
+        User.find.mockReturnValue(query([a]));
+        await add({});
+        expect(create.mock.calls[1][0].assignedSales).toBe(a._id);
+    });
+
     it("still adds the person when no branch is known, and refuses one out of reach", async () => {
         await add({});
         expect(create.mock.calls[0][0].createdLocationId).toBeNull();
