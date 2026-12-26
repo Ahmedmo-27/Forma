@@ -463,9 +463,14 @@ tenantSchema.index({ status: 1, currentPeriodEnd: 1 });
 tenantSchema.index({ "slugHistory.slug": 1 });
 
 function forceTenantCurrency(doc) {
-    if (!doc.settings) doc.settings = {};
-    if (!doc.settings.locale) doc.settings.locale = {};
-    doc.settings.locale.currency = BILLING_CURRENCY;
+    // A field left out of select() reads as undefined; filling it in would
+    // overwrite the gym's stored settings (logo, palette, WhatsApp...) with defaults.
+    if (doc.isSelected("settings.locale")) {
+        if (!doc.settings) doc.settings = {};
+        if (!doc.settings.locale) doc.settings.locale = {};
+        doc.settings.locale.currency = BILLING_CURRENCY;
+    }
+    if (!doc.isSelected("billing.lifetime")) return;
     if (!doc.billing) doc.billing = {};
     if (!doc.billing.lifetime) doc.billing.lifetime = {};
     doc.billing.lifetime.currency = BILLING_CURRENCY;
