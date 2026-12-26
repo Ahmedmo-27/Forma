@@ -226,7 +226,7 @@ export default function MemberProfile() {
           {canSendQr && <MemberQrButton member={member} onSent={fetchProfile} />}
           {/* Guests too: the button asks the server whether this person may get a login
               (members always; guests while the gym allows guests in Member App settings). */}
-          {member && ['Receptionist', 'Owner', 'General Manager', 'Sales', 'Sales Manager'].includes(user?.role) && (
+          {member && hasFeature('mobile_app') && ['Receptionist', 'Owner', 'General Manager', 'Sales', 'Sales Manager'].includes(user?.role) && (
             <MemberPortalAccessButton member={member} />
           )}
           {/* Physical access card (RFID / NFC) for branches in access-card check-in mode. */}
